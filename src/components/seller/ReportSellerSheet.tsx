@@ -98,11 +98,15 @@ export function ReportSellerForm({ sellerName, onSubmit }: FormProps) {
           rows={4}
           value={details}
           maxLength={REPORT_DETAILS_MAX_LENGTH}
+          aria-describedby="report-details-count"
           onChange={(e) => {
             setDetails(e.target.value);
           }}
         />
-        <p className="num text-right text-sm text-muted-foreground">
+        <p
+          id="report-details-count"
+          className="num text-right text-sm text-muted-foreground"
+        >
           {String(details.length)} / {String(REPORT_DETAILS_MAX_LENGTH)}
         </p>
       </div>

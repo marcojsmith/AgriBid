@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import type { FunctionReference } from "convex/server";
 import { HelmetProvider } from "react-helmet-async";
@@ -16,6 +22,7 @@ import SellerPage from "./SellerPage";
 const state = vi.hoisted(
   (): {
     authed: boolean;
+    loading: boolean;
     reviews: unknown[];
     reviewStatus: string;
     loadMore: ReturnType<typeof vi.fn>;
@@ -24,6 +31,7 @@ const state = vi.hoisted(
     afterWatch: ReturnType<typeof vi.fn>;
   } => ({
     authed: true,
+    loading: false,
     reviews: [],
     reviewStatus: "Exhausted",
     loadMore: vi.fn(),
@@ -40,7 +48,7 @@ vi.mock("convex/react", async () => {
     useMutation: t.mockUseMutation,
     useConvexAuth: () => ({
       isAuthenticated: state.authed,
-      isLoading: false,
+      isLoading: state.loading,
     }),
     usePaginatedQuery: (_ref: FunctionReference<"query">, args: unknown) => ({
       results: args === "skip" ? [] : state.reviews,
@@ -186,6 +194,7 @@ function renderPage(slug = "wolmaransstad-boerdery") {
 beforeEach(() => {
   resetConvexState();
   state.authed = true;
+  state.loading = false;
   state.reviews = [];
   state.reviewStatus = "Exhausted";
   state.loadMore.mockReset();
@@ -304,8 +313,44 @@ describe("SellerPage content", () => {
         .filter((a) => a.getAttribute("href")?.startsWith("/auction/sold"));
     expect(links()).toHaveLength(3);
     expect(screen.getByText(/Sold R 50 000 · Tue 27 Oct/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show all 12" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
     expect(links()).toHaveLength(5);
+  });
+
+  it("keeps the user id out of the DOM and every link", () => {
+    seed();
+    const { container } = renderPage();
+    expect(container.innerHTML).not.toMatch(/user_|clerk/i);
+    for (const a of container.querySelectorAll("a")) {
+      expect(a.getAttribute("href")).toMatch(/^\/(auction|auctions)\//);
+    }
+  });
+
+  it("does not offer 'View all' for a single lot", () => {
+    seed({
+      lots: {
+        current: [lot(1)],
+        currentSale: sale,
+        sold: [],
+        soldTotal: 0,
+      },
+    });
+    renderPage();
+    expect(screen.queryByText(/View all/)).toBeNull();
+  });
+
+  it("ignores a heart tap while sign-in is still loading", () => {
+    state.authed = false;
+    state.loading = true;
+    seed();
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Watch lot 1/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Report this seller" }));
+    expect(state.toastInfo).not.toHaveBeenCalled();
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      "/sellers/wolmaransstad-boerdery"
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("hides About when there is no approved bio", () => {
@@ -349,7 +394,12 @@ describe("SellerPage reviews", () => {
     expect(screen.getByText(/5 reviews/)).toBeInTheDocument();
     expect(screen.getByText("Pieter")).toBeInTheDocument();
     expect(screen.getByText("Oct 2026")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Reviews" })).getByRole(
+        "button",
+        { name: "Show all 5" }
+      )
+    );
     expect(state.loadMore).toHaveBeenCalledWith(50);
   });
 

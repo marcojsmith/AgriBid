@@ -124,14 +124,19 @@ export function CurrentSaleSection({
   const shown = expanded ? lots : lots.slice(0, PREVIEW_LOTS);
   const linkClass =
     "mt-6 inline-flex min-h-11 items-center gap-1 text-base font-semibold";
-  const label = `View all ${String(lots.length)} ${lots.length === 1 ? "lot" : "lots"}`;
+  const label = `View all ${String(lots.length)} lots`;
+  // The extended end of any lot counts: the sale line must not say "Closed"
+  // while a lot is still open.
+  const saleEnd = sale
+    ? Math.max(sale.endTime, ...lots.map((lot) => lot.extendedEndTime ?? 0))
+    : 0;
   return (
     <section aria-labelledby="seller-current">
       <SectionHeader id="seller-current" title="In the current sale" />
       {sale ? (
         <p className="mt-1 mb-4 text-sm text-muted-foreground">
-          {sale.title} · {formatClosesIn(sale.endTime - now)} ·{" "}
-          {formatSastDate(sale.endTime)}
+          {sale.title} · {formatClosesIn(saleEnd - now)} ·{" "}
+          {formatSastDate(saleEnd)}
         </p>
       ) : (
         <div className="mb-4" />
@@ -157,7 +162,7 @@ export function CurrentSaleSection({
           );
         })}
       </ul>
-      {target.kind === "sale" ? (
+      {lots.length < 2 ? null : target.kind === "sale" ? (
         <Link to={target.href} className={linkClass}>
           {label}
           <ChevronRight aria-hidden="true" className="size-4" />
@@ -165,7 +170,7 @@ export function CurrentSaleSection({
       ) : !expanded && lots.length > 2 ? (
         <button
           type="button"
-          className={linkClass}
+          className={cn(linkClass, lots.length <= PREVIEW_LOTS && "md:hidden")}
           onClick={() => {
             setExpanded(true);
           }}
@@ -188,7 +193,6 @@ interface SoldRow {
 
 interface SoldSectionProps {
   sold: readonly SoldRow[];
-  total: number;
   /** "No lots in a sale right now" shows under the heading. */
   noCurrent: boolean;
 }
@@ -199,11 +203,10 @@ interface SoldSectionProps {
  *
  * @param props - Component props
  * @param props.sold - Sold lots, newest first
- * @param props.total - How many lots the seller has sold
  * @param props.noCurrent - Show "No lots in a sale right now"
  * @returns The section
  */
-export function SoldSection({ sold, total, noCurrent }: SoldSectionProps) {
+export function SoldSection({ sold, noCurrent }: SoldSectionProps) {
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? sold : sold.slice(0, PREVIEW_SOLD);
   return (
@@ -258,7 +261,7 @@ export function SoldSection({ sold, total, noCurrent }: SoldSectionProps) {
             setExpanded(true);
           }}
         >
-          Show all {String(total)}
+          Show all {String(sold.length)}
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       ) : null}
@@ -359,7 +362,10 @@ export function ReviewsSection({
  */
 export function AboutSection({ bio }: { bio: string }) {
   return (
-    <section aria-labelledby="seller-about">
+    <section
+      aria-labelledby="seller-about"
+      className="lg:border-t lg:border-border lg:pt-4"
+    >
       <SectionHeader id="seller-about" title="About" />
       <p className="mt-1 text-base leading-relaxed whitespace-pre-line">
         {bio}

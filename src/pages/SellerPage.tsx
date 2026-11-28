@@ -45,8 +45,20 @@ const REVIEWS_ALL = 50;
  */
 export default function SellerPage() {
   const { slug = "" } = useParams<{ slug: string }>();
+  // Keyed by slug so open sheets and expanded lists never carry over.
+  return <SellerPageBody key={slug} slug={slug} />;
+}
+
+/**
+ * The page body for one slug. See {@link SellerPage}.
+ *
+ * @param props - Component props
+ * @param props.slug - The slug from the URL
+ * @returns The seller page
+ */
+function SellerPageBody({ slug }: { slug: string }) {
   const navigate = useNavigate();
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated, isLoading } = useConvexAuth();
   const watchAlerts = useWatchAlerts();
   // Ticks every 5 s so the closing times follow the real clock.
   const now = useNow(5000);
@@ -94,6 +106,8 @@ export default function SellerPage() {
   };
 
   const handleToggleWatch = async (lotId: string) => {
+    // While sign-in is still being restored a signed-in visitor looks signed out.
+    if (isLoading) return;
     if (!isAuthenticated) {
       toast.info("Please sign in to watch a lot");
       toSignIn();
@@ -146,7 +160,7 @@ export default function SellerPage() {
     ) : null;
   const soldSection =
     lots && (sold.length > 0 || !hasCurrent) ? (
-      <SoldSection sold={sold} total={lots.soldTotal} noCurrent={!hasCurrent} />
+      <SoldSection sold={sold} noCurrent={!hasCurrent} />
     ) : null;
 
   return (
@@ -172,6 +186,7 @@ export default function SellerPage() {
               seller.isOwn
                 ? null
                 : () => {
+                    if (isLoading) return;
                     if (!isAuthenticated) {
                       toSignIn();
                       return;
