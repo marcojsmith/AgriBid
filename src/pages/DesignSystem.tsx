@@ -10,6 +10,7 @@ import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
 import { HomeFilters } from "@/components/home/HomeFilters";
 import { DesignSystemAccount } from "@/pages/DesignSystemAccount";
 import { DesignSystemMyBids } from "@/pages/DesignSystemMyBids";
+import { DesignSystemSeller } from "@/pages/DesignSystemSeller";
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { ConditionReport } from "@/components/ds/ConditionReport";
 import { CostBox } from "@/components/ds/CostBox";
@@ -721,6 +722,18 @@ export default function DesignSystem() {
         </p>
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemAccount />
+        </div>
+      </section>
+
+      <section aria-labelledby="ds-seller" className="space-y-4">
+        <SectionHeader id="ds-seller" title="Seller page" />
+        <p className="text-sm text-muted-foreground">
+          The real public seller page, rendered with fixture data (no backend):
+          one frame per state of <code>profile-r2</code>. Switch the theme above
+          for the dark frames.
+        </p>
+        <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
+          <DesignSystemSeller />
         </div>
       </section>
 

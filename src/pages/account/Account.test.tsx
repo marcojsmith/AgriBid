@@ -190,7 +190,7 @@ describe("Account", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /View my public page/ })
-    ).toHaveAttribute("href", "/profile/user_1");
+    ).toHaveAttribute("href", "/sellers/naidoo-landbou");
     expect(screen.getByText("You can bid")).toBeInTheDocument();
     expect(screen.getByText(/Credited to Lot 1 JCB 3CX/)).toBeInTheDocument();
     expect(screen.getByText("On · 3 alerts")).toBeInTheDocument();
@@ -262,15 +262,16 @@ describe("Account", () => {
     vi.unstubAllGlobals();
   });
 
-  it("links the public page to a route that exists today", () => {
+  it("links the public page to the slug route that exists", () => {
     seed();
     renderPage();
     const href =
       screen
         .getByRole("link", { name: /View my public page/ })
         .getAttribute("href") ?? "";
-    // App.test.tsx renders /profile/:userId; /sellers/:slug arrives with M6.
-    expect(matchPath("/profile/:userId", href)).not.toBeNull();
+    // App.test.tsx renders /sellers/:slug.
+    expect(matchPath("/sellers/:slug", href)).not.toBeNull();
+    expect(href).not.toContain("user_1");
   });
 
   it("hides the public page link when there is no slug", () => {

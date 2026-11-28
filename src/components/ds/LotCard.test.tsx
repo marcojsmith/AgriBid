@@ -14,6 +14,15 @@ const LOT: LotCardLot = {
 };
 
 describe("LotCard", () => {
+  it("reserves two title lines by default and none with tightTitle", () => {
+    const { rerender } = render(<LotCard lot={LOT} state="open" price={1} />);
+    expect(screen.getByRole("heading", { level: 3 })).toHaveClass("min-h-10");
+    rerender(<LotCard lot={LOT} state="open" price={1} tightTitle />);
+    expect(screen.getByRole("heading", { level: 3 })).not.toHaveClass(
+      "min-h-10"
+    );
+  });
+
   it("shows an open lot: opening bid, reserve applies, watchers and a heart", () => {
     const onToggleWatch = vi.fn();
     render(
