@@ -26,11 +26,16 @@ export interface SellerCurrentLot {
   images: { front?: string; additional: string[] };
 }
 
-/** The main sale of a seller's current lots. */
+/** One sale holding some of the seller's current lots. */
 export interface SellerCurrentSale {
   auctionId: string;
   title: string;
+  /** Effective end (extended by late bids). */
   endTime: number;
+  /** The seller's lots in this sale; exact unless `capped`. */
+  lotCount: number;
+  /** True when lots were left out, so `lotCount` may be low. */
+  capped: boolean;
 }
 
 /** What a `LotCard` needs for one of the seller's current lots. */
@@ -120,19 +125,27 @@ export function currentLotCard(
 }
 
 /**
- * Where "View all N lots" goes: the sale page when every lot is in the main
- * sale, otherwise it expands the list on the page.
+ * The text of a sale's link to its page: "View all 3 lots", or "See the sale"
+ * when lots were left out and the count may be low.
  *
- * @param sale - The main sale, or null
- * @param lots - The seller's current lots
- * @returns A link to the sale, or "expand"
+ * @param sale - The sale
+ * @returns The link text
  */
-export function viewAllTarget(
-  sale: SellerCurrentSale | null,
-  lots: readonly SellerCurrentLot[]
-): { kind: "sale"; href: string } | { kind: "expand" } {
-  if (sale && lots.every((lot) => lot.auctionId === sale.auctionId)) {
-    return { kind: "sale", href: `/auctions/${sale.auctionId}` };
-  }
-  return { kind: "expand" };
+export function saleLinkLabel(sale: SellerCurrentSale): string {
+  if (sale.capped) return "See the sale";
+  return `View all ${String(sale.lotCount)} ${sale.lotCount === 1 ? "lot" : "lots"}`;
+}
+
+/**
+ * The seller's lots of one sale, as they came (sale order, then lot number).
+ *
+ * @param lots - All the current lots
+ * @param auctionId - The sale
+ * @returns The lots of that sale
+ */
+export function lotsOfSale(
+  lots: readonly SellerCurrentLot[],
+  auctionId: string
+): SellerCurrentLot[] {
+  return lots.filter((lot) => lot.auctionId === auctionId);
 }

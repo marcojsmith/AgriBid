@@ -16,7 +16,7 @@ import { showToast } from "@/components/ds/showToast";
 import { ReportSellerSheet } from "@/components/seller/ReportSellerSheet";
 import {
   AboutSection,
-  CurrentSaleSection,
+  CurrentSalesSection,
   ReviewsSection,
   SellerHeader,
   SellerPageSkeleton,
@@ -201,9 +201,9 @@ function SellerPageBody({ slug }: { slug: string }) {
             <SellerPageSkeleton />
           ) : hasCurrent ? (
             <>
-              <CurrentSaleSection
+              <CurrentSalesSection
                 lots={currentLots}
-                sale={lots.currentSale}
+                sales={lots.currentSales}
                 now={now}
                 watchedIds={watchedSet}
                 onToggleWatch={(id) => {

@@ -13,7 +13,8 @@ import {
   placeLine,
   soldLine,
   statsLine,
-  viewAllTarget,
+  lotsOfSale,
+  saleLinkLabel,
   type SellerCurrentLot,
   type SellerCurrentSale,
 } from "@/lib/sellerPage";
@@ -91,95 +92,119 @@ export function SellerHeader({
   );
 }
 
-interface CurrentSaleProps {
+interface CurrentSalesProps {
   lots: readonly SellerCurrentLot[];
-  sale: SellerCurrentSale | null;
+  sales: readonly SellerCurrentSale[];
   now: number;
   watchedIds: ReadonlySet<string>;
   onToggleWatch: (lotId: string) => void;
 }
 
 /**
- * "In the current sale": the sale name and closing time, the lots as cards,
- * then "View all N lots" (the sale page, or inline when the lots are in
- * several sales).
+ * "In the current sale" (or "In current sales" with more than one): one block
+ * per sale, soonest end first, each with its own line (title, "Closes in ...",
+ * date), its lot cards, and its own link to that sale ("View all N lots", or
+ * "See the sale" when the count may be low).
  *
  * @param props - Component props
- * @param props.lots - The seller's current lots
- * @param props.sale - The main sale
+ * @param props.lots - The seller's current lots, in sale order
+ * @param props.sales - The sales those lots are in
  * @param props.now - The clock (ms)
  * @param props.watchedIds - Ids of watched lots
  * @param props.onToggleWatch - Toggles a lot's heart
  * @returns The section
  */
-export function CurrentSaleSection({
+export function CurrentSalesSection({
   lots,
-  sale,
+  sales,
   now,
   watchedIds,
   onToggleWatch,
-}: CurrentSaleProps) {
-  const [expanded, setExpanded] = useState(false);
-  const target = viewAllTarget(sale, lots);
-  const shown = expanded ? lots : lots.slice(0, PREVIEW_LOTS);
-  const linkClass =
-    "mt-6 inline-flex min-h-11 items-center gap-1 text-base font-semibold";
-  const label = `View all ${String(lots.length)} lots`;
-  // The extended end of any lot counts: the sale line must not say "Closed"
-  // while a lot is still open.
-  const saleEnd = sale
-    ? Math.max(sale.endTime, ...lots.map((lot) => lot.extendedEndTime ?? 0))
-    : 0;
+}: CurrentSalesProps) {
+  const many = sales.length > 1;
   return (
     <section aria-labelledby="seller-current">
-      <SectionHeader id="seller-current" title="In the current sale" />
-      {sale ? (
-        <p className="mt-1 mb-4 text-sm text-muted-foreground">
-          {sale.title} · {formatClosesIn(saleEnd - now)} ·{" "}
-          {formatSastDate(saleEnd)}
-        </p>
-      ) : (
-        <div className="mb-4" />
-      )}
+      <SectionHeader
+        id="seller-current"
+        title={many ? "In current sales" : "In the current sale"}
+      />
+      <div className="mt-1 space-y-8">
+        {sales.map((sale) => (
+          <SaleBlock
+            key={sale.auctionId}
+            sale={sale}
+            lots={lotsOfSale(lots, sale.auctionId)}
+            now={now}
+            watchedIds={watchedIds}
+            onToggleWatch={onToggleWatch}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+interface SaleBlockProps {
+  sale: SellerCurrentSale;
+  lots: readonly SellerCurrentLot[];
+  now: number;
+  watchedIds: ReadonlySet<string>;
+  onToggleWatch: (lotId: string) => void;
+}
+
+/**
+ * One sale of the seller: its line, its cards (the first four, two on phones)
+ * and its link.
+ *
+ * @param props - Component props
+ * @param props.sale - The sale
+ * @param props.lots - The seller's lots in it
+ * @param props.now - The clock (ms)
+ * @param props.watchedIds - Ids of watched lots
+ * @param props.onToggleWatch - Toggles a lot's heart
+ * @returns The block
+ */
+function SaleBlock({
+  sale,
+  lots,
+  now,
+  watchedIds,
+  onToggleWatch,
+}: SaleBlockProps) {
+  return (
+    <div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {sale.title} · {formatClosesIn(sale.endTime - now)} ·{" "}
+        {formatSastDate(sale.endTime)}
+      </p>
       <ul className="grid grid-cols-2 gap-x-3 gap-y-6 lg:gap-x-5">
-        {shown.map((lot, index) => {
-          const card = currentLotCard(lot, now);
-          return (
-            <li
-              key={lot._id}
-              className={cn("flex", index >= 2 && !expanded && "max-md:hidden")}
-            >
-              <LotCard
-                {...card}
-                className="w-full"
-                tightTitle
-                watching={watchedIds.has(lot._id)}
-                onToggleWatch={() => {
-                  onToggleWatch(lot._id);
-                }}
-              />
-            </li>
-          );
-        })}
+        {lots.slice(0, PREVIEW_LOTS).map((lot, index) => (
+          <li
+            key={lot._id}
+            className={cn("flex", index >= 2 && "max-md:hidden")}
+          >
+            <LotCard
+              {...currentLotCard(lot, now)}
+              className="w-full"
+              tightTitle
+              watching={watchedIds.has(lot._id)}
+              onToggleWatch={() => {
+                onToggleWatch(lot._id);
+              }}
+            />
+          </li>
+        ))}
       </ul>
-      {lots.length < 2 ? null : target.kind === "sale" ? (
-        <Link to={target.href} className={linkClass}>
-          {label}
+      {sale.lotCount < 2 && !sale.capped ? null : (
+        <Link
+          to={`/auctions/${sale.auctionId}`}
+          className="mt-6 inline-flex min-h-11 items-center gap-1 text-base font-semibold"
+        >
+          {saleLinkLabel(sale)}
           <ChevronRight aria-hidden="true" className="size-4" />
         </Link>
-      ) : !expanded && lots.length > 2 ? (
-        <button
-          type="button"
-          className={cn(linkClass, lots.length <= PREVIEW_LOTS && "md:hidden")}
-          onClick={() => {
-            setExpanded(true);
-          }}
-        >
-          {label}
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </button>
-      ) : null}
-    </section>
+      )}
+    </div>
   );
 }
 
