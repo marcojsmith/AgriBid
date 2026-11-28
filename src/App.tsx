@@ -56,8 +56,8 @@ const LegalPage = lazy(() => import("./pages/LegalPage"));
 const AdminLegal = lazy(() => import("./pages/admin/AdminLegal"));
 const Login = lazy(() => import("./pages/Login"));
 const SignUp = lazy(() => import("./pages/SignUp"));
-const Profile = lazy(() => import("./pages/Profile"));
-const SellerListings = lazy(() => import("./pages/SellerListings"));
+const SellerPage = lazy(() => import("./pages/SellerPage"));
+const SellerRedirect = lazy(() => import("./pages/SellerRedirect"));
 const MyBids = lazy(() => import("./pages/dashboard/MyBids"));
 const MyListings = lazy(() => import("./pages/dashboard/MyListings"));
 const RegisterIndex = lazy(() => import("./pages/register/RegisterIndex"));
@@ -158,9 +158,9 @@ function registerRoute(page: ReactElement): ReactElement {
  * - "/login" → Login
  * - "/sign-up" → SignUp
  * - "/auction/:id" → AuctionDetail
- * - "/profile/:userId" → Profile
- * - "/sellers/:userId/listings" → SellerListings (active auctions)
- * - "/sellers/:userId/listings/sold" → SellerListings (past sales)
+ * - "/sellers/:slug" → SellerPage (public seller page, addressed by name slug)
+ * - "/profile/:userId", "/sellers/:userId/listings", "/sellers/:userId/listings/sold"
+ *   → SellerRedirect (replace-redirects to "/sellers/:slug"; no user id stays in a public URL)
  * - "/sell" → Sell
  * - "/faq" → FAQ
  * - "/terms", "/privacy", "/paia" → LegalPage (published admin-edited markdown)
@@ -205,16 +205,20 @@ function App() {
               element={withBoundary(<AuctionDetail />)}
             />
             <Route
+              path="/sellers/:slug"
+              element={withBoundary(<SellerPage />)}
+            />
+            <Route
               path="/profile/:userId"
-              element={withBoundary(<Profile />)}
+              element={withBoundary(<SellerRedirect />)}
             />
             <Route
               path="/sellers/:userId/listings"
-              element={withBoundary(<SellerListings status="active" />)}
+              element={withBoundary(<SellerRedirect />)}
             />
             <Route
               path="/sellers/:userId/listings/sold"
-              element={withBoundary(<SellerListings status="sold" />)}
+              element={withBoundary(<SellerRedirect />)}
             />
             <Route path="/sell" element={withBoundary(<Sell />)} />
             <Route path="/faq" element={<FAQ />} />

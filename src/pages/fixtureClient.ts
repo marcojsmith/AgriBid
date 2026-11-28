@@ -44,7 +44,13 @@ export function fixtureClient(answers: Answers): ConvexReactClient {
       journal: () => undefined,
     }),
     mutation: () => Promise.resolve(null),
-    setAuth: () => undefined,
+    // Reports signed in at once, so `useConvexAuth` is not left loading.
+    setAuth: (
+      _fetchToken: unknown,
+      onChange?: (isAuthenticated: boolean) => void
+    ) => {
+      onChange?.(true);
+    },
     clearAuth: () => undefined,
   };
   return client as unknown as ConvexReactClient;

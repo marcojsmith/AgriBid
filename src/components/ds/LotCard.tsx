@@ -53,6 +53,12 @@ interface LotCardProps {
   alwaysShowWatch?: boolean;
   /** Toggles the watch heart. The heart is hidden without it. */
   onToggleWatch?: () => void;
+  /**
+   * Let the title take only the lines it needs instead of reserving two, so a
+   * one-line title sits directly above its details (the seller page, where
+   * cards in a row need no shared title height).
+   */
+  tightTitle?: boolean;
   className?: string;
 }
 
@@ -94,6 +100,7 @@ function groupDigits(n: number): string {
  * @param props.watching - Whether the viewer watches the lot
  * @param props.alwaysShowWatch - Show the heart on closed lots too
  * @param props.onToggleWatch - Toggles the heart
+ * @param props.tightTitle - Do not reserve two title lines
  * @param props.className - Extra classes merged onto the root element
  * @returns The lot card
  */
@@ -107,6 +114,7 @@ export function LotCard({
   watching = false,
   alwaysShowWatch = false,
   onToggleWatch,
+  tightTitle = false,
   className,
 }: LotCardProps) {
   const isOpen = state === "open" || state === "current-bid";
@@ -146,7 +154,12 @@ export function LotCard({
         />
       ) : null}
       <div className="flex flex-1 flex-col">
-        <h3 className="mt-2.5 mb-[3px] line-clamp-2 min-h-10 font-display text-base leading-tight font-semibold lg:mt-3.5 lg:min-h-0 lg:line-clamp-1 lg:text-[19px]">
+        <h3
+          className={cn(
+            "mt-2.5 mb-[3px] line-clamp-2 font-display text-base leading-tight font-semibold lg:mt-3.5 lg:line-clamp-1 lg:text-[19px]",
+            !tightTitle && "min-h-10 lg:min-h-0"
+          )}
+        >
           <a href={lot.href} className="after:absolute after:inset-0">
             {lot.title}
           </a>

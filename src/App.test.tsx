@@ -55,7 +55,8 @@ vi.mock("./pages/admin/AdminErrorReports", () =>
 vi.mock("./pages/admin/AdminErrorReportingSettings", () =>
   mockPage("admin-error-reporting-settings")
 );
-vi.mock("./pages/Profile", () => mockPage("profile"));
+vi.mock("./pages/SellerPage", () => mockPage("seller-page"));
+vi.mock("./pages/SellerRedirect", () => mockPage("seller-redirect"));
 vi.mock("./pages/dashboard/MyBids", () => mockPage("my-bids"));
 vi.mock("./pages/dashboard/MyListings", () => mockPage("my-listings"));
 vi.mock("./pages/register/RegisterIndex", () => mockPage("register-index"));
@@ -85,7 +86,6 @@ vi.mock("./pages/AuctionContainerDetail", () =>
   mockPage("auction-container-detail")
 );
 vi.mock("./pages/FAQ", () => mockPage("faq"));
-vi.mock("./pages/SellerListings", () => mockPage("seller-listings"));
 vi.mock("./pages/Messages", () => mockPage("messages"));
 vi.mock("./pages/account/Account", () => mockPage("account"));
 vi.mock("./pages/account/SellerDetails", () => mockPage("account-seller"));
@@ -358,23 +358,21 @@ describe("App Routing", () => {
     expect(await screen.findByTestId("faq-page")).toBeInTheDocument();
   });
 
-  it("renders Profile for /profile/:userId", async () => {
-    renderApp("/profile/user123");
-    expect(await screen.findByTestId("profile-page")).toBeInTheDocument();
+  it("renders the seller page for /sellers/:slug", async () => {
+    renderApp("/sellers/wolmaransstad-boerdery");
+    expect(await screen.findByTestId("seller-page-page")).toBeInTheDocument();
   });
 
-  it("renders SellerListings for /sellers/:userId/listings", async () => {
-    renderApp("/sellers/user123/listings");
+  it.each([
+    "/profile/user123",
+    "/sellers/user123/listings",
+    "/sellers/user123/listings/sold",
+  ])("redirects the old %s URL to the seller page", async (path) => {
+    renderApp(path);
     expect(
-      await screen.findByTestId("seller-listings-page")
+      await screen.findByTestId("seller-redirect-page")
     ).toBeInTheDocument();
-  });
-
-  it("renders SellerListings for /sellers/:userId/listings/sold", async () => {
-    renderApp("/sellers/user123/listings/sold");
-    expect(
-      await screen.findByTestId("seller-listings-page")
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId("seller-page-page")).toBeNull();
   });
 
   it("renders the Messages inbox for /messages", async () => {

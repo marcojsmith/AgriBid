@@ -50,3 +50,30 @@ export function formatSastDay(timestamp: number): string {
   const month = MONTHS[d.getUTCMonth()] ?? "";
   return `${String(d.getUTCDate())} ${month} ${String(d.getUTCFullYear())}`;
 }
+
+/**
+ * Formats a timestamp as a short South African day with no time: `Tue 27 Oct`.
+ *
+ * @param timestamp - Milliseconds since the Unix epoch
+ * @returns The formatted string, or an empty string for a non-finite input
+ */
+export function formatSastWeekday(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return "";
+  const d = new Date(timestamp + SAST_OFFSET_MS);
+  const weekday = WEEKDAYS[d.getUTCDay()] ?? "";
+  const month = MONTHS[d.getUTCMonth()] ?? "";
+  return `${weekday} ${String(d.getUTCDate())} ${month}`;
+}
+
+/**
+ * Formats a timestamp as a short South African month and year: `Nov 2025`.
+ *
+ * @param timestamp - Milliseconds since the Unix epoch
+ * @returns The formatted string, or an empty string for a non-finite input
+ */
+export function formatSastMonthYear(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return "";
+  const d = new Date(timestamp + SAST_OFFSET_MS);
+  const month = MONTHS[d.getUTCMonth()] ?? "";
+  return `${month} ${String(d.getUTCFullYear())}`;
+}
