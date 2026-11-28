@@ -25,6 +25,7 @@ import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
 import { decryptPII, encryptPII } from "./lib/encryption";
 import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
+import { formatNotificationRand, notifyAdmins } from "./lib/notify";
 import { publicNameForProfile } from "./lib/sellerSlugs";
 
 const paymentStatusValidator = v.union(
@@ -200,6 +201,13 @@ export const claimLotPaid = mutation({
       type: "payment_claimed",
       description: `Marked ${payment.reference} as paid`,
       relatedId: payment.lotId,
+    });
+    // Confirming is a manual admin step: tell the admins there is one to check.
+    await notifyAdmins(ctx, {
+      type: "info",
+      title: "Payment claimed",
+      message: `${payment.reference} (${formatNotificationRand(payment.amountDue)}) was marked as paid.`,
+      link: "/admin/payments",
     });
     return { success: true };
   },
