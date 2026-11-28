@@ -417,6 +417,10 @@ describe("SellerPage reviews", () => {
     ];
     renderPage();
     expect(screen.queryByRole("button", { name: "Show all 3" })).toBeNull();
+    const rows = within(
+      screen.getByRole("region", { name: "Reviews" })
+    ).getAllByRole("listitem");
+    expect(rows.at(-1)).toHaveClass("last:border-b-0");
     expect(screen.getByText("Seller replied: Thanks!")).toBeInTheDocument();
   });
 });

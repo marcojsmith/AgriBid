@@ -317,7 +317,11 @@ export function ReviewsSection({
         {reviews.map((review) => (
           <li
             key={`${String(review.createdAt)}-${review.reviewerFirstName}`}
-            className="border-b border-border py-3"
+            className={cn(
+              "border-b border-border py-3",
+              // No trailing rule when About's own divider follows directly.
+              !onShowAll && "last:border-b-0"
+            )}
           >
             <p className="flex items-baseline gap-2">
               <span className="font-semibold">{review.reviewerFirstName}</span>
