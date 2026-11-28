@@ -9,6 +9,7 @@ describe("DesignSystemSeller", () => {
     for (const id of [
       "seller",
       "seller-reviews",
+      "seller-two-sales",
       "seller-private",
       "seller-own",
       "seller-report",
@@ -32,6 +33,6 @@ describe("DesignSystemSeller", () => {
     });
     expect(
       screen.getAllByRole("button", { name: "Report this seller" }).length
-    ).toBe(3);
+    ).toBe(4);
   }, 30_000);
 });

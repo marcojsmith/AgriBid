@@ -122,11 +122,15 @@ function buildFrames(now: number): Frame[] {
       currentLot(2, "John Deere 8335R", 2013, 9500, 600_000, "#3d7a3a", now),
       currentLot(12, "Hydraulic Disc Harrow", 2018, 0, 17_000, "#a33a2a", now),
     ],
-    currentSale: {
-      auctionId: "sale1",
-      title: "Year End Commercial & Agricultural Auction",
-      endTime: now + 51 * HOUR,
-    },
+    currentSales: [
+      {
+        auctionId: "sale1",
+        title: "Year End Commercial & Agricultural Auction",
+        endTime: now + 51 * HOUR,
+        lotCount: 3,
+        capped: false,
+      },
+    ],
     sold,
     soldTotal: 12,
   };
@@ -175,6 +179,55 @@ function buildFrames(now: number): Frame[] {
       },
     },
     {
+      id: "seller-two-sales",
+      label: "Seller: lots in two sales, one block per sale",
+      answers: {
+        ...base,
+        [nameOf(api.sellers.getSellerPageLots)]: {
+          ...lots,
+          current: [
+            ...lots.current,
+            {
+              ...currentLot(
+                7,
+                "Massey Ferguson 7726",
+                2018,
+                3200,
+                850_000,
+                "#8a2d2d",
+                now
+              ),
+              auctionId: "sale2",
+              auctionEndTime: now + 75 * HOUR,
+            },
+            {
+              ...currentLot(
+                8,
+                "Case IH Puma 185",
+                2015,
+                6100,
+                620_000,
+                "#a33a2a",
+                now
+              ),
+              auctionId: "sale2",
+              auctionEndTime: now + 75 * HOUR,
+            },
+          ],
+          currentSales: [
+            ...lots.currentSales,
+            {
+              auctionId: "sale2",
+              title: "Autumn Machinery Auction",
+              endTime: now + 75 * HOUR,
+              lotCount: 24,
+              capped: true,
+            },
+          ],
+        },
+      },
+    },
+    {
       id: "seller-private",
       label: "Seller: private seller, no lots in a sale",
       answers: {
@@ -191,7 +244,7 @@ function buildFrames(now: number): Frame[] {
         }),
         [nameOf(api.sellers.getSellerPageLots)]: {
           current: [],
-          currentSale: null,
+          currentSales: [],
           sold: sold.slice(2),
           soldTotal: 3,
         },

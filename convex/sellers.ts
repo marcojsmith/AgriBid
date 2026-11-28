@@ -53,26 +53,17 @@ function nonEmpty(value: string | undefined): string | null {
 }
 
 /**
- * The most common province across lots, or null when none carries one.
+ * The province all the lots share, or null when they differ, when any lot has
+ * none, or when there are no lots. A seller who sells in several provinces has
+ * no single province, so none is shown.
  *
- * @param lots - Lots to tally
- * @returns The province key with the most lots
+ * @param lots - Lots to compare
+ * @returns The shared province key, or null
  */
-function commonProvince(lots: Doc<"lots">[]): Province | null {
-  const tally = new Map<Province, number>();
-  for (const lot of lots) {
-    if (lot.province)
-      tally.set(lot.province, (tally.get(lot.province) ?? 0) + 1);
-  }
-  let best: Province | null = null;
-  let bestCount = 0;
-  for (const [province, count] of tally) {
-    if (count > bestCount) {
-      best = province;
-      bestCount = count;
-    }
-  }
-  return best;
+function sharedProvince(lots: Doc<"lots">[]): Province | null {
+  const province = lots.find(() => true)?.province;
+  if (!province) return null;
+  return lots.every((lot) => lot.province === province) ? province : null;
 }
 
 const sellerPageValidator = v.union(
@@ -136,7 +127,7 @@ export const getSellerPage = query({
         publicName: profile.publicName ?? slug,
         slug,
         location: nonEmpty(profile.location),
-        province: commonProvince(publicLots),
+        province: sharedProvince(publicLots),
         vatKind:
           profile.vatRegistered === true
             ? ("vat" as const)
@@ -164,13 +155,17 @@ export const getSellerPageLots = query({
   args: { slug: v.string() },
   returns: v.object({
     current: v.array(LotSummaryValidator),
-    currentSale: v.union(
+    currentSales: v.array(
       v.object({
         auctionId: v.id("auctions"),
         title: v.string(),
+        /** Effective end (extended by late bids), soonest sale first. */
         endTime: v.number(),
-      }),
-      v.null()
+        /** The seller's lots in this sale; exact unless `capped`. */
+        lotCount: v.number(),
+        /** True when lots were left out, so `lotCount` may be low. */
+        capped: v.boolean(),
+      })
     ),
     sold: v.array(
       v.object({
@@ -186,11 +181,11 @@ export const getSellerPageLots = query({
   handler: async (ctx, args) => {
     const resolved = await resolveSlug(ctx, args.slug);
     if (!resolved) {
-      return { current: [], currentSale: null, sold: [], soldTotal: 0 };
+      return { current: [], currentSales: [], sold: [], soldTotal: 0 };
     }
     const sellerId = resolved.profile.userId;
 
-    const [{ lots, mainSale }, soldLots, soldCount] = await Promise.all([
+    const [{ lots, sales }, soldLots, soldCount] = await Promise.all([
       currentLots(ctx, sellerId),
       ctx.db
         .query("lots")
@@ -235,13 +230,13 @@ export const getSellerPageLots = query({
 
     return {
       current,
-      currentSale: mainSale
-        ? {
-            auctionId: mainSale._id,
-            title: mainSale.title,
-            endTime: mainSale.endTime,
-          }
-        : null,
+      currentSales: sales.map((sale) => ({
+        auctionId: sale.auction._id,
+        title: sale.auction.title,
+        endTime: sale.endTime,
+        lotCount: sale.lotCount,
+        capped: sale.capped,
+      })),
       sold,
       soldTotal: Math.min(soldCount, SOLD_COUNT_CAP),
     };

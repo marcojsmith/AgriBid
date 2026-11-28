@@ -6,7 +6,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 
-/** Lots in the current sale shown on the page. */
+/** Lots shown per sale on the page. */
 const CURRENT_LOTS_CAP = 24;
 /** Assigned lots read before filtering to published sales. */
 const ASSIGNED_READ_CAP = 100;
@@ -71,20 +71,38 @@ export async function recentPublicLots(
     .slice(0, take);
 }
 
+/** One published sale holding some of a seller's current lots. */
+export interface CurrentSale {
+  auction: Doc<"auctions">;
+  /** The sale's effective end: the latest of its end and any lot's extended end. */
+  endTime: number;
+  /** The seller's lots in this sale. Exact unless `capped`. */
+  lotCount: number;
+  /** True when lots were left out (per-sale cap or the read cap), so `lotCount` may be low. */
+  capped: boolean;
+}
+
 /**
- * The seller's lots in published sales, grouped by the sale holding most of them.
+ * The seller's lots in published sales, grouped by sale. Sales come soonest
+ * end first; each sale's lots are by lot number and capped at
+ * {@link CURRENT_LOTS_CAP}.
  *
  * @param ctx - Query context
  * @param sellerId - The seller's user id
- * @returns Up to {@link CURRENT_LOTS_CAP} lots by lot number, and the main sale
+ * @returns The lots (sale order, then lot number) and one entry per sale
  */
-export async function currentLots(ctx: QueryCtx, sellerId: string) {
+export async function currentLots(
+  ctx: QueryCtx,
+  sellerId: string
+): Promise<{ lots: Doc<"lots">[]; sales: CurrentSale[] }> {
   const assigned = await ctx.db
     .query("lots")
     .withIndex("by_seller_status", (q) =>
       q.eq("sellerId", sellerId).eq("status", "assigned")
     )
     .take(ASSIGNED_READ_CAP);
+  // The read was cut short: some lots are not seen, so no count is exact.
+  const readCapHit = assigned.length >= ASSIGNED_READ_CAP;
 
   const auctionIds = [
     ...new Set(
@@ -98,36 +116,48 @@ export async function currentLots(ctx: QueryCtx, sellerId: string) {
     if (auction?.status === "published") auctions.set(auction._id, auction);
   }
 
-  const visible = assigned
-    .filter(
-      (lot) =>
-        lot.hiddenByFlags !== true &&
-        lot.auctionId !== undefined &&
-        auctions.has(lot.auctionId)
-    )
-    .sort(
+  const bySale = new Map<Id<"auctions">, Doc<"lots">[]>();
+  for (const lot of assigned) {
+    if (
+      lot.hiddenByFlags === true ||
+      lot.auctionId === undefined ||
+      !auctions.has(lot.auctionId)
+    ) {
+      continue;
+    }
+    bySale.set(lot.auctionId, [...(bySale.get(lot.auctionId) ?? []), lot]);
+  }
+
+  const sales: CurrentSale[] = [];
+  const lots: Doc<"lots">[] = [];
+  for (const [auctionId, saleLots] of bySale) {
+    const auction = auctions.get(auctionId);
+    if (!auction) continue;
+    const sorted = [...saleLots].sort(
       (a, b) =>
         (a.lotNumber ?? Number.MAX_SAFE_INTEGER) -
         (b.lotNumber ?? Number.MAX_SAFE_INTEGER)
     );
-
-  const perSale = new Map<Id<"auctions">, number>();
-  for (const lot of visible) {
-    if (lot.auctionId) {
-      perSale.set(lot.auctionId, (perSale.get(lot.auctionId) ?? 0) + 1);
-    }
+    const shown = sorted.slice(0, CURRENT_LOTS_CAP);
+    sales.push({
+      auction,
+      endTime: Math.max(
+        auction.endTime,
+        ...saleLots.map((lot) => lot.extendedEndTime ?? 0)
+      ),
+      lotCount: sorted.length,
+      capped: readCapHit || sorted.length > shown.length,
+    });
+    lots.push(...shown);
   }
-  let mainSale: Doc<"auctions"> | null = null;
-  let mainCount = 0;
-  for (const [auctionId, count] of perSale) {
-    const auction = auctions.get(auctionId);
-    if (auction && count > mainCount) {
-      mainSale = auction;
-      mainCount = count;
-    }
-  }
-
-  return { lots: visible.slice(0, CURRENT_LOTS_CAP), mainSale };
+  sales.sort((a, b) => a.endTime - b.endTime);
+  const order = new Map(sales.map((sale, i) => [sale.auction._id, i]));
+  lots.sort(
+    (a, b) =>
+      (order.get(a.auctionId as Id<"auctions">) ?? 0) -
+      (order.get(b.auctionId as Id<"auctions">) ?? 0)
+  );
+  return { lots, sales };
 }
 
 /**

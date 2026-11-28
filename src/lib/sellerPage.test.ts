@@ -5,7 +5,8 @@ import {
   placeLine,
   soldLine,
   statsLine,
-  viewAllTarget,
+  lotsOfSale,
+  saleLinkLabel,
   type SellerCurrentLot,
 } from "./sellerPage";
 
@@ -132,23 +133,32 @@ describe("currentLotCard", () => {
   });
 });
 
-describe("viewAllTarget", () => {
-  const sale = { auctionId: "sale1", title: "Sale", endTime: NOW + HOUR };
+describe("saleLinkLabel", () => {
+  const sale = {
+    auctionId: "sale1",
+    title: "Sale",
+    endTime: NOW + HOUR,
+    lotCount: 3,
+    capped: false,
+  };
 
-  it("links to the sale when every lot is in it", () => {
-    expect(viewAllTarget(sale, [lot(), lot({ _id: "lot2" })])).toEqual({
-      kind: "sale",
-      href: "/auctions/sale1",
-    });
+  it("counts the lots", () => {
+    expect(saleLinkLabel(sale)).toBe("View all 3 lots");
+    expect(saleLinkLabel({ ...sale, lotCount: 1 })).toBe("View all 1 lot");
   });
 
-  it("expands inline when the lots are in several sales", () => {
-    expect(
-      viewAllTarget(sale, [lot(), lot({ _id: "lot2", auctionId: "sale2" })])
-    ).toEqual({ kind: "expand" });
+  it("drops the count when the sale was capped", () => {
+    expect(saleLinkLabel({ ...sale, capped: true })).toBe("See the sale");
   });
+});
 
-  it("expands inline when there is no main sale", () => {
-    expect(viewAllTarget(null, [lot()])).toEqual({ kind: "expand" });
+describe("lotsOfSale", () => {
+  it("keeps the lots of one sale in order", () => {
+    const lots = [
+      lot({ _id: "a", auctionId: "s1" }),
+      lot({ _id: "b", auctionId: "s2" }),
+      lot({ _id: "c", auctionId: "s1" }),
+    ];
+    expect(lotsOfSale(lots, "s1").map((l) => l._id)).toEqual(["a", "c"]);
   });
 });

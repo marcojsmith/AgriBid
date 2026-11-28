@@ -266,7 +266,7 @@ describe("getSellerPage", () => {
         publicName: "Nkosi Boerdery",
         slug: "nkosi-boerdery",
         location: "Wolmaransstad",
-        province: "north_west",
+        province: null,
         vatKind: "vat",
         soldCount: 1,
         memberSince: NOW - 100 * HOUR,
@@ -276,6 +276,34 @@ describe("getSellerPage", () => {
       },
     });
     expectNoPrivateData(result);
+  });
+
+  it("shows a province only when every recent public lot shares it", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const auctionId = await addSale(t);
+    await addLot(t, { auctionId, province: "gauteng" });
+    await addLot(t, { status: "sold", province: "gauteng" });
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { province: "gauteng" },
+    });
+
+    // One lot elsewhere, or one lot with no province, and no province is shown.
+    await addLot(t, { auctionId, province: "western_cape" });
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { province: null },
+    });
+  });
+
+  it("shows no province when a recent public lot has none", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const auctionId = await addSale(t);
+    await addLot(t, { auctionId, province: "gauteng" });
+    await addLot(t, { status: "sold" });
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { province: null },
+    });
   });
 
   it("shows Private seller unless the seller is VAT registered", async () => {
@@ -419,26 +447,30 @@ describe("getSellerPageLots", () => {
     expect(await t.query(api.sellers.getSellerPageLots, { slug: "x" })).toEqual(
       {
         current: [],
-        currentSale: null,
+        currentSales: [],
         sold: [],
         soldTotal: 0,
       }
     );
   });
 
-  it("lists current lots in published sales by lot number, with the main sale", async () => {
+  it("lists current lots per published sale, soonest sale first, by lot number", async () => {
     const t = makeContext();
     const slug = await addSeller(t);
-    const sale = await addSale(t, "Main Sale");
-    const small = await addSale(t, "Small Sale");
+    const later = await addSale(t, "Later Sale");
+    const sooner = await addSale(t, "Sooner Sale");
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", later, { endTime: NOW + 30 * HOUR });
+      await ctx.db.patch("auctions", sooner, { endTime: NOW + 5 * HOUR });
+    });
     const draftSale = await addSale(t, "Draft Sale", "draft");
-    await addLot(t, { auctionId: sale, lotNumber: 3, title: "Third" });
-    await addLot(t, { auctionId: sale, lotNumber: 1, title: "First" });
-    await addLot(t, { auctionId: sale, title: "No number" });
-    await addLot(t, { auctionId: small, lotNumber: 2, title: "Other sale" });
+    await addLot(t, { auctionId: later, lotNumber: 3, title: "Later 3" });
+    await addLot(t, { auctionId: later, lotNumber: 1, title: "Later 1" });
+    await addLot(t, { auctionId: later, title: "Later no number" });
+    await addLot(t, { auctionId: sooner, lotNumber: 2, title: "Sooner 2" });
     await addLot(t, { auctionId: draftSale, lotNumber: 1, title: "In draft" });
     await addLot(t, {
-      auctionId: sale,
+      auctionId: later,
       lotNumber: 9,
       title: "Hidden",
       hiddenByFlags: true,
@@ -448,30 +480,107 @@ describe("getSellerPageLots", () => {
     const result = await t.query(api.sellers.getSellerPageLots, { slug });
 
     expect(result.current.map((lot) => lot.title)).toEqual([
-      "First",
-      "Other sale",
-      "Third",
-      "No number",
+      "Sooner 2",
+      "Later 1",
+      "Later 3",
+      "Later no number",
     ]);
-    expect(result.currentSale).toEqual({
-      auctionId: sale,
-      title: "Main Sale",
-      endTime: NOW + 5 * HOUR,
-    });
+    expect(result.currentSales).toEqual([
+      {
+        auctionId: sooner,
+        title: "Sooner Sale",
+        endTime: NOW + 5 * HOUR,
+        lotCount: 1,
+        capped: false,
+      },
+      {
+        auctionId: later,
+        title: "Later Sale",
+        endTime: NOW + 30 * HOUR,
+        lotCount: 3,
+        capped: false,
+      },
+    ]);
     expectNoPrivateData(result);
     expect(JSON.stringify(result)).not.toContain("reservePrice");
   });
 
-  it("caps the current lots at 24", async () => {
+  it("returns one sale for a seller with lots in one sale", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const sale = await addSale(t, "Only Sale");
+    await addLot(t, { auctionId: sale, lotNumber: 1 });
+    await addLot(t, { auctionId: sale, lotNumber: 2 });
+    const result = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(result.currentSales).toHaveLength(1);
+    expect(result.currentSales[0]).toMatchObject({
+      auctionId: sale,
+      lotCount: 2,
+      capped: false,
+    });
+  });
+
+  it("uses the extended end time of a lot as the sale's end", async () => {
     const t = makeContext();
     const slug = await addSeller(t);
     const sale = await addSale(t);
+    await addLot(t, { auctionId: sale, lotNumber: 1 });
+    await addLot(t, {
+      auctionId: sale,
+      lotNumber: 2,
+      extendedEndTime: NOW + 9 * HOUR,
+    });
+    const result = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(result.currentSales[0].endTime).toBe(NOW + 9 * HOUR);
+  });
+
+  it("caps each sale's lots at 24 and flags the sale as capped", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const sale = await addSale(t);
+    const other = await addSale(t, "Other Sale");
     for (let i = 1; i <= 26; i++) {
       await addLot(t, { auctionId: sale, lotNumber: i });
     }
+    await addLot(t, { auctionId: other, lotNumber: 1 });
+    const result = await t.query(api.sellers.getSellerPageLots, { slug });
+    const inSale = result.current.filter((lot) => lot.auctionId === sale);
+    expect(inSale).toHaveLength(24);
+    expect(inSale[23].lotNumber).toBe(24);
+    const capped = result.currentSales.find((s) => s.auctionId === sale);
+    expect(capped).toMatchObject({ lotCount: 26, capped: true });
+    const small = result.currentSales.find((s) => s.auctionId === other);
+    expect(small).toMatchObject({ lotCount: 1, capped: false });
+  });
+
+  it("flags every sale as capped when the read of assigned lots hit its limit", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const sale = await addSale(t);
+    await t.run(async (ctx) => {
+      for (let i = 1; i <= 100; i++) {
+        await ctx.db.insert("lots", {
+          title: `Lot ${String(i)}`,
+          make: "John Deere",
+          model: "8R",
+          year: 2020,
+          operatingHours: 100,
+          location: "Free State",
+          reservePrice: 1000,
+          startingPrice: 500,
+          currentPrice: 800,
+          minIncrement: 10,
+          sellerId: SELLER,
+          images: { additional: [] },
+          status: "assigned",
+          auctionId: sale,
+          lotNumber: i,
+        });
+      }
+    });
     const result = await t.query(api.sellers.getSellerPageLots, { slug });
     expect(result.current).toHaveLength(24);
-    expect(result.current[23].lotNumber).toBe(24);
+    expect(result.currentSales[0]).toMatchObject({ capped: true });
   });
 
   it("lists sold lots newest first with price, date and photo", async () => {

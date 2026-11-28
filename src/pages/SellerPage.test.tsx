@@ -129,6 +129,8 @@ const sale = {
   auctionId: "sale1",
   title: "Year End Auction",
   endTime: NOW + 51 * HOUR,
+  lotCount: 3,
+  capped: false,
 };
 const soldRows = Array.from({ length: 5 }, (_, i) => ({
   lotId: `sold${String(i)}`,
@@ -154,7 +156,7 @@ function seed(over: { seller?: Record<string, unknown>; lots?: unknown } = {}) {
     api.sellers.getSellerPageLots,
     over.lots ?? {
       current: [lot(1), lot(2), lot(3)],
-      currentSale: sale,
+      currentSales: [sale],
       sold: soldRows,
       soldTotal: 12,
     }
@@ -273,26 +275,70 @@ describe("SellerPage content", () => {
     ).toHaveAttribute("href", "/auctions/sale1");
   });
 
-  it("expands inline when the lots are in several sales", () => {
+  it("groups lots by sale, each with its own line and link, soonest first", () => {
+    const second = {
+      auctionId: "sale2",
+      title: "Autumn Auction",
+      endTime: NOW + 75 * HOUR,
+      lotCount: 5,
+      capped: false,
+    };
     seed({
       lots: {
-        current: [lot(1), lot(2), lot(3, "sale2"), lot(4), lot(5)],
-        currentSale: sale,
+        current: [lot(1), lot(2), lot(3), lot(7, "sale2"), lot(8, "sale2")],
+        currentSales: [sale, second],
         sold: [],
         soldTotal: 0,
       },
     });
     renderPage();
-    expect(screen.getAllByRole("article")).toHaveLength(4);
-    fireEvent.click(screen.getByRole("button", { name: /View all 5 lots/ }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "In current sales" })
+    ).toBeInTheDocument();
+    const lines = screen.getAllByText(/Auction · Closes in/);
+    expect(lines.map((l) => l.textContent)).toEqual([
+      expect.stringContaining("Year End Auction · Closes in 2d"),
+      expect.stringContaining("Autumn Auction · Closes in 3d"),
+    ]);
+    expect(
+      screen.getByRole("link", { name: "View all 3 lots" })
+    ).toHaveAttribute("href", "/auctions/sale1");
+    expect(
+      screen.getByRole("link", { name: "View all 5 lots" })
+    ).toHaveAttribute("href", "/auctions/sale2");
+    // Each sale shows its own cards: 3 + 2.
     expect(screen.getAllByRole("article")).toHaveLength(5);
-    expect(screen.queryByRole("button", { name: /View all/ })).toBeNull();
+  });
+
+  it("uses 'In the current sale' for one sale", () => {
+    seed();
+    renderPage();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "In the current sale" })
+    ).toBeInTheDocument();
+  });
+
+  it("says 'See the sale' with no count when a sale was capped", () => {
+    seed({
+      lots: {
+        current: [lot(1), lot(2)],
+        currentSales: [{ ...sale, lotCount: 24, capped: true }],
+        sold: [],
+        soldTotal: 0,
+      },
+    });
+    renderPage();
+    expect(screen.getByRole("link", { name: "See the sale" })).toHaveAttribute(
+      "href",
+      "/auctions/sale1"
+    );
+    expect(screen.queryByText(/View all/)).toBeNull();
   });
 
   it("puts Sold first when nothing is in a sale", () => {
     seed({
       seller: { vatKind: "private", publicName: "Hennie V.", bio: null },
-      lots: { current: [], currentSale: null, sold: soldRows, soldTotal: 5 },
+      lots: { current: [], currentSales: [], sold: soldRows, soldTotal: 5 },
     });
     renderPage();
     const headings = screen
@@ -330,7 +376,7 @@ describe("SellerPage content", () => {
     seed({
       lots: {
         current: [lot(1)],
-        currentSale: sale,
+        currentSales: [{ ...sale, lotCount: 1 }],
         sold: [],
         soldTotal: 0,
       },
