@@ -10,7 +10,7 @@ import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin } from "../lib/auth";
-import { notifyPaymentConfirmed } from "../lib/lotPayments";
+import { DEPOSIT_CONFIRMER, notifyPaymentConfirmed } from "../lib/lotPayments";
 
 const statusValidator = v.union(
   v.literal("awaiting"),
@@ -34,6 +34,8 @@ const PaymentRowValidator = v.object({
   payBy: v.number(),
   paidClaimedAt: v.optional(v.number()),
   confirmedAt: v.optional(v.number()),
+  /** True when the buyer's registration deposit covered the payment in full. */
+  confirmedByDeposit: v.boolean(),
   createdAt: v.number(),
   updatedAt: v.number(),
 });
@@ -92,6 +94,7 @@ export const listLotPayments = query({
           payBy: payment.payBy,
           paidClaimedAt: payment.paidClaimedAt,
           confirmedAt: payment.confirmedAt,
+          confirmedByDeposit: payment.confirmedBy === DEPOSIT_CONFIRMER,
           createdAt: payment.createdAt,
           updatedAt: payment.updatedAt,
         };

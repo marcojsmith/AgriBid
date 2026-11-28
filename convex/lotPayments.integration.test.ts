@@ -774,6 +774,38 @@ describe("admin lot payments", () => {
     expect(claimed.page[0].reference).toMatch(/^AB-/);
   });
 
+  it("flags a payment the deposit confirmed, without exposing who confirmed", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const a = await insertLot(t, auctionId);
+    const b = await insertLot(t, auctionId, { lotNumber: 8 });
+    const byDeposit = await pay(t, a, 10_000);
+    const byAdmin = await pay(t, b, 10_000);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lotPayments", byDeposit._id, {
+        status: "confirmed",
+        confirmedAt: Date.now(),
+        confirmedBy: "deposit",
+      });
+      await ctx.db.patch("lotPayments", byAdmin._id, {
+        status: "confirmed",
+        confirmedAt: Date.now(),
+        confirmedBy: ADMIN,
+      });
+    });
+
+    const result = await as(t, ADMIN).query(
+      api.admin.lotPayments.listLotPayments,
+      { status: "confirmed", paginationOpts: { numItems: 10, cursor: null } }
+    );
+
+    const flagFor = (id: Id<"lotPayments">) =>
+      result.page.find((row) => row.paymentId === id)?.confirmedByDeposit;
+    expect(flagFor(byDeposit._id)).toBe(true);
+    expect(flagFor(byAdmin._id)).toBe(false);
+    expect(JSON.stringify(result.page)).not.toContain(ADMIN);
+  });
+
   it("is admin only", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
@@ -1354,6 +1386,88 @@ describe("claimLotPaid records the buyer's activity, not an admin audit", () => 
     expect(audits.map((a) => a.action)).not.toContain(
       "LOT_PAYMENT_PAID_CLAIMED"
     );
+  });
+});
+
+describe("claimLotPaid tells the admins", () => {
+  const adminNotes = (t: Ctx, userId: string) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("notifications")
+        .withIndex("by_recipient", (q) => q.eq("recipientId", userId))
+        .collect()
+    );
+
+  it("notifies every admin once, linking to the payments queue", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("profiles", {
+        userId: "user_admin_two",
+        role: "admin",
+        isVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    const lotId = await insertLot(t, auctionId);
+    const payment = await pay(t, lotId, 10_000);
+
+    await as(t, BUYER).mutation(api.lotPayments.claimLotPaid, { lotId });
+    // A repeat tap is a quiet no-op: no second notice.
+    await as(t, BUYER).mutation(api.lotPayments.claimLotPaid, { lotId });
+
+    for (const adminId of [ADMIN, "user_admin_two"]) {
+      const notes = await adminNotes(t, adminId);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({
+        link: "/admin/payments",
+        title: "Payment claimed",
+      });
+      expect(notes[0].message).toContain(payment.reference);
+    }
+    // Only admins hear about it, not the buyer or the seller.
+    for (const userId of [BUYER, SELLER]) {
+      const titles = (await adminNotes(t, userId)).map((n) => n.title);
+      expect(titles).not.toContain("Payment claimed");
+    }
+  });
+
+  it("tells at most 20 admins", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      for (let i = 0; i < 25; i++) {
+        await ctx.db.insert("profiles", {
+          userId: `extra_admin_${String(i)}`,
+          role: "admin",
+          isVerified: true,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+    const lotId = await insertLot(t, auctionId);
+    await pay(t, lotId, 10_000);
+
+    await as(t, BUYER).mutation(api.lotPayments.claimLotPaid, { lotId });
+
+    const all = await t.run((ctx) => ctx.db.query("notifications").collect());
+    expect(all.filter((n) => n.title === "Payment claimed")).toHaveLength(20);
+  });
+
+  it("sends nothing when the claim is refused", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const lotId = await insertLot(t, auctionId);
+    await pay(t, lotId, 10_000);
+
+    await expect(
+      as(t, OTHER).mutation(api.lotPayments.claimLotPaid, { lotId })
+    ).rejects.toThrow("No payment found");
+    expect(await adminNotes(t, ADMIN)).toHaveLength(0);
   });
 });
 

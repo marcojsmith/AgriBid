@@ -27,7 +27,7 @@ import {
   refundableRemainder,
 } from "./lib/depositRefund";
 import { applyDepositCredit, isReferenceTaken } from "./lib/lotPayments";
-import { formatNotificationRand, notifyUser } from "./lib/notify";
+import { formatNotificationRand, notifyAdmins } from "./lib/notify";
 import { bidEligibilityValidator, hasAllDetails } from "./lib/bidEligibility";
 import { getBidEligibility } from "./lib/bidGuard";
 import {
@@ -64,9 +64,6 @@ const depositStatusValidator = v.union(
   v.literal("refund_requested"),
   v.literal("refunded")
 );
-
-/** Admins told about a refund request (a handful exist). */
-const ADMIN_NOTIFY_CAP = 20;
 
 /** E.164 phone number, e.g. +27825550147. */
 const E164_PATTERN = /^\+[1-9]\d{7,14}$/;
@@ -593,19 +590,12 @@ export const requestDepositRefund = mutation({
     });
     // Registration submissions only show up in the admin queue; a refund is a
     // money-out step, so the admins are also told in-app.
-    const admins = await ctx.db
-      .query("profiles")
-      .withIndex("by_role", (q) => q.eq("role", "admin"))
-      .take(ADMIN_NOTIFY_CAP);
-    for (const admin of admins) {
-      await notifyUser(ctx, {
-        recipientId: admin.userId,
-        type: "info",
-        title: "Deposit refund requested",
-        message: `Deposit ${deposit.reference} (${formatNotificationRand(refundableRemainder(deposit))}) was requested back.`,
-        link: "/admin/deposits",
-      });
-    }
+    await notifyAdmins(ctx, {
+      type: "info",
+      title: "Deposit refund requested",
+      message: `Deposit ${deposit.reference} (${formatNotificationRand(refundableRemainder(deposit))}) was requested back.`,
+      link: "/admin/deposits",
+    });
     return { success: true };
   },
 });

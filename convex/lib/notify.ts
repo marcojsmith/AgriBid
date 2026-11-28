@@ -42,3 +42,34 @@ export async function notifyUser(
     createdAt: Date.now(),
   });
 }
+
+/** The most admins one notice is sent to. */
+export const ADMIN_NOTIFY_CAP = 20;
+
+/**
+ * Insert an in-app notification for every admin (at most `ADMIN_NOTIFY_CAP`).
+ *
+ * @param ctx - The mutation context.
+ * @param notification - Content shared by every admin's notice.
+ * @param notification.type - Severity/tone of the notification.
+ * @param notification.title - Short heading.
+ * @param notification.message - Body text.
+ * @param notification.link - In-app path the notification opens.
+ */
+export async function notifyAdmins(
+  ctx: MutationCtx,
+  notification: {
+    type: "info" | "success" | "warning" | "error";
+    title: string;
+    message: string;
+    link: string;
+  }
+): Promise<void> {
+  const admins = await ctx.db
+    .query("profiles")
+    .withIndex("by_role", (q) => q.eq("role", "admin"))
+    .take(ADMIN_NOTIFY_CAP);
+  for (const admin of admins) {
+    await notifyUser(ctx, { ...notification, recipientId: admin.userId });
+  }
+}
