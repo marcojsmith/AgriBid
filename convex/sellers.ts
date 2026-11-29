@@ -10,8 +10,8 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 
-import { query } from "./_generated/server";
-import { countQuery } from "./admin_utils";
+import { query, type QueryCtx } from "./_generated/server";
+import { countUpTo } from "./admin_utils";
 import {
   LotSummaryValidator,
   resolveImageUrls,
@@ -33,7 +33,10 @@ import {
 import { getViewer } from "./lib/viewer";
 import type { Doc } from "./_generated/dataModel";
 
-/** Sold count shown on the page stops here. */
+/**
+ * Sold count shown on the page stops here ("1000+"). Counting reads at most
+ * this many lots plus one, so a big seller can't hit the read limit.
+ */
 export const SOLD_COUNT_CAP = 1000;
 /** Most recent public lots read to find a seller's province. */
 const PROVINCE_SAMPLE = 20;
@@ -50,6 +53,25 @@ function nonEmpty(value: string | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   return trimmed;
+}
+
+/**
+ * How many lots the seller has sold, reading at most {@link SOLD_COUNT_CAP}
+ * plus one through `by_seller_status`.
+ *
+ * @param ctx - Query context
+ * @param sellerId - The seller's user id
+ * @returns The count (at most the cap) and whether it was capped
+ */
+async function countSold(ctx: QueryCtx, sellerId: string) {
+  return await countUpTo(
+    ctx.db
+      .query("lots")
+      .withIndex("by_seller_status", (q) =>
+        q.eq("sellerId", sellerId).eq("status", "sold")
+      ),
+    SOLD_COUNT_CAP
+  );
 }
 
 /**
@@ -77,7 +99,10 @@ const sellerPageValidator = v.union(
       location: v.union(v.string(), v.null()),
       province: v.union(provinceValidator, v.null()),
       vatKind: v.union(v.literal("vat"), v.literal("private")),
+      /** Lots sold, at most {@link SOLD_COUNT_CAP}. */
       soldCount: v.number(),
+      /** True when more than {@link SOLD_COUNT_CAP} have sold ("1000+"). */
+      soldCountCapped: v.boolean(),
       memberSince: v.number(),
       bio: v.union(v.string(), v.null()),
       isOwn: v.boolean(),
@@ -109,14 +134,8 @@ export const getSellerPage = query({
     if (!slug) return { kind: "not_found" as const };
     if (redirected) return { kind: "redirect" as const, slug };
 
-    const [soldCount, rating, viewer] = await Promise.all([
-      countQuery(
-        ctx.db
-          .query("lots")
-          .withIndex("by_seller_status", (q) =>
-            q.eq("sellerId", profile.userId).eq("status", "sold")
-          )
-      ),
+    const [sold, rating, viewer] = await Promise.all([
+      countSold(ctx, profile.userId),
       getSellerRatingSummary(ctx, profile.userId),
       getViewer(ctx),
     ]);
@@ -132,7 +151,8 @@ export const getSellerPage = query({
           profile.vatRegistered === true
             ? ("vat" as const)
             : ("private" as const),
-        soldCount: Math.min(soldCount, SOLD_COUNT_CAP),
+        soldCount: sold.count,
+        soldCountCapped: sold.capped,
         memberSince: profile.createdAt,
         bio: nonEmpty(profile.bio),
         isOwn: viewer.userId !== null && viewer.userId === profile.userId,
@@ -176,12 +196,21 @@ export const getSellerPageLots = query({
         soldAt: v.union(v.number(), v.null()),
       })
     ),
+    /** Lots sold, at most {@link SOLD_COUNT_CAP}. */
     soldTotal: v.number(),
+    /** True when more than {@link SOLD_COUNT_CAP} have sold. */
+    soldTotalCapped: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const resolved = await resolveSlug(ctx, args.slug);
     if (!resolved) {
-      return { current: [], currentSales: [], sold: [], soldTotal: 0 };
+      return {
+        current: [],
+        currentSales: [],
+        sold: [],
+        soldTotal: 0,
+        soldTotalCapped: false,
+      };
     }
     const sellerId = resolved.profile.userId;
 
@@ -194,13 +223,7 @@ export const getSellerPageLots = query({
         )
         .order("desc")
         .take(SOLD_LIST_CAP),
-      countQuery(
-        ctx.db
-          .query("lots")
-          .withIndex("by_seller_status", (q) =>
-            q.eq("sellerId", sellerId).eq("status", "sold")
-          )
-      ),
+      countSold(ctx, sellerId),
     ]);
 
     const current = await toLotSummaries(ctx, lots);
@@ -238,7 +261,8 @@ export const getSellerPageLots = query({
         capped: sale.capped,
       })),
       sold,
-      soldTotal: Math.min(soldCount, SOLD_COUNT_CAP),
+      soldTotal: soldCount.count,
+      soldTotalCapped: soldCount.capped,
     };
   },
 });

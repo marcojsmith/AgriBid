@@ -412,17 +412,17 @@ export const listAnnouncements = query({
     await requireAdmin(ctx);
 
     const [announcementsResult, totalCount] = await Promise.all([
+      // Range on the index, not a filter: a filter walked every user's
+      // notifications to find the few announcements.
       ctx.db
         .query("notifications")
-        .withIndex("by_recipient")
-        .filter((q) => q.eq(q.field("recipientId"), "all"))
+        .withIndex("by_recipient", (q) => q.eq("recipientId", "all"))
         .order("desc")
         .paginate(args.paginationOpts),
       countQuery(
         ctx.db
           .query("notifications")
-          .withIndex("by_recipient")
-          .filter((q) => q.eq(q.field("recipientId"), "all"))
+          .withIndex("by_recipient", (q) => q.eq("recipientId", "all"))
       ),
     ]);
 

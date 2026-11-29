@@ -92,6 +92,7 @@ const seller = {
   province: "north_west",
   vatKind: "vat",
   soldCount: 12,
+  soldCountCapped: false,
   memberSince: Date.UTC(2025, 10, 5),
   bio: "Tractors and implements from our own farm.",
   isOwn: false,
@@ -159,6 +160,7 @@ function seed(over: { seller?: Record<string, unknown>; lots?: unknown } = {}) {
       currentSales: [sale],
       sold: soldRows,
       soldTotal: 12,
+      soldTotalCapped: false,
     }
   );
   setQuery(api.watchlist.getWatchedLotIds, ["lot2"]);
@@ -582,5 +584,13 @@ describe("SellerPage report", () => {
       );
     });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("SellerPage sold count cap", () => {
+  it("shows 1000+ when the sold count was capped", () => {
+    seed({ seller: { soldCount: 1000, soldCountCapped: true } });
+    renderPage();
+    expect(screen.getByText("1000+ sold · since Nov 2025")).toBeInTheDocument();
   });
 });

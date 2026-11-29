@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   getCounter,
   countQuery,
+  countUpTo,
   sumQuery,
   countUsers,
   logAudit,
@@ -116,7 +117,7 @@ describe("Admin Utils", () => {
   });
 
   describe("countQuery", () => {
-    it("should use count() if available", async () => {
+    it("should use count() if available (bare table queries only)", async () => {
       if (queryMock.count) queryMock.count.mockResolvedValue(10);
       const result = await countQuery(
         queryMock as unknown as Parameters<typeof countQuery>[0]
@@ -130,6 +131,43 @@ describe("Admin Utils", () => {
         q as unknown as Parameters<typeof countQuery>[0]
       );
       expect(result).toBe(3);
+    });
+  });
+
+  describe("countUpTo", () => {
+    /**
+     * A query stub whose `take(n)` returns the first `n` of `total` rows.
+     *
+     * @param total - Rows behind the query
+     * @returns The stub and its `take` spy
+     */
+    function rows(total: number) {
+      const take = vi.fn((n: number) =>
+        Promise.resolve(Array.from({ length: Math.min(n, total) }, (_, i) => i))
+      );
+      return { take };
+    }
+
+    it("returns the exact count under the limit", async () => {
+      const q = rows(3);
+      expect(await countUpTo(q, 5)).toEqual({ count: 3, capped: false });
+      expect(q.take).toHaveBeenCalledWith(6);
+    });
+
+    it("is not capped at exactly the limit", async () => {
+      expect(await countUpTo(rows(5), 5)).toEqual({ count: 5, capped: false });
+    });
+
+    it("caps the count over the limit and reads at most limit + 1 rows", async () => {
+      const q = rows(5000);
+      expect(await countUpTo(q, 5)).toEqual({ count: 5, capped: true });
+      expect(q.take).toHaveBeenCalledTimes(1);
+      expect(q.take).toHaveBeenCalledWith(6);
+    });
+
+    it("rejects a limit that is not a non-negative integer", async () => {
+      await expect(countUpTo(rows(1), -1)).rejects.toThrow(/limit/);
+      await expect(countUpTo(rows(1), 1.5)).rejects.toThrow(/limit/);
     });
   });
 

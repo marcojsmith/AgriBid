@@ -42,6 +42,11 @@ export async function getCounter(ctx: QueryCtx | MutationCtx, name: string) {
 
 /**
  * Interface representing a Convex query object with basic methods.
+ *
+ * `count` is not in Convex's public types. At runtime (convex 1.50) only the
+ * bare table query, `ctx.db.query("table")`, has it: an internal syscall that
+ * returns the table's size without reading documents. Queries built with
+ * `withIndex`, `filter` or `order` have no `count`.
  */
 interface ConvexQuery<T> {
   collect: () => Promise<T[]>;
@@ -49,20 +54,52 @@ interface ConvexQuery<T> {
 }
 
 /**
- * Count results from a query using the most efficient method available.
- *
- * Prefers ctx.db.count() if the query is a simple table scan or index query.
+ * Counts every result of a query. **Reads every matching document** unless
+ * the query is a bare `ctx.db.query("table")` (whole-table count, see
+ * {@link ConvexQuery}). Any `withIndex` or `filter` query falls back to
+ * `.collect()`, so on a table that grows without limit it can hit Convex's
+ * per-transaction read limit. Use {@link countUpTo} for anything public or on
+ * a hot path, or a maintained counter (`counters` table) for exact totals.
  *
  * @param query - A Convex query object
  * @returns The total number of items
  */
 export async function countQuery<T>(query: ConvexQuery<T>) {
-  // Use .count() if available (Convex 1.11+)
+  // Only bare table queries have count() (internal whole-table syscall).
   if (typeof query.count === "function") {
     return await query.count();
   }
   const results = await query.collect();
   return results.length;
+}
+
+/** A count that stopped at a limit. */
+export interface BoundedCount {
+  /** The number of results, at most the limit. */
+  count: number;
+  /** True when more results exist than the limit, so `count` is a floor. */
+  capped: boolean;
+}
+
+/**
+ * Counts a query's results up to `limit`, reading at most `limit + 1`
+ * documents. Use it wherever the plain {@link countQuery} could read a table
+ * that grows without limit; show a capped count as e.g. "1000+".
+ *
+ * @param query - A Convex query object (anything with `take`)
+ * @param query.take - Reads at most `n` results
+ * @param limit - The highest count reported (a non-negative integer)
+ * @returns The count, capped at `limit`, and whether it was capped
+ */
+export async function countUpTo(
+  query: { take: (n: number) => Promise<unknown[]> },
+  limit: number
+): Promise<BoundedCount> {
+  if (!Number.isInteger(limit) || limit < 0) {
+    throw new Error(`countUpTo: limit must be a non-negative integer`);
+  }
+  const rows = await query.take(limit + 1);
+  return { count: Math.min(rows.length, limit), capped: rows.length > limit };
 }
 
 /**

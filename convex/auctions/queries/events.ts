@@ -90,13 +90,14 @@ interface AuctionContainerDoc {
  * Convert an auction container document into the client-facing shape,
  * resolving its banner image to an accessible URL and counting assigned lots.
  *
- * The lot count uses `countQuery` (a cheap `count()` on the index) instead of
- * collecting full lot documents.
+ * Without `knownLotCount`, the lot count reads every lot in the sale through
+ * `by_auctionId` (`countQuery` has no index count in convex 1.50). Only the
+ * admin queries take that path.
  *
  * @param ctx - Query context.
  * @param auction - The auction container document.
- * @param knownLotCount - When given, used as the lot count and the index count
- *   is skipped (public feed supplies its buyer-visible count).
+ * @param knownLotCount - When given, used as the lot count and the per-sale
+ *   lot read is skipped (public feed supplies its buyer-visible count).
  * @returns The auction with a resolved banner URL and lot count.
  */
 async function toAuction(

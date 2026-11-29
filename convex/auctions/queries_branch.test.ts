@@ -12,7 +12,7 @@ import {
 import type { StatusFilter } from "./queries/shared";
 import type { Id, Doc } from "../_generated/dataModel";
 import type { AuthUser } from "../lib/auth";
-import { countQuery } from "../admin_utils";
+import { countQuery, countUpTo } from "../admin_utils";
 import * as auth from "../lib/auth";
 import type { QueryCtx } from "../_generated/server";
 
@@ -59,6 +59,7 @@ vi.mock("../lib/auth", () => ({
 
 vi.mock("../admin_utils", () => ({
   countQuery: vi.fn(),
+  countUpTo: vi.fn(),
 }));
 
 interface MockQuery {
@@ -174,6 +175,16 @@ describe("Queries Branch Coverage Expansion", () => {
       const results = await q.collect();
       return results.length;
     });
+    // Same contract as the real helper: read limit + 1, report capped.
+    vi.mocked(countUpTo).mockImplementation(async (q, limit) => {
+      // Mocked take() may resolve undefined in tests that never stub it.
+      const taken: unknown[] | undefined = await q.take(limit + 1);
+      const rows = taken ?? [];
+      return {
+        count: Math.min(rows.length, limit),
+        capped: rows.length > limit,
+      };
+    });
   });
 
   describe("getActiveLotsHandler branches", () => {
@@ -272,7 +283,7 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countQuery).mockResolvedValue(1001);
+      vi.mocked(countUpTo).mockResolvedValue({ count: 1000, capped: true });
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -410,7 +421,7 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countQuery).mockResolvedValue(3);
+      vi.mocked(countUpTo).mockResolvedValue({ count: 3, capped: false });
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -522,7 +533,7 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countQuery).mockResolvedValue(0);
+      vi.mocked(countUpTo).mockResolvedValue({ count: 0, capped: false });
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
