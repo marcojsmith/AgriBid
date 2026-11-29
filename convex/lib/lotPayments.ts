@@ -12,16 +12,11 @@ import { getBuyerPremiumPct } from "../admin/platformSettings";
 import { getVatRateHandler } from "../admin/settings";
 import { activeBuyerFees } from "../auctions/helpers";
 import { addBusinessDays } from "./businessDays";
-import {
-  calculateBuyerTotal,
-  premiumFromRate,
-  vatBaseForSeller,
-} from "./buyerTotal";
+import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
 import { formatNotificationRand, notifyUser } from "./notify";
 import { pushLotsWon } from "./pushToUser";
 import { generateReference } from "./registration";
-import { resolveLotSellerVat } from "./sellerVat";
 import { isDemoBidder } from "./wbtImport";
 
 /** Business days a buyer has to pay after the lot is sold. */
@@ -148,7 +143,7 @@ export async function resolveLotBuyerFees(
  * won lot. Notifies the winner.
  *
  * @param ctx - Mutation context
- * @param lot - The lot (any snapshot; only fee and seller fields are read)
+ * @param lot - The lot (any snapshot; only fee fields are read)
  * @param winnerId - The winning buyer
  * @param bid - The hammer price
  * @param at - The sale time (settlement or accept time)
@@ -169,21 +164,16 @@ export async function createLotPayment(
     .first();
   if (existing) return existing;
 
-  const [sellerProfile, vatRate, buyerFees, reference] = await Promise.all([
-    ctx.db
-      .query("profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", lot.sellerId))
-      .unique(),
+  const [vatRate, buyerFees, reference] = await Promise.all([
     getVatRateHandler(ctx),
     resolveLotBuyerFees(ctx, lot),
     generateUniqueReference(ctx),
   ]);
-  const { vatKind } = resolveLotSellerVat(lot, sellerProfile);
+  // VAT on the premium only, never on the bid (ADR 0017).
   const { premium, vat, total } = calculateBuyerTotal({
     bid,
     premium: premiumFromRate(bid, buyerFees.fraction) + buyerFees.fixedFees,
     vatRatePct: vatRate.vatRatePct,
-    vatBase: vatBaseForSeller(vatKind),
   });
 
   const payBy = addBusinessDays(at, PAY_BY_BUSINESS_DAYS);
@@ -199,7 +189,6 @@ export async function createLotPayment(
     total,
     depositCredit: 0,
     amountDue: total,
-    vatKind,
     status: "awaiting",
     payBy,
     createdAt: at,

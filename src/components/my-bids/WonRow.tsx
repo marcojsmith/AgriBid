@@ -111,12 +111,11 @@ function PaySummary({
   row: WonLotRow;
   vatRatePct: number | undefined;
 }) {
+  // VAT is on the premium only, never on the bid (ADR 0017).
   const vatLabel =
     vatRatePct === undefined
-      ? "VAT"
-      : row.vatKind === "private"
-        ? `VAT ${String(vatRatePct)}% on the premium`
-        : `VAT ${String(vatRatePct)}%`;
+      ? "VAT on the premium"
+      : `VAT ${String(vatRatePct)}% on the premium`;
   const lines = [
     { label: "Your bid", amount: formatRand(row.bid) },
     { label: "Buyer's premium", amount: formatRand(row.premium) },

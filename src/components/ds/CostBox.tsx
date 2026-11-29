@@ -4,15 +4,11 @@ import {
   DEFAULT_VAT_RATE_PCT,
   calculateBuyerTotal,
   premiumFromRate,
-  vatBaseForSeller,
-  type SellerVatKind,
 } from "@/lib/vat";
 
 interface CostBoxProps {
   /** The bid to work out, in rand. Default 400 000. */
   bid?: number;
-  /** vat: VAT-registered seller. private: private seller (VAT on the premium only). any: seller not known (Home, Event). */
-  seller?: SellerVatKind;
   /** Buyer's premium as a percentage (12 = 12%). Default 12. */
   premiumPct?: number;
   /** Fixed buyer fees in rand, charged before VAT. Default 0. */
@@ -33,16 +29,13 @@ interface CostBoxProps {
 const pct = (n: number): string => String(Number(n.toFixed(2)));
 
 /**
- * The worked total: "Bid R 400 000 → pay R 515 200", then the rule in plain
+ * The worked total: "Bid R 400 000 → pay R 455 200", then the rule in plain
  * words and a "Fees & rules" link. The figure comes from `calculateBuyerTotal`
- * in `src/lib/vat.ts`, the single source of the maths; a private seller's lot
- * charges VAT on the premium only, a VAT-registered seller's on bid plus
- * premium. With `seller="any"` (Home, Event) the rule says only "+ VAT" and
- * the example uses the VAT-registered maths.
+ * in `src/lib/vat.ts`, the single source of the maths: VAT is charged on the
+ * premium only, never on the bid, for every seller (ADR 0017).
  *
  * @param props - Component props
  * @param props.bid - The bid to work out
- * @param props.seller - Seller kind: vat, private or any
  * @param props.premiumPct - Buyer's premium percentage
  * @param props.fixedFees - Fixed buyer fees in rand, before VAT
  * @param props.vatRatePct - VAT percentage
@@ -55,7 +48,6 @@ const pct = (n: number): string => String(Number(n.toFixed(2)));
  */
 export function CostBox({
   bid = 400_000,
-  seller = "vat",
   premiumPct = 12,
   fixedFees = 0,
   vatRatePct = DEFAULT_VAT_RATE_PCT,
@@ -69,15 +61,8 @@ export function CostBox({
     bid,
     premium: premiumFromRate(bid, premiumPct / 100) + fixedFees,
     vatRatePct,
-    vatBase: vatBaseForSeller(seller),
   });
-  const vat = `${pct(vatRatePct)}% VAT`;
-  const rule =
-    seller === "private"
-      ? `${pct(premiumPct)}% premium + ${vat} on the premium`
-      : seller === "any"
-        ? `${pct(premiumPct)}% premium + VAT`
-        : `${pct(premiumPct)}% premium + ${vat}`;
+  const rule = `${pct(premiumPct)}% premium + ${pct(vatRatePct)}% VAT on the premium`;
   const linkClass = cn(
     "underline underline-offset-2",
     onDark ? "text-hero-foreground" : "text-foreground"
@@ -87,7 +72,6 @@ export function CostBox({
   return (
     <div
       data-slot="cost-box"
-      data-seller={seller}
       className={cn(
         "flex flex-col gap-px rounded-md border px-3 py-2.5",
         onDark ? "border-hero-muted/40" : "border-border",

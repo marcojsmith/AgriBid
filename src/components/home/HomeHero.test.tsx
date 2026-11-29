@@ -96,7 +96,7 @@ describe("HomeHero", () => {
   it("shows the worked cost, opens Fees & rules and hides it without an example", () => {
     const onFeesClick = vi.fn();
     const { rerender } = renderHero({ onFeesClick });
-    expect(screen.getByText(/Bid R 400 000 → pay R 515 200/)).toBeVisible();
+    expect(screen.getByText(/Bid R 400 000 → pay R 455 200/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Fees & rules" }));
     expect(onFeesClick).toHaveBeenCalled();
     rerender(

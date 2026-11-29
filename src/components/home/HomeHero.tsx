@@ -236,7 +236,6 @@ export function HomeHero({
         {example ? (
           <CostBox
             onDark
-            seller="any"
             bid={example.bid}
             example={example.title}
             premiumPct={premiumPct}

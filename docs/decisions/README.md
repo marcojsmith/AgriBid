@@ -22,6 +22,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0014 | [Keep CORS helpers without consumers](0014-keep-cors-helpers.md)                  | 2026-09    |
 | 0015 | [One design system](0015-design-system.md)                                        | 2026-11    |
 | 0016 | [Production backend on self-hosted Convex](0016-self-hosted-convex-prod.md)       | 2026-11    |
+| 0017 | [VAT only on AgriBid's fees](0017-vat-only-on-agribid-fees.md)                    | 2026-11-29 |
 
 ## Template
 

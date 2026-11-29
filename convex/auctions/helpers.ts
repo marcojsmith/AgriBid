@@ -14,13 +14,16 @@ import { getBidCount, getWatcherCount } from "../lib/lotCounters";
 import { getPublicSellerLink } from "../lib/sellerLookup";
 import { reserveStateOf } from "../lib/reserve";
 import { provinceValidator } from "../lib/provinces";
-import { resolveLotSellerVat } from "../lib/sellerVat";
+import {
+  resolveLotSellerType,
+  sellerLabelFor,
+  sellerLabelValidator,
+} from "../lib/sellerLabel";
 import {
   driveValidator,
   imageAnglesValidator,
   photoAngleValidator,
   PHOTO_ANGLES,
-  SELLER_TYPE_LABELS,
   type PhotoAngle,
 } from "../lib/lotSpecs";
 
@@ -510,8 +513,8 @@ export const LotDetailValidator = v.object({
   imageAngles: v.optional(imageAnglesValidator),
   photos: v.array(LotPhotoValidator),
   coldStartVideoUrl: v.optional(v.string()),
-  sellerVatKind: v.union(v.literal("vat"), v.literal("private")),
-  sellerTypeLabel: v.optional(v.string()),
+  /** "Dealer" or "Private seller"; says nothing about VAT (ADR 0017). */
+  sellerLabel: sellerLabelValidator,
   /** The seller page slug and public name; both absent when there is no page. */
   sellerSlug: v.optional(v.string()),
   sellerPublicName: v.optional(v.string()),
@@ -589,7 +592,6 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     premium.rate ??
     buyerFees.rowsFraction ??
     percentToFraction(await getBuyerPremiumPct(ctx));
-  const sellerVat = resolveLotSellerVat(lot, sellerProfile);
   const sellerLink = await getPublicSellerLink(ctx, sellerProfile);
   const coldStartVideoUrl = lot.coldStartVideo
     ? ((await ctx.storage.getUrl(lot.coldStartVideo)) ?? undefined)
@@ -642,10 +644,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     serialNumber: lot.serialNumber,
     imageAngles: lot.imageAngles,
     coldStartVideoUrl,
-    sellerVatKind: sellerVat.vatKind,
-    sellerTypeLabel: sellerVat.sellerType
-      ? SELLER_TYPE_LABELS[sellerVat.sellerType]
-      : undefined,
+    sellerLabel: sellerLabelFor(resolveLotSellerType(lot, sellerProfile)),
     sellerSlug: sellerLink?.slug,
     sellerPublicName: sellerLink?.publicName,
     images: await resolveImageUrls(ctx.storage, lot.images),

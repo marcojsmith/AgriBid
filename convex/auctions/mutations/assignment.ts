@@ -26,7 +26,8 @@ import type { MutationCtx } from "../../_generated/server";
  *   `commissionSource: "auction"`; it then replaces active seller % fee rows
  *   (see `resolveSellerCommission`).
  * - the seller's VAT status and type from their profile (unset stays
- *   undefined, i.e. unknown, which is treated as VAT-registered).
+ *   undefined). Neither changes any amount (ADR 0017); the type drives the
+ *   public "Dealer" / "Private seller" label.
  *
  * @param ctx - Mutation context.
  * @param args - The lot and target auction ids.

@@ -11,7 +11,6 @@ import {
   DEFAULT_VAT_RATE_PCT,
   calculateBuyerTotal,
   premiumFromRate,
-  vatBaseForSeller,
 } from "@/lib/vat";
 
 /** The deposit settings, as `getPlatformSettings` returns them. */
@@ -32,7 +31,7 @@ interface FeesRulesSheetProps {
   vatRatePct?: number;
   /** Deposit settings; the deposit row and sentence are left out when off. */
   deposit?: DepositSettings;
-  /** A bid in rand to work through for both seller kinds (the "Example" row). Left out when missing. */
+  /** A bid in rand to work through (the "Example" row). Left out when missing. */
   exampleBid?: number;
 }
 
@@ -60,7 +59,7 @@ function pct(n: number): string {
  * @param props.fixedFees - Fixed buyer fees in rand, before VAT
  * @param props.vatRatePct - VAT percentage
  * @param props.deposit - Deposit settings
- * @param props.exampleBid - A bid to work through for a VAT-registered and a private seller
+ * @param props.exampleBid - A bid to work through
  * @returns The sheet
  */
 export function FeesRulesSheet({
@@ -72,13 +71,12 @@ export function FeesRulesSheet({
   deposit,
   exampleBid,
 }: FeesRulesSheetProps) {
-  const totalFor = (seller: "vat" | "private"): string =>
+  const exampleTotal = (bid: number): string =>
     formatRand(
       calculateBuyerTotal({
-        bid: exampleBid ?? 0,
-        premium: premiumFromRate(exampleBid ?? 0, premiumPct / 100) + fixedFees,
+        bid,
+        premium: premiumFromRate(bid, premiumPct / 100) + fixedFees,
         vatRatePct,
-        vatBase: vatBaseForSeller(seller),
       }).total
     );
   const rows: [string, ReactNode][] = [
@@ -88,13 +86,13 @@ export function FeesRulesSheet({
       : []),
     [
       "VAT",
-      `${pct(vatRatePct)}% on the premium. Also on the bid when the seller is VAT registered; each lot shows which`,
+      `${pct(vatRatePct)}% on the premium${fixedFees > 0 ? " and other buyer fees" : ""} only. No VAT is added to the bid`,
     ],
   ];
   if (exampleBid !== undefined) {
     rows.push([
       "Example",
-      `${formatRand(exampleBid)} bid, VAT-registered seller → pay ${totalFor("vat")}. Private seller → pay ${totalFor("private")}`,
+      `${formatRand(exampleBid)} bid → pay ${exampleTotal(exampleBid)}`,
     ]);
   }
   if (deposit?.enabled) {

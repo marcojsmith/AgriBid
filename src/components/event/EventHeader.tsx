@@ -182,7 +182,6 @@ export function EventHeader({
             {!isClosed && example ? (
               <CostBox
                 onDark
-                seller="any"
                 bid={example.bid}
                 example={example.title}
                 premiumPct={premiumPct}
@@ -266,7 +265,6 @@ export function EventHeader({
             {example ? (
               <CostBox
                 onDark
-                seller="any"
                 bid={example.bid}
                 example={example.title}
                 premiumPct={premiumPct}

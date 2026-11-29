@@ -100,42 +100,26 @@ describe("confirmBreakdown", () => {
       premiumFraction: 0.1,
       fixedFees: 500,
       vatRatePct: 15,
-      seller: "vat",
     });
     expect(result.rows.map((r) => r.label)).toContain("Other buyer fees");
     expect(
       result.rows.find((r) => r.label === "Other buyer fees")?.amount
     ).toBe(500);
-    // (100 000 + 10 000 + 500) * 1.15
-    expect(result.total).toBe(127_075);
+    // 100 000 + 10 500 fees + 15% VAT on the fees (1 575); none on the bid.
+    expect(result.total).toBe(112_075);
   });
 
-  it("VAT seller: VAT on bid plus premium (R 400 000 -> R 515 200)", () => {
+  it("charges VAT on the premium only, for every lot (R 400 000 -> R 455 200)", () => {
     const result = confirmBreakdown({
       bid: 400000,
       premiumFraction: 0.12,
       vatRatePct: 15,
-      seller: "vat",
     });
     expect(result.rows).toEqual([
       { label: "Your bid", amount: 400000 },
       { label: "Buyer's premium 12%", amount: 48000 },
-      { label: "VAT 15%", amount: 67200 },
+      { label: "VAT 15% on the premium", amount: 7200 },
     ]);
-    expect(result.total).toBe(515200);
-  });
-
-  it("private seller: VAT on the premium only (R 400 000 -> R 455 200)", () => {
-    const result = confirmBreakdown({
-      bid: 400000,
-      premiumFraction: 0.12,
-      vatRatePct: 15,
-      seller: "private",
-    });
-    expect(result.rows[2]).toEqual({
-      label: "VAT 15% on the premium",
-      amount: 7200,
-    });
     expect(result.total).toBe(455200);
   });
 
@@ -144,10 +128,9 @@ describe("confirmBreakdown", () => {
       bid: 417500,
       premiumFraction: 0.12,
       vatRatePct: 15,
-      seller: "vat",
     });
-    expect(result.rows.map((r) => r.amount)).toEqual([417500, 50100, 70140]);
-    expect(result.total).toBe(537740);
+    expect(result.rows.map((r) => r.amount)).toEqual([417500, 50100, 7515]);
+    expect(result.total).toBe(475115);
   });
 
   it("follows the lot's own premium and an admin VAT rate", () => {
@@ -155,11 +138,10 @@ describe("confirmBreakdown", () => {
       bid: 100000,
       premiumFraction: 0.05,
       vatRatePct: 10,
-      seller: "any",
     });
     expect(result.rows[1].label).toBe("Buyer's premium 5%");
-    expect(result.rows[2].label).toBe("VAT 10%");
-    expect(result.total).toBe(115500);
+    expect(result.rows[2].label).toBe("VAT 10% on the premium");
+    expect(result.total).toBe(105500);
   });
 
   it("shows fractional premiums without float noise", () => {

@@ -97,7 +97,7 @@ function buildFrames(now: number): Frame[] {
     slug: "wolmaransstad-boerdery",
     location: "Wolmaransstad",
     province: "north_west",
-    vatKind: "vat",
+    sellerLabel: "Private seller",
     soldCount: 12,
     soldCountCapped: false,
     memberSince: Date.UTC(2025, 10, 5),
@@ -166,7 +166,7 @@ function buildFrames(now: number): Frame[] {
   return [
     {
       id: "seller",
-      label: "Seller: VAT registered, current sale",
+      label: "Seller: current sale",
       answers: base,
     },
     {
@@ -239,7 +239,7 @@ function buildFrames(now: number): Frame[] {
           slug: "hennie-v",
           location: "Jansenville",
           province: "eastern_cape",
-          vatKind: "private",
+          sellerLabel: "Private seller",
           soldCount: 3,
           memberSince: Date.UTC(2026, 8, 4),
           bio: null,

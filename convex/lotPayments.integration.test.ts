@@ -240,7 +240,7 @@ const notificationsFor = (t: Ctx, userId: string) =>
   );
 
 describe("createLotPayment amounts", () => {
-  it("matches calculateBuyerTotal for a VAT-registered seller", async () => {
+  it("matches calculateBuyerTotal for a VAT-registered seller (VAT on the premium only)", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
     const lotId = await insertLot(t, auctionId);
@@ -252,12 +252,18 @@ describe("createLotPayment amounts", () => {
       premium: 123_457 * 0.05,
       vatRatePct: 15,
     });
+    // 5% premium = 6 173; VAT = 15% of 6 173 = 926; no VAT on the bid.
+    expect(expected).toEqual({
+      bid: 123_457,
+      premium: 6173,
+      vat: 926,
+      total: 130_556,
+    });
     expect(payment).toMatchObject({
       bid: expected.bid,
       premium: expected.premium,
       vat: expected.vat,
       total: expected.total,
-      vatKind: "vat",
       depositCredit: 0,
       amountDue: expected.total,
       status: "awaiting",
@@ -266,18 +272,39 @@ describe("createLotPayment amounts", () => {
     });
   });
 
-  it("charges VAT on the premium only for a private seller", async () => {
+  it("charges the same amounts whatever the seller's VAT status", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
-    const lotId = await insertLot(t, auctionId, { sellerId: PRIVATE_SELLER });
+    const privateLot = await insertLot(t, auctionId, {
+      sellerId: PRIVATE_SELLER,
+    });
+    const vatLot = await insertLot(t, auctionId);
 
-    const payment = await pay(t, lotId, 100_000);
+    const amounts = { premium: 5000, vat: 750, total: 105_750 };
+    const fromPrivate = await pay(t, privateLot, 100_000);
+    const fromVat = await pay(t, vatLot, 100_000);
+    expect(fromPrivate).toMatchObject(amounts);
+    expect(fromVat).toMatchObject(amounts);
+    expect(fromPrivate).not.toHaveProperty("vatKind");
+    expect(fromVat).not.toHaveProperty("vatKind");
+  });
+
+  it("works the R 400 000 example at 12% to R 455 200 for a VAT-registered seller", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const lotId = await insertLot(t, auctionId, {
+      resolvedBuyerPremiumPct: 0.12,
+      premiumSource: "auction",
+    });
+
+    const payment = await pay(t, lotId, 400_000);
 
     expect(payment).toMatchObject({
-      premium: 5000,
-      vat: 750,
-      total: 105_750,
-      vatKind: "private",
+      bid: 400_000,
+      premium: 48_000,
+      vat: 7200,
+      total: 455_200,
+      amountDue: 455_200,
     });
   });
 
@@ -331,7 +358,8 @@ describe("createLotPayment amounts", () => {
 
     const payment = await pay(t, lotId, 50_000);
 
-    expect(payment).toMatchObject({ premium: 5000, vat: 5500, total: 60_500 });
+    // 10% VAT on the 5 000 premium only.
+    expect(payment).toMatchObject({ premium: 5000, vat: 500, total: 55_500 });
   });
 
   it("sets payBy to two business days after the sale", async () => {

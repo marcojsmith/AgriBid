@@ -1,17 +1,13 @@
 /**
- * Buyer-side VAT and total estimate helpers.
+ * Buyer- and seller-side VAT helpers for the client.
  *
  * Pure functions with no React or Convex dependencies, so the lot page, the
- * pre-bid panel and the fee breakdown all share one calculation.
+ * pre-bid panel and the fee breakdown all share one calculation with the
+ * backend (`convex/lib/buyerTotal.ts`).
  *
- * VAT base depends on the seller (owner decision, 2026-11-23):
- * - VAT-registered seller (and, where the seller is unknown, the worst case):
- *   VAT is charged on the hammer price PLUS the premium,
- *   `vat = (bid + premium) * vatRatePct / 100`.
- * - Private seller: VAT is charged on the premium only,
- *   `vat = premium * vatRatePct / 100`.
- * Nothing else in the codebase applies VAT, so this is the single place that
- * defines the rule.
+ * VAT applies only to AgriBid's own fees (owner decision, 2026-11-29; ADR
+ * 0017): the buyer's premium and the seller's commission. No VAT is added to
+ * the bid, whatever the seller's VAT status.
  */
 
 /** VAT rate (percent) used when no admin has set one. Mirrors `convex/constants.ts`. */
@@ -19,14 +15,14 @@ export const DEFAULT_VAT_RATE_PCT = 15;
 
 export {
   calculateBuyerTotal,
+  calculateSellerPayout,
   premiumFromRate,
-  vatBaseForSeller,
 } from "../../convex/lib/buyerTotal";
 export type {
   BuyerTotal,
   BuyerTotalInput,
-  SellerVatKind,
-  VatBase,
+  SellerPayout,
+  SellerPayoutInput,
 } from "../../convex/lib/buyerTotal";
 
 /**

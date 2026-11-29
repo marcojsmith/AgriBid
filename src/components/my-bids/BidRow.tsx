@@ -57,7 +57,6 @@ function BidAction({
     premiumFraction: row.buyerPremiumFraction,
     fixedFees: row.buyerFixedFees,
     vatRatePct: vatRatePct ?? 0,
-    seller: row.sellerVatKind,
   });
   // The sheet's owner stays mounted while it is open, even if the row turns
   // winning or closes underneath it. When it closes and the button that

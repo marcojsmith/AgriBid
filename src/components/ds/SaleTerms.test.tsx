@@ -30,7 +30,7 @@ describe("SaleTerms", () => {
   it("shows buyer's premium and VAT from props, including zero", () => {
     renderTerms({ buyersPremiumPct: 0, vatPct: 15 });
     expect(screen.getByText("0% of the winning bid")).toBeInTheDocument();
-    expect(screen.getByText("15% added where applicable")).toBeInTheDocument();
+    expect(screen.getByText("15% on the premium only")).toBeInTheDocument();
   });
 
   it("links to the full auction rules", () => {

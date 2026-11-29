@@ -70,7 +70,6 @@ export function makeBidRow(
     isWinning: false,
     isLeadingConsideration: false,
     nextMinBid: 421_000,
-    sellerVatKind: "vat",
     buyerPremiumFraction: 0.12,
     buyerFixedFees: 0,
     ...overrides,
@@ -79,7 +78,8 @@ export function makeBidRow(
 
 /**
  * A won lot with its payment, the mockup's JCB 3CX (bid R 92 000, premium
- * R 11 040, VAT R 15 456, total R 118 496, deposit R 5 000, to pay R 113 496).
+ * R 11 040, VAT on the premium R 1 656, total R 104 696, deposit R 5 000, to
+ * pay R 99 696).
  *
  * @param now - The clock the times are relative to (ms)
  * @param overrides - Fields to replace
@@ -106,11 +106,10 @@ export function makeWonRow(
     reference: "AB-1042",
     bid: 92_000,
     premium: 11_040,
-    vat: 15_456,
-    total: 118_496,
+    vat: 1_656,
+    total: 104_696,
     depositCredit: 5000,
-    amountDue: 113_496,
-    vatKind: "vat",
+    amountDue: 99_696,
     status: "awaiting",
     payBy: now + 26 * HOUR,
     createdAt: now - 20 * HOUR,

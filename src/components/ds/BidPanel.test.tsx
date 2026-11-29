@@ -20,7 +20,6 @@ const base: Props = {
   reserve: "applies",
   cost: {
     bid: 400_000,
-    seller: "vat",
     premiumPct: 12,
     vatRatePct: 15,
     onFeesClick: vi.fn(),
@@ -58,23 +57,13 @@ describe("BidPanel", () => {
     expect(text(panel)).toContain("R 400 000");
     expect(text(panel)).toContain("No bids yet");
     expect(text(panel)).toContain("8 watching");
-    expect(text(panel)).toContain("Bid R 400 000 → pay R 515 200");
+    expect(text(panel)).toContain("Bid R 400 000 → pay R 455 200");
     expect(text(panel)).toContain("Bids in the last 2 minutes add 2 minutes");
     expect(
       screen.getByRole("link", { name: "Register to bid" })
     ).toHaveAttribute("href", "/login?callbackUrl=%2Fauction%2Fl1");
     expect(text(panel)).toContain("R 5 000 deposit");
     expect(screen.queryByLabelText("Your bid")).toBeNull();
-  });
-
-  it("shows the private-seller total for a private seller's lot", () => {
-    renderPanel({
-      viewer: "guest",
-      cost: { ...base.cost, seller: "private" },
-    });
-    expect(text(screen.getByRole("region"))).toContain(
-      "Bid R 400 000 → pay R 455 200"
-    );
   });
 
   it("guest without a deposit setting shows no deposit lines", () => {

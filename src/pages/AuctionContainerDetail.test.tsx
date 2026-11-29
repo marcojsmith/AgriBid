@@ -354,11 +354,13 @@ describe("AuctionContainerDetail", () => {
       getPublishedAuction: { ...liveAuction, defaultBuyerPremiumPct: 0.1 },
     });
     renderPage();
-    expect(screen.getAllByText(/^10% premium \+ VAT/).length).toBeGreaterThan(
-      0
-    );
+    expect(
+      screen.getAllByText(/^10% premium \+ 15% VAT on the premium/).length
+    ).toBeGreaterThan(0);
     // 12% platform premium would read 12%.
-    expect(screen.queryByText(/^12% premium \+ VAT/)).toBeNull();
+    expect(
+      screen.queryByText(/^12% premium \+ 15% VAT on the premium/)
+    ).toBeNull();
   });
 
   it("keeps the cost box example when a filter changes the first lot", () => {
@@ -375,9 +377,9 @@ describe("AuctionContainerDetail", () => {
 
   it("uses the platform premium when the sale has none", () => {
     renderPage();
-    expect(screen.getAllByText(/^12% premium \+ VAT/).length).toBeGreaterThan(
-      0
-    );
+    expect(
+      screen.getAllByText(/^12% premium \+ 15% VAT on the premium/).length
+    ).toBeGreaterThan(0);
   });
 
   it("keeps the previous lots on screen while the next page loads", () => {

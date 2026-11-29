@@ -54,7 +54,7 @@ describe("FeesRulesSheet", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("works an example through for both seller kinds when given a bid", () => {
+  it("works one example through when given a bid, the same for every seller", () => {
     render(
       <FeesRulesSheet
         open
@@ -65,10 +65,12 @@ describe("FeesRulesSheet", () => {
     );
     expect(screen.getByText("Example")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /VAT-registered seller → pay R 515.200\. Private seller → pay R 455.200/
-      )
+      screen.getByText(/^R 400.000 bid → pay R 455.200$/)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("15% on the premium only. No VAT is added to the bid")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/VAT-registered/)).not.toBeInTheDocument();
   });
 
   it("leaves the example out without a bid", () => {

@@ -10,7 +10,6 @@ import { softCloseRule } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { groupDigits as group, type ViewerBidState } from "@/lib/lotPage";
-import type { SellerVatKind } from "@/lib/vat";
 import { cn } from "@/lib/utils";
 
 import { Banner } from "./Banner";
@@ -100,10 +99,9 @@ interface BidPanelProps {
   extended: boolean;
   /** Server-computed reserve state, for the explainer in the leading and outbid states. */
   reserve: ReserveState;
-  /** The cost box: worked at the minimum bid, for this lot's seller. */
+  /** The cost box: worked at the minimum bid. */
   cost: {
     bid: number;
-    seller: SellerVatKind;
     premiumPct: number;
     fixedFees?: number;
     vatRatePct: number;
@@ -293,7 +291,6 @@ export function BidPanel({
 
       <CostBox
         bid={cost.bid}
-        seller={cost.seller}
         premiumPct={cost.premiumPct}
         fixedFees={cost.fixedFees}
         vatRatePct={cost.vatRatePct}

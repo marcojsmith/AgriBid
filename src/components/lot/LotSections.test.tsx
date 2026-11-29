@@ -13,12 +13,11 @@ import {
 const phone = { text: "083 7 000 000", tel: "tel:0837000000" };
 
 describe("ConditionSection", () => {
-  it("lists the seller's words, FICA, a VAT seller and the viewing call", () => {
+  it("lists the seller's words, FICA, the seller label and the viewing call", () => {
     render(
       <ConditionSection
         sellerNotes="starts, runs and drives. No known faults."
-        sellerVatKind="vat"
-        sellerTypeLabel="Farming business"
+        sellerLabel="Private seller"
         phone={phone}
       />
     );
@@ -26,10 +25,9 @@ describe("ConditionSection", () => {
       screen.getByText("Seller says: starts, runs and drives. No known faults.")
     ).toBeInTheDocument();
     expect(screen.getByText("Seller ID checked (FICA)")).toBeInTheDocument();
-    expect(
-      screen.getByText("Seller: Farming business · VAT registered")
-    ).toBeInTheDocument();
-    expect(screen.getByText("VAT: tax invoice issued")).toBeInTheDocument();
+    expect(screen.getByText("Seller: Private seller")).toBeInTheDocument();
+    // The seller's VAT status changes nothing, so no VAT line (ADR 0017).
+    expect(screen.queryByText(/VAT/)).toBeNull();
     expect(screen.getByRole("link", { name: "083 7 000 000" })).toHaveAttribute(
       "href",
       "tel:0837000000"
@@ -41,12 +39,11 @@ describe("ConditionSection", () => {
     expect(screen.queryByText(/Inspected by AgriBid/i)).toBeNull();
   });
 
-  it("links to the seller's page, with the type and VAT text below", () => {
+  it("links to the seller's page, with the label below", () => {
     render(
       <MemoryRouter>
         <ConditionSection
-          sellerVatKind="vat"
-          sellerTypeLabel="Farming business"
+          sellerLabel="Dealer"
           sellerSlug="we-buy-tractors"
           sellerPublicName="We Buy Tractors"
         />
@@ -57,73 +54,31 @@ describe("ConditionSection", () => {
     });
     expect(link).toHaveAttribute("href", "/sellers/we-buy-tractors");
     expect(link).toHaveTextContent("Sold by We Buy Tractors");
-    expect(
-      screen.getByText("Farming business · VAT registered")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Dealer")).toBeInTheDocument();
     expect(screen.queryByText(/^Seller:/)).toBeNull();
-  });
-
-  it("links a private seller and keeps the private farmer text", () => {
-    render(
-      <MemoryRouter>
-        <ConditionSection
-          sellerVatKind="private"
-          sellerTypeLabel="Private farmer"
-          sellerSlug="j-botha"
-          sellerPublicName="J Botha"
-        />
-      </MemoryRouter>
-    );
-    expect(
-      screen.getByRole("link", {
-        name: "Sold by J Botha, view seller's page",
-      })
-    ).toHaveAttribute("href", "/sellers/j-botha");
-    expect(screen.getByText("Private farmer")).toBeInTheDocument();
+    expect(screen.queryByText(/VAT/)).toBeNull();
   });
 
   it("shows the plain text with no link when the slug or name is missing", () => {
     render(
       <MemoryRouter>
-        <ConditionSection
-          sellerVatKind="vat"
-          sellerTypeLabel="Farming business"
-          sellerSlug="we-buy-tractors"
-        />
+        <ConditionSection sellerLabel="Dealer" sellerSlug="we-buy-tractors" />
       </MemoryRouter>
     );
-    expect(
-      screen.getByText("Seller: Farming business · VAT registered")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Seller: Dealer")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Sold by/ })).toBeNull();
   });
 
-  it("private seller: no VAT on the bid", () => {
+  it("falls back without a phone or notes, and links the PDF", () => {
     render(
-      <ConditionSection
-        sellerVatKind="private"
-        sellerTypeLabel="Private farmer"
-        phone={phone}
-      />
-    );
-    expect(screen.getByText("Seller: Private farmer")).toBeInTheDocument();
-    expect(
-      screen.getByText("No VAT on the bid (private seller)")
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Seller says/)).toBeNull();
-  });
-
-  it("falls back without a type label, a phone or notes, and links the PDF", () => {
-    const { rerender } = render(
-      <ConditionSection sellerVatKind="private" reportHref="/r.pdf" />
+      <ConditionSection sellerLabel="Private seller" reportHref="/r.pdf" />
     );
     expect(screen.getByText("Seller: Private seller")).toBeInTheDocument();
+    expect(screen.queryByText(/Seller says/)).toBeNull();
     expect(screen.getByText("Sold as is.")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /inspection report/i })
     ).toHaveAttribute("href", "/r.pdf");
-    rerender(<ConditionSection sellerVatKind="vat" />);
-    expect(screen.getByText("Seller: VAT registered")).toBeInTheDocument();
   });
 });
 

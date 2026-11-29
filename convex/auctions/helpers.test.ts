@@ -598,7 +598,7 @@ describe("toLotDetail", () => {
 
     const result = await toLotDetail(mockCtx, auction);
 
-    expect(result.sellerVatKind).toBe("vat");
+    expect(result.sellerLabel).toBe("Private seller");
   });
 
   it("looks the seller profile up by userId index", async () => {

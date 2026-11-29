@@ -99,9 +99,9 @@ vi.mock("@/lib/viewSession", () => ({
   getViewSessionId: () => "session12345",
 }));
 vi.mock("@/components/auction/FeeBreakdown", () => ({
-  FeeBreakdown: (props: { isWinner: boolean; sellerVatKind?: string }) => (
+  FeeBreakdown: (props: { isWinner: boolean; hammerPrice?: number }) => (
     <p>
-      fee breakdown {props.isWinner ? "winner" : "seller"} {props.sellerVatKind}
+      fee breakdown {props.isWinner ? "winner" : "seller"} {props.hammerPrice}
     </p>
   ),
 }));
@@ -141,8 +141,7 @@ const lot = (over: Record<string, unknown> = {}) => ({
   watcherCount: 8,
   reserveState: "applies",
   buyerPremiumFraction: 0.12,
-  sellerVatKind: "vat",
-  sellerTypeLabel: "Farming business",
+  sellerLabel: "Private seller",
   isSeller: false,
   isWinner: false,
   powerKw: 104,
@@ -273,7 +272,7 @@ describe("AuctionDetail (lot page)", () => {
       screen.getByRole("link", { name: /Next lot, lot 4/ })
     ).toHaveAttribute("href", "/auction/l4");
     const panel = screen.getByRole("region", { name: "Bidding" });
-    expect(clean(panel.textContent)).toContain("Bid R 400 000 → pay R 515 200");
+    expect(clean(panel.textContent)).toContain("Bid R 400 000 → pay R 455 200");
     expect(
       within(panel).getByRole("link", { name: "Register to bid" })
     ).toHaveAttribute("href", "/login?callbackUrl=%2Fauction%2Fl1");
@@ -307,16 +306,15 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
-  it("a private seller's lot shows the private total and condition rows", () => {
-    setup({ sellerVatKind: "private", sellerTypeLabel: "Private farmer" });
+  it("a dealer's lot shows the Dealer label and the same total (no VAT on the bid)", () => {
+    setup({ sellerLabel: "Dealer" });
     renderPage();
     expect(
       clean(screen.getByRole("region", { name: "Bidding" }).textContent)
     ).toContain("Bid R 400 000 → pay R 455 200");
-    expect(screen.getByText("Seller: Private farmer")).toBeInTheDocument();
-    expect(
-      screen.getByText("No VAT on the bid (private seller)")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Seller: Dealer")).toBeInTheDocument();
+    expect(screen.queryByText(/No VAT on the bid/)).toBeNull();
+    expect(screen.queryByText(/VAT registered/)).toBeNull();
   });
 
   it("links the seller row to the seller's page", () => {
@@ -330,9 +328,7 @@ describe("AuctionDetail (lot page)", () => {
         name: "Sold by We Buy Tractors, view seller's page",
       })
     ).toHaveAttribute("href", "/sellers/we-buy-tractors");
-    expect(
-      screen.getByText("Farming business · VAT registered")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Private seller")).toBeInTheDocument();
   });
 
   it("opens Fees & rules from the cost box", () => {
@@ -369,9 +365,9 @@ describe("AuctionDetail (lot page)", () => {
     expect(body).toContain("R 403 500");
     expect(body).toContain("Buyer's premium 12%");
     expect(body).toContain("R 48 420");
-    expect(body).toContain("VAT 15%");
-    expect(body).toContain("R 67 788");
-    expect(body).toContain("R 519 708");
+    expect(body).toContain("VAT 15% on the premium");
+    expect(body).toContain("R 7 263");
+    expect(body).toContain("R 459 183");
     expect(h.mutations.placeBid).not.toHaveBeenCalled();
     fireEvent.click(
       within(sheet).getByRole("button", { name: /Confirm bid R\s403/ })
@@ -389,9 +385,8 @@ describe("AuctionDetail (lot page)", () => {
     });
   });
 
-  it("the confirm sheet uses the private-seller maths", async () => {
+  it("the confirm sheet works R 400 000 through to R 455 200", async () => {
     h.authed = true;
-    setup({ sellerVatKind: "private" });
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
     const sheet = await screen.findByRole("dialog", {
@@ -421,7 +416,7 @@ describe("AuctionDetail (lot page)", () => {
       await within(sheet).findByText(/Someone bid before you/)
     ).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: /^Bid R\s403/ }));
-    expect(clean(sheet.textContent)).toContain("R 519 708");
+    expect(clean(sheet.textContent)).toContain("R 459 183");
     expect(within(sheet).queryByText(/Someone bid before you/)).toBeNull();
   });
 
@@ -554,7 +549,7 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.getByText("Bidder 7••41")).toBeInTheDocument();
     expect(
       clean(screen.getByRole("region", { name: "Bidding" }).textContent)
-    ).toContain("Bid R 414 000 → pay R 533 232");
+    ).toContain("Bid R 414 000 → pay R 471 132");
   });
 
   it("outbid: warning banner", () => {
@@ -652,7 +647,7 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.queryByText(/Need finance/)).toBeNull();
     expect(screen.queryByText("If you win")).toBeNull();
     expect(screen.getByText(/Selling a machine\?/)).toBeInTheDocument();
-    expect(screen.getByText(/fee breakdown winner vat/)).toBeInTheDocument();
+    expect(screen.getByText(/fee breakdown winner/)).toBeInTheDocument();
   });
 
   it("unsold with no bids says so without a price", () => {

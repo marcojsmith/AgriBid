@@ -119,8 +119,8 @@ describe("BidRow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Bid R.421.000/ }));
     expect(screen.getByText("Confirm your bid")).toBeVisible();
     expect(screen.getByText("New Holland T6070 · Lot 3")).toBeVisible();
-    // R 421 000 + 12% premium (50 520) + 15% VAT on both (70 728)
-    expect(screen.getByText(/R.542.248/)).toBeVisible();
+    // R 421 000 + 12% premium (50 520) + 15% VAT on the premium only (7 578)
+    expect(screen.getByText(/R.479.098/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Confirm bid/ }));
     await waitFor(() => {
       expect(placeBid).toHaveBeenCalledWith({
@@ -130,8 +130,8 @@ describe("BidRow", () => {
     });
   });
 
-  it("uses the premium and VAT of a private seller", () => {
-    renderRow(makeBidRow(NOW, { sellerVatKind: "private" }));
+  it("labels the VAT as on the premium only", () => {
+    renderRow(makeBidRow(NOW));
     fireEvent.click(screen.getByRole("button", { name: /Bid R.421.000/ }));
     expect(screen.getByText("VAT 15% on the premium")).toBeVisible();
   });

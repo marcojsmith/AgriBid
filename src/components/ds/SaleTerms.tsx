@@ -46,7 +46,7 @@ export function SaleTerms({
   if (typeof vatPct === "number") {
     rows.push({
       label: "VAT",
-      value: `${String(vatPct)}% added where applicable`,
+      value: `${String(vatPct)}% on the premium only`,
     });
   }
   return (
