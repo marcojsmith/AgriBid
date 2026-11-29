@@ -21,6 +21,21 @@ export const PHOTO_ANGLES = [
 /** One entry of the fixed photo shot list. */
 export type PhotoAngle = (typeof PHOTO_ANGLES)[number];
 
+/**
+ * The eight angles a seller must photograph before a lot can be sent for
+ * approval, in the wizard's order (Serial plate is optional).
+ */
+export const REQUIRED_PHOTO_ANGLES = [
+  "front",
+  "rear",
+  "left_side",
+  "right_side",
+  "cab_interior",
+  "hour_meter",
+  "engine_bay",
+  "tyres",
+] as const satisfies readonly PhotoAngle[];
+
 /** Validator for a per-photo angle caption. */
 export const photoAngleValidator = v.union(
   v.literal("front"),

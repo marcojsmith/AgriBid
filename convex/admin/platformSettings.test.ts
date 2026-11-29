@@ -90,6 +90,7 @@ describe("getPlatformSettings", () => {
       pushRemindersEnabled: false,
       watchAlertsEnabled: false,
       minPhotosPerLot: 8,
+      approvalBusinessDays: 2,
     });
   });
 
@@ -106,6 +107,7 @@ describe("getPlatformSettings", () => {
         ["seller_payout_days", 0],
         ["push_reminders_enabled", 1],
         ["min_photos_per_lot", 100],
+        ["lot_approval_business_days", 1.5],
         ["finance_contact_name", 5],
       ];
       for (const [key, value] of bad) {
@@ -117,6 +119,7 @@ describe("getPlatformSettings", () => {
       {}
     );
     expect(result.buyerPremiumPct).toBe(12);
+    expect(result.approvalBusinessDays).toBe(2);
     expect(result.deposit).toEqual({
       enabled: true,
       amount: 5000,

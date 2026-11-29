@@ -43,6 +43,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-11 - `lots.resolvedBuyerPremiumPct` and `auctions.defaultBuyerPremiumPct` are named "Pct" but hold a fraction (`0.05` = 5%): the backend multiplies them straight onto the price. Use `premiumFromRate` in `src/lib/vat.ts`, and do not divide by 100. `vat_rate_pct` is a real percentage (15 = 15%).
 - 2026-11 - Patching a Convex field with `undefined` removes it (that is how `adminUpdateLot` clears `province`), but `convex-test`'s `t.run` returns `null` for a missing field, so assert with `?? undefined` or `not.toHaveProperty`.
 
+- 2026-11-29 - Every lot query maps lots through explicit summary validators (`toLotSummary`, `toOwnerLotSummaries`, `toLotDetail`), so a new private lot field (e.g. the encrypted `lots.collectionAddress`) stays private only while no mapper copies it. Add each private key and a sample value to `FORBIDDEN_KEYS` / `FORBIDDEN_VALUES` in `convex/auctions/queries/publicLeaks.test.ts`. A fresh worktree has no `node_modules`: run `bun install --frozen-lockfile` before `bun run test`. `bun run type-check` (tsconfig.build.json) skips test files, but the pre-commit lint-staged step runs `tsgo -p tsconfig.json` and `-p convex/tsconfig.json`, which include them: run those too after changing a shared type such as `OwnerLotSummaryValidator`.
+
 ## Testing
 
 - 2026-09 - Vitest 4 asymmetric matchers (`expect.any`, `stringContaining`, `arrayContaining`, `objectContaining`) return `any`; as object-literal properties they trip `no-unsafe-assignment` → cast the property value (`as unknown` / `as Record<string, unknown>`).

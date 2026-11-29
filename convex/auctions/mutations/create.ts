@@ -9,15 +9,22 @@ import {
 import { normalizeImages } from "../../lib/storage";
 import { provinceValidator, type Province } from "../../lib/provinces";
 import { updateCounter } from "../../admin_utils";
-import { ensureSellerSlug } from "../../lib/sellerSlugs";
-import { logActivity } from "../../userActivity";
 import {
+  adjustLotStatusCounters,
   assertLotEditable,
   assertLotOwnership,
-  assertMinPhotos,
   assertMinPhotosOnEdit,
+  assertRejectedLotReopenable,
+  buildLotTitle,
   validateLotBeforeSubmit,
 } from "../../lots/mutations/helpers";
+import { sendLotForApproval } from "../../lots/mutations/lifecycle";
+import {
+  collectionAddressValidator,
+  encryptCollectionAddress,
+  normalizeCollectionAddress,
+  type CollectionAddress,
+} from "../../lib/lotAddress";
 import {
   MAX_ADDITIONAL_IMAGES,
   PRICE_THRESHOLD_FOR_INCREMENT,
@@ -72,6 +79,25 @@ function pickSpecFields(args: LotSpecEditArgs): LotSpecArgs {
 }
 
 /**
+ * Lot fields written for a chosen collection address: the encrypted address
+ * plus its town and province on the public `location` / `province`.
+ * @param address - The address from the wizard (validated and cleaned here).
+ * @returns The fields to write on the lot.
+ */
+async function addressFields(address: CollectionAddress): Promise<{
+  collectionAddress: string;
+  location: string;
+  province: Province;
+}> {
+  const clean = normalizeCollectionAddress(address);
+  return {
+    collectionAddress: await encryptCollectionAddress(clean),
+    location: clean.town,
+    province: clean.province,
+  };
+}
+
+/**
  * Handler for generating a storage upload URL.
  * @param ctx - The mutation context.
  * @returns Promise<string>
@@ -102,7 +128,7 @@ export const generateUploadUrl = mutation({
  * @param args.description - The description of the listing.
  * @param args.startingPrice - The starting price of the listing.
  * @param args.reservePrice - The reserve price of the listing.
- * @param args.durationDays - Legacy listing duration; accepted but not persisted on the lot.
+ * @param args.durationDays - Deprecated, ignored: admins set dates via the sale.
  * @param args.images - The images for the listing.
  * @param args.images.front - The front image of the equipment.
  * @param args.images.engine - The engine image of the equipment.
@@ -115,7 +141,9 @@ export const generateUploadUrl = mutation({
  * @param args.conditionChecklist.tires - The condition of the tires.
  * @param args.conditionChecklist.serviceHistory - The service history of the equipment.
  * @param args.conditionChecklist.notes - Additional notes on the condition.
- * @param args.isDraft - Whether the listing is a draft.
+ * @param args.collectionAddress - Where the machine stands (encrypted; sets town and province).
+ * @param args.isDraft - Whether the listing is a draft. Non-draft lots go
+ *   through the same checks as `submitLotForReview`.
  * @param args.startTime - Legacy scheduling field; accepted but not persisted on the lot.
  * @returns Promise<Id<"lots">>
  */
@@ -133,7 +161,7 @@ export const createLotHandler = async (
     description: string;
     startingPrice: number;
     reservePrice: number;
-    durationDays: number;
+    durationDays?: number;
     images: {
       front?: string;
       engine?: string;
@@ -148,6 +176,7 @@ export const createLotHandler = async (
       serviceHistory: boolean;
       notes?: string;
     };
+    collectionAddress?: CollectionAddress;
     isDraft?: boolean;
     startTime?: number;
   } & LotSpecArgs
@@ -204,31 +233,22 @@ export const createLotHandler = async (
   }
 
   const normalizedImages = normalizeImages(images);
-  const status = isDraft ? "draft" : "pending_review";
 
   assertValidLotSpecs(args);
   assertImageAnglesMatchImages(args.imageAngles, normalizedImages);
   await assertValidColdStartVideo(ctx, args.coldStartVideo);
 
-  if (!isDraft) {
-    if (!args.province) {
-      throw new ConvexError("Province is required");
-    }
-    validateLotBeforeSubmit({
-      title: args.title,
-      description: args.description,
-      startingPrice: args.startingPrice,
-      reservePrice: args.reservePrice,
-      images: normalizedImages,
-    });
-    await assertMinPhotos(ctx, normalizedImages);
-  }
+  const address = args.collectionAddress
+    ? await addressFields(args.collectionAddress)
+    : undefined;
+  const title = args.title.trim() || buildLotTitle(args.make, args.model);
 
   // A lot does not own a schedule; the parent auction does. `durationDays` and
-  // `startTime` are accepted for backward compatibility with the listing
-  // wizard but intentionally not persisted on the lot.
+  // `startTime` are deprecated and intentionally not persisted on the lot.
+  // Every lot starts as a draft; a non-draft one is then sent for approval
+  // through the same checks as `submitLotForReview`.
   const lotId = await ctx.db.insert("lots", {
-    title: args.title,
+    title,
     categoryId: args.categoryId,
     make: args.make,
     model: args.model,
@@ -236,6 +256,7 @@ export const createLotHandler = async (
     operatingHours: args.operatingHours,
     location: args.location,
     ...(args.province && { province: args.province }),
+    ...address,
     description: args.description,
     startingPrice: args.startingPrice,
     reservePrice: args.reservePrice,
@@ -243,34 +264,25 @@ export const createLotHandler = async (
     conditionChecklist: args.conditionChecklist,
     ...pickSpecFields(args),
     sellerId: userId,
-    status,
+    status: "draft",
     currentPrice: args.startingPrice,
     minIncrement:
       args.startingPrice < PRICE_THRESHOLD_FOR_INCREMENT
         ? SMALL_INCREMENT_AMOUNT
         : LARGE_INCREMENT_AMOUNT,
     createdAt: now,
+    updatedAt: now,
   });
 
   await updateCounter(ctx, "lots", "total", 1);
-  if (status === "pending_review") {
-    await updateCounter(ctx, "lots", "pending", 1);
-  } else {
-    await updateCounter(ctx, "lots", "draft", 1);
-  }
+  await updateCounter(ctx, "lots", "draft", 1);
 
-  // A draft isn't a real "listing" event yet — only log when the lot is
-  // actually submitted for review at creation time. Drafts that are submitted
-  // later get their `listing_created` entry from the lot submit handler.
-  if (status !== "draft") {
-    await logActivity(ctx, {
-      userId,
-      type: "listing_created",
-      description: `Listing created: ${args.title}`,
-      relatedId: lotId,
-    });
-    // First submitted lot: give the seller their public page slug.
-    await ensureSellerSlug(ctx, userId);
+  // A draft isn't a real "listing" event yet; `sendLotForApproval` logs
+  // `listing_created` and gives a first-time seller their slug.
+  if (!isDraft) {
+    const inserted = await ctx.db.get("lots", lotId);
+    if (!inserted) throw new ConvexError("Lot not found");
+    await sendLotForApproval(ctx, userId, inserted);
   }
 
   return lotId;
@@ -293,7 +305,8 @@ export const createLot = mutation({
     description: v.string(),
     startingPrice: v.number(),
     reservePrice: v.number(),
-    durationDays: v.number(),
+    /** Deprecated, ignored: admins set dates via the sale. */
+    durationDays: v.optional(v.number()),
     images: v.object({
       front: v.optional(v.string()),
       engine: v.optional(v.string()),
@@ -308,7 +321,9 @@ export const createLot = mutation({
       serviceHistory: v.boolean(),
       notes: v.optional(v.string()),
     }),
+    collectionAddress: v.optional(collectionAddressValidator),
     isDraft: v.optional(v.boolean()),
+    /** Deprecated, ignored: admins set dates via the sale. */
     startTime: v.optional(v.number()),
     ...lotSpecFields,
   },
@@ -317,8 +332,12 @@ export const createLot = mutation({
 });
 
 /**
- * Handler for saving a draft lot.
- * Allows partial updates for draft lots, enabling users to save incomplete work.
+ * Handler for saving a draft lot (the Sell wizard saves as you go).
+ * Allows partial updates at any step: a new draft needs no fields at all, and
+ * `updatedAt` is stamped on every save ("Draft saved <time>"). Editing a
+ * not-approved (`rejected`) lot moves it back to `draft`, keeping its reason
+ * until it is sent again. When no title is sent but make or model are, the
+ * title is rebuilt from make and model.
  * @param ctx - The mutation context.
  * @param args - The arguments for saving a draft.
  * @param args.lotId - The ID of the lot to update (optional).
@@ -347,6 +366,7 @@ export const createLot = mutation({
  * @param args.conditionChecklist.serviceHistory - The service history of the equipment.
  * @param args.conditionChecklist.notes - Additional notes on the condition.
  * @param args.startTime - Legacy scheduling field; accepted but not persisted on the lot.
+ * @param args.collectionAddress - Where the machine stands; `null` clears it.
  * @returns Promise<Id<"lots">>
  */
 export const saveDraftHandler = async (
@@ -380,15 +400,20 @@ export const saveDraftHandler = async (
       notes?: string;
     };
     startTime?: number;
+    collectionAddress?: CollectionAddress | null;
   } & LotSpecEditArgs
 ) => {
   const { userId } = await requireVerified(ctx);
 
-  const { lotId, ...restArgs } = args;
+  const { lotId, collectionAddress, ...restArgs } = args;
+  const now = Date.now();
+  const address =
+    collectionAddress === undefined || collectionAddress === null
+      ? undefined
+      : await addressFields(collectionAddress);
 
   // Rate limiting: check last lot creation time (only for new drafts)
   if (!lotId) {
-    const now = Date.now();
     const recentLots = await ctx.db
       .query("lots")
       .withIndex("by_seller_createdAt", (q) =>
@@ -431,7 +456,17 @@ export const saveDraftHandler = async (
       throw new ConvexError("Lot not found");
     }
     assertLotOwnership(existing, userId);
-    assertLotEditable(existing);
+    if (existing.status === "rejected") {
+      assertRejectedLotReopenable(existing);
+    } else {
+      assertLotEditable(existing);
+    }
+    // A lot waiting for approval must keep where it stands.
+    if (existing.status === "pending_review" && collectionAddress === null) {
+      throw new ConvexError(
+        "A lot waiting for approval needs a collection address. Withdraw it first."
+      );
+    }
 
     assertValidLotSpecs(restArgs);
     assertImageAnglesMatchImages(
@@ -447,10 +482,20 @@ export const saveDraftHandler = async (
     // submitLotForReview) and, for a lot awaiting review, only when an edit
     // LOWERS its photo count below the minimum, so already-short lots stay
     // grandfathered and editable.
+    const title =
+      restArgs.title ??
+      (restArgs.make !== undefined || restArgs.model !== undefined
+        ? buildLotTitle(
+            restArgs.make ?? existing.make,
+            restArgs.model ?? existing.model
+          )
+        : undefined);
+
     if (existing.status === "pending_review") {
       const mergedState = {
         ...existing,
         ...restArgs,
+        ...(title !== undefined && { title }),
         ...(images && { images }),
       };
       validateLotBeforeSubmit(mergedState);
@@ -473,6 +518,19 @@ export const saveDraftHandler = async (
     if (images !== undefined) {
       patchData.images = images;
     }
+    if (title !== undefined) {
+      patchData.title = title;
+    }
+    if (address !== undefined) {
+      Object.assign(patchData, address);
+    } else if (collectionAddress === null) {
+      patchData.collectionAddress = undefined;
+    }
+    patchData.updatedAt = now;
+    // Editing a not-approved lot reopens it as a draft.
+    if (existing.status === "rejected") {
+      patchData.status = "draft";
+    }
     // `null` removes the video (patching with `undefined` unsets the field).
     if (restArgs.coldStartVideo === null) {
       patchData.coldStartVideo = undefined;
@@ -486,6 +544,9 @@ export const saveDraftHandler = async (
     }
 
     await ctx.db.patch("lots", validLotId, patchData);
+    if (existing.status === "rejected") {
+      await adjustLotStatusCounters(ctx, "rejected", "draft");
+    }
     await deleteReplacedColdStartVideo(
       ctx,
       existing.coldStartVideo,
@@ -495,15 +556,10 @@ export const saveDraftHandler = async (
     return validLotId;
   }
 
-  // For new drafts, we need at least title and images
-  if (!args.title) {
-    throw new ConvexError("Title is required to create a new draft");
-  }
-  if (images === undefined) {
-    throw new ConvexError("Images are required to create a new draft");
-  }
+  // A new draft may be empty (photos come first, the rest can follow later).
+  const newImages = images ?? normalizeImages({});
   assertValidLotSpecs(args);
-  assertImageAnglesMatchImages(args.imageAngles, images);
+  assertImageAnglesMatchImages(args.imageAngles, newImages);
   await assertValidColdStartVideo(ctx, args.coldStartVideo);
 
   // Draft cap: max MAX_DRAFTS_PER_USER drafts per user
@@ -520,7 +576,7 @@ export const saveDraftHandler = async (
   }
 
   const newLotId = await ctx.db.insert("lots", {
-    title: args.title,
+    title: args.title ?? buildLotTitle(args.make ?? "", args.model ?? ""),
     ...(args.categoryId && { categoryId: args.categoryId }),
     make: args.make ?? "",
     model: args.model ?? "",
@@ -528,10 +584,11 @@ export const saveDraftHandler = async (
     operatingHours: args.operatingHours ?? 0,
     location: args.location ?? "",
     ...(args.province && { province: args.province }),
+    ...address,
     description: args.description ?? "",
     startingPrice: args.startingPrice ?? 0,
     reservePrice: args.reservePrice ?? args.startingPrice ?? 0,
-    images,
+    images: newImages,
     ...(args.conditionChecklist && {
       conditionChecklist: args.conditionChecklist,
     }),
@@ -543,7 +600,8 @@ export const saveDraftHandler = async (
       (args.startingPrice ?? 0) < PRICE_THRESHOLD_FOR_INCREMENT
         ? SMALL_INCREMENT_AMOUNT
         : LARGE_INCREMENT_AMOUNT,
-    createdAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
   });
 
   await updateCounter(ctx, "lots", "total", 1);
@@ -590,7 +648,12 @@ export const saveDraft = mutation({
         notes: v.optional(v.string()),
       })
     ),
+    /** Deprecated, ignored: admins set dates via the sale. */
     startTime: v.optional(v.number()),
+    /** Where the machine stands; `null` clears it. Encrypted at rest. */
+    collectionAddress: v.optional(
+      v.union(collectionAddressValidator, v.null())
+    ),
     ...lotSpecEditFields,
   },
   returns: v.id("lots"),

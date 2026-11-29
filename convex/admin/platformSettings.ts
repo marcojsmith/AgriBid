@@ -21,6 +21,7 @@ const KEYS = {
   pushRemindersEnabled: "push_reminders_enabled",
   watchAlertsEnabled: "watch_alerts_enabled",
   minPhotosPerLot: "min_photos_per_lot",
+  lotApprovalBusinessDays: "lot_approval_business_days",
   depositBankName: "deposit_bank_name",
   depositAccountName: "deposit_account_name",
   depositAccountNumber: "deposit_account_number",
@@ -167,6 +168,42 @@ export async function getMinPhotosPerLot(ctx: QueryCtx): Promise<number> {
 }
 
 /**
+ * Business days the Sell wizard promises for a lot's approval.
+ *
+ * @param ctx - Query context
+ * @returns The configured days (1 to 30), default 2
+ */
+export async function getLotApprovalBusinessDays(
+  ctx: QueryCtx
+): Promise<number> {
+  return await readNumber(
+    ctx,
+    KEYS.lotApprovalBusinessDays,
+    constants.DEFAULT_LOT_APPROVAL_BUSINESS_DAYS,
+    1,
+    constants.MAX_LOT_APPROVAL_BUSINESS_DAYS,
+    true
+  );
+}
+
+/**
+ * Seller commission percent shown to sellers (display only).
+ *
+ * @param ctx - Query context
+ * @returns The configured percent (0-100), default 8
+ */
+export async function getSellerCommissionPct(ctx: QueryCtx): Promise<number> {
+  return await readNumber(
+    ctx,
+    KEYS.sellerCommissionPct,
+    constants.DEFAULT_SELLER_COMMISSION_PCT,
+    0,
+    100,
+    false
+  );
+}
+
+/**
  * Buyer's premium as a percent (0-100).
  *
  * @param ctx - Query context
@@ -249,6 +286,7 @@ const PlatformSettingsValidator = v.object({
   pushRemindersEnabled: v.boolean(),
   watchAlertsEnabled: v.boolean(),
   minPhotosPerLot: v.number(),
+  approvalBusinessDays: v.number(),
 });
 
 /**
@@ -274,6 +312,7 @@ export const getPlatformSettings = query({
       pushRemindersEnabled,
       watchAlertsEnabled,
       minPhotosPerLot,
+      approvalBusinessDays,
     ] = await Promise.all([
       getBuyerPremiumPct(ctx),
       readBoolean(ctx, KEYS.depositEnabled, constants.DEFAULT_DEPOSIT_ENABLED),
@@ -293,14 +332,7 @@ export const getPlatformSettings = query({
         constants.MAX_DEPOSIT_REFUND_DAYS,
         true
       ),
-      readNumber(
-        ctx,
-        KEYS.sellerCommissionPct,
-        constants.DEFAULT_SELLER_COMMISSION_PCT,
-        0,
-        100,
-        false
-      ),
+      getSellerCommissionPct(ctx),
       readNumber(
         ctx,
         KEYS.sellerListingFee,
@@ -327,6 +359,7 @@ export const getPlatformSettings = query({
       ),
       isWatchAlertsEnabled(ctx),
       getMinPhotosPerLot(ctx),
+      getLotApprovalBusinessDays(ctx),
     ]);
 
     return {
@@ -341,6 +374,7 @@ export const getPlatformSettings = query({
       pushRemindersEnabled,
       watchAlertsEnabled,
       minPhotosPerLot,
+      approvalBusinessDays,
     };
   },
 });
@@ -750,6 +784,37 @@ export const updateMinPhotos = mutation({
         },
       ],
       "min-photos"
+    );
+    return { success: true };
+  },
+});
+
+/**
+ * Admin-only: set how many business days the Sell wizard promises for lot
+ * approval (1-30).
+ */
+export const updateLotApprovalDays = mutation({
+  args: { days: v.number() },
+  returns: SuccessValidator,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    assertNumber(
+      "Approval business days",
+      args.days,
+      1,
+      constants.MAX_LOT_APPROVAL_BUSINESS_DAYS,
+      true
+    );
+    await saveSettings(
+      ctx,
+      [
+        {
+          key: KEYS.lotApprovalBusinessDays,
+          value: args.days,
+          description: "Business days to approve a lot (1-30)",
+        },
+      ],
+      "lot-approval-days"
     );
     return { success: true };
   },

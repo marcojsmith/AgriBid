@@ -204,7 +204,9 @@ describe("Mutations Branch Coverage Expansion", () => {
       await createLotHandler(
         mockCtx as unknown as MutationCtx,
         {
-          durationDays: 7,
+          title: "Big tractor",
+          make: "Make",
+          model: "Model",
           categoryId: "c1" as Id<"equipmentCategories">,
           startingPrice: 15000,
           images: {},

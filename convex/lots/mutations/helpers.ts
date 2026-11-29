@@ -1,10 +1,14 @@
 import { ConvexError } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { updateCounter } from "../../admin_utils";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
-import { collectImageRefs } from "../../lib/lotSpecs";
+import {
+  collectImageRefs,
+  PHOTO_ANGLE_LABELS,
+  REQUIRED_PHOTO_ANGLES,
+} from "../../lib/lotSpecs";
 import {
   MAX_AUCTION_TITLE_LENGTH,
   MAX_AUCTION_DESCRIPTION_LENGTH,
@@ -87,8 +91,10 @@ export function isNonEmpty(value: string | string[] | undefined): boolean {
 }
 
 /**
- * Validates that a lot has all required fields before it can be submitted for
- * admin review.
+ * Validates the listing fields every lot needs before (and while) it waits for
+ * approval: a title, an opening bid above zero, an optional reserve that is
+ * not below the opening bid (0 means "No reserve"), and at least one photo.
+ * The description is optional (the wizard has no description field).
  * @param lot - The lot fields to validate.
  * @throws ConvexError when a required field is missing or invalid.
  */
@@ -102,20 +108,27 @@ export function validateLotBeforeSubmit(lot: LotValidationInput): void {
       `Title is too long. Maximum ${MAX_AUCTION_TITLE_LENGTH.toString()} characters allowed.`
     );
   }
-  if (!lot.description || lot.description.trim().length === 0) {
-    throw new ConvexError("Description is required before submitting");
-  }
-  const trimmedDescription = lot.description.trim();
-  if (trimmedDescription.length > MAX_AUCTION_DESCRIPTION_LENGTH) {
+  if (
+    lot.description !== undefined &&
+    lot.description.trim().length > MAX_AUCTION_DESCRIPTION_LENGTH
+  ) {
     throw new ConvexError(
       `Description is too long. Maximum ${MAX_AUCTION_DESCRIPTION_LENGTH.toString()} characters allowed.`
     );
   }
-  if (lot.startingPrice === undefined || lot.startingPrice <= 0) {
-    throw new ConvexError("Starting price must be greater than zero");
+  if (
+    lot.startingPrice === undefined ||
+    !Number.isFinite(lot.startingPrice) ||
+    lot.startingPrice <= 0
+  ) {
+    throw new ConvexError("Enter an opening bid above zero.");
   }
-  if (lot.reservePrice === undefined || lot.reservePrice <= 0) {
-    throw new ConvexError("Reserve price must be greater than zero");
+  const reserve = lot.reservePrice ?? 0;
+  if (!Number.isFinite(reserve) || reserve < 0) {
+    throw new ConvexError("The reserve must be zero (no reserve) or more.");
+  }
+  if (reserve > 0 && reserve < lot.startingPrice) {
+    throw new ConvexError("Reserve can't be lower than the opening bid.");
   }
 
   const hasImages = Array.isArray(lot.images)
@@ -132,6 +145,171 @@ export function validateLotBeforeSubmit(lot: LotValidationInput): void {
   if (!hasImages) {
     throw new ConvexError("At least one image is required before submitting");
   }
+}
+
+/**
+ * Whether a `rejected` lot may be reopened by its seller (edited back to
+ * draft or sent again). Only lots an admin turned down in review qualify:
+ * `rejectLot` stamps `rejectedAt`, and such a lot was never in a sale or won.
+ * Lots set to `rejected` another way (admin status edits on assigned or sold
+ * lots) keep their sale, bids and winner and must not re-enter review.
+ * @param lot - The lot.
+ * @returns True for a reopenable not-approved lot.
+ */
+export function isReopenableRejectedLot(
+  lot: Pick<Doc<"lots">, "status" | "rejectedAt" | "auctionId" | "winnerId">
+): boolean {
+  return (
+    lot.status === "rejected" &&
+    lot.rejectedAt !== undefined &&
+    lot.auctionId === undefined &&
+    (lot.winnerId === undefined || lot.winnerId === null)
+  );
+}
+
+/**
+ * Throws unless a `rejected` lot is reopenable (see
+ * {@link isReopenableRejectedLot}). Other statuses pass through.
+ * @param lot - The lot.
+ * @throws ConvexError for a rejected lot that cannot be sent again.
+ */
+export function assertRejectedLotReopenable(
+  lot: Pick<Doc<"lots">, "status" | "rejectedAt" | "auctionId" | "winnerId">
+): void {
+  if (lot.status === "rejected" && !isReopenableRejectedLot(lot)) {
+    throw new ConvexError(
+      "This lot can't be sent again. Contact us if you think this is wrong."
+    );
+  }
+}
+
+/**
+ * Lot title built from make and model ("New Holland T6070"); the wizard has no
+ * title field.
+ * @param make - The make.
+ * @param model - The model.
+ * @returns The title, or "" when both are empty.
+ */
+export function buildLotTitle(make: string, model: string): string {
+  return `${make.trim()} ${model.trim()}`.trim();
+}
+
+/** Earliest model year accepted. */
+const MIN_LOT_YEAR = 1900;
+
+/**
+ * Validates the machine fields the wizard requires on The machine step:
+ * machine type (category), make, model, year (not in the future) and hours.
+ * @param lot - The lot's machine fields.
+ * @param lot.categoryId - Machine type.
+ * @param lot.make - Make.
+ * @param lot.model - Model.
+ * @param lot.year - Model year (0 on a draft means not set).
+ * @param lot.operatingHours - Hours on the meter.
+ * @param now - Current time (ms), for the future-year check.
+ * @throws ConvexError naming the first field to fix.
+ */
+export function validateMachineFields(
+  lot: {
+    categoryId?: string;
+    make: string;
+    model: string;
+    year: number;
+    operatingHours: number;
+  },
+  now: number
+): void {
+  if (!lot.categoryId) {
+    throw new ConvexError("Choose the machine type.");
+  }
+  if (lot.make.trim().length === 0) {
+    throw new ConvexError("Enter the make, for example John Deere.");
+  }
+  if (lot.model.trim().length === 0) {
+    throw new ConvexError("Enter the model.");
+  }
+  if (!Number.isInteger(lot.year) || lot.year < MIN_LOT_YEAR) {
+    throw new ConvexError("Enter the year.");
+  }
+  if (lot.year > new Date(now).getUTCFullYear()) {
+    throw new ConvexError("The year can't be in the future.");
+  }
+  if (!Number.isFinite(lot.operatingHours) || lot.operatingHours < 0) {
+    throw new ConvexError("Enter the hours on the meter.");
+  }
+}
+
+/**
+ * Ensures every required angle (Front ... Tyres) has a photo that is still on
+ * the lot.
+ * @param images - The lot's images.
+ * @param imageAngles - The lot's photo-to-angle map.
+ * @throws ConvexError listing the missing angles.
+ */
+export function assertRequiredPhotoAngles(
+  images: LotValidationInput["images"] | undefined,
+  imageAngles: Record<string, string> | undefined
+): void {
+  const refs = new Set(collectImageRefs(images));
+  const covered = new Set(
+    Object.entries(imageAngles ?? {})
+      .filter(([ref]) => refs.has(ref))
+      .map(([, angle]) => angle)
+  );
+  const missing = REQUIRED_PHOTO_ANGLES.filter((angle) => !covered.has(angle));
+  if (missing.length > 0) {
+    const labelOf = new Map<string, string>(Object.entries(PHOTO_ANGLE_LABELS));
+    const labels = missing.map((angle) => labelOf.get(angle) ?? angle);
+    throw new ConvexError(`Add the missing photos: ${labels.join(", ")}.`);
+  }
+}
+
+/** Seller details a lot needs before it can be sent for approval. */
+export type SellerDetail = "sellerType" | "vatRegistered";
+
+/** Code of the typed error the wizard turns into the seller-details gate. */
+export const SELLER_DETAILS_REQUIRED = "SELLER_DETAILS_REQUIRED";
+
+/**
+ * Which seller details are missing on a profile (in gate order).
+ * @param profile - The seller's profile, or null when there is none.
+ * @returns The missing details (empty when ready).
+ */
+export function missingSellerDetails(
+  profile: Pick<Doc<"profiles">, "sellerType" | "vatRegistered"> | null
+): SellerDetail[] {
+  const missing: SellerDetail[] = [];
+  if (profile?.sellerType === undefined) missing.push("sellerType");
+  if (profile?.vatRegistered === undefined) missing.push("vatRegistered");
+  return missing;
+}
+
+/**
+ * Loads the seller's profile and requires seller type and VAT status to be
+ * set in Account. Throws a typed `ConvexError` the wizard turns into the gate:
+ * `{ code: "SELLER_DETAILS_REQUIRED", message, missing }`.
+ * @param ctx - Query or mutation context.
+ * @param userId - The seller.
+ * @returns The seller's profile.
+ * @throws ConvexError with `code: "SELLER_DETAILS_REQUIRED"`.
+ */
+export async function requireSellerDetails(
+  ctx: QueryCtx,
+  userId: string
+): Promise<Doc<"profiles">> {
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .unique();
+  const missing = missingSellerDetails(profile);
+  if (profile === null || missing.length > 0) {
+    throw new ConvexError({
+      code: SELLER_DETAILS_REQUIRED,
+      message: "Add your seller details in Account before you send a lot.",
+      missing,
+    });
+  }
+  return profile;
 }
 
 /**

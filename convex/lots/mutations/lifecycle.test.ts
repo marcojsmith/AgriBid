@@ -8,6 +8,8 @@ import {
   submitLotForReview,
   approveLot,
   rejectLot,
+  withdrawLot,
+  withdrawLotHandler,
 } from "./lifecycle";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -96,48 +98,13 @@ describe("Lot lifecycle mutations", () => {
       expect(getHandler(submitLotForReview)).toBe(submitLotForReviewHandler);
       expect(getHandler(approveLot)).toBe(approveLotHandler);
       expect(getHandler(rejectLot)).toBe(rejectLotHandler);
+      expect(getHandler(withdrawLot)).toBe(withdrawLotHandler);
     });
   });
 
+  // The full submit path (seller details, machine fields, angles, address)
+  // is covered against convex-test in convex/sell.integration.test.ts.
   describe("submit for review", () => {
-    it("rejects a draft lot without a province", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ ...validLot, province: undefined });
-
-      await expect(
-        submitLotForReviewHandler(mockCtx as unknown as MutationCtx, {
-          lotId: "l1" as Id<"lots">,
-        })
-      ).rejects.toThrow("Province is required");
-      expect(mockCtx.db.patch).not.toHaveBeenCalled();
-    });
-
-    it("submits an owned draft lot for review", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue(validLot);
-
-      const result = await submitLotForReviewHandler(
-        mockCtx as unknown as MutationCtx,
-        { lotId: "l1" as Id<"lots"> }
-      );
-
-      expect(result.success).toBe(true);
-      expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
-        status: "pending_review",
-      });
-      expect(updateCounter).toHaveBeenCalledWith(mockCtx, "lots", "draft", -1);
-      expect(updateCounter).toHaveBeenCalledWith(mockCtx, "lots", "pending", 1);
-      expect(logActivity).toHaveBeenCalledWith(
-        mockCtx,
-        expect.objectContaining({
-          userId: "u1",
-          type: "listing_created",
-          relatedId: "l1",
-        })
-      );
-      expect(ensureSellerSlug).toHaveBeenCalledWith(mockCtx, "u1");
-    });
-
     it("throws when the lot is missing", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
       mockCtx.db.get.mockResolvedValue(null);
@@ -171,21 +138,9 @@ describe("Lot lifecycle mutations", () => {
         submitLotForReviewHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
         })
-      ).rejects.toThrow("Only draft lots can be submitted for review");
-    });
-
-    it("rejects an incomplete lot", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({
-        ...validLot,
-        images: {},
-      });
-
-      await expect(
-        submitLotForReviewHandler(mockCtx as unknown as MutationCtx, {
-          lotId: "l1" as Id<"lots">,
-        })
-      ).rejects.toThrow("At least one image is required before submitting");
+      ).rejects.toThrow(
+        "Only draft or not-approved lots can be sent for approval"
+      );
     });
   });
 
@@ -280,7 +235,16 @@ describe("Lot lifecycle mutations", () => {
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         status: "rejected",
         hiddenByFlags: false,
+        rejectionReason: undefined,
+        rejectedAt: expect.any(Number) as unknown,
       });
+      expect(mockCtx.db.insert).toHaveBeenCalledWith(
+        "notifications",
+        expect.objectContaining({
+          recipientId: "u1",
+          title: "Listing not approved",
+        }) as unknown
+      );
       expect(updateCounter).toHaveBeenCalledWith(
         mockCtx,
         "lots",

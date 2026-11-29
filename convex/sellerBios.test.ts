@@ -11,6 +11,7 @@ import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
 import { SELLER_SLUG_BACKFILL_BATCH } from "./migrations";
+import type { PhotoAngle } from "./lib/lotSpecs";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 
@@ -26,6 +27,44 @@ const OTHER = "user_other";
 const SA_ID = "8001015009087";
 
 const asSeller = (t: Ctx) => t.withIdentity({ subject: SELLER });
+
+/** Eight photo refs covering the required angles (the Sell wizard shot list). */
+const FULL_PHOTOS: {
+  images: {
+    front: string;
+    rear: string;
+    cabin: string;
+    engine: string;
+    additional: string[];
+  };
+  imageAngles: Record<string, PhotoAngle>;
+} = {
+  images: {
+    front: "img-front",
+    rear: "img-rear",
+    cabin: "img-cab",
+    engine: "img-engine",
+    additional: ["img-left", "img-right", "img-hours", "img-tyres"],
+  },
+  imageAngles: {
+    "img-front": "front",
+    "img-rear": "rear",
+    "img-left": "left_side",
+    "img-right": "right_side",
+    "img-cab": "cab_interior",
+    "img-hours": "hour_meter",
+    "img-engine": "engine_bay",
+    "img-tyres": "tyres",
+  },
+};
+
+/** Where the test machine stands. */
+const STANDS_AT = {
+  line: "1 Church Street",
+  town: "Pretoria",
+  province: "gauteng",
+} as const;
+
 const asAdmin = (t: Ctx) => t.withIdentity({ subject: ADMIN });
 
 /**
@@ -714,6 +753,8 @@ describe("slug assignment paths", () => {
       await addProfile(t, SELLER, {
         isVerified: true,
         companyName: "Submit Farm",
+        sellerType: "farming_business",
+        vatRegistered: true,
       });
       return await t.run(async (ctx) => {
         await ctx.db.insert("settings", {
@@ -743,8 +784,9 @@ describe("slug assignment paths", () => {
       description: "A fine tractor",
       startingPrice: 1000,
       reservePrice: 2000,
-      durationDays: 7,
-      images: { front: "img-front", additional: [] },
+      images: FULL_PHOTOS.images,
+      imageAngles: FULL_PHOTOS.imageAngles,
+      collectionAddress: STANDS_AT,
       conditionChecklist: {
         engine: true,
         hydraulics: true,

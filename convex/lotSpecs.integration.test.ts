@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "./_generated/api";
+import type { PhotoAngle } from "./lib/lotSpecs";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 
@@ -24,6 +25,43 @@ type TestContext = ReturnType<typeof createTestContext>;
 const asAdmin = (t: TestContext) => t.withIdentity({ subject: ADMIN });
 const asSeller = (t: TestContext) => t.withIdentity({ subject: SELLER });
 const asBuyer = (t: TestContext) => t.withIdentity({ subject: BUYER });
+
+/** Eight photo refs covering the required angles (the Sell wizard shot list). */
+const FULL_PHOTOS: {
+  images: {
+    front: string;
+    rear: string;
+    cabin: string;
+    engine: string;
+    additional: string[];
+  };
+  imageAngles: Record<string, PhotoAngle>;
+} = {
+  images: {
+    front: "img-front",
+    rear: "img-rear",
+    cabin: "img-cab",
+    engine: "img-engine",
+    additional: ["img-left", "img-right", "img-hours", "img-tyres"],
+  },
+  imageAngles: {
+    "img-front": "front",
+    "img-rear": "rear",
+    "img-left": "left_side",
+    "img-right": "right_side",
+    "img-cab": "cab_interior",
+    "img-hours": "hour_meter",
+    "img-engine": "engine_bay",
+    "img-tyres": "tyres",
+  },
+};
+
+/** Where the test machine stands. */
+const STANDS_AT = {
+  line: "1 Church Street",
+  town: "Pretoria",
+  province: "gauteng",
+} as const;
 
 /**
  * Seeds profiles, a category and (optionally) the min-photos setting.
@@ -50,6 +88,10 @@ async function seed(
         role,
         isVerified: true,
         kycStatus: "verified",
+        ...(role === "seller" && {
+          sellerType: "farming_business" as const,
+          vatRegistered: true,
+        }),
         createdAt: now,
         updatedAt: now,
       });
@@ -91,8 +133,9 @@ function lotArgs(
     description: "A fine tractor",
     startingPrice: 1000,
     reservePrice: 2000,
-    durationDays: 7,
-    images: { front: "img-front", additional: ["img-a", "img-b"] },
+    images: FULL_PHOTOS.images,
+    imageAngles: FULL_PHOTOS.imageAngles,
+    collectionAddress: STANDS_AT,
     conditionChecklist: {
       engine: true,
       hydraulics: true,
@@ -160,7 +203,6 @@ describe("lot specs on createLot", () => {
         frontTyrePct: 80,
         rearTyrePct: 60,
         serialNumber: "SN-1",
-        imageAngles: { "img-front": "front", "img-a": "rear" },
       })
     );
     const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
@@ -171,7 +213,7 @@ describe("lot specs on createLot", () => {
       frontTyrePct: 80,
       rearTyrePct: 60,
       serialNumber: "SN-1",
-      imageAngles: { "img-front": "front", "img-a": "rear" },
+      imageAngles: FULL_PHOTOS.imageAngles,
     });
   });
 
@@ -450,13 +492,20 @@ describe("min photos gate", () => {
   it("rejects createLot submissions below the minimum but allows drafts", async () => {
     const t = createTestContext();
     const categoryId = await seed(t); // default 8
+    const threePhotos = {
+      images: { front: "img-front", additional: ["img-a", "img-b"] },
+      imageAngles: { "img-front": "front" },
+    };
     await expect(
-      asSeller(t).mutation(api.auctions.createLot, lotArgs(categoryId))
+      asSeller(t).mutation(
+        api.auctions.createLot,
+        lotArgs(categoryId, threePhotos)
+      )
     ).rejects.toThrow("At least 8 photos are required (you have 3)");
 
     const draftId = await asSeller(t).mutation(
       api.auctions.createLot,
-      lotArgs(categoryId, { isDraft: true })
+      lotArgs(categoryId, { ...threePhotos, isDraft: true })
     );
     expect(draftId).toBeDefined();
   });
@@ -488,11 +537,12 @@ describe("min photos gate", () => {
         updatedAt: Date.now(),
       })
     );
-    const result = await asSeller(t).mutation(
-      api.lots.mutations.lifecycle.submitLotForReview,
-      { lotId }
-    );
-    expect(result.success).toBe(true);
+    // The count passes; the wizard's eight required angles still apply.
+    await expect(
+      asSeller(t).mutation(api.lots.mutations.lifecycle.submitLotForReview, {
+        lotId,
+      })
+    ).rejects.toThrow("Add the missing photos");
   });
 
   it("does not gate saveDraft edits that leave a pending_review lot's photos alone", async () => {
@@ -661,6 +711,7 @@ describe("min photos gate", () => {
         api.auctions.createLot,
         lotArgs(categoryId, {
           images: { front: "img-a", additional: ["img-a", "img-b"] },
+          imageAngles: { "img-a": "front" },
         })
       )
     ).rejects.toThrow("At least 3 photos are required (you have 2)");
@@ -739,6 +790,19 @@ describe("public lot detail", () => {
   it("exposes specs, cold start video url and the seller VAT kind", async () => {
     const t = createTestContext();
     const categoryId = await seed(t);
+    // Start from a seller with no VAT status or type (unknown, legacy).
+    await t.run(async (ctx) => {
+      const seller = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", SELLER))
+        .unique();
+      if (seller) {
+        await ctx.db.patch("profiles", seller._id, {
+          sellerType: undefined,
+          vatRegistered: undefined,
+        });
+      }
+    });
     const lotId = await insertLot(t, categoryId, {
       status: "assigned",
       images: { front: "https://img.test/front.jpg", additional: [] },

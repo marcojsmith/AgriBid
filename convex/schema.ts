@@ -172,6 +172,17 @@ export default defineSchema({
       })
     ),
     createdAt: v.optional(v.number()),
+    // Last seller save (wizard "Draft saved <time>"); unset on older lots.
+    updatedAt: v.optional(v.number()),
+    // Where the machine stands: AES-GCM ciphertext of the JSON address
+    // `{ line, town, postalCode?, province }` (lib/lotAddress.ts, ADR 0017).
+    // Owner-only until the buyer's payment is confirmed; never returned by a
+    // lot query. Town and province are copied to `location` / `province`.
+    collectionAddress: v.optional(v.string()),
+    // Admin's reason when the lot was not approved (shown to the seller only),
+    // and when. Cleared when the seller sends the lot again.
+    rejectionReason: v.optional(v.string()),
+    rejectedAt: v.optional(v.number()),
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])

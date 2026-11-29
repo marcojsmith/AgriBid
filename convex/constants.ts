@@ -67,6 +67,9 @@ export const MAX_ADDITIONAL_IMAGES = 6;
 export const DEFAULT_MIN_PHOTOS_PER_LOT = 8;
 // Four angle slots (front/engine/cabin/rear) plus the additional images.
 export const MAX_MIN_PHOTOS_PER_LOT = 4 + MAX_ADDITIONAL_IMAGES;
+// Business days the Sell wizard promises for lot approval (integer 1-30).
+export const DEFAULT_LOT_APPROVAL_BUSINESS_DAYS = 2;
+export const MAX_LOT_APPROVAL_BUSINESS_DAYS = 30;
 export const MAX_FINANCE_CONTACT_FIELD_LENGTH = 100;
 
 /**
@@ -217,6 +220,8 @@ export const MAX_PROFILE_BIO_LENGTH = 1000;
 export const MAX_PROFILE_FIELD_LENGTH = 200;
 /** Longest accepted collection address (a seller's pick-up point). */
 export const MAX_COLLECTION_ADDRESS_LENGTH = 300;
+/** Longest admin reason for not approving a lot (shown to the seller). */
+export const MAX_REJECTION_REASON_LENGTH = 500;
 /** Longest accepted country-of-issue text on a passport registration. */
 export const MAX_COUNTRY_OF_ISSUE_LENGTH = 56;
 export const MAX_ERROR_REPORT_FIELD_LENGTH = 5000;

@@ -828,15 +828,22 @@ export const cleanupDraftsHandler = async (
 ) => {
   const cutoffTime = Date.now() - DRAFT_RETENTION_MS;
 
-  // Process in batches to avoid hitting Convex limits
-  const oldDrafts = (
-    await ctx.db
-      .query("lots")
-      .withIndex("by_status", (q) =>
-        q.eq("status", "draft").lte("_creationTime", cutoffTime)
+  // Process in batches to avoid hitting Convex limits. A draft is abandoned
+  // when its last seller save (`updatedAt`, set by the Sell wizard, withdraw
+  // and reopening a rejected lot) is past the cutoff, not just its creation:
+  // a lot created long ago and withdrawn yesterday must survive.
+  const oldDrafts = await ctx.db
+    .query("lots")
+    .withIndex("by_status", (q) =>
+      q.eq("status", "draft").lte("_creationTime", cutoffTime)
+    )
+    .filter((q) =>
+      q.or(
+        q.eq(q.field("updatedAt"), undefined),
+        q.lte(q.field("updatedAt"), cutoffTime)
       )
-      .collect()
-  ).slice(0, CLEANUP_BATCH_SIZE);
+    )
+    .take(CLEANUP_BATCH_SIZE);
 
   let deleted = 0;
   let errors = 0;

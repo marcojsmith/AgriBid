@@ -14,6 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { calculateBuyerTotal } from "./lib/buyerTotal";
 import { addBusinessDays } from "./lib/businessDays";
 import { encryptPII } from "./lib/encryption";
+import { encryptCollectionAddress } from "./lib/lotAddress";
 import { DEMO_BIDDER_IDS } from "./lib/wbtImport";
 import {
   createLotPayment,
@@ -971,6 +972,31 @@ describe("getMyCollectionDetails", () => {
     expect(await details(t, OTHER, lotId)).toBeNull();
     expect(await details(t, SELLER, lotId)).toBeNull();
     expect(await details(t, ADMIN, lotId)).toBeNull();
+  });
+
+  it("uses the lot's own address before the Account address", async () => {
+    const t = makeContext();
+    const { lotId, payment } = await seedPayment(t);
+    const lotAddress = await encryptCollectionAddress({
+      line: "Farm Rietvlei",
+      town: "Ficksburg",
+      postalCode: "9730",
+      province: "free_state",
+    });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { collectionAddress: lotAddress });
+    });
+
+    expect(await details(t, BUYER, lotId)).toBeNull();
+    await as(t, ADMIN).mutation(api.admin.lotPayments.confirmLotPayment, {
+      paymentId: payment._id,
+    });
+
+    expect((await details(t, BUYER, lotId))?.collectionAddress).toBe(
+      "Farm Rietvlei, Ficksburg 9730, Free State"
+    );
+    expect(await details(t, OTHER, lotId)).toBeNull();
+    expect(await details(t, SELLER, lotId)).toBeNull();
   });
 
   it("returns null phone and address when the seller has none", async () => {

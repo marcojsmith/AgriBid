@@ -179,7 +179,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.collect.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValue([mockDraft]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.storage.delete.mockRejectedValue(
         new Error("Storage delete failed")
@@ -206,7 +206,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.collect.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValue([mockDraft]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.db.delete.mockRejectedValue(new Error("DB delete failed"));
       const spy = vi.spyOn(console, "error").mockImplementation(() => {
@@ -609,7 +609,7 @@ describe("Internal Logic Coverage", () => {
     it("should handle no drafts to clean up", async () => {
       mockCtx.db.query = vi.fn().mockReturnValue(
         Object.assign(mockQuery(), {
-          collect: vi.fn().mockResolvedValue([]),
+          take: vi.fn().mockResolvedValue([]),
         })
       );
 
@@ -630,7 +630,7 @@ describe("Internal Logic Coverage", () => {
       };
       mockCtx.db.query = vi.fn().mockReturnValue(
         Object.assign(mockQuery(), {
-          collect: vi.fn().mockResolvedValue([mockDraft]),
+          take: vi.fn().mockResolvedValue([mockDraft]),
         })
       );
 

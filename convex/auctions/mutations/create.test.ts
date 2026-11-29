@@ -60,6 +60,14 @@ const { ensureSellerSlug } = vi.hoisted(() => ({
 
 vi.mock("../../lib/sellerSlugs", () => ({ ensureSellerSlug }));
 
+// The shared submit (seller details, machine fields, angles, address) is
+// covered against convex-test in convex/sell.integration.test.ts.
+const { sendLotForApproval } = vi.hoisted(() => ({
+  sendLotForApproval: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../lots/mutations/lifecycle", () => ({ sendLotForApproval }));
+
 const createMockProfile = (userId: string, role: string) => ({
   userId,
   role,
@@ -199,18 +207,6 @@ describe("Create Mutations", () => {
       );
     });
 
-    it("rejects a non-draft listing without a province", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-      const withoutProvince: Omit<typeof validArgs, "province"> &
-        Partial<Pick<typeof validArgs, "province">> = { ...validArgs };
-      delete withoutProvince.province;
-
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, withoutProvince)
-      ).rejects.toThrow("Province is required");
-    });
-
     it("allows a draft without a province", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
       mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
@@ -229,29 +225,51 @@ describe("Create Mutations", () => {
       );
     });
 
-    it("should log listing_created activity when created as a non-draft", async () => {
+    it("inserts a non-draft lot as a draft, then sends it for approval", async () => {
+      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
+      const inserted = { _id: "id", status: "draft" };
+      mockCtx.db.get
+        .mockResolvedValueOnce({ _id: "cat1" })
+        .mockResolvedValueOnce(inserted);
+
+      await createLotHandler(mockCtx as unknown as MutationCtx, validArgs);
+
+      expect(mockCtx.db.insert).toHaveBeenCalledWith(
+        "lots",
+        expect.objectContaining({ status: "draft" }) as unknown
+      );
+      expect(updateCounter).toHaveBeenCalledWith(mockCtx, "lots", "draft", 1);
+      expect(sendLotForApproval).toHaveBeenCalledWith(mockCtx, "u1", inserted);
+    });
+
+    it("throws if the inserted lot cannot be read back", async () => {
+      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
+      mockCtx.db.get
+        .mockResolvedValueOnce({ _id: "cat1" })
+        .mockResolvedValueOnce(null);
+
+      await expect(
+        createLotHandler(mockCtx as unknown as MutationCtx, validArgs)
+      ).rejects.toThrow("Lot not found");
+    });
+
+    it("builds the title from make and model when it is blank", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
       mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
 
-      const lotId = await createLotHandler(
-        mockCtx as unknown as MutationCtx,
-        validArgs
-      );
+      await createLotHandler(mockCtx as unknown as MutationCtx, {
+        ...validArgs,
+        title: "  ",
+        isDraft: true,
+      });
 
       expect(mockCtx.db.insert).toHaveBeenCalledWith(
-        "userActivity",
-        expect.objectContaining({
-          userId: "u1",
-          type: "listing_created",
-          description: "Listing created: Test",
-          relatedId: lotId,
-          createdAt: expect.any(Number) as number,
-        })
+        "lots",
+        expect.objectContaining({ title: "Make Model" }) as unknown
       );
-      expect(ensureSellerSlug).toHaveBeenCalledWith(mockCtx, "u1");
     });
 
-    it("should not assign a seller slug for drafts", async () => {
+    it("should not send drafts for approval", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
       mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
 
@@ -260,6 +278,7 @@ describe("Create Mutations", () => {
         isDraft: true,
       });
 
+      expect(sendLotForApproval).not.toHaveBeenCalled();
       expect(ensureSellerSlug).not.toHaveBeenCalled();
     });
 
@@ -284,53 +303,6 @@ describe("Create Mutations", () => {
       await expect(
         createLotHandler(mockCtx as unknown as MutationCtx, validArgs)
       ).rejects.toThrow("Category not found");
-    });
-
-    it("should validate if not a draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-
-      const argsWithoutTitle = { ...validArgs, title: "", isDraft: false };
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, argsWithoutTitle)
-      ).rejects.toThrow("Title is required");
-    });
-
-    it("should throw if no images when not a draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-
-      const argsWithoutImages = { ...validArgs, images: {}, isDraft: false };
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, argsWithoutImages)
-      ).rejects.toThrow("At least one image is required");
-    });
-
-    it("should throw if description is empty when not a draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-      const args = { ...validArgs, description: "", isDraft: false };
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, args)
-      ).rejects.toThrow("Description is required");
-    });
-
-    it("should throw if startingPrice is <= 0 when not a draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-      const args = { ...validArgs, startingPrice: 0, isDraft: false };
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, args)
-      ).rejects.toThrow("Starting price must be greater than zero");
-    });
-
-    it("should throw if reservePrice is <= 0 when not a draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-      mockCtx.db.get.mockResolvedValue({ _id: "cat1" });
-      const args = { ...validArgs, reservePrice: 0, isDraft: false };
-      await expect(
-        createLotHandler(mockCtx as unknown as MutationCtx, args)
-      ).rejects.toThrow("Reserve price must be greater than zero");
     });
 
     it("should throw if additional images limit exceeded", async () => {
@@ -712,28 +684,20 @@ describe("Create Mutations", () => {
       expect(mockCtx.db.insert).not.toHaveBeenCalled();
     });
 
-    it("should require a title when creating a new draft", async () => {
+    it("creates an empty draft (no title or images yet)", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
 
-      await expect(
-        saveDraftHandler(mockCtx as unknown as MutationCtx, {
-          images: { front: "img1" },
-        })
-      ).rejects.toThrow("Title is required to create a new draft");
+      await saveDraftHandler(mockCtx as unknown as MutationCtx, {});
 
-      expect(mockCtx.db.insert).not.toHaveBeenCalled();
-    });
-
-    it("should require images when creating a new draft", async () => {
-      vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
-
-      await expect(
-        saveDraftHandler(mockCtx as unknown as MutationCtx, {
-          title: "T",
-        })
-      ).rejects.toThrow("Images are required to create a new draft");
-
-      expect(mockCtx.db.insert).not.toHaveBeenCalled();
+      expect(mockCtx.db.insert).toHaveBeenCalledWith(
+        "lots",
+        expect.objectContaining({
+          title: "",
+          images: { additional: [] },
+          status: "draft",
+          updatedAt: expect.any(Number) as unknown,
+        }) as unknown
+      );
     });
 
     it("should reject a new draft once the draft cap is reached", async () => {
