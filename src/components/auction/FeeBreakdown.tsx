@@ -7,39 +7,34 @@ import { Receipt, Users, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVatRate } from "@/hooks/useVatRate";
 import { formatCurrency, formatRand } from "@/lib/currency";
-import {
-  calculateBuyerTotal,
-  vatBaseForSeller,
-  type SellerVatKind,
-} from "@/lib/vat";
+import { calculateBuyerTotal, calculateSellerPayout } from "@/lib/vat";
 
 /**
  * Component displaying fee breakdown for auction participants.
  * @param lotId - The ID of the lot
  * @param isWinner - Whether the user won the lot
  * @param isSeller - Whether the user is the seller
- * @param hammerPrice - The winning bid; enables the VAT and estimated total rows for the buyer
- * @param sellerVatKind - The lot's seller VAT kind; a private seller charges VAT on the premium only
+ * @param hammerPrice - The winning bid; enables the VAT, total and payout rows
  */
 interface FeeBreakdownProps {
   lotId: Id<"lots"> | undefined;
   isWinner: boolean;
   isSeller: boolean;
   hammerPrice?: number;
-  sellerVatKind?: SellerVatKind;
 }
 
 /**
  * Displays the fee breakdown for a sold lot to the winner or seller.
  *
- * When `hammerPrice` is given the buyer section also shows VAT (on the hammer
- * price plus buyer fees, or on the fees alone for a private seller, at the admin-set rate) and an estimated total.
+ * When `hammerPrice` and the VAT rate are known, the buyer section also shows
+ * VAT on the buyer fees and an estimated total, and the seller section shows
+ * VAT on the seller fees and the payout. VAT is charged on AgriBid's fees
+ * only, never on the hammer price (ADR 0017).
  * @param props - The component props.
  * @param props.lotId - The ID of the lot.
  * @param props.isWinner - Whether the user is the lot winner.
  * @param props.isSeller - Whether the user is the lot seller.
  * @param props.hammerPrice - The winning bid, when known.
- * @param props.sellerVatKind - The seller's VAT kind (default: VAT on bid plus fees).
  * @returns The FeeBreakdown React component or null if no fees.
  */
 export function FeeBreakdown({
@@ -47,7 +42,6 @@ export function FeeBreakdown({
   isWinner,
   isSeller,
   hammerPrice,
-  sellerVatKind = "vat",
 }: FeeBreakdownProps): React.JSX.Element | null {
   const vatRatePct = useVatRate();
   const fees = useQuery(
@@ -91,7 +85,17 @@ export function FeeBreakdown({
           bid: hammerPrice,
           premium: roundedBuyerFees.reduce((sum, n) => sum + n, 0),
           vatRatePct,
-          vatBase: vatBaseForSeller(sellerVatKind),
+        })
+      : null;
+  const roundedSellerFees = fees.sellerFees.map((f) =>
+    Math.round(f.calculatedAmount)
+  );
+  const payout =
+    isSeller && hammerPrice !== undefined && vatRatePct !== undefined
+      ? calculateSellerPayout({
+          salePrice: hammerPrice,
+          commission: roundedSellerFees.reduce((sum, n) => sum + n, 0),
+          vatRatePct,
         })
       : null;
 
@@ -142,8 +146,7 @@ export function FeeBreakdown({
                 <>
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">
-                      VAT ({vatRatePct}% on{" "}
-                      {sellerVatKind === "private" ? "fees" : "bid + fees"})
+                      VAT ({vatRatePct}% on fees)
                     </span>
                     <span className="font-medium">
                       {formatRand(estimate.vat)}
@@ -166,18 +169,49 @@ export function FeeBreakdown({
               Your Fees (as Seller)
             </div>
             <div className="space-y-1">
+              {/* With a payout every row is whole rand so the lines add up. */}
+              {payout && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Sale price</span>
+                  <span className="font-medium">
+                    {formatRand(payout.salePrice)}
+                  </span>
+                </div>
+              )}
               {fees.sellerFees.map((fee) => (
                 <div key={fee.feeName} className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{fee.feeName}</span>
                   <span className="font-medium">
-                    {formatCurrency(fee.calculatedAmount)}
+                    {payout
+                      ? formatRand(Math.round(fee.calculatedAmount))
+                      : formatCurrency(fee.calculatedAmount)}
                   </span>
                 </div>
               ))}
               <div className="flex justify-between text-sm font-bold border-t pt-1">
-                <span>Total</span>
-                <span>{formatCurrency(totalSellerFees)}</span>
+                <span>{payout ? "Total fees" : "Total"}</span>
+                <span>
+                  {payout
+                    ? formatRand(payout.commission)
+                    : formatCurrency(totalSellerFees)}
+                </span>
               </div>
+              {payout && vatRatePct !== undefined && (
+                <>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">
+                      VAT ({vatRatePct}% on fees)
+                    </span>
+                    <span className="font-medium">
+                      {formatRand(payout.vat)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold border-t pt-1">
+                    <span>Your payout</span>
+                    <span>{formatRand(payout.payout)}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

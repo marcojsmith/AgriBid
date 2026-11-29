@@ -756,27 +756,23 @@ describe("public lot detail", () => {
       });
     });
 
-    // Unset VAT status resolves to the worst case: VAT-registered.
+    // An unset seller type is labelled "Private seller".
     const detail = await t.query(api.auctions.getLotById, { lotId });
     expect(detail).toMatchObject({
       powerKw: 120,
       drive: "2wd",
       serialNumber: "SN9",
       imageAngles: { "https://img.test/front.jpg": "front" },
-      sellerVatKind: "vat",
+      sellerLabel: "Private seller",
     });
     expect(detail?.coldStartVideoUrl).toEqual(expect.any(String));
-    expect(detail?.sellerTypeLabel).toBeUndefined();
 
     await asAdmin(t).mutation(api.users.adminSetSellerVatProfile, {
       userId: SELLER,
       vatRegistered: false,
-      sellerType: "private_farmer",
+      sellerType: "dealer",
     });
     const after = await t.query(api.auctions.getLotById, { lotId });
-    expect(after).toMatchObject({
-      sellerVatKind: "private",
-      sellerTypeLabel: "Private farmer",
-    });
+    expect(after).toMatchObject({ sellerLabel: "Dealer" });
   });
 });

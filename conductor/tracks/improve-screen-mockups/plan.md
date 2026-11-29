@@ -112,6 +112,14 @@ M9 done as: new `countUpTo(query, limit)` in `convex/admin_utils.ts` (reads `lim
 - An admin can approve their own bio (no self-review guard); `withdrawPendingBio` has no UI.
 - Admin dashboard has no count for payments to check, deposits or pending bios.
 
+## Owner changes (from 2026-11-29)
+
+| WP  | Title                                                                           | Risk                                 | Depends | Status    | PR  |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------ | ------- | --------- | --- |
+| V1  | VAT only on AgriBid's fees, never on the bid; "Dealer" / "Private seller" label | **risky** (money maths, public data) | M1, M8  | in review |     |
+
+V1 done as (ADR 0017): `calculateBuyerTotal` (`convex/lib/buyerTotal.ts`) charges VAT on the premium and other buyer fees only, for every seller (R 400 000 → R 455 200); the `vatBase` option, `vatBaseForSeller` and the client `SellerVatKind` are gone. New `calculateSellerPayout` (sale price − commission − VAT on the commission) drives the seller half of the sold-lot `FeeBreakdown` ("Sale price", fees, "VAT (15% on fees)", "Your payout"). `createLotPayment` no longer reads the seller profile or writes `lotPayments.vatKind` (now optional and legacy; dropped from `getMyWonLots`); `getMyBidsOverview` rows drop `sellerVatKind` and its per-seller profile reads. `CostBox` lost its `seller` prop (one rule: "12% premium + 15% VAT on the premium"), `confirmBreakdown` lost `seller` ("VAT 15% on the premium"), `FeesRulesSheet` has one VAT line and one example, the lot page Condition section lost its VAT row. Seller label: `sellerLabelFor` (`convex/lib/sellerLabel.ts`, replaces `sellerVat.ts`) gives "Dealer" for `sellerType: "dealer"` and "Private seller" otherwise; `getLotById` returns `sellerLabel` (replaces `sellerVatKind` and `sellerTypeLabel`; the lot's type snapshot when set, else the live profile, so a lot assigned before the seller picked a type agrees with the seller page) and `getSellerPage` returns `sellerLabel` (replaces `vatKind`). VAT status stays in Account. Deviations: the coordinator's `decisions.md` (git-ignored copy) holds the owner wording; the tracked `decisions.md` in this repo still shows the 2026-11-23 basis and was left for the coordinator.
+
 ## Work packages
 
 ### WP0 · Track docs (Haiku thread, docs-only)

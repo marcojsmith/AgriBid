@@ -4,51 +4,29 @@ import {
   DEFAULT_VAT_RATE_PCT,
   calculateBuyerTotal,
   parseVatRate,
+  calculateSellerPayout,
   premiumFromRate,
-  vatBaseForSeller,
 } from "./vat";
 
-describe("vatBaseForSeller", () => {
-  it("charges VAT on the premium only for a private seller", () => {
-    expect(vatBaseForSeller("private")).toBe("premium");
-  });
-
-  it("charges VAT on bid plus premium for a VAT-registered or unknown seller", () => {
-    expect(vatBaseForSeller("vat")).toBe("bid-and-premium");
-    expect(vatBaseForSeller("any")).toBe("bid-and-premium");
-  });
-});
-
-describe("calculateBuyerTotal VAT base", () => {
-  it("matches the worked R 400 000 example for a VAT-registered seller", () => {
+describe("calculateBuyerTotal: VAT only on the premium", () => {
+  it("matches the worked R 400 000 example for every seller", () => {
     expect(
       calculateBuyerTotal({ bid: 400_000, premium: 48_000, vatRatePct: 15 })
-    ).toEqual({ bid: 400_000, premium: 48_000, vat: 67_200, total: 515_200 });
+    ).toEqual({ bid: 400_000, premium: 48_000, vat: 7_200, total: 455_200 });
   });
 
-  it("matches the worked R 400 000 example for a private seller", () => {
+  it("never charges VAT on the bid", () => {
     expect(
-      calculateBuyerTotal({
-        bid: 400_000,
-        premium: 48_000,
-        vatRatePct: 15,
-        vatBase: "premium",
-      })
-    ).toEqual({ bid: 400_000, premium: 48_000, vat: 7_200, total: 455_200 });
+      calculateBuyerTotal({ bid: 400_000, premium: 0, vatRatePct: 15 })
+    ).toEqual({ bid: 400_000, premium: 0, vat: 0, total: 400_000 });
   });
 });
 
 describe("calculateBuyerTotal", () => {
-  it("applies VAT to bid plus premium", () => {
+  it("applies VAT to the premium", () => {
     expect(
       calculateBuyerTotal({ bid: 100_000, premium: 10_000, vatRatePct: 15 })
-    ).toEqual({ bid: 100_000, premium: 10_000, vat: 16_500, total: 126_500 });
-  });
-
-  it("works without a premium", () => {
-    expect(
-      calculateBuyerTotal({ bid: 1_000, premium: 0, vatRatePct: 15 })
-    ).toEqual({ bid: 1_000, premium: 0, vat: 150, total: 1_150 });
+    ).toEqual({ bid: 100_000, premium: 10_000, vat: 1_500, total: 111_500 });
   });
 
   it("adds no VAT at a 0% rate", () => {
@@ -63,7 +41,7 @@ describe("calculateBuyerTotal", () => {
       premium: 50.4,
       vatRatePct: 15,
     });
-    expect(result).toEqual({ bid: 1_001, premium: 50, vat: 158, total: 1_209 });
+    expect(result).toEqual({ bid: 1_001, premium: 50, vat: 8, total: 1_059 });
     expect(result.bid + result.premium + result.vat).toBe(result.total);
   });
 
@@ -85,8 +63,56 @@ describe("calculateBuyerTotal", () => {
 
   it("clamps the VAT rate to 100%", () => {
     expect(
-      calculateBuyerTotal({ bid: 100, premium: 0, vatRatePct: 500 }).vat
-    ).toBe(100);
+      calculateBuyerTotal({ bid: 100, premium: 40, vatRatePct: 500 }).vat
+    ).toBe(40);
+  });
+});
+
+describe("calculateSellerPayout", () => {
+  it("takes the commission and VAT on the commission off the sale price", () => {
+    expect(
+      calculateSellerPayout({
+        salePrice: 400_000,
+        commission: 32_000,
+        vatRatePct: 15,
+      })
+    ).toEqual({
+      salePrice: 400_000,
+      commission: 32_000,
+      vat: 4_800,
+      payout: 363_200,
+    });
+  });
+
+  it("rounds each part to whole rand so the lines add up", () => {
+    const result = calculateSellerPayout({
+      salePrice: 1_000.4,
+      commission: 80.6,
+      vatRatePct: 15,
+    });
+    expect(result).toEqual({
+      salePrice: 1_000,
+      commission: 81,
+      vat: 12,
+      payout: 907,
+    });
+    expect(result.salePrice - result.commission - result.vat).toBe(
+      result.payout
+    );
+  });
+
+  it("treats negative and non-finite inputs as zero and clamps the rate", () => {
+    expect(
+      calculateSellerPayout({
+        salePrice: Number.NaN,
+        commission: -1,
+        vatRatePct: 15,
+      })
+    ).toEqual({ salePrice: 0, commission: 0, vat: 0, payout: 0 });
+    expect(
+      calculateSellerPayout({ salePrice: 100, commission: 10, vatRatePct: 500 })
+        .vat
+    ).toBe(10);
   });
 });
 
@@ -114,7 +140,7 @@ describe("premiumFromRate", () => {
     const premium = premiumFromRate(200_000, 0.05);
     expect(
       calculateBuyerTotal({ bid: 200_000, premium, vatRatePct: 15 }).total
-    ).toBe(241_500);
+    ).toBe(211_500);
   });
 });
 

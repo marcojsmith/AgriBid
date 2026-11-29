@@ -389,11 +389,10 @@ describe("deposit refund request", () => {
         reference: `AB-PAY${status.slice(0, 2).toUpperCase()}`,
         bid: 1000,
         premium: 50,
-        vat: 158,
-        total: 1208,
+        vat: 8,
+        total: 1058,
         depositCredit: 0,
-        amountDue: 1208,
-        vatKind: "vat",
+        amountDue: 1058,
         status,
         payBy: Date.now() + HOUR,
         createdAt: 1,
@@ -497,7 +496,7 @@ describe("deposit refund request", () => {
     const lotId = await insertLot(t, auctionId, { status: "sold" });
     await deposit(t, {
       creditedLotId: lotId,
-      creditedAmount: 1208,
+      creditedAmount: 1058,
       creditedAt: 2,
     });
     await asAlice(t).mutation(api.registration.requestDepositRefund, {});
@@ -505,7 +504,7 @@ describe("deposit refund request", () => {
       api.registration.getMyRegistration,
       {}
     );
-    expect(registration?.deposit?.refundableAmount).toBe(5000 - 1208);
+    expect(registration?.deposit?.refundableAmount).toBe(5000 - 1058);
   });
 
   it.each(["awaiting", "paid_claimed"] as const)(
@@ -859,7 +858,7 @@ describe("getMyBidsOverview", () => {
     });
   });
 
-  it("returns the next minimum bid, premium, fixed fees and VAT kind per row", async () => {
+  it("returns the next minimum bid, premium, and fixed fees per row", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
     const vat = await insertLot(t, auctionId, {
@@ -897,13 +896,11 @@ describe("getMyBidsOverview", () => {
 
     expect(byTitle.get("VAT")).toMatchObject({
       nextMinBid: 1750,
-      sellerVatKind: "vat",
       buyerPremiumFraction: 0.05,
       buyerFixedFees: 50,
     });
     expect(byTitle.get("Private")).toMatchObject({
       nextMinBid: 1500 + SMALL_INCREMENT_AMOUNT,
-      sellerVatKind: "private",
       buyerPremiumFraction: 0.1,
     });
   });
@@ -1063,7 +1060,6 @@ describe("getMyBidsOverview", () => {
         total: 1,
         depositCredit: 0,
         amountDue: 1,
-        vatKind: "vat",
         status: "awaiting",
         payBy: 1,
         createdAt: 1,
@@ -1519,11 +1515,10 @@ describe("pay-by reminder", () => {
       reference: `AB-${String(Math.random()).slice(2, 7)}`,
       bid: 1000,
       premium: 50,
-      vat: 158,
-      total: 1208,
+      vat: 8,
+      total: 1058,
       depositCredit: 0,
-      amountDue: 1208,
-      vatKind: "vat",
+      amountDue: 1058,
       status: "awaiting",
       payBy: Date.now() + 12 * HOUR,
       createdAt: 1,
@@ -1546,7 +1541,7 @@ describe("pay-by reminder", () => {
     const [note] = await notificationsFor(t, ALICE);
     expect(note.title).toBe("Payment due tomorrow");
     expect(note.message).toMatch(
-      /^Pay R 1 208 for Lot 7 by \w{3} \d+ \w{3}, \d\d:\d\d\.$/
+      /^Pay R 1 058 for Lot 7 by \w{3} \d+ \w{3}, \d\d:\d\d\.$/
     );
     const payment = await t.run((ctx) => ctx.db.query("lotPayments").first());
     expect(payment?.reminderSentAt).toBe(Date.now());
@@ -1578,7 +1573,7 @@ describe("pay-by reminder", () => {
     const auctionId = await seedWorld(t);
     const lotId = await insertLot(t, auctionId);
     await t.run((ctx) =>
-      addPayment(ctx, lotId, { depositCredit: 1208, amountDue: 0 })
+      addPayment(ctx, lotId, { depositCredit: 1058, amountDue: 0 })
     );
     expect(await run(t)).toEqual({ sent: 1, hasMore: false });
     expect(await notificationsFor(t, ALICE)).toHaveLength(0);

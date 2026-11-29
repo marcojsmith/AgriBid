@@ -1292,10 +1292,7 @@ describe("seller VAT snapshot", () => {
       sellerType: "private_farmer",
     });
     const before = await t.query(api.auctions.getLotById, { lotId });
-    expect(before).toMatchObject({
-      sellerVatKind: "private",
-      sellerTypeLabel: "Private farmer",
-    });
+    expect(before).toMatchObject({ sellerLabel: "Private seller" });
 
     // Both edit paths only affect future assignments.
     await t
@@ -1310,27 +1307,25 @@ describe("seller VAT snapshot", () => {
       sellerType: "dealer",
     });
 
+    // The profile now says dealer, but the lot keeps its snapshot.
     const after = await t.query(api.auctions.getLotById, { lotId });
-    expect(after).toMatchObject({
-      sellerVatKind: "private",
-      sellerTypeLabel: "Private farmer",
-    });
+    expect(after).toMatchObject({ sellerLabel: "Private seller" });
   });
 
-  it("an assigned lot of a seller with no VAT info stays VAT after the profile changes", async () => {
+  it("an assigned lot with no type snapshot follows the profile's later type", async () => {
     const t = createTestContext();
     await seedProfiles(t);
     const lotId = await assignLot(t);
 
     await asAdmin(t).mutation(api.users.adminSetSellerVatProfile, {
       userId: SELLER,
-      vatRegistered: false,
-      sellerType: "private_farmer",
+      vatRegistered: true,
+      sellerType: "dealer",
     });
 
     const detail = await t.query(api.auctions.getLotById, { lotId });
-    expect(detail).toMatchObject({ sellerVatKind: "vat" });
-    expect(detail?.sellerTypeLabel).toBeUndefined();
+    expect(detail).toMatchObject({ sellerLabel: "Dealer" });
+    expect(detail).not.toHaveProperty("sellerVatKind");
   });
 
   it("a never-assigned lot follows the live seller profile", async () => {
@@ -1344,14 +1339,11 @@ describe("seller VAT snapshot", () => {
     await asAdmin(t).mutation(api.users.adminSetSellerVatProfile, {
       userId: SELLER,
       vatRegistered: false,
-      sellerType: "private_farmer",
+      sellerType: "dealer",
     });
 
     const detail = await asAdmin(t).query(api.auctions.getLotById, { lotId });
-    expect(detail).toMatchObject({
-      sellerVatKind: "private",
-      sellerTypeLabel: "Private farmer",
-    });
+    expect(detail).toMatchObject({ sellerLabel: "Dealer" });
   });
 });
 
@@ -1377,7 +1369,7 @@ describe("adminSetLotSellerVat", () => {
       sellerType: "private_farmer",
     });
     const detail = await t.query(api.auctions.getLotById, { lotId });
-    expect(detail).toMatchObject({ sellerVatKind: "private" });
+    expect(detail).toMatchObject({ sellerLabel: "Private seller" });
 
     const audits = await t.run(async (ctx) =>
       (await ctx.db.query("auditLogs").collect()).filter(

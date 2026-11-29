@@ -66,7 +66,7 @@ describe("WonRow", () => {
     expect(screen.getByText("Closed Tue 24 Nov, 12:30")).toBeVisible();
     const summary = screen.getByText("Your bid").closest("dl");
     expect(summary?.textContent.replaceAll(" ", " ")).toBe(
-      "Your bidR 92 000Buyer's premiumR 11 040VATR 15 456TotalR 118 496Deposit paid−R 5 000To payR 113 496"
+      "Your bidR 92 000Buyer's premiumR 11 040VAT on the premiumR 1 656TotalR 104 696Deposit paid−R 5 000To payR 99 696"
     );
     const steps = screen.getByRole("list", { name: "Payment steps" });
     expect(steps.textContent).toContain("Pay");
@@ -79,14 +79,14 @@ describe("WonRow", () => {
   });
 
   it("leaves the deposit line out when no deposit was credited", () => {
-    renderRow(makeWonRow(NOW, { depositCredit: 0, amountDue: 118_496 }));
+    renderRow(makeWonRow(NOW, { depositCredit: 0, amountDue: 104_696 }));
     expect(screen.queryByText("Deposit paid")).toBeNull();
   });
 
   it("opens the EFT sheet with the bank rows and the lot's own reference", () => {
     renderRow(makeWonRow(NOW));
     fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
-    expect(screen.getByText(/^Pay R.113.496$/)).toBeVisible();
+    expect(screen.getByText(/^Pay R.99.696$/)).toBeVisible();
     expect(
       screen.getByText(
         /By EFT before Thu 26 Nov, 10:30\. Your R.5.000 deposit is already counted\./
@@ -234,14 +234,8 @@ describe("WonRow", () => {
   it("shows the VAT rate in the breakdown when it is known", () => {
     setQuery(api.admin.getVatRate, { vatRatePct: 15 });
     renderRow(makeWonRow(NOW));
-    expect(screen.getByText("VAT 15%")).toBeVisible();
-    expect(screen.getByText("Buyer's premium")).toBeVisible();
-  });
-
-  it("says the VAT is on the premium for a private seller", () => {
-    setQuery(api.admin.getVatRate, { vatRatePct: 15 });
-    renderRow(makeWonRow(NOW, { vatKind: "private" }));
     expect(screen.getByText("VAT 15% on the premium")).toBeVisible();
+    expect(screen.getByText("Buyer's premium")).toBeVisible();
   });
 
   it("closes the pay sheet when the payment gets confirmed underneath it", () => {

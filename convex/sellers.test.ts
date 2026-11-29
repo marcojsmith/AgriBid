@@ -297,7 +297,7 @@ describe("getSellerPage", () => {
         slug: "nkosi-boerdery",
         location: "Wolmaransstad",
         province: null,
-        vatKind: "vat",
+        sellerLabel: "Private seller",
         soldCount: 1,
         soldCountCapped: false,
         memberSince: NOW - 100 * HOUR,
@@ -337,14 +337,33 @@ describe("getSellerPage", () => {
     });
   });
 
-  it("shows Private seller unless the seller is VAT registered", async () => {
+  it("labels a dealer Dealer and every other seller Private seller, whatever their VAT status", async () => {
     const t = makeContext();
-    const slug = await addSeller(t, { vatRegistered: false });
+    const slug = await addSeller(t, {
+      vatRegistered: true,
+      sellerType: "dealer",
+    });
     await addLot(t, { status: "sold" });
     const result = await t.query(api.sellers.getSellerPage, { slug });
     expect(result).toMatchObject({
       kind: "ok",
-      seller: { vatKind: "private", province: null, bio: null },
+      seller: { sellerLabel: "Dealer", province: null, bio: null },
+    });
+    expect(JSON.stringify(result)).not.toContain("vatKind");
+
+    await t.run(async (ctx) => {
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", SELLER))
+        .unique();
+      if (profile) {
+        await ctx.db.patch("profiles", profile._id, {
+          sellerType: "farming_business",
+        });
+      }
+    });
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { sellerLabel: "Private seller" },
     });
 
     await t.run(async (ctx) => {
@@ -354,13 +373,13 @@ describe("getSellerPage", () => {
         .unique();
       if (profile) {
         await ctx.db.patch("profiles", profile._id, {
-          vatRegistered: undefined,
+          sellerType: undefined,
           location: "  ",
         });
       }
     });
     expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
-      seller: { vatKind: "private", location: null },
+      seller: { sellerLabel: "Private seller", location: null },
     });
   });
 

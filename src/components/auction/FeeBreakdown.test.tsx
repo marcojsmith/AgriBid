@@ -62,33 +62,17 @@ describe("FeeBreakdown VAT and estimated total", () => {
         hammerPrice={100_000}
       />
     );
-    expect(screen.getByText("VAT (15% on bid + fees)")).toBeInTheDocument();
-    // VAT = (100 000 + 10 000) * 15% = 16 500; total = 126 500.
-    expect(screen.getByText(/R\s*16\s*500/)).toBeInTheDocument();
+    expect(screen.getByText("VAT (15% on fees)")).toBeInTheDocument();
+    // VAT on the fees only, never on the hammer price (ADR 0017):
+    // 10 000 * 15% = 1 500; total = 111 500.
+    expect(screen.getByText(/R\s*1\s*500$/)).toBeInTheDocument();
     expect(screen.getByText("Estimated total incl. VAT")).toBeInTheDocument();
-    expect(screen.getByText(/R\s*126\s*500/)).toBeInTheDocument();
+    expect(screen.getByText(/R\s*111\s*500/)).toBeInTheDocument();
     expect(screen.getByText("Total fees")).toBeInTheDocument();
     // The hammer price is shown so the lines visibly add up to the total.
     expect(screen.getByText("Hammer price")).toBeInTheDocument();
     expect(screen.getAllByText(/R\s*100\s*000/)).toHaveLength(1);
     expect(screen.getAllByText(/R\s*10\s*000/)).toHaveLength(2);
-  });
-
-  it("a private seller's lot charges VAT on the fees only", () => {
-    mockQueries(buyerPremiumFees, { vatRatePct: 15 });
-    render(
-      <FeeBreakdown
-        lotId={mockLotId}
-        isWinner={true}
-        isSeller={false}
-        hammerPrice={100_000}
-        sellerVatKind="private"
-      />
-    );
-    expect(screen.getByText("VAT (15% on fees)")).toBeInTheDocument();
-    // VAT = 10 000 * 15% = 1 500; total = 111 500.
-    expect(screen.getByText(/R\s*1\s*500/)).toBeInTheDocument();
-    expect(screen.getByText(/R\s*111\s*500/)).toBeInTheDocument();
   });
 
   it("still shows VAT and the total for a winner when there are no buyer fees", () => {
@@ -103,9 +87,9 @@ describe("FeeBreakdown VAT and estimated total", () => {
     );
     expect(screen.getByText("Hammer price")).toBeInTheDocument();
     expect(screen.getByText("Total fees")).toBeInTheDocument();
-    expect(screen.getByText("VAT (15% on bid + fees)")).toBeInTheDocument();
-    // VAT = 150, total = 1 150.
-    expect(screen.getByText(/R\s*1\s*150/)).toBeInTheDocument();
+    expect(screen.getByText("VAT (15% on fees)")).toBeInTheDocument();
+    // No fees, so no VAT: the total equals the hammer price.
+    expect(screen.getAllByText(/R\s*1\s*000$/)).toHaveLength(2);
   });
 
   it("renders nothing for a winner with no buyer fees while the rate is loading", () => {
@@ -186,8 +170,8 @@ describe("FeeBreakdown VAT and estimated total", () => {
         hammerPrice={100_000}
       />
     );
-    expect(screen.getByText("VAT (10% on bid + fees)")).toBeInTheDocument();
-    expect(screen.getByText(/R\s*121\s*000/)).toBeInTheDocument();
+    expect(screen.getByText("VAT (10% on fees)")).toBeInTheDocument();
+    expect(screen.getByText(/R\s*111\s*000/)).toBeInTheDocument();
   });
 
   it("shows a zero-VAT line at a 0% rate", () => {
@@ -200,7 +184,7 @@ describe("FeeBreakdown VAT and estimated total", () => {
         hammerPrice={100_000}
       />
     );
-    expect(screen.getByText("VAT (0% on bid + fees)")).toBeInTheDocument();
+    expect(screen.getByText("VAT (0% on fees)")).toBeInTheDocument();
     expect(screen.getByText(/R\s*110\s*000/)).toBeInTheDocument();
   });
 
@@ -227,7 +211,7 @@ describe("FeeBreakdown VAT and estimated total", () => {
         hammerPrice={1_000}
       />
     );
-    expect(screen.getByText(/R\s*1\s*150/)).toBeInTheDocument();
+    expect(screen.getAllByText(/R\s*1\s*000$/)).toHaveLength(2);
   });
 
   it("hides VAT rows until the rate has loaded", () => {
@@ -250,7 +234,7 @@ describe("FeeBreakdown VAT and estimated total", () => {
     expect(screen.queryByText(/VAT/)).not.toBeInTheDocument();
   });
 
-  it("never shows VAT in the seller-only view", () => {
+  it("shows the seller VAT on the commission and the payout", () => {
     mockQueries(
       {
         buyerFees: [],
@@ -273,7 +257,74 @@ describe("FeeBreakdown VAT and estimated total", () => {
         hammerPrice={10_000}
       />
     );
+    // Payout = 10 000 - 500 - 75 (15% of the commission), no VAT on the price.
+    expect(screen.getByText("Sale price")).toBeInTheDocument();
+    expect(screen.getByText("VAT (15% on fees)")).toBeInTheDocument();
+    expect(screen.getByText(/R\s*75$/)).toBeInTheDocument();
+    expect(screen.getByText("Your payout").nextSibling).toHaveTextContent(
+      /R\s*9\s*425$/
+    );
+    expect(screen.queryByText("Your Fees (as Buyer)")).not.toBeInTheDocument();
+  });
+
+  it("works through the 8% commission example on a R 400 000 sale", () => {
+    mockQueries(
+      {
+        buyerFees: [],
+        sellerFees: [
+          {
+            feeName: "Seller Commission",
+            feeType: "percentage" as const,
+            rate: 0.08,
+            calculatedAmount: 32_000,
+          },
+        ],
+      },
+      { vatRatePct: 15 }
+    );
+    render(
+      <FeeBreakdown
+        lotId={mockLotId}
+        isWinner={false}
+        isSeller={true}
+        hammerPrice={400_000}
+      />
+    );
+    expect(screen.getByText("Total fees").nextSibling).toHaveTextContent(
+      /R\s*32\s*000$/
+    );
+    expect(screen.getByText(/R\s*4\s*800$/)).toBeInTheDocument();
+    expect(screen.getByText("Your payout").nextSibling).toHaveTextContent(
+      /R\s*363\s*200$/
+    );
+  });
+
+  it("shows the seller fees without VAT or payout while the rate is loading", () => {
+    mockQueries(
+      {
+        buyerFees: [],
+        sellerFees: [
+          {
+            feeName: "Seller Commission",
+            feeType: "percentage" as const,
+            rate: 0.05,
+            calculatedAmount: 500,
+          },
+        ],
+      },
+      undefined
+    );
+    render(
+      <FeeBreakdown
+        lotId={mockLotId}
+        isWinner={false}
+        isSeller={true}
+        hammerPrice={10_000}
+      />
+    );
     expect(screen.queryByText(/VAT/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Your payout")).not.toBeInTheDocument();
+    expect(screen.getByText("Total")).toBeInTheDocument();
   });
 });
 

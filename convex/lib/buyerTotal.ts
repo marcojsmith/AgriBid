@@ -1,33 +1,18 @@
 /**
- * Buyer total maths, shared by the lot page (via `src/lib/vat.ts`) and the
+ * Fee and VAT maths, shared by the lot page (via `src/lib/vat.ts`) and the
  * server-side won-lot payment record, so the amount a buyer was promised is the
  * amount they are asked to pay.
  *
  * Pure functions with no Convex runtime imports: safe to import from `src/`.
  *
- * VAT base depends on the seller (owner decision, 2026-11-23):
- * - VAT-registered seller (and, where the seller is unknown, the worst case):
- *   VAT is charged on the hammer price PLUS the premium.
- * - Private seller: VAT is charged on the premium only.
+ * VAT applies only to AgriBid's own fees (owner decision, 2026-11-29; ADR
+ * 0017). It supersedes the 2026-11-23 rule that added VAT to the bid for
+ * VAT-registered sellers:
+ * - Buyer: bid + buyer's premium + VAT on the premium. No VAT is added to the
+ *   bid, whatever the seller's VAT status (the seller's price includes their
+ *   own VAT).
+ * - Seller: payout = sale price − commission − VAT on the commission.
  */
-
-/** What VAT is charged on: bid plus premium, or the premium alone. */
-export type VatBase = "bid-and-premium" | "premium";
-
-/** The seller kinds a cost estimate can be shown for. `any` = seller not known yet. */
-export type SellerVatKind = "vat" | "private" | "any";
-
-/**
- * Maps a seller kind to its VAT base. A private seller charges no VAT on the
- * bid, so VAT applies to the premium only. A VAT-registered seller, and the
- * generic "any seller" example on Home and Event, use bid plus premium.
- *
- * @param seller - The seller kind
- * @returns The VAT base
- */
-export function vatBaseForSeller(seller: SellerVatKind): VatBase {
-  return seller === "private" ? "premium" : "bid-and-premium";
-}
 
 /** The amounts a buyer pays on a lot, each rounded to whole rand. */
 export interface BuyerTotal {
@@ -35,7 +20,7 @@ export interface BuyerTotal {
   bid: number;
   /** Buyer's premium and other buyer fees, before VAT. */
   premium: number;
-  /** VAT on `bid + premium`, or on `premium` alone for a private seller. */
+  /** VAT on `premium` only. */
   vat: number;
   /** `bid + premium + vat`. */
   total: number;
@@ -49,8 +34,6 @@ export interface BuyerTotalInput {
   premium: number;
   /** VAT rate as a percentage from 0 to 100 (15 = 15%). */
   vatRatePct: number;
-  /** What VAT applies to. Defaults to `bid-and-premium`. */
-  vatBase?: VatBase;
 }
 
 /**
@@ -69,27 +52,82 @@ export function premiumFromRate(bid: number, premiumFraction: number): number {
 }
 
 /**
+ * Treats non-finite or negative amounts as 0.
+ *
+ * @param n - The amount
+ * @returns The amount, or 0
+ */
+function clean(n: number): number {
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * VAT on a fee, in whole rand. The rate is clamped to 0-100.
+ *
+ * @param fee - The fee in whole rand
+ * @param vatRatePct - VAT rate as a percentage
+ * @returns The VAT, rounded
+ */
+function vatOn(fee: number, vatRatePct: number): number {
+  return Math.round((fee * Math.min(100, clean(vatRatePct))) / 100);
+}
+
+/**
  * Splits what a buyer pays into bid, premium, VAT and total, all in whole rand.
  *
- * Rounding happens only here: the premium is rounded first, VAT is then
- * rounded on `bid + premium`, and the total is the sum of the three rounded
+ * VAT is charged on the premium (and other buyer fees) only, never on the bid.
+ * Rounding happens only here: the bid and premium are rounded first, VAT is
+ * then rounded on the premium, and the total is the sum of the three rounded
  * parts so the displayed lines always add up. Non-finite or negative inputs
  * are treated as 0, and the VAT rate is clamped to 0-100.
  *
- * VAT base: hammer price plus buyer's premium by default, or the premium
- * alone with `vatBase: "premium"` (private seller; see the module note).
+ * Example: R 400 000 bid, 12% premium, 15% VAT → 400 000 + 48 000 + 7 200 =
+ * R 455 200, for every seller.
  *
  * @param input - Bid, premium and VAT rate
  * @returns The rounded breakdown
  */
 export function calculateBuyerTotal(input: BuyerTotalInput): BuyerTotal {
-  const clean = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
-
   const bid = Math.round(clean(input.bid));
   const premium = Math.round(clean(input.premium));
-  const rate = Math.min(100, clean(input.vatRatePct));
-  const base = input.vatBase === "premium" ? premium : bid + premium;
-  const vat = Math.round((base * rate) / 100);
-
+  const vat = vatOn(premium, input.vatRatePct);
   return { bid, premium, vat, total: bid + premium + vat };
+}
+
+/** What a seller is paid on a sold lot, each part rounded to whole rand. */
+export interface SellerPayout {
+  /** The hammer price. */
+  salePrice: number;
+  /** Seller's commission and other seller fees, before VAT. */
+  commission: number;
+  /** VAT on `commission` only. */
+  vat: number;
+  /** `salePrice - commission - vat`. Can be negative if fees exceed the price. */
+  payout: number;
+}
+
+/** Inputs for {@link calculateSellerPayout}. */
+export interface SellerPayoutInput {
+  /** The hammer price in rand. */
+  salePrice: number;
+  /** Seller's commission and other seller fees in rand (before VAT). */
+  commission: number;
+  /** VAT rate as a percentage from 0 to 100 (15 = 15%). */
+  vatRatePct: number;
+}
+
+/**
+ * Works out a seller's payout: sale price less the commission and VAT on the
+ * commission. No VAT line applies to the sale price itself (it includes the
+ * seller's own VAT, which is the seller's business). Same rounding rules as
+ * {@link calculateBuyerTotal}.
+ *
+ * @param input - Sale price, commission and VAT rate
+ * @returns The rounded breakdown
+ */
+export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
+  const salePrice = Math.round(clean(input.salePrice));
+  const commission = Math.round(clean(input.commission));
+  const vat = vatOn(commission, input.vatRatePct);
+  return { salePrice, commission, vat, payout: salePrice - commission - vat };
 }

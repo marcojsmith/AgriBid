@@ -10,7 +10,6 @@ const clean = (s: string | null) => (s ?? "").replace(SPACES, " ");
 
 function renderSheet(
   over: {
-    seller?: "vat" | "private";
     error?: BidError | null;
     busy?: boolean;
     bid?: number;
@@ -28,7 +27,6 @@ function renderSheet(
         bid: over.bid ?? 417_500,
         premiumFraction: 0.12,
         vatRatePct: 15,
-        seller: over.seller ?? "vat",
       })}
       onConfirm={onConfirm}
       onReviseBid={onReviseBid}
@@ -49,20 +47,22 @@ describe("ConfirmBidSheet", () => {
     expect(body).toContain("R 417 500");
     expect(body).toContain("Buyer's premium 12%");
     expect(body).toContain("R 50 100");
-    expect(body).toContain("VAT 15%");
-    expect(body).toContain("R 70 140");
+    expect(body).toContain("VAT 15% on the premium");
+    expect(body).toContain("R 7 515");
     expect(body).toContain("If you win, you pay");
-    expect(body).toContain("R 537 740");
+    expect(body).toContain("R 475 115");
     expect(body).toContain(
       "Your bid is binding. If you win, pay by EFT within 48 hours."
     );
   });
 
-  it("private seller: VAT on the premium only", () => {
-    renderSheet({ seller: "private", bid: 400_000 });
+  it("works R 400 000 through to R 455 200 (no VAT on the bid)", () => {
+    renderSheet({ bid: 400_000 });
     const body = clean(screen.getByRole("dialog").textContent);
     expect(body).toContain("VAT 15% on the premium");
+    expect(body).toContain("R 7 200");
     expect(body).toContain("R 455 200");
+    expect(body).not.toContain("515 200");
   });
 
   it("Confirm bid R x submits; Cancel closes", () => {

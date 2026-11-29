@@ -90,7 +90,7 @@ const seller = {
   slug: "wolmaransstad-boerdery",
   location: "Wolmaransstad",
   province: "north_west",
-  vatKind: "vat",
+  sellerLabel: "Dealer",
   soldCount: 12,
   soldCountCapped: false,
   memberSince: Date.UTC(2025, 10, 5),
@@ -254,7 +254,10 @@ describe("SellerPage content", () => {
     expect(
       screen.getByText("Wolmaransstad, North West", { exact: false })
     ).toBeInTheDocument();
-    expect(screen.getByText("VAT registered")).toBeInTheDocument();
+    expect(
+      screen.getByText("Wolmaransstad, North West · Dealer")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/VAT/)).toBeNull();
     expect(screen.getByText("12 sold · since Nov 2025")).toBeInTheDocument();
 
     const headings = screen
@@ -339,7 +342,11 @@ describe("SellerPage content", () => {
 
   it("puts Sold first when nothing is in a sale", () => {
     seed({
-      seller: { vatKind: "private", publicName: "Hennie V.", bio: null },
+      seller: {
+        sellerLabel: "Private seller",
+        publicName: "Hennie V.",
+        bio: null,
+      },
       lots: { current: [], currentSales: [], sold: soldRows, soldTotal: 5 },
     });
     renderPage();
@@ -349,7 +356,7 @@ describe("SellerPage content", () => {
     expect(headings).toEqual(["Sold"]);
     expect(screen.getByText("No lots in a sale right now")).toBeInTheDocument();
     expect(screen.getByText(/Private seller/)).toBeInTheDocument();
-    expect(screen.queryByText("VAT registered")).toBeNull();
+    expect(screen.queryByText(/VAT/)).toBeNull();
   });
 
   it("shows three sold lots, then all on 'Show all'", () => {

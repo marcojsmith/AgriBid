@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  BadgeDollarSign,
   ChevronRight,
   FileText,
   Info,
@@ -12,6 +11,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
+import type { SellerLabel } from "convex/lib/sellerLabel";
 
 import { IconList, IconRow } from "@/components/ds/IconRow";
 import { NumberedSteps } from "@/components/ds/NumberedSteps";
@@ -24,7 +24,6 @@ import {
 import { formatRand } from "@/lib/currency";
 import { groupDigits as group } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
-import type { SellerVatKind } from "@/lib/vat";
 
 /**
  * A tap-to-call link.
@@ -74,9 +73,8 @@ export function LotSection({
 interface ConditionProps {
   /** What the seller wrote about the machine's condition. */
   sellerNotes?: string;
-  /** The seller's VAT kind and type label ("Farming business"). */
-  sellerVatKind: SellerVatKind;
-  sellerTypeLabel?: string;
+  /** "Dealer" or "Private seller" (no VAT wording; ADR 0017). */
+  sellerLabel: SellerLabel;
   /** The seller page slug and public name; the row links only when both exist. */
   sellerSlug?: string;
   sellerPublicName?: string;
@@ -88,14 +86,13 @@ interface ConditionProps {
 
 /**
  * The Condition section: the seller's own words ("Seller says:"), that the
- * seller's ID was checked, who the seller is and what VAT applies, and the
- * as-is line with a tap-to-call number. AgriBid does not inspect machines, so
+ * seller's ID was checked, who the seller is ("Dealer" or "Private seller"),
+ * and the as-is line with a tap-to-call number. AgriBid does not inspect machines, so
  * a condition claim is always the seller's.
  *
  * @param props - Component props
  * @param props.sellerNotes - The seller's condition text
- * @param props.sellerVatKind - vat or private
- * @param props.sellerTypeLabel - The seller type, e.g. "Farming business"
+ * @param props.sellerLabel - "Dealer" or "Private seller"
  * @param props.sellerSlug - The seller page slug
  * @param props.sellerPublicName - The seller's public name
  * @param props.reportHref - The seller's inspection PDF
@@ -104,18 +101,13 @@ interface ConditionProps {
  */
 export function ConditionSection({
   sellerNotes,
-  sellerVatKind,
-  sellerTypeLabel,
+  sellerLabel,
   sellerSlug,
   sellerPublicName,
   reportHref,
   phone,
 }: ConditionProps) {
   const notes = sellerNotes?.trim();
-  const kind =
-    sellerVatKind === "private"
-      ? (sellerTypeLabel ?? "Private seller")
-      : `${sellerTypeLabel ? `${sellerTypeLabel} · ` : ""}VAT registered`;
   const seller =
     sellerSlug && sellerPublicName ? (
       <>
@@ -127,10 +119,10 @@ export function ConditionSection({
           Sold by {sellerPublicName}
           <ChevronRight aria-hidden className="size-4" />
         </Link>
-        <span className="block text-muted-foreground">{kind}</span>
+        <span className="block text-muted-foreground">{sellerLabel}</span>
       </>
     ) : (
-      `Seller: ${kind}`
+      `Seller: ${sellerLabel}`
     );
   return (
     <LotSection title="Condition">
@@ -138,11 +130,6 @@ export function ConditionSection({
         {notes ? <IconRow icon={Check}>Seller says: {notes}</IconRow> : null}
         <IconRow icon={ShieldCheck}>Seller ID checked (FICA)</IconRow>
         <IconRow icon={User}>{seller}</IconRow>
-        <IconRow icon={BadgeDollarSign}>
-          {sellerVatKind === "private"
-            ? "No VAT on the bid (private seller)"
-            : "VAT: tax invoice issued"}
-        </IconRow>
         {reportHref ? (
           <IconRow icon={FileText}>
             <a

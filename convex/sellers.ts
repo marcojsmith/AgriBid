@@ -23,6 +23,7 @@ import {
   MIN_PUBLIC_REVIEWS,
 } from "./reviews";
 import { provinceValidator, type Province } from "./lib/provinces";
+import { sellerLabelFor, sellerLabelValidator } from "./lib/sellerLabel";
 import { firstWordOf } from "./lib/sellerSlug";
 import {
   currentLots,
@@ -98,7 +99,8 @@ const sellerPageValidator = v.union(
       slug: v.string(),
       location: v.union(v.string(), v.null()),
       province: v.union(provinceValidator, v.null()),
-      vatKind: v.union(v.literal("vat"), v.literal("private")),
+      /** "Dealer" or "Private seller"; says nothing about VAT (ADR 0017). */
+      sellerLabel: sellerLabelValidator,
       /** Lots sold, at most {@link SOLD_COUNT_CAP}. */
       soldCount: v.number(),
       /** True when more than {@link SOLD_COUNT_CAP} have sold ("1000+"). */
@@ -147,10 +149,7 @@ export const getSellerPage = query({
         slug,
         location: nonEmpty(profile.location),
         province: sharedProvince(publicLots),
-        vatKind:
-          profile.vatRegistered === true
-            ? ("vat" as const)
-            : ("private" as const),
+        sellerLabel: sellerLabelFor(profile.sellerType),
         soldCount: sold.count,
         soldCountCapped: sold.capped,
         memberSince: profile.createdAt,

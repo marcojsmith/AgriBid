@@ -179,7 +179,7 @@ function SellerPageBody({ slug }: { slug: string }) {
             publicName={seller.publicName}
             location={seller.location}
             province={seller.province}
-            vatKind={seller.vatKind}
+            sellerLabel={seller.sellerLabel}
             soldCount={seller.soldCount}
             soldCountCapped={seller.soldCountCapped}
             memberSince={seller.memberSince}

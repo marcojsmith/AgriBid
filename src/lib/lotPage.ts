@@ -4,12 +4,7 @@ import { formatRand } from "@/lib/currency";
 import { formatRemaining } from "@/lib/countdown";
 import { formatSastDate } from "@/lib/dates";
 import { PHOTO_ANGLE_LABELS, type PhotoAngle } from "@/lib/lotSpecs";
-import {
-  calculateBuyerTotal,
-  premiumFromRate,
-  vatBaseForSeller,
-  type SellerVatKind,
-} from "@/lib/vat";
+import { calculateBuyerTotal, premiumFromRate } from "@/lib/vat";
 import { URGENT_MS } from "@/lib/auction-badges";
 import { lotPlace } from "@/lib/lotPlace";
 
@@ -169,15 +164,14 @@ export interface ConfirmBreakdown {
 /**
  * The confirm-sheet maths: bid, buyer's premium, VAT and what the winner pays.
  * Uses `calculateBuyerTotal`, so rounding matches the rest of the app; the
- * VAT row is "VAT 15%" for a VAT-registered seller and "VAT 15% on the
- * premium" for a private one. The server stays authoritative.
+ * VAT row is "VAT 15% on the premium" for every lot (no VAT on the bid,
+ * ADR 0017). The server stays authoritative.
  *
  * @param input - The bid and the lot's fee facts
  * @param input.bid - The bid in rand
  * @param input.premiumFraction - The lot's buyer premium as a fraction
  * @param input.fixedFees - Fixed buyer fees in rand, charged before VAT
  * @param input.vatRatePct - The VAT rate as a percentage
- * @param input.seller - The seller's VAT kind
  * @returns The rows and the total
  */
 export function confirmBreakdown(input: {
@@ -185,14 +179,12 @@ export function confirmBreakdown(input: {
   premiumFraction: number;
   fixedFees?: number;
   vatRatePct: number;
-  seller: SellerVatKind;
 }): ConfirmBreakdown {
   const fixed = input.fixedFees ?? 0;
   const { bid, premium, vat, total } = calculateBuyerTotal({
     bid: input.bid,
     premium: premiumFromRate(input.bid, input.premiumFraction) + fixed,
     vatRatePct: input.vatRatePct,
-    vatBase: vatBaseForSeller(input.seller),
   });
   const premiumOnly = Math.round(premiumFromRate(bid, input.premiumFraction));
   const otherFees = premium - premiumOnly;
@@ -208,10 +200,7 @@ export function confirmBreakdown(input: {
         ? [{ label: "Other buyer fees", amount: otherFees }]
         : []),
       {
-        label:
-          input.seller === "private"
-            ? `VAT ${rate}% on the premium`
-            : `VAT ${rate}%`,
+        label: `VAT ${rate}% on the premium`,
         amount: vat,
       },
     ],

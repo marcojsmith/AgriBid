@@ -376,7 +376,6 @@ function LotPage({ id }: { id: string | undefined }) {
     premiumFraction: lot.buyerPremiumFraction,
     fixedFees: lot.buyerFixedFees,
     vatRatePct,
-    seller: lot.sellerVatKind,
   });
 
   const moreCards = (moreLots?.lots ?? [])
@@ -455,7 +454,6 @@ function LotPage({ id }: { id: string | undefined }) {
           reserve={reserve}
           cost={{
             bid: minimum,
-            seller: lot.sellerVatKind,
             premiumPct: premium,
             fixedFees: lot.buyerFixedFees,
             vatRatePct,
@@ -488,7 +486,6 @@ function LotPage({ id }: { id: string | undefined }) {
         </p>
         <CostBox
           bid={lot.startingPrice}
-          seller={lot.sellerVatKind}
           premiumPct={premium}
           fixedFees={lot.buyerFixedFees}
           vatRatePct={vatRatePct}
@@ -693,8 +690,7 @@ function LotPage({ id }: { id: string | undefined }) {
 
             <ConditionSection
               sellerNotes={lot.conditionChecklist?.notes}
-              sellerVatKind={lot.sellerVatKind}
-              sellerTypeLabel={lot.sellerTypeLabel}
+              sellerLabel={lot.sellerLabel}
               sellerSlug={lot.sellerSlug}
               sellerPublicName={lot.sellerPublicName}
               reportHref={lot.conditionReportUrl}
@@ -736,7 +732,6 @@ function LotPage({ id }: { id: string | undefined }) {
                 isWinner={lot.isWinner}
                 isSeller={lot.isSeller}
                 hammerPrice={lot.currentPrice}
-                sellerVatKind={lot.sellerVatKind}
               />
             ) : null}
           </div>

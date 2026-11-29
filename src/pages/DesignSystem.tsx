@@ -450,16 +450,12 @@ export default function DesignSystem() {
       <section aria-labelledby="ds-money" className="space-y-4">
         <SectionHeader id="ds-money" title="Cost, deposit, banners" />
         <div className="grid gap-4 md:grid-cols-3">
-          <CostBox seller="vat" feesHref="#ds-money" />
-          <CostBox seller="private" feesHref="#ds-money" />
-          <CostBox
-            seller="any"
-            example="Lot 3, New Holland T6070"
-            feesHref="#ds-money"
-          />
+          <CostBox feesHref="#ds-money" />
+          <CostBox bid={185_000} premiumPct={10} feesHref="#ds-money" />
+          <CostBox example="Lot 3, New Holland T6070" feesHref="#ds-money" />
         </div>
         <div className="space-y-2 bg-hero p-4 text-hero-foreground">
-          <CostBox seller="any" onDark onFeesClick={() => undefined} />
+          <CostBox onDark onFeesClick={() => undefined} />
           <DepositLines onDark />
         </div>
         <DepositLines />
@@ -759,7 +755,7 @@ export default function DesignSystem() {
           </Button>
         }
       >
-        <CostBox seller="vat" />
+        <CostBox />
       </BottomSheet>
 
       <StickyBar

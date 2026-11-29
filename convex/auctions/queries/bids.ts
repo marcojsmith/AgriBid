@@ -19,7 +19,6 @@ import { MAX_RESULTS_CAP } from "../../constants";
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { percentToFraction, resolveBuyerPremium } from "../../lib/buyerPremium";
 import { nextMinBid } from "../../lib/nextMinBid";
-import { resolveLotSellerVat } from "../../lib/sellerVat";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { resolveDisplayNames } from "../../lib/userNames";
 
@@ -816,7 +815,6 @@ const MyBidRowValidator = v.object({
   isLeadingConsideration: v.boolean(),
   /** The lowest amount the next bid may be (what the confirm sheet starts at). */
   nextMinBid: v.number(),
-  sellerVatKind: v.union(v.literal("vat"), v.literal("private")),
   /** Buyer's premium as a fraction (0.12 = 12%) and fixed fees, for the confirm sheet. */
   buyerPremiumFraction: v.number(),
   buyerFixedFees: v.number(),
@@ -912,22 +910,11 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
 
   const lostPage = lostLots.slice(0, OVERVIEW_LOST_CAP);
   const selected = [...live, ...considering, ...lostPage];
-  const [summaries, sellers, buyerFees, platformPct] = await Promise.all([
+  const [summaries, buyerFees, platformPct] = await Promise.all([
     toLotSummaries(ctx, selected),
-    Promise.all(
-      Array.from(new Set(selected.map((lot) => lot.sellerId)), (sellerId) =>
-        ctx.db
-          .query("profiles")
-          .withIndex("by_userId", (q) => q.eq("userId", sellerId))
-          .unique()
-      )
-    ),
     activeBuyerFees(ctx),
     getBuyerPremiumPct(ctx),
   ]);
-  const sellerByUserId = new Map(
-    sellers.flatMap((profile) => (profile ? [[profile.userId, profile]] : []))
-  );
   const summaryById = new Map(summaries.map((s) => [s._id, s]));
 
   const toRow = async (lot: Doc<"lots">) => {
@@ -946,8 +933,6 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
       isLeadingConsideration: lot.status === "under_consideration" && isLeader,
       // The caller holds a valid bid here, so the lot has bids.
       nextMinBid: nextMinBid(lot, true),
-      sellerVatKind: resolveLotSellerVat(lot, sellerByUserId.get(lot.sellerId))
-        .vatKind,
       buyerPremiumFraction:
         premium.rate ??
         buyerFees.rowsFraction ??

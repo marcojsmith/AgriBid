@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Flag, Star } from "lucide-react";
+import type { SellerLabel } from "convex/lib/sellerLabel";
 
 import { LotCard } from "@/components/ds/LotCard";
 import { SectionHeader } from "@/components/ds/SectionHeader";
@@ -29,7 +30,8 @@ interface SellerHeaderProps {
   publicName: string;
   location: string | null;
   province: Province | null;
-  vatKind: "vat" | "private";
+  /** "Dealer" or "Private seller" (no VAT wording; ADR 0017). */
+  sellerLabel: SellerLabel;
   soldCount: number;
   /** True when more than `soldCount` have sold ("1000+"). */
   soldCountCapped?: boolean;
@@ -39,14 +41,14 @@ interface SellerHeaderProps {
 }
 
 /**
- * The seller header: the public name, the report flag, "Town, Province · VAT
- * registered" (or "Private seller") and "12 sold · since Nov 2025".
+ * The seller header: the public name, the report flag, "Town, Province ·
+ * Private seller" (or "Dealer") and "12 sold · since Nov 2025".
  *
  * @param props - Component props
  * @param props.publicName - Business name, or first name and surname initial
  * @param props.location - Town
  * @param props.province - Province
- * @param props.vatKind - VAT registered or a private seller
+ * @param props.sellerLabel - "Dealer" or "Private seller"
  * @param props.soldCount - Lots sold
  * @param props.soldCountCapped - Shows the count as "1000+" when true
  * @param props.memberSince - Join time (ms)
@@ -57,7 +59,7 @@ export function SellerHeader({
   publicName,
   location,
   province,
-  vatKind,
+  sellerLabel,
   soldCount,
   soldCountCapped = false,
   memberSince,
@@ -83,11 +85,7 @@ export function SellerHeader({
       </div>
       <p className="mt-1 text-base text-muted-foreground">
         {place ? <>{place} · </> : null}
-        {vatKind === "vat" ? (
-          <span className="font-semibold text-ok-fg">VAT registered</span>
-        ) : (
-          "Private seller"
-        )}
+        {sellerLabel}
       </p>
       <p className="num mt-1 text-base text-muted-foreground">
         {statsLine(soldCount, memberSince, soldCountCapped)}

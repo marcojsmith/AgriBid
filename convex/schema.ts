@@ -129,9 +129,11 @@ export default defineSchema({
     premiumSource: v.optional(
       v.union(v.literal("auction"), v.literal("platform"))
     ),
-    // Seller VAT status/type snapshotted from the seller profile at assignment
-    // (undefined = unknown = treated as VAT-registered). Profile edits then only
-    // affect future assignments; admins can correct a lot via adminSetLotSellerVat.
+    // Seller VAT status/type snapshotted from the seller profile at assignment.
+    // Neither changes any amount (VAT is only on AgriBid's fees, ADR 0017); the
+    // type drives the public "Dealer" / "Private seller" label. Profile edits
+    // then only affect future assignments; admins can correct a lot via
+    // adminSetLotSellerVat.
     sellerVatRegistered: v.optional(v.boolean()),
     sellerType: v.optional(sellerTypeValidator),
     winnerId: v.optional(v.union(v.string(), v.null())),
@@ -320,8 +322,9 @@ export default defineSchema({
     // winner only after an admin confirms their payment.
     collectionAddress: v.optional(v.string()),
     location: v.optional(v.string()),
-    // Seller VAT status and type (seller- or admin-set). Unset = unknown, which
-    // buyers' estimates treat as VAT-registered (worst case).
+    // Seller VAT status and type (seller- or admin-set). VAT status is kept for
+    // the seller's own records and changes no amount (ADR 0017); the type
+    // drives the public "Dealer" / "Private seller" label.
     vatRegistered: v.optional(v.boolean()),
     sellerType: v.optional(sellerTypeValidator),
     // Admin-set: how quickly this seller usually replies (public copy).
@@ -460,7 +463,10 @@ export default defineSchema({
     total: v.number(),
     depositCredit: v.number(),
     amountDue: v.number(),
-    vatKind: v.union(v.literal("vat"), v.literal("private")),
+    // Legacy: the seller's VAT kind when VAT on the bid depended on it. No
+    // longer written (VAT is only on the premium, ADR 0017); optional so any
+    // older row still validates. Remove once no row has it.
+    vatKind: v.optional(v.union(v.literal("vat"), v.literal("private"))),
     status: v.union(
       v.literal("awaiting"),
       v.literal("paid_claimed"),
