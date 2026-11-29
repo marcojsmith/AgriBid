@@ -11,6 +11,7 @@ import {
   resolveBuyerPremium,
 } from "../lib/buyerPremium";
 import { getBidCount, getWatcherCount } from "../lib/lotCounters";
+import { getPublicSellerLink } from "../lib/sellerLookup";
 import { reserveStateOf } from "../lib/reserve";
 import { provinceValidator } from "../lib/provinces";
 import { resolveLotSellerVat } from "../lib/sellerVat";
@@ -511,6 +512,9 @@ export const LotDetailValidator = v.object({
   coldStartVideoUrl: v.optional(v.string()),
   sellerVatKind: v.union(v.literal("vat"), v.literal("private")),
   sellerTypeLabel: v.optional(v.string()),
+  /** The seller page slug and public name; both absent when there is no page. */
+  sellerSlug: v.optional(v.string()),
+  sellerPublicName: v.optional(v.string()),
 });
 
 /**
@@ -586,6 +590,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     buyerFees.rowsFraction ??
     percentToFraction(await getBuyerPremiumPct(ctx));
   const sellerVat = resolveLotSellerVat(lot, sellerProfile);
+  const sellerLink = await getPublicSellerLink(ctx, sellerProfile);
   const coldStartVideoUrl = lot.coldStartVideo
     ? ((await ctx.storage.getUrl(lot.coldStartVideo)) ?? undefined)
     : undefined;
@@ -641,6 +646,8 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     sellerTypeLabel: sellerVat.sellerType
       ? SELLER_TYPE_LABELS[sellerVat.sellerType]
       : undefined,
+    sellerSlug: sellerLink?.slug,
+    sellerPublicName: sellerLink?.publicName,
     images: await resolveImageUrls(ctx.storage, lot.images),
     photos: await resolveLotPhotos(ctx.storage, lot.images, lot.imageAngles),
   };

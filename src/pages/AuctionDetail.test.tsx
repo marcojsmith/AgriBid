@@ -319,6 +319,22 @@ describe("AuctionDetail (lot page)", () => {
     ).toBeInTheDocument();
   });
 
+  it("links the seller row to the seller's page", () => {
+    setup({
+      sellerSlug: "we-buy-tractors",
+      sellerPublicName: "We Buy Tractors",
+    });
+    renderPage();
+    expect(
+      screen.getByRole("link", {
+        name: "Sold by We Buy Tractors, view seller's page",
+      })
+    ).toHaveAttribute("href", "/sellers/we-buy-tractors");
+    expect(
+      screen.getByText("Farming business · VAT registered")
+    ).toBeInTheDocument();
+  });
+
   it("opens Fees & rules from the cost box", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Fees & rules" }));

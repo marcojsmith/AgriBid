@@ -775,6 +775,56 @@ describe("getSellerSlugByUserId", () => {
   });
 });
 
+describe("getLotById seller link", () => {
+  it("returns the public name and slug of a seller with a page", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t, { publicName: "Nkosi Boerdery" });
+    const auctionId = await addSale(t);
+    const lotId = await addLot(t, { auctionId });
+
+    const detail = await t.query(api.auctions.getLotById, { lotId });
+    expect(detail?.sellerSlug).toBe(slug);
+    expect(detail?.sellerPublicName).toBe("Nkosi Boerdery");
+    const json = JSON.stringify(detail);
+    expect(json).not.toContain("Thandi");
+    expect(json).not.toContain("seller@private.example");
+  });
+
+  it("leaves both fields out when the seller has no slug", async () => {
+    const t = makeContext();
+    await addProfile(t, SELLER, { role: "seller", publicName: "No Slug Ltd" });
+    const auctionId = await addSale(t);
+    const lotId = await addLot(t, { auctionId });
+
+    const detail = await t.query(api.auctions.getLotById, { lotId });
+    expect(detail?.sellerSlug).toBeUndefined();
+    expect(detail?.sellerPublicName).toBeUndefined();
+  });
+
+  it("leaves both fields out when the seller has no public name", async () => {
+    const t = makeContext();
+    await addProfile(t, SELLER, { role: "seller", slug: "some-slug" });
+    const auctionId = await addSale(t);
+    const lotId = await addLot(t, { auctionId });
+
+    const detail = await t.query(api.auctions.getLotById, { lotId });
+    expect(detail?.sellerSlug).toBeUndefined();
+    expect(detail?.sellerPublicName).toBeUndefined();
+  });
+
+  it("leaves both fields out when the seller page would not exist", async () => {
+    const t = makeContext();
+    await addSeller(t, { publicName: "Nkosi Boerdery" });
+    // Assigned but in a draft sale: not public, so the page is not_found.
+    const auctionId = await addSale(t, "Draft Sale", "draft");
+    const lotId = await addLot(t, { auctionId });
+
+    const detail = await t.query(api.auctions.getLotById, { lotId });
+    expect(detail?.sellerSlug).toBeUndefined();
+    expect(detail?.sellerPublicName).toBeUndefined();
+  });
+});
+
 describe("getSellerInfo privacy", () => {
   const PRIVATE_FIELDS = [
     "kycStatus",
