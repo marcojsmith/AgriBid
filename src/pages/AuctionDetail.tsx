@@ -695,6 +695,8 @@ function LotPage({ id }: { id: string | undefined }) {
               sellerNotes={lot.conditionChecklist?.notes}
               sellerVatKind={lot.sellerVatKind}
               sellerTypeLabel={lot.sellerTypeLabel}
+              sellerSlug={lot.sellerSlug}
+              sellerPublicName={lot.sellerPublicName}
               reportHref={lot.conditionReportUrl}
               phone={phone}
             />

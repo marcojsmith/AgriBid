@@ -37,6 +37,9 @@ vi.mock("../lib/buyerPremium", () => ({
 vi.mock("../admin/platformSettings", () => ({
   getBuyerPremiumPct: vi.fn(() => Promise.resolve(10)),
 }));
+vi.mock("../lib/sellerLookup", () => ({
+  getPublicSellerLink: vi.fn(() => Promise.resolve(null)),
+}));
 vi.mock("../lib/lotCounters", () => ({
   getWatcherCount: vi.fn(() => Promise.resolve(3)),
   getBidCount: vi.fn(() => Promise.resolve(2)),

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import {
   BadgeDollarSign,
   ChevronRight,
@@ -76,6 +77,9 @@ interface ConditionProps {
   /** The seller's VAT kind and type label ("Farming business"). */
   sellerVatKind: SellerVatKind;
   sellerTypeLabel?: string;
+  /** The seller page slug and public name; the row links only when both exist. */
+  sellerSlug?: string;
+  sellerPublicName?: string;
   /** Link to the inspection PDF the seller uploaded, if any. */
   reportHref?: string;
   /** The viewing phone number and its `tel:` link, when configured. */
@@ -92,6 +96,8 @@ interface ConditionProps {
  * @param props.sellerNotes - The seller's condition text
  * @param props.sellerVatKind - vat or private
  * @param props.sellerTypeLabel - The seller type, e.g. "Farming business"
+ * @param props.sellerSlug - The seller page slug
+ * @param props.sellerPublicName - The seller's public name
  * @param props.reportHref - The seller's inspection PDF
  * @param props.phone - The viewing phone number
  * @returns The section
@@ -100,14 +106,32 @@ export function ConditionSection({
   sellerNotes,
   sellerVatKind,
   sellerTypeLabel,
+  sellerSlug,
+  sellerPublicName,
   reportHref,
   phone,
 }: ConditionProps) {
   const notes = sellerNotes?.trim();
-  const seller =
+  const kind =
     sellerVatKind === "private"
-      ? `Seller: ${sellerTypeLabel ?? "Private seller"}`
-      : `Seller: ${sellerTypeLabel ? `${sellerTypeLabel} · ` : ""}VAT registered`;
+      ? (sellerTypeLabel ?? "Private seller")
+      : `${sellerTypeLabel ? `${sellerTypeLabel} · ` : ""}VAT registered`;
+  const seller =
+    sellerSlug && sellerPublicName ? (
+      <>
+        <Link
+          to={`/sellers/${sellerSlug}`}
+          aria-label={`Sold by ${sellerPublicName}, view seller's page`}
+          className="inline-flex items-center font-medium underline underline-offset-2"
+        >
+          Sold by {sellerPublicName}
+          <ChevronRight aria-hidden className="size-4" />
+        </Link>
+        <span className="block text-muted-foreground">{kind}</span>
+      </>
+    ) : (
+      `Seller: ${kind}`
+    );
   return (
     <LotSection title="Condition">
       <IconList>

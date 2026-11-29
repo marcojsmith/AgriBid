@@ -161,6 +161,25 @@ export async function currentLots(
 }
 
 /**
+ * The public link fields for a seller: slug and public name, only when the
+ * seller page exists (a slug, a public name and at least one public lot, the
+ * same test as {@link resolvePublicSeller}). Nothing private is returned.
+ *
+ * @param ctx - Query context
+ * @param profile - The seller's profile, or null when there is none
+ * @returns The slug and public name, or null when the seller has no page
+ */
+export async function getPublicSellerLink(
+  ctx: QueryCtx,
+  profile: Doc<"profiles"> | null
+): Promise<{ slug: string; publicName: string } | null> {
+  if (!profile?.slug || !profile.publicName) return null;
+  const lots = await recentPublicLots(ctx, profile.userId, 1);
+  if (lots.length === 0) return null;
+  return { slug: profile.slug, publicName: profile.publicName };
+}
+
+/**
  * Resolves a slug (current or renamed) to a seller whose page exists: one with
  * at least one public lot (sold, or in a published sale). Anything else is the
  * same "no such seller" answer, so callers cannot probe for hidden slugs.

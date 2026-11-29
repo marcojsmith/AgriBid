@@ -41,6 +41,63 @@ describe("ConditionSection", () => {
     expect(screen.queryByText(/Inspected by AgriBid/i)).toBeNull();
   });
 
+  it("links to the seller's page, with the type and VAT text below", () => {
+    render(
+      <MemoryRouter>
+        <ConditionSection
+          sellerVatKind="vat"
+          sellerTypeLabel="Farming business"
+          sellerSlug="we-buy-tractors"
+          sellerPublicName="We Buy Tractors"
+        />
+      </MemoryRouter>
+    );
+    const link = screen.getByRole("link", {
+      name: "Sold by We Buy Tractors, view seller's page",
+    });
+    expect(link).toHaveAttribute("href", "/sellers/we-buy-tractors");
+    expect(link).toHaveTextContent("Sold by We Buy Tractors");
+    expect(
+      screen.getByText("Farming business · VAT registered")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Seller:/)).toBeNull();
+  });
+
+  it("links a private seller and keeps the private farmer text", () => {
+    render(
+      <MemoryRouter>
+        <ConditionSection
+          sellerVatKind="private"
+          sellerTypeLabel="Private farmer"
+          sellerSlug="j-botha"
+          sellerPublicName="J Botha"
+        />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "Sold by J Botha, view seller's page",
+      })
+    ).toHaveAttribute("href", "/sellers/j-botha");
+    expect(screen.getByText("Private farmer")).toBeInTheDocument();
+  });
+
+  it("shows the plain text with no link when the slug or name is missing", () => {
+    render(
+      <MemoryRouter>
+        <ConditionSection
+          sellerVatKind="vat"
+          sellerTypeLabel="Farming business"
+          sellerSlug="we-buy-tractors"
+        />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByText("Seller: Farming business · VAT registered")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Sold by/ })).toBeNull();
+  });
+
   it("private seller: no VAT on the bid", () => {
     render(
       <ConditionSection
