@@ -66,17 +66,22 @@ export function placeLine(
 }
 
 /**
- * "12 sold · since Nov 2025", or "Since Nov 2025" when nothing has sold.
+ * "12 sold · since Nov 2025" ("1000+ sold" when the count was capped), or
+ * "Since Nov 2025" when nothing has sold.
  *
  * @param soldCount - Lots sold
  * @param memberSince - When the seller joined (ms)
+ * @param capped - True when more than `soldCount` have sold
  * @returns The line
  */
-export function statsLine(soldCount: number, memberSince: number): string {
+export function statsLine(
+  soldCount: number,
+  memberSince: number,
+  capped = false
+): string {
   const since = formatSastMonthYear(memberSince);
-  return soldCount > 0
-    ? `${String(soldCount)} sold · since ${since}`
-    : `Since ${since}`;
+  const sold = `${String(soldCount)}${capped ? "+" : ""}`;
+  return soldCount > 0 ? `${sold} sold · since ${since}` : `Since ${since}`;
 }
 
 /**

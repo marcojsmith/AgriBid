@@ -237,7 +237,7 @@ describe("getSellerListingsHandler", () => {
     withIndex: ReturnType<typeof vi.fn>;
     filter: ReturnType<typeof vi.fn>;
     paginate: ReturnType<typeof vi.fn>;
-    count: ReturnType<typeof vi.fn>;
+    take: ReturnType<typeof vi.fn>;
   };
 
   let qMock: {
@@ -269,7 +269,8 @@ describe("getSellerListingsHandler", () => {
         isDone: true,
         continueCursor: "",
       }),
-      count: vi.fn().mockResolvedValue(2),
+      // Indexed queries have no count(); the bounded count reads with take().
+      take: vi.fn().mockResolvedValue(mockLotDocs),
     };
 
     mockCtx = {
@@ -762,9 +763,11 @@ describe("getActiveLotsHandler", () => {
     expect(result.totalCount).toBe(2);
   });
 
-  it("caps the database total count at 1000+", async () => {
-    const { ctx, lotsQuery } = createBrowseCtx({ lots: [] });
-    lotsQuery.count.mockResolvedValue(1500);
+  it("caps the database total count at 1000+, reading at most cap + 1 lots", async () => {
+    const many = Array.from({ length: 1500 }, (_, index) =>
+      makeLiveLot({ _id: `l${String(index)}`, status: "sold" })
+    );
+    const { ctx, lotsQuery } = createBrowseCtx({ lots: many });
 
     const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts,
@@ -772,6 +775,22 @@ describe("getActiveLotsHandler", () => {
     });
 
     expect(result.totalCount).toBe("1000+");
+    expect(lotsQuery.take).toHaveBeenCalledWith(MAX_RESULTS_CAP + 1);
+    expect(lotsQuery.collect).not.toHaveBeenCalled();
+  });
+
+  it("reports exactly the cap as a number, not 1000+", async () => {
+    const atCap = Array.from({ length: MAX_RESULTS_CAP }, (_, index) =>
+      makeLiveLot({ _id: `l${String(index)}`, status: "sold" })
+    );
+    const { ctx } = createBrowseCtx({ lots: atCap });
+
+    const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+      paginationOpts,
+      statusFilter: "all",
+    });
+
+    expect(result.totalCount).toBe(MAX_RESULTS_CAP);
   });
 });
 

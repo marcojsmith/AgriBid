@@ -14,7 +14,8 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getBuyerPremiumPct } from "../../admin/platformSettings";
 import { BidValidator, activeBuyerFees, toLotSummaries } from "../helpers";
-import { countQuery } from "../../admin_utils";
+import { countUpTo } from "../../admin_utils";
+import { MAX_RESULTS_CAP } from "../../constants";
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { percentToFraction, resolveBuyerPremium } from "../../lib/buyerPremium";
 import { nextMinBid } from "../../lib/nextMinBid";
@@ -147,7 +148,8 @@ export function encodeCursor(timestamp: number, id?: string): string {
 
 /**
  * Returns paginated bids for a lot with bidder names.
- * Hides real bidder names unless user is admin or seller.
+ * Hides real bidder names unless user is admin or seller. `totalCount` stops
+ * at `MAX_RESULTS_CAP`.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
@@ -166,10 +168,14 @@ export const getLotBidsHandler = async (
     .query("bids")
     .withIndex("by_lot", (q) => q.eq("lotId", args.lotId));
 
-  const [bidsResult, totalCount] = await Promise.all([
+  // Public: the total stops at MAX_RESULTS_CAP (reads at most one more bid).
+  const [bidsResult, { count: totalCount }] = await Promise.all([
     bidsQuery.order("desc").paginate(args.paginationOpts),
-    countQuery(
-      ctx.db.query("bids").withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
+    countUpTo(
+      ctx.db
+        .query("bids")
+        .withIndex("by_lot", (q) => q.eq("lotId", args.lotId)),
+      MAX_RESULTS_CAP
     ),
   ]);
 
@@ -252,20 +258,23 @@ export const getLotBids = query({
 });
 
 /**
- * Returns the total bid count for a lot.
+ * Returns the bid count for a lot, at most {@link MAX_RESULTS_CAP} (public, so
+ * it reads at most one bid more than the cap).
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
  * @param args.lotId - The lot ID
- * @returns The bid count
+ * @returns The bid count, capped
  */
 export const getLotBidCountHandler = async (
   ctx: QueryCtx,
   args: { lotId: Id<"lots"> }
 ) => {
-  return await countQuery(
-    ctx.db.query("bids").withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
+  const { count } = await countUpTo(
+    ctx.db.query("bids").withIndex("by_lot", (q) => q.eq("lotId", args.lotId)),
+    MAX_RESULTS_CAP
   );
+  return count;
 };
 
 /**
@@ -481,8 +490,8 @@ async function readRecentBidPage(
  * - Every page but the last holds `numItems` lots, unless filling it would need
  *   more than `MAX_BIDS_PER_WINDOW` bids: past that cap a page may come back
  *   short rather than reading a user's whole bid history.
- * - `totalCount` is the number of the user's non-voided bids, not the number of
- *   lots: counting distinct lots would require reading every bid the user ever
+ * - `totalCount` is the number of the user's non-voided bids (at most
+ *   `MAX_RESULTS_CAP`), not the number of lots: counting distinct lots would require reading every bid the user ever
  *   placed, which is exactly what pagination avoids. Clients that need a lot
  *   count should use `getMyBidsCount`.
  *
@@ -551,11 +560,15 @@ async function getMyBidsRecent(
       ? encodeCursor(lastConsumedBid.timestamp, lastConsumedBid.bidId)
       : "";
 
-  const totalCount = await countQuery(
+  // Stops after MAX_RESULTS_CAP + 1 non-voided bids: NotificationListener runs
+  // this on every page for signed-in users, and a bidder's history only grows.
+  // (The voided filter can still make Convex skip past voided bids.)
+  const { count: totalCount } = await countUpTo(
     ctx.db
       .query("bids")
       .withIndex("by_bidder", (q) => q.eq("bidderId", userId))
-      .filter((q) => q.neq(q.field("status"), "voided"))
+      .filter((q) => q.neq(q.field("status"), "voided")),
+    MAX_RESULTS_CAP
   );
 
   return {

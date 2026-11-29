@@ -12,7 +12,7 @@ import {
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { sellerResponseTimeValidator } from "../../lib/provinces";
-import { countQuery } from "../../admin_utils";
+import { countQuery, countUpTo } from "../../admin_utils";
 import { getSellerRatingSummary, MIN_PUBLIC_REVIEWS } from "../../reviews";
 import { canSeeSellerPrivate } from "../../lib/viewer";
 import { MAX_RESULTS_CAP } from "../../constants";
@@ -279,14 +279,17 @@ export const getActiveLotsHandler = async (
     };
   }
 
-  const [results, totalCount] = await Promise.all([
+  // Stops after MAX_RESULTS_CAP + 1 matching lots instead of collecting every
+  // match. The query carries a .filter(), so when fewer lots match Convex may
+  // still scan the rest of the index range (no worse than the old collect()).
+  const [results, total] = await Promise.all([
     getFilteredQuery().paginate(args.paginationOpts),
-    countQuery(getFilteredQuery()),
+    countUpTo(getFilteredQuery(), MAX_RESULTS_CAP),
   ]);
 
   const page = await toLotSummaries(ctx, results.page);
 
-  const finalTotalCount = totalCount > 1000 ? "1000+" : totalCount;
+  const finalTotalCount = total.capped ? "1000+" : total.count;
 
   return {
     ...results,
@@ -459,7 +462,8 @@ export const getLotById = query({
  * sale price) are only returned to the seller themselves and to admins; every
  * other caller, signed in or not, gets them left out. The rating is hidden
  * until the seller has {@link MIN_PUBLIC_REVIEWS} reviews, except for the
- * seller and admins.
+ * seller and admins. `itemsSold` and `activeListings` stop at
+ * {@link MAX_RESULTS_CAP}.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
@@ -479,26 +483,32 @@ export const getSellerInfoHandler = async (
 
   if (!profile) return null;
 
-  const [soldCount, activeLots, rating, canSeePrivate] = await Promise.all([
-    countQuery(
+  // Public: both counts stop at MAX_RESULTS_CAP so a big seller can't push
+  // this query over the read limit.
+  const [sold, active, rating, canSeePrivate] = await Promise.all([
+    countUpTo(
       ctx.db
         .query("lots")
         .withIndex("by_seller_status", (q) =>
           q.eq("sellerId", sellerId).eq("status", "sold")
-        )
+        ),
+      MAX_RESULTS_CAP
     ),
-    countQuery(
+    countUpTo(
       ctx.db
         .query("lots")
         .withIndex("by_seller_status", (q) =>
           q.eq("sellerId", sellerId).eq("status", "assigned")
-        )
+        ),
+      MAX_RESULTS_CAP
     ),
     getSellerRatingSummary(ctx, sellerId),
     canSeeSellerPrivate(ctx, sellerId),
   ]);
 
   const showRating = canSeePrivate || rating.reviewCount >= MIN_PUBLIC_REVIEWS;
+  const soldCount = sold.count;
+  const activeLots = active.count;
 
   const base = {
     // Never the account's full name for the public: that is the seller's
@@ -620,6 +630,7 @@ export const getSellerInfo = query({
  * are returned (via the `by_seller` index with an in-memory status filter).
  *
  * The public "active" filter maps to a lot's stored `assigned` status.
+ * `totalCount` stops at {@link MAX_RESULTS_CAP}.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
@@ -658,9 +669,10 @@ export const getSellerListingsHandler = async (
       );
   };
 
-  const [results, totalCount] = await Promise.all([
+  // Public: the total stops at MAX_RESULTS_CAP (reads at most one more lot).
+  const [results, total] = await Promise.all([
     getListingsQuery().paginate(paginationOpts),
-    countQuery(getListingsQuery()),
+    countUpTo(getListingsQuery(), MAX_RESULTS_CAP),
   ]);
 
   const page = await toLotSummaries(ctx, results.page);
@@ -668,7 +680,7 @@ export const getSellerListingsHandler = async (
   return {
     ...results,
     page,
-    totalCount,
+    totalCount: total.count,
   };
 };
 

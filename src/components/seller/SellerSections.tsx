@@ -31,6 +31,8 @@ interface SellerHeaderProps {
   province: Province | null;
   vatKind: "vat" | "private";
   soldCount: number;
+  /** True when more than `soldCount` have sold ("1000+"). */
+  soldCountCapped?: boolean;
   memberSince: number;
   /** Hidden on the seller's own page. */
   onReport: (() => void) | null;
@@ -46,6 +48,7 @@ interface SellerHeaderProps {
  * @param props.province - Province
  * @param props.vatKind - VAT registered or a private seller
  * @param props.soldCount - Lots sold
+ * @param props.soldCountCapped - Shows the count as "1000+" when true
  * @param props.memberSince - Join time (ms)
  * @param props.onReport - Opens the report sheet; null hides the flag
  * @returns The header
@@ -56,6 +59,7 @@ export function SellerHeader({
   province,
   vatKind,
   soldCount,
+  soldCountCapped = false,
   memberSince,
   onReport,
 }: SellerHeaderProps) {
@@ -86,7 +90,7 @@ export function SellerHeader({
         )}
       </p>
       <p className="num mt-1 text-base text-muted-foreground">
-        {statsLine(soldCount, memberSince)}
+        {statsLine(soldCount, memberSince, soldCountCapped)}
       </p>
     </header>
   );

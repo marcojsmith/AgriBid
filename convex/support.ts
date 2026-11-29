@@ -139,14 +139,17 @@ export const getMyTicketsHandler = async (
         splitCursor: null,
       };
 
-    const ticketsQuery = ctx.db
-      .query("supportTickets")
-      .withIndex("by_user_updatedAt", (q) => q.eq("userId", userId))
-      .order("desc");
+    // A fresh query for each read: paginate() closes the query it runs on,
+    // so sharing one made the count throw and the catch below hid every
+    // ticket.
+    const ticketsQuery = () =>
+      ctx.db
+        .query("supportTickets")
+        .withIndex("by_user_updatedAt", (q) => q.eq("userId", userId));
 
     const [results, totalCount] = await Promise.all([
-      ticketsQuery.paginate(args.paginationOpts),
-      countQuery(ticketsQuery),
+      ticketsQuery().order("desc").paginate(args.paginationOpts),
+      countQuery(ticketsQuery()),
     ]);
 
     return {

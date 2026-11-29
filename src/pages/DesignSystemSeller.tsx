@@ -99,6 +99,7 @@ function buildFrames(now: number): Frame[] {
     province: "north_west",
     vatKind: "vat",
     soldCount: 12,
+    soldCountCapped: false,
     memberSince: Date.UTC(2025, 10, 5),
     bio: "Tractors and implements from our own farm. Viewing by appointment.",
     isOwn: false,
@@ -133,6 +134,7 @@ function buildFrames(now: number): Frame[] {
     ],
     sold,
     soldTotal: 12,
+    soldTotalCapped: false,
   };
   const page = (over: Record<string, unknown> = {}) => ({
     kind: "ok",
@@ -247,6 +249,7 @@ function buildFrames(now: number): Frame[] {
           currentSales: [],
           sold: sold.slice(2),
           soldTotal: 3,
+          soldTotalCapped: false,
         },
       },
     },

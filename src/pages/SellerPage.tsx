@@ -181,6 +181,7 @@ function SellerPageBody({ slug }: { slug: string }) {
             province={seller.province}
             vatKind={seller.vatKind}
             soldCount={seller.soldCount}
+            soldCountCapped={seller.soldCountCapped}
             memberSince={seller.memberSince}
             onReport={
               seller.isOwn

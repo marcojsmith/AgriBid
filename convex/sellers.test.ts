@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "./_generated/api";
+import { SOLD_COUNT_CAP } from "./sellers";
 import { assignSellerSlug } from "./lib/sellerSlugs";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -211,6 +212,35 @@ async function addReviews(
   });
 }
 
+/**
+ * Inserts `count` sold lots for the seller in one transaction.
+ *
+ * @param t - Test context
+ * @param count - How many sold lots
+ */
+async function addSoldLots(t: Ctx, count: number): Promise<void> {
+  await t.run(async (ctx) => {
+    for (let i = 0; i < count; i++) {
+      await ctx.db.insert("lots", {
+        title: `Sold ${String(i)}`,
+        make: "John Deere",
+        model: "8R",
+        year: 2020,
+        operatingHours: 100,
+        location: "Free State",
+        reservePrice: 1000,
+        startingPrice: 500,
+        currentPrice: 800,
+        minIncrement: 10,
+        sellerId: SELLER,
+        images: { additional: [] },
+        status: "sold",
+        settledAt: NOW - i * HOUR,
+      });
+    }
+  });
+}
+
 describe("getSellerPage", () => {
   it("is not_found for an unknown slug", async () => {
     const t = makeContext();
@@ -269,6 +299,7 @@ describe("getSellerPage", () => {
         province: null,
         vatKind: "vat",
         soldCount: 1,
+        soldCountCapped: false,
         memberSince: NOW - 100 * HOUR,
         bio: "Farming since 1980.",
         isOwn: false,
@@ -450,6 +481,7 @@ describe("getSellerPageLots", () => {
         currentSales: [],
         sold: [],
         soldTotal: 0,
+        soldTotalCapped: false,
       }
     );
   });
@@ -643,6 +675,60 @@ describe("getSellerPageLots", () => {
     });
     const result = await t.query(api.sellers.getSellerPageLots, { slug });
     expect(result.sold.map((lot) => lot.title)).toEqual(["Sold one"]);
+  });
+});
+
+describe("sold counts stop at SOLD_COUNT_CAP", () => {
+  it.each([
+    { label: "under the cap", sold: 3, count: 3, capped: false },
+    {
+      label: "at the cap",
+      sold: SOLD_COUNT_CAP,
+      count: SOLD_COUNT_CAP,
+      capped: false,
+    },
+    {
+      label: "over the cap",
+      sold: SOLD_COUNT_CAP + 1,
+      count: SOLD_COUNT_CAP,
+      capped: true,
+    },
+  ])("$label", async ({ sold, count, capped }) => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    await addSoldLots(t, sold);
+
+    const page = await t.query(api.sellers.getSellerPage, { slug });
+    expect(page).toMatchObject({
+      kind: "ok",
+      seller: { soldCount: count, soldCountCapped: capped },
+    });
+
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots.soldTotal).toBe(count);
+    expect(lots.soldTotalCapped).toBe(capped);
+    expect(lots.sold).toHaveLength(Math.min(sold, 50));
+  });
+
+  it("reads at most the cap plus a few documents, however many have sold", async () => {
+    // Convex enforces a per-transaction read limit; here it sits well below
+    // the number of sold lots, so counting by collect() would throw.
+    const t = convexTest({
+      schema,
+      modules,
+      transactionLimits: { documentsRead: SOLD_COUNT_CAP + 200 },
+    });
+    const slug = await addSeller(t);
+    await addSoldLots(t, SOLD_COUNT_CAP * 2);
+
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { soldCount: SOLD_COUNT_CAP, soldCountCapped: true },
+    });
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots).toMatchObject({
+      soldTotal: SOLD_COUNT_CAP,
+      soldTotalCapped: true,
+    });
   });
 });
 

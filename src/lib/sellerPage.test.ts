@@ -72,6 +72,12 @@ describe("statsLine", () => {
     );
   });
 
+  it("shows a capped sold count as 1000+", () => {
+    expect(statsLine(1000, Date.UTC(2025, 10, 5), true)).toBe(
+      "1000+ sold · since Nov 2025"
+    );
+  });
+
   it("drops the sold count when nothing has sold", () => {
     expect(statsLine(0, Date.UTC(2025, 10, 5))).toBe("Since Nov 2025");
   });

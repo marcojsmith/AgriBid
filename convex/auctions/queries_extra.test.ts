@@ -51,6 +51,7 @@ vi.mock("./helpers", () => {
 
 vi.mock("../admin_utils", () => ({
   countQuery: vi.fn().mockResolvedValue(10),
+  countUpTo: vi.fn().mockResolvedValue({ count: 10, capped: false }),
 }));
 
 interface MockQuery {
