@@ -38,16 +38,19 @@ const openTicket = {
   lastStaffReply: staffReply,
 };
 
-const fixture = vi.hoisted(() => ({
-  ticket: undefined as object | null | undefined,
-  pages: {} as Record<string, Page>,
-  wide: false,
-  read: vi.fn(),
-  reply: vi.fn(),
-  loadMore: vi.fn(),
-  toastSuccess: vi.fn(),
-  toastError: vi.fn(),
-}));
+const fixture = vi.hoisted(() => {
+  const pages: Record<string, Page> = {};
+  return {
+    ticket: undefined as object | null | undefined,
+    pages,
+    wide: false,
+    read: vi.fn(),
+    reply: vi.fn(),
+    loadMore: vi.fn(),
+    toastSuccess: vi.fn(),
+    toastError: vi.fn(),
+  };
+});
 
 vi.mock("convex/react", () => ({
   useQuery: () => fixture.ticket,
