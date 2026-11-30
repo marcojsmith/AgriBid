@@ -32,6 +32,10 @@ import { notifyUser } from "./lib/notify";
 import { pushSwitchAllows, pushToUser } from "./lib/pushToUser";
 import type { Doc, Id } from "./_generated/dataModel";
 
+const maxTicketReplies = 200;
+const customerReplyLimit = 10;
+const customerReplyWindow = 10 * 60 * 1000;
+
 const statusValidator = v.union(
   v.literal("open"),
   v.literal("resolved"),
@@ -54,6 +58,13 @@ const summary = {
   newReply: v.boolean(),
   lot: v.union(lotSummary, v.null()),
 };
+const replyFields = v.object({
+  _id: v.id("supportTicketMessages"),
+  authorRole: authorRoleValidator,
+  body: v.string(),
+  createdAt: v.number(),
+});
+
 const detail = {
   ...summary,
   message: v.string(),
@@ -61,6 +72,7 @@ const detail = {
   closedAt: v.optional(v.number()),
   previousReference: v.optional(v.string()),
   hasPhoto: v.boolean(),
+  lastStaffReply: v.optional(replyFields),
 };
 const pageMetadata = {
   isDone: v.boolean(),
@@ -375,20 +387,32 @@ export const getMyTicket = query({
   returns: v.union(v.object(detail), v.null()),
   handler: async (ctx, { ticketId }) => {
     const ticket = await ownTicket(ctx, ticketId);
-    return ticket ? describeDetail(ctx, ticket) : null;
+    if (!ticket) return null;
+    const at = ticket.lastReplyAt;
+    const reply =
+      at === undefined
+        ? null
+        : await ctx.db
+            .query("supportTicketMessages")
+            .withIndex("by_ticket_createdAt", (q) =>
+              q.eq("ticketId", ticket._id).eq("createdAt", at)
+            )
+            .first();
+    const lastStaffReply = reply
+      ? {
+          _id: reply._id,
+          authorRole: reply.authorRole,
+          body: reply.body,
+          createdAt: reply.createdAt,
+        }
+      : undefined;
+    return { ...(await describeDetail(ctx, ticket)), lastStaffReply };
   },
 });
 
 const replyPage = v.object({
   ...pageMetadata,
-  page: v.array(
-    v.object({
-      _id: v.id("supportTicketMessages"),
-      authorRole: authorRoleValidator,
-      body: v.string(),
-      createdAt: v.number(),
-    })
-  ),
+  page: v.array(replyFields),
 });
 
 async function readReplies(
@@ -399,6 +423,7 @@ async function readReplies(
   const batch = await ctx.db
     .query("supportTicketMessages")
     .withIndex("by_ticket_createdAt", (q) => q.eq("ticketId", ticketId))
+    .order("desc")
     .paginate(boundedPage(opts));
   return {
     ...batch,
@@ -411,7 +436,7 @@ async function readReplies(
   };
 }
 
-/** Page through the customer's replies in chronological order. */
+/** Page through the customer's replies newest first. */
 export const getReplies = query({
   args: {
     ticketId: v.id("supportTickets"),
@@ -425,16 +450,101 @@ export const getReplies = query({
   },
 });
 
+/** Paginate the requested staff queue, including legacy resolutions separately. */
+export const adminQueue = query({
+  args: { status: statusValidator, paginationOpts: paginationOptsValidator },
+  returns: v.object({
+    ...pageMetadata,
+    page: v.array(
+      v.object({
+        ...summary,
+        customerName: v.optional(v.string()),
+        queuedAt: v.number(),
+      })
+    ),
+  }),
+  handler: async (ctx, { status, paginationOpts }) => {
+    await requireAdmin(ctx);
+    const queue =
+      status === "open"
+        ? ctx.db
+            .query("supportTickets")
+            .withIndex("by_status_createdAt", (q) => q.eq("status", status))
+            .order("asc")
+        : status === "closed"
+          ? ctx.db
+              .query("supportTickets")
+              .withIndex("by_status_closedAt", (q) => q.eq("status", status))
+              .order("desc")
+          : ctx.db
+              .query("supportTickets")
+              .withIndex("by_status_closedAt", (q) => q.eq("status", status))
+              .order("desc");
+    const batch = await queue.paginate(boundedPage(paginationOpts));
+    const page = await Promise.all(
+      batch.page.map(async (ticket) => {
+        const profile = await ctx.db
+          .query("profiles")
+          .withIndex("by_userId", (q) => q.eq("userId", ticket.userId))
+          .first();
+        return {
+          ...(await describeTicket(ctx, ticket)),
+          customerName: profile?.name,
+          queuedAt:
+            ticket.status === "open"
+              ? ticket.createdAt
+              : (ticket.closedAt ?? ticket.updatedAt),
+        };
+      })
+    );
+    return { ...batch, page };
+  },
+});
+
+/** Normalize form IDs before any photo is stored. */
+export const normalizeTicketLinks = internalQuery({
+  args: { lot: v.optional(v.string()), previous: v.optional(v.string()) },
+  returns: v.object({
+    lotId: v.optional(v.id("lots")),
+    previousTicketId: v.optional(v.id("supportTickets")),
+  }),
+  handler: async (ctx, { lot, previous }) => {
+    await getAuthenticatedUserId(ctx);
+    const lotId = lot ? ctx.db.normalizeId("lots", lot) : undefined;
+    const previousTicketId = previous
+      ? ctx.db.normalizeId("supportTickets", previous)
+      : undefined;
+    if (lotId === null) throw new ConvexError("Choose a valid lot.");
+    if (previousTicketId === null)
+      throw new ConvexError("Choose a valid previous ticket.");
+    return { lotId, previousTicketId };
+  },
+});
+
 /** Read a ticket and its owner as an admin. */
 export const adminGetTicket = query({
   args: { ticketId: v.id("supportTickets") },
-  returns: v.union(v.object({ ...detail, userId: v.string() }), v.null()),
+  returns: v.union(
+    v.object({
+      ...detail,
+      userId: v.string(),
+      customerName: v.optional(v.string()),
+    }),
+    v.null()
+  ),
   handler: async (ctx, { ticketId }) => {
     await requireAdmin(ctx);
     const ticket = await ctx.db.get("supportTickets", ticketId);
-    return ticket
-      ? { ...(await describeDetail(ctx, ticket)), userId: ticket.userId }
-      : null;
+    if (!ticket) return null;
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", ticket.userId))
+      .first();
+    return {
+      ...(await describeDetail(ctx, ticket)),
+      userId: ticket.userId,
+      customerName: profile?.name,
+    };
   },
 });
 
@@ -460,6 +570,18 @@ async function addReply(
   role: typeof authorRoleValidator.type,
   body: string
 ) {
+  const count =
+    ticket.replyCount ??
+    (
+      await ctx.db
+        .query("supportTicketMessages")
+        .withIndex("by_ticket_createdAt", (q) => q.eq("ticketId", ticket._id))
+        .take(maxTicketReplies)
+    ).length;
+  if (count >= maxTicketReplies)
+    throw new ConvexError(
+      "This ticket has reached its reply limit. Start a new ticket in Contact us."
+    );
   const createdAt = Math.max(Date.now(), ticket.updatedAt + 1);
   await ctx.db.insert("supportTicketMessages", {
     ticketId: ticket._id,
@@ -470,6 +592,7 @@ async function addReply(
   });
   await ctx.db.patch("supportTickets", ticket._id, {
     updatedAt: createdAt,
+    replyCount: count + 1,
     ...(role === "admin" ? { lastReplyAt: createdAt } : {}),
   });
 }
@@ -480,6 +603,19 @@ export const replyToTicket = mutation({
   returns: v.null(),
   handler: async (ctx, { ticketId, body }) => {
     const ticket = requireOpen(await ownTicket(ctx, ticketId));
+    const recent = await ctx.db
+      .query("supportTicketMessages")
+      .withIndex("by_author_role_createdAt", (q) =>
+        q
+          .eq("authorId", ticket.userId)
+          .eq("authorRole", "customer")
+          .gte("createdAt", Date.now() - customerReplyWindow)
+      )
+      .take(customerReplyLimit);
+    if (recent.length >= customerReplyLimit)
+      throw new ConvexError(
+        "You are replying too quickly. Please wait before trying again."
+      );
     await addReply(ctx, ticket, ticket.userId, "customer", body);
     return null;
   },

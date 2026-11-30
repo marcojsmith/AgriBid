@@ -39,37 +39,108 @@ export const getPublishedFaqs = query({
   },
 });
 
-/** Backfill FAQ metadata by page, then insert the approved answers if missing. */
+const migrationKey = "help_faq_migration_v2";
+const obsoleteSeeds = new Map([
+  [
+    "How do I register to bid on AgriBid?",
+    "Create a free account, then complete KYC",
+  ],
+  [
+    "How does the bidding process work?",
+    "Each lot lists a starting price and minimum bid increment.",
+  ],
+  [
+    "What is a reserve price?",
+    "A reserve price is the minimum amount the seller is willing to accept.",
+  ],
+  [
+    "How do I list equipment for auction?",
+    "Navigate to the Sell page, complete the listing form",
+  ],
+  [
+    "What payment methods are accepted?",
+    "Payment terms are agreed directly between buyer and seller",
+  ],
+  [
+    "How long does KYC verification take?",
+    "KYC verification is typically completed within one business day.",
+  ],
+]);
+
+/** Adopt or install the approved answers and retire superseded seed copy. */
 export const migrateHelpFaqs = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), nextOrder: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("faqItems").paginate({
-      cursor: cursor ?? null,
-      numItems: 50,
-    });
+  handler: async (ctx, { cursor, nextOrder }) => {
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", migrationKey))
+      .unique();
+    if (marker?.value === true || (marker && marker.value !== cursor))
+      return null;
+    const page = await ctx.db
+      .query("faqItems")
+      .paginate({ cursor: cursor ?? null, numItems: 50 });
+    let order = nextOrder ?? helpFaqs.length;
     for (const item of page.page) {
-      if (item.topic === undefined || item.slug === undefined) {
-        await ctx.db.patch(
-          "faqItems",
-          item._id,
-          await ensureFaqMetadata(ctx, item)
-        );
+      const approved = helpFaqs.find(
+        (answer) =>
+          item.slug === answer.slug ||
+          (!item.slug && item.question === answer.question)
+      );
+      const canonical = approved
+        ? await ctx.db
+            .query("faqItems")
+            .withIndex("by_slug", (q) => q.eq("slug", approved.slug))
+            .first()
+        : null;
+      if (approved && (!canonical || canonical._id === item._id)) {
+        await ctx.db.patch("faqItems", item._id, {
+          topic: approved.topic,
+          slug: approved.slug,
+          order: helpFaqs.indexOf(approved),
+        });
+      } else {
+        const seed = obsoleteSeeds.get(item.question);
+        await ctx.db.patch("faqItems", item._id, {
+          ...(await ensureFaqMetadata(ctx, item)),
+          order: order++,
+          ...(seed && item.answer.startsWith(seed)
+            ? { isPublished: false }
+            : {}),
+        });
       }
     }
+    const value = page.isDone ? true : page.continueCursor;
+    if (marker)
+      await ctx.db.patch("settings", marker._id, {
+        value,
+        updatedAt: Date.now(),
+      });
+    else
+      await ctx.db.insert("settings", {
+        key: migrationKey,
+        value,
+        updatedAt: Date.now(),
+      });
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.faq.migrateHelpFaqs, {
         cursor: page.continueCursor,
+        nextOrder: order,
       });
       return null;
     }
-    for (const [order, item] of helpFaqs.entries()) {
+    for (const [approvedOrder, item] of helpFaqs.entries()) {
       const existing = await ctx.db
         .query("faqItems")
         .withIndex("by_slug", (q) => q.eq("slug", item.slug))
         .first();
       if (!existing)
-        await ctx.db.insert("faqItems", { ...item, order, isPublished: true });
+        await ctx.db.insert("faqItems", {
+          ...item,
+          order: approvedOrder,
+          isPublished: true,
+        });
     }
     return null;
   },

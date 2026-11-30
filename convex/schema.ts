@@ -575,6 +575,7 @@ export default defineSchema({
     reference: v.optional(v.string()),
     previousReference: v.optional(v.string()),
     lastReplyAt: v.optional(v.number()),
+    replyCount: v.optional(v.number()),
     lastReadAt: v.optional(v.number()),
     closedAt: v.optional(v.number()),
     photo: v.optional(
@@ -603,7 +604,9 @@ export default defineSchema({
     body: v.string(),
     createdAt: v.number(),
     attachment: v.optional(v.id("_storage")),
-  }).index("by_ticket_createdAt", ["ticketId", "createdAt"]),
+  })
+    .index("by_ticket_createdAt", ["ticketId", "createdAt"])
+    .index("by_author_role_createdAt", ["authorId", "authorRole", "createdAt"]),
 
   // Public "Request a transport quote" form (guests allowed). Admin-only reads.
   transportQuoteRequests: defineTable({

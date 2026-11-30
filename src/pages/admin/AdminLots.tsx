@@ -10,7 +10,7 @@ import {
   Search,
   Wrench,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
@@ -108,12 +108,16 @@ function effectiveLotEndTime(lot: AdminLotSummary): number | undefined {
  */
 export default function AdminLots() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const lotId = searchParams.get("lotId");
   const adminStats = useQuery(api.admin.getAdminStats);
   const {
     results: allAuctions,
     status: auctionsStatus,
     loadMore: loadMoreAuctions,
-  } = usePaginatedQuery(api.auctions.getAllLots, {}, { initialNumItems: 50 });
+  } = usePaginatedQuery(api.auctions.getAllLots, lotId ? { lotId } : {}, {
+    initialNumItems: 50,
+  });
 
   // Use custom hook for all auction selection and bulk operation state
   const {
@@ -346,6 +350,11 @@ export default function AdminLots() {
             />
           </div>
           <Badge variant="secondary" className="font-bold">
+            {lotId && (
+              <Link to="/admin/lots" className="mr-3 text-primary underline">
+                Show all lots
+              </Link>
+            )}
             Showing {filteredAuctions.length} of{" "}
             {adminStats ? adminStats.totalLots : "—"} Lots
           </Badge>

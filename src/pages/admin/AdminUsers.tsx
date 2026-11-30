@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import { ShieldCheck, AlertCircle, ArrowRight, Search } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
@@ -40,12 +40,16 @@ import {
  * @returns The Admin Users page JSX element
  */
 export default function AdminUsers() {
+  const [searchParams] = useSearchParams();
+  const userId = searchParams.get("userId");
   const adminStats = useQuery(api.admin.getAdminStats);
   const {
     results: allProfiles,
     status: profilesStatus,
     loadMore: loadMoreProfiles,
-  } = usePaginatedQuery(api.users.listAllProfiles, {}, { initialNumItems: 50 });
+  } = usePaginatedQuery(api.users.listAllProfiles, userId ? { userId } : {}, {
+    initialNumItems: 50,
+  });
 
   // Use custom hook for all user management state and handlers
   const {
@@ -156,6 +160,14 @@ export default function AdminUsers() {
       subtitle="Oversight of Platform Participants & Verification"
     >
       <div className="space-y-6">
+        {userId && (
+          <Link
+            to="/admin/users"
+            className="inline-flex min-h-11 items-center text-primary underline"
+          >
+            Show all users
+          </Link>
+        )}
         <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-muted/20 p-4 rounded-md border border-dashed">
           <div className="relative group w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />

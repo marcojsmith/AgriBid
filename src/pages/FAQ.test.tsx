@@ -121,6 +121,7 @@ describe("FAQ Page", () => {
     renderFAQ("#buyer-fees");
     expect(document.getElementById("buyer-fees")).toHaveAttribute("open");
     expect(screen.getByText("R 455 200")).toBeVisible();
+    expect(screen.getByText("Fees")).toBeVisible();
   });
 
   it("renders all published FAQ questions", () => {

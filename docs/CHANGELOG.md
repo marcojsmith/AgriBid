@@ -7,7 +7,7 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
-- Help (H1, v0.50.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The existing Admin Support screen can resolve both old and new tickets. Buyer–seller Messages links now open My tickets.
+- Help (H1, v0.51.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The admin inbox shows open and closed conversations, with replies and private photos. Buyer–seller Messages links now open My tickets.
 
 ## 2026-11
 

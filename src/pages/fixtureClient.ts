@@ -29,7 +29,9 @@ export function fixtureClient(answers: Answers): ConvexReactClient {
         typeof args === "object" && args !== null && "paginationOpts" in args;
       cache.set(
         key,
-        isPaged ? { page: raw ?? [], isDone: true, continueCursor: "end" } : raw
+        isPaged && !(typeof raw === "object" && raw !== null && "page" in raw)
+          ? { page: raw ?? [], isDone: true, continueCursor: "end" }
+          : raw
       );
     }
     return cache.get(key);

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { useAuth } from "@clerk/clerk-react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
@@ -17,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { formatSastDate } from "@/lib/dates";
-import { getConvexSiteUrl } from "@/lib/documentRoutes";
+import { TicketPhoto } from "@/components/ds/TicketPhoto";
 import { cn, getErrorMessage } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
@@ -141,51 +140,6 @@ function TicketGroup({
   );
 }
 
-function TicketPhoto({ id }: { id: Id<"supportTickets"> }) {
-  const { getToken } = useAuth();
-  const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url]
-  );
-
-  async function view() {
-    setBusy(true);
-    try {
-      const token = await getToken({ template: "convex" });
-      if (!token) throw new Error("Sign in again to view the photo.");
-      const response = await fetch(
-        `${getConvexSiteUrl()}/tickets/photo?${new URLSearchParams({ id })}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (!response.ok) throw new Error("Couldn't open the photo.");
-      setUrl(URL.createObjectURL(await response.blob()));
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return url ? (
-    <img
-      src={url}
-      alt="Photo attached to the ticket"
-      className="mt-2 max-h-72 max-w-full rounded-lg object-contain"
-    />
-  ) : (
-    <Button variant="outline" size="touch" onClick={view} disabled={busy}>
-      {busy ? "Loading photo…" : "View photo"}
-    </Button>
-  );
-}
-
 function ReplyForm({
   ticketId,
   replyField,
@@ -256,10 +210,11 @@ function TicketThread({
   );
   const read = useMutation(api.support.markTicketRead);
   const id = ticket?._id;
-  const newestReply = replies.results.reduce<number | undefined>(
-    (last, reply) => (reply.authorRole === "admin" ? reply.createdAt : last),
-    undefined
-  );
+  const latestStaff = ticket?.lastStaffReply;
+  const newestReply = latestStaff?.createdAt;
+  const showStaffPreview =
+    latestStaff &&
+    !replies.results.some((reply) => reply._id === latestStaff._id);
   const replyField = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -343,20 +298,6 @@ function TicketThread({
           </div>
         </div>
       )}
-      <ol aria-label="Conversation">
-        <TicketMessage author="You" sentAt={createdAt} body={message}>
-          {hasPhoto && <TicketPhoto id={ticket._id} />}
-        </TicketMessage>
-        {replies.results.map((entry) => (
-          <TicketMessage
-            key={entry._id}
-            author={entry.authorRole === "admin" ? "AgriBid" : "You"}
-            staff={entry.authorRole === "admin"}
-            sentAt={entry.createdAt}
-            body={entry.body}
-          />
-        ))}
-      </ol>
       {replies.isLoading && <LoadingIndicator size="sm" />}
       {replies.status === "CanLoadMore" && (
         <Button
@@ -366,9 +307,40 @@ function TicketThread({
             replies.loadMore(pageSize);
           }}
         >
-          Show more replies
+          Show earlier messages
         </Button>
       )}
+      {showStaffPreview && (
+        <section className="mt-3 rounded-md bg-primary-soft px-3">
+          <h3 className="pt-2 text-sm font-semibold">
+            Latest reply from AgriBid
+          </h3>
+          <ol>
+            <TicketMessage
+              author="AgriBid"
+              staff
+              sentAt={latestStaff.createdAt}
+              body={latestStaff.body}
+            />
+          </ol>
+        </section>
+      )}
+      <ol aria-label="Conversation">
+        {replies.status === "Exhausted" && (
+          <TicketMessage author="You" sentAt={createdAt} body={message}>
+            {hasPhoto && <TicketPhoto id={ticket._id} />}
+          </TicketMessage>
+        )}
+        {[...replies.results].reverse().map((entry) => (
+          <TicketMessage
+            key={entry._id}
+            author={entry.authorRole === "admin" ? "AgriBid" : "You"}
+            staff={entry.authorRole === "admin"}
+            sentAt={entry.createdAt}
+            body={entry.body}
+          />
+        ))}
+      </ol>
       {open &&
         (replies.status === "Exhausted" ||
           replies.status === "CanLoadMore") && (
@@ -464,11 +436,7 @@ export default function MyTickets() {
             aria-label="Ticket thread"
             className="min-w-0 lg:border-l lg:border-border lg:pl-8"
           >
-            <TicketThread
-              key={selected}
-              ticketId={selected}
-              markRead={ticketId !== undefined}
-            />
+            <TicketThread key={selected} ticketId={selected} markRead />
           </section>
         )}
       </div>

@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Camera } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { Banner } from "@/components/ds/Banner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -267,6 +267,7 @@ export function ContactForm({
  * @returns The contact tab.
  */
 export default function Support() {
+  const { pathname, search } = useLocation();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { getToken } = useAuth();
 
@@ -284,7 +285,7 @@ export default function Support() {
           </p>
           <Button asChild>
             <Link
-              to={`/login?${new URLSearchParams({ callbackUrl: "/support" })}`}
+              to={`/login?${new URLSearchParams({ callbackUrl: pathname + search })}`}
             >
               Sign in
             </Link>

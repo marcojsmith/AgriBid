@@ -23,9 +23,9 @@ vi.mock("convex/react", () => ({
   useMutation: () => fixture.create,
 }));
 
-function show() {
+function show(path = "/support") {
   render(
-    <MemoryRouter initialEntries={["/support"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Support />
     </MemoryRouter>
   );
@@ -58,6 +58,19 @@ describe("Help contact", () => {
       screen.queryByRole("link", { name: "My tickets" })
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
+  });
+
+  it("keeps a follow-up in the guest callback", () => {
+    fixture.signedIn = false;
+    show("/support?from=old-ticket");
+    const href = screen
+      .getByRole("link", { name: "Sign in" })
+      .getAttribute("href");
+    expect(
+      new URL(href ?? "", "https://example.test").searchParams.get(
+        "callbackUrl"
+      )
+    ).toBe("/support?from=old-ticket");
   });
 
   it("waits for authentication", () => {

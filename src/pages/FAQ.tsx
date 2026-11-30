@@ -9,7 +9,7 @@ import { HelpTopicList } from "@/components/ds/HelpTopicList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { calculateBuyerTotal } from "@/lib/vat";
+import { calculateBuyerTotal, premiumFromRate } from "@/lib/vat";
 import { formatRand } from "@/lib/currency";
 import { useVatRate } from "@/hooks/useVatRate";
 
@@ -26,7 +26,7 @@ function FeeExample() {
   const bid = 400_000;
   const total = calculateBuyerTotal({
     bid,
-    premium: (bid * buyerPremiumPct) / 100,
+    premium: premiumFromRate(bid, buyerPremiumPct / 100),
     vatRatePct,
   });
   const amounts = [
@@ -183,13 +183,10 @@ export default function FAQ() {
                     />
                   </summary>
                   <div className="pb-2">
-                    {item.slug === "buyer-fees" ? (
-                      <FeeExample />
-                    ) : (
-                      <p className="max-w-prose whitespace-pre-wrap text-base">
-                        {item.answer}
-                      </p>
-                    )}
+                    <p className="max-w-prose whitespace-pre-wrap text-base">
+                      {item.answer}
+                    </p>
+                    {item.slug === "buyer-fees" && <FeeExample />}
                     {item.slug && (
                       <a
                         href={`#${item.slug}`}

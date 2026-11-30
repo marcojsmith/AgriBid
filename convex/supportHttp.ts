@@ -63,6 +63,18 @@ export const uploadTicket = httpAction(async (ctx, request) => {
   const previousTicketId = form.get("previousTicketId");
   let storageId: Id<"_storage"> | undefined;
   try {
+    if (
+      (lotId !== null && typeof lotId !== "string") ||
+      (previousTicketId !== null && typeof previousTicketId !== "string")
+    ) {
+      return json(request, 400, {
+        error: "Choose a valid lot or previous ticket.",
+      });
+    }
+    const links = await ctx.runQuery(internal.support.normalizeTicketLinks, {
+      lot: lotId ?? undefined,
+      previous: previousTicketId ?? undefined,
+    });
     storageId = await ctx.storage.store(
       new Blob([await encryptBytes(bytes)], {
         type: "application/octet-stream",
@@ -73,14 +85,7 @@ export const uploadTicket = httpAction(async (ctx, request) => {
       {
         topic,
         message,
-        lotId:
-          typeof lotId === "string" && lotId
-            ? (lotId as Id<"lots">)
-            : undefined,
-        previousTicketId:
-          typeof previousTicketId === "string" && previousTicketId
-            ? (previousTicketId as Id<"supportTickets">)
-            : undefined,
+        ...links,
         photo: { storageId, contentType },
       }
     );

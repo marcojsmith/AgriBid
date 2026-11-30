@@ -2,9 +2,12 @@ import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProviderWithAuth } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "convex/_generated/api";
 
+import { AdminStatsContext } from "@/hooks/useAdminStats";
+
+import AdminSupport from "./admin/AdminSupport";
 import { helpFaqs } from "../../convex/lib/helpFaqs";
 import FAQ from "./FAQ";
 import { ContactForm } from "./Support";
@@ -27,6 +30,7 @@ const currentTicket = {
   newReply: true,
   lot,
   updatedAt: Date.UTC(2026, 10, 27, 6, 12),
+  queuedAt: createdAt,
 };
 const closedTicket = {
   _id: "demo-refund",
@@ -37,6 +41,7 @@ const closedTicket = {
   newReply: false,
   lot: null,
   updatedAt: Date.UTC(2026, 10, 24, 12, 5),
+  queuedAt: Date.UTC(2026, 10, 24, 12, 5),
 };
 const replies = [
   "Yes. Call the seller to agree a time for Friday. Their number and the collection address are under My bids → Won.",
@@ -46,7 +51,67 @@ const replies = [
   "Ask the seller what they need from your driver when you confirm the booking.",
 ];
 
+const adminMessages = [...replies].reverse().map((body, index) => ({
+  _id: String(index),
+  authorRole: index % 2 === 0 ? "admin" : "customer",
+  body,
+  createdAt: createdAt + (replies.length - index) * 25 * 60 * 1000,
+}));
 const helpAnswers = {
+  [getFunctionName(api.admin.getSupportStats)]: {
+    open: 3,
+    resolved: 1,
+    total: 4,
+  },
+  [getFunctionName(api.support.adminQueue)]: ({
+    status,
+  }: {
+    status: string;
+  }) =>
+    status === "open"
+      ? [
+          { ...currentTicket, customerName: "Thandi Naidoo" },
+          {
+            ...currentTicket,
+            _id: "demo-proof",
+            lot: null,
+            subject: "Proof of address",
+            customerName: "Pieter Smit",
+            topic: "account",
+          },
+          {
+            ...currentTicket,
+            _id: "demo-photos",
+            lot: null,
+            subject: "Photos for my listing",
+            customerName: "Nomsa Dlamini",
+            topic: "selling",
+          },
+        ]
+      : status === "resolved"
+        ? [{ ...closedTicket, customerName: "Thandi Naidoo" }]
+        : [],
+  [getFunctionName(api.support.adminGetTicket)]: {
+    ...currentTicket,
+    customerName: "Thandi Naidoo",
+    userId: "demo-customer",
+    createdAt,
+    hasPhoto: false,
+    message:
+      "My payment has been confirmed. Can I collect the tractor on Friday with a low-bed truck?",
+  },
+  [getFunctionName(api.support.adminGetReplies)]: ({
+    paginationOpts,
+  }: {
+    paginationOpts: { cursor: string | null };
+  }) =>
+    paginationOpts.cursor === null
+      ? {
+          page: adminMessages.slice(0, 2),
+          continueCursor: "earlier",
+          isDone: false,
+        }
+      : { page: adminMessages.slice(2), continueCursor: "end", isDone: true },
   [getFunctionName(api.faq.getPublishedFaqs)]: helpFaqs.map((item) => ({
     ...item,
     _id: item.slug,
@@ -91,11 +156,11 @@ const helpAnswers = {
     ticketId: string;
   }) =>
     ticketId === currentTicket._id
-      ? replies.map((body, index) => ({
+      ? [...replies].reverse().map((body, index) => ({
           _id: String(index),
           authorRole: index % 2 === 0 ? "admin" : "customer",
           body,
-          createdAt: createdAt + (index + 1) * 25 * 60 * 1000,
+          createdAt: createdAt + (replies.length - index) * 25 * 60 * 1000,
         }))
       : [],
 };
@@ -114,6 +179,33 @@ export function HelpFixture({ path = "/faq" }: { path?: string }) {
     >
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route
+            path="/admin/support"
+            element={
+              <AdminStatsContext.Provider value={null}>
+                <div className="flex min-h-13 items-center justify-between border-b border-border px-4 sm:min-h-16 sm:px-7">
+                  <div className="flex items-center gap-3">
+                    <Link
+                      to="/"
+                      className="font-display text-2xl font-semibold text-primary"
+                    >
+                      AgriBid
+                    </Link>
+                    <span className="border-l border-border pl-3 text-sm text-muted-foreground">
+                      Admin
+                    </span>
+                  </div>
+                  <Link
+                    to="/"
+                    className="hidden text-sm font-semibold hover:underline sm:block"
+                  >
+                    View marketplace
+                  </Link>
+                </div>
+                <AdminSupport />
+              </AdminStatsContext.Provider>
+            }
+          />
           <Route path="/faq" element={<FAQ />} />
           <Route
             path="/support"

@@ -59,14 +59,25 @@ export const getPendingLots = query({
  * @param ctx - Convex Query context
  * @param args - Query arguments
  * @param args.paginationOpts - Pagination options
+ * @param args.lotId - Optional exact lot ID for a staff deep link.
  * @returns Paginated all lots
  */
 export const getAllLotsHandler = async (
   ctx: QueryCtx,
-  args: { paginationOpts: PaginationOptions }
+  args: { paginationOpts: PaginationOptions; lotId?: string }
 ) => {
   await requireAdmin(ctx);
 
+  if (args.lotId !== undefined) {
+    const id = ctx.db.normalizeId("lots", args.lotId);
+    const lot = id ? await ctx.db.get("lots", id) : null;
+    return {
+      page: await toOwnerLotSummaries(ctx, lot ? [lot] : []),
+      isDone: true,
+      continueCursor: "",
+      totalCount: lot ? 1 : 0,
+    };
+  }
   const lotsQuery = ctx.db.query("lots");
   const [lotsResult, totalCount] = await Promise.all([
     lotsQuery.order("desc").paginate(args.paginationOpts),
@@ -89,6 +100,7 @@ export const getAllLotsHandler = async (
 export const getAllLots = query({
   args: {
     paginationOpts: paginationOptsValidator,
+    lotId: v.optional(v.string()),
   },
   returns: v.object({
     page: v.array(OwnerLotSummaryValidator),
