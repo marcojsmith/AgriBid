@@ -161,6 +161,9 @@ export default defineSchema({
     conditionReportUrl: v.optional(v.id("_storage")), // PDF storage ID
     isExtended: v.optional(v.boolean()),
     hiddenByFlags: v.optional(v.boolean()),
+    // When flags hid the lot. Dismissing a flag restores only a lot that was
+    // not withdrawn or sent again since (submittedAt still before this).
+    hiddenByFlagsAt: v.optional(v.number()),
     seedId: v.optional(v.string()),
     conditionChecklist: v.optional(
       v.object({
@@ -206,6 +209,12 @@ export default defineSchema({
     .index("by_seller_createdAt", ["sellerId", "createdAt"])
     // Abandoned-draft cleanup: drafts by last seller save (unset on old rows).
     .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    // The Sell wizard resumes the seller's most recently saved draft.
+    .index("by_sellerId_and_status_and_updatedAt", [
+      "sellerId",
+      "status",
+      "updatedAt",
+    ])
     .searchIndex("search_title", {
       searchField: "title",
       filterFields: ["status"],
@@ -219,6 +228,22 @@ export default defineSchema({
     }),
 
   // Lot flagging system for community moderation
+  // Who uploaded each lot file (photo, condition report, cold start video)
+  // and which lot it is on. A lot only takes its seller's own uploads, and
+  // deleting a lot only deletes files it owns. Files from before this table
+  // have no row and are never deleted by lot cleanup.
+  uploads: defineTable({
+    storageId: v.id("_storage"),
+    userId: v.string(),
+    kind: v.union(
+      v.literal("lot_photo"),
+      v.literal("condition_report"),
+      v.literal("cold_start_video")
+    ),
+    lotId: v.optional(v.id("lots")),
+    createdAt: v.number(),
+  }).index("by_storageId", ["storageId"]),
+
   lotFlags: defineTable({
     lotId: v.id("lots"),
     reporterId: v.string(),

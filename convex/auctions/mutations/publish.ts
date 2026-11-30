@@ -105,6 +105,7 @@ export const flagLotHandler = async (
       await ctx.db.patch("lots", args.lotId, {
         status: "pending_review",
         hiddenByFlags: true,
+        hiddenByFlagsAt: Date.now(),
       });
 
       await updateCounter(ctx, "lots", "active", -1);
@@ -180,7 +181,15 @@ export const dismissFlagHandler = async (
   let auctionRestored = false;
 
   const lot = await ctx.db.get("lots", flag.lotId);
-  if (lot?.status === "pending_review" && lot.hiddenByFlags === true) {
+  // Restore only a lot still exactly as flags hid it: not withdrawn or sent
+  // again since (a resubmitted lot goes through normal approval).
+  if (
+    lot?.status === "pending_review" &&
+    lot.hiddenByFlags === true &&
+    (lot.submittedAt === undefined ||
+      lot.hiddenByFlagsAt === undefined ||
+      lot.submittedAt < lot.hiddenByFlagsAt)
+  ) {
     const remainingFlags = await ctx.db
       .query("lotFlags")
       .withIndex("by_lot_status", (q) =>
@@ -192,6 +201,7 @@ export const dismissFlagHandler = async (
       await ctx.db.patch("lots", flag.lotId, {
         status: "approved",
         hiddenByFlags: false,
+        hiddenByFlagsAt: undefined,
       });
 
       await updateCounter(ctx, "lots", "pending", -1);

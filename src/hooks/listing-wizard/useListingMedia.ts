@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
+import type { Id } from "convex/_generated/dataModel";
 import { toast } from "sonner";
 
 import { getErrorMessage } from "@/lib/utils";
@@ -21,6 +22,19 @@ export function useListingMedia() {
   const generateUploadUrl = useMutation(
     api.auctions.mutations.create.generateUploadUrl
   );
+  const registerUpload = useMutation(api.uploads.registerUpload);
+
+  /**
+   * Records the upload as the seller's own, so a lot accepts it later.
+   *
+   * @param storageId - The uploaded file
+   */
+  const register = async (storageId: string) => {
+    await registerUpload({
+      storageId: storageId as Id<"_storage">,
+      kind: "lot_photo",
+    });
+  };
 
   /**
    * Cleans up local preview URLs to prevent memory leaks.
@@ -67,6 +81,7 @@ export function useListingMedia() {
       if (!result.ok) throw new Error("Upload failed");
 
       const { storageId } = (await result.json()) as UploadResponse;
+      await register(storageId);
 
       setFormData((prev: ListingFormData) => ({
         ...prev,
@@ -116,6 +131,7 @@ export function useListingMedia() {
 
         if (!result.ok) throw new Error("Upload failed");
         const { storageId } = (await result.json()) as UploadResponse;
+        await register(storageId);
 
         setPreviews((prev: Record<string, string | undefined>) => ({
           ...prev,

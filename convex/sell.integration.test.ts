@@ -1382,3 +1382,490 @@ describe("ID check (owner decision 2026-11-29)", () => {
     ).rejects.toThrow("profile not found");
   });
 });
+
+/**
+ * Stores a file in convex-test storage.
+ *
+ * @param t - Test context
+ * @param label - File contents (keeps files distinct)
+ * @returns The storage id
+ */
+const storeFile = (t: Ctx, label: string) =>
+  t.run(async (ctx) => await ctx.storage.store(new Blob([label])));
+
+const fileExists = (t: Ctx, id: Id<"_storage">) =>
+  t.run(async (ctx) => (await ctx.db.system.get("_storage", id)) !== null);
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("round 3: upload ownership (A)", () => {
+  it("refuses another seller's upload, registered or claimed on attach", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const registered = await storeFile(t, "other-registered");
+    await as(t, OTHER).mutation(api.uploads.registerUpload, {
+      storageId: registered,
+      kind: "lot_photo",
+    });
+    // OTHER attaches a fresh unregistered upload: it becomes theirs.
+    const attached = await storeFile(t, "other-attached");
+    await as(t, OTHER).mutation(api.auctions.mutations.create.saveDraft, {
+      categoryId,
+      images: { front: attached },
+    });
+    tick();
+
+    for (const ref of [registered, attached]) {
+      await expect(
+        as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+          categoryId,
+          images: { front: ref },
+        })
+      ).rejects.toThrow("Photos must be uploaded through AgriBid.");
+      tick();
+    }
+  });
+
+  it("registerUpload is idempotent for the uploader and refuses others and old files", async () => {
+    const t = makeContext();
+    await seedWorld(t);
+    const id = await storeFile(t, "mine");
+    const register = (subject: string, storageId: Id<"_storage">) =>
+      as(t, subject).mutation(api.uploads.registerUpload, {
+        storageId,
+        kind: "lot_photo",
+      });
+    await register(SELLER, id);
+    await register(SELLER, id);
+    await expect(register(OTHER, id)).rejects.toThrow("can't be used");
+
+    const old = await storeFile(t, "legacy");
+    tick(2 * DAY);
+    await expect(register(SELLER, old)).rejects.toThrow("can't be used");
+  });
+
+  it("refuses an old unregistered file that is not on the lot", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const old = await storeFile(t, "legacy");
+    tick(2 * DAY);
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        categoryId,
+        images: { front: old },
+      })
+    ).rejects.toThrow("Photos must be uploaded through AgriBid.");
+  });
+
+  it("does not let one upload go on two lots", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const photo = await storeFile(t, "shared");
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      categoryId,
+      images: { front: photo },
+    });
+    tick();
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        categoryId,
+        images: { front: photo },
+      })
+    ).rejects.toThrow("already on another listing");
+  });
+
+  it("deleting a draft deletes only the files it owns", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const legacy = await storeFile(t, "legacy");
+    tick(2 * DAY);
+    const own = await storeFile(t, "own");
+    const lotId = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { categoryId, images: { front: own } }
+    );
+    // A legacy file (no registry row) that is also on this lot.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        images: { front: own, additional: [legacy] },
+      });
+    });
+
+    await as(t, SELLER).mutation(api.auctions.mutations.delete.deleteDraft, {
+      lotId,
+    });
+
+    expect(await fileExists(t, own)).toBe(false);
+    expect(await fileExists(t, legacy)).toBe(true);
+    const rows = await t.run(async (ctx) => ctx.db.query("uploads").collect());
+    expect(rows).toHaveLength(0);
+  });
+
+  it("the draft cleanup never deletes another seller's photo", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const theirs = await storeFile(t, "theirs");
+    const theirLot = await as(t, OTHER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { categoryId, images: { front: theirs } }
+    );
+    tick();
+    // A draft that got the other seller's id before this fix.
+    const mine = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { categoryId }
+    );
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", mine, {
+        images: { front: theirs, additional: [] },
+      });
+      await ctx.db.patch("lots", theirLot, {
+        updatedAt: Date.now() + 40 * DAY,
+      });
+    });
+    tick(40 * DAY);
+
+    await t.mutation(internal.auctions.cleanupDrafts, {});
+
+    expect(await getLot(t, mine)).toBeNull();
+    expect(await fileExists(t, theirs)).toBe(true);
+  });
+
+  it("a condition report must be the seller's own; replacing it deletes only an owned file", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { categoryId }
+    );
+    const theirs = await storeFile(t, "their-report");
+    await as(t, OTHER).mutation(api.uploads.registerUpload, {
+      storageId: theirs,
+      kind: "condition_report",
+    });
+    const upload = (storageId: Id<"_storage">) =>
+      as(t, SELLER).mutation(
+        api.auctions.mutations.update.uploadConditionReport,
+        { lotId, storageId }
+      );
+    await expect(upload(theirs)).rejects.toThrow("can't be used");
+
+    // A legacy report already on the lot is kept when replaced.
+    const legacy = await storeFile(t, "legacy-report");
+    tick(2 * DAY);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { conditionReportUrl: legacy });
+    });
+    const first = await storeFile(t, "report-1");
+    await upload(first);
+    expect(await fileExists(t, legacy)).toBe(true);
+
+    const second = await storeFile(t, "report-2");
+    await upload(second);
+    expect(await fileExists(t, first)).toBe(false);
+
+    await as(t, SELLER).mutation(
+      api.auctions.mutations.delete.deleteConditionReport,
+      { lotId }
+    );
+    expect(await fileExists(t, second)).toBe(false);
+    expect((await getLot(t, lotId))?.conditionReportUrl).toBeUndefined();
+  });
+});
+
+describe("round 3: unreadable address on submit (B)", () => {
+  it("refuses to send, logs, and never overwrites the address", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        collectionAddress: "not-ciphertext",
+      });
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(submit(t, lotId)).rejects.toThrow(
+      "We couldn't read where this machine stands"
+    );
+
+    expect(spy).toHaveBeenCalledWith(
+      "Could not read the collection address of lot",
+      lotId
+    );
+    spy.mockRestore();
+    const lot = await getLot(t, lotId);
+    expect(lot?.collectionAddress).toBe("not-ciphertext");
+    expect(lot?.status).toBe("draft");
+  });
+});
+
+describe("round 3: flags never approve a revised lot (C)", () => {
+  /**
+   * Puts a sent lot into the flag-hidden state with one pending flag.
+   *
+   * @param t - Test context
+   * @param lotId - The lot
+   * @returns The id of the pending flag
+   */
+  async function hideByFlags(
+    t: Ctx,
+    lotId: Id<"lots">
+  ): Promise<Id<"lotFlags">> {
+    return await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        status: "pending_review",
+        hiddenByFlags: true,
+        hiddenByFlagsAt: Date.now(),
+      });
+      return await ctx.db.insert("lotFlags", {
+        lotId,
+        reporterId: OTHER,
+        reason: "misleading",
+        status: "pending",
+        createdAt: Date.now(),
+      });
+    });
+  }
+
+  const dismiss = (t: Ctx, flagId: Id<"lotFlags">) =>
+    as(t, ADMIN).mutation(api.auctions.mutations.publish.dismissFlag, {
+      flagId,
+    });
+
+  it("withdraw clears the flag hide, and the resubmitted lot waits for approval", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await submit(t, lotId);
+    tick();
+    const flagId = await hideByFlags(t, lotId);
+    tick();
+
+    await as(t, SELLER).mutation(api.lots.mutations.lifecycle.withdrawLot, {
+      lotId,
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      status: "draft",
+      hiddenByFlags: false,
+    });
+    tick();
+    await submit(t, lotId);
+    await dismiss(t, flagId);
+
+    expect((await getLot(t, lotId))?.status).toBe("pending_review");
+  });
+
+  it("dismissal restores only a lot not sent again since it was hidden", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await submit(t, lotId);
+    tick();
+    const flagId = await hideByFlags(t, lotId);
+    // Sent again after the hide while the flag state stayed on.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { submittedAt: Date.now() + 1 });
+    });
+    await dismiss(t, flagId);
+    expect((await getLot(t, lotId))?.status).toBe("pending_review");
+
+    const other = await completeDraft(t, categoryId);
+    await submit(t, other);
+    tick();
+    const otherFlag = await hideByFlags(t, other);
+    await dismiss(t, otherFlag);
+    expect(await getLot(t, other)).toMatchObject({
+      status: "approved",
+      hiddenByFlags: false,
+    });
+  });
+});
+
+describe("round 3: admin edits (D)", () => {
+  it("ignores location and province edits on a lot with an address", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await as(t, ADMIN).mutation(api.auctions.mutations.update.adminUpdateLot, {
+      lotId,
+      updates: { location: "Elsewhere", province: "limpopo", title: "Fixed" },
+    });
+    await as(t, ADMIN).mutation(api.auctions.mutations.update.adminUpdateLot, {
+      lotId,
+      updates: { clearProvince: true },
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      title: "Fixed",
+      location: "Malmesbury",
+      province: "western_cape",
+    });
+  });
+
+  it("can't move a draft or not-approved lot into review or approval", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    for (const status of ["pending_review", "approved"] as const) {
+      await expect(
+        as(t, ADMIN).mutation(api.auctions.mutations.update.adminUpdateLot, {
+          lotId,
+          updates: { status },
+        })
+      ).rejects.toThrow("goes to review only when the seller sends it");
+    }
+    const result = await as(t, ADMIN).mutation(
+      api.auctions.mutations.update.bulkUpdateLots,
+      { lotIds: [lotId], updates: { status: "approved" } }
+    );
+    expect(result.skipped).toEqual([lotId]);
+    expect((await getLot(t, lotId))?.status).toBe("draft");
+  });
+});
+
+describe("round 3: current Sell flow (F)", () => {
+  /**
+   * Inserts a legacy lot whose photos are an array of stored files.
+   *
+   * @param t - Test context
+   * @param categoryId - Category
+   * @param count - Number of photos
+   * @returns The lot id and its photo refs
+   */
+  async function legacyArrayLot(
+    t: Ctx,
+    categoryId: Id<"equipmentCategories">,
+    count: number
+  ): Promise<{ lotId: Id<"lots">; refs: string[] }> {
+    const refs: string[] = [];
+    for (let i = 0; i < count; i++) {
+      refs.push(await storeFile(t, `legacy-${String(i)}`));
+    }
+    tick(2 * DAY);
+    const lotId = await t.run(async (ctx) =>
+      ctx.db.insert("lots", {
+        title: "Old tractor",
+        categoryId,
+        make: "Ford",
+        model: "5000",
+        year: 1975,
+        operatingHours: 9000,
+        location: "Bethlehem",
+        description: "",
+        startingPrice: 50_000,
+        reservePrice: 0,
+        currentPrice: 50_000,
+        minIncrement: 500,
+        images: refs,
+        sellerId: SELLER,
+        status: "draft",
+        createdAt: Date.now(),
+      })
+    );
+    return { lotId, refs };
+  }
+
+  /**
+   * Every photo ref of a lot, whatever its images shape.
+   *
+   * @param images - The lot's images
+   * @returns The refs
+   */
+  function allRefs(images: Doc<"lots">["images"] | undefined): string[] {
+    if (images === undefined) return [];
+    if (Array.isArray(images)) return images;
+    return [
+      images.front,
+      images.engine,
+      images.cabin,
+      images.rear,
+      ...(images.additional ?? []),
+    ].filter((ref): ref is string => ref !== undefined);
+  }
+
+  it("legacy array photos survive open-and-save through getMyDraft", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const { lotId, refs } = await legacyArrayLot(t, categoryId, 11);
+    const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    expect(draft).not.toBeNull();
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      images: draft?.images,
+      operatingHours: 9100,
+    });
+
+    const lot = await getLot(t, lotId);
+    expect(new Set(allRefs(lot?.images))).toEqual(new Set(refs));
+  });
+
+  it("updateLot keeps a legacy lot's extra photos over the usual cap", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const { lotId, refs } = await legacyArrayLot(t, categoryId, 10);
+    await as(t, SELLER).mutation(api.auctions.mutations.update.updateLot, {
+      lotId,
+      updates: { images: { rear: refs[1] } },
+    });
+    const lot = await getLot(t, lotId);
+    expect(new Set(allRefs(lot?.images))).toEqual(new Set(refs));
+  });
+});
+
+describe("round 3: draft cap and latest draft (G)", () => {
+  it("getMyDraft() returns the most recently saved draft, not the newest", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const older = await completeDraft(t, categoryId);
+    const newer = await completeDraft(t, categoryId);
+    expect((await as(t, SELLER).query(api.sell.getMyDraft, {}))?.lotId).toBe(
+      newer
+    );
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId: older,
+      operatingHours: 5000,
+    });
+    expect((await as(t, SELLER).query(api.sell.getMyDraft, {}))?.lotId).toBe(
+      older
+    );
+  });
+
+  it("withdrawing may go over the cap; only new drafts are capped", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const sent = await completeDraft(t, categoryId);
+    await submit(t, sent);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 20; i++) {
+        await ctx.db.insert("lots", {
+          title: `Draft ${String(i)}`,
+          make: "",
+          model: "",
+          year: 0,
+          operatingHours: 0,
+          location: "",
+          description: "",
+          startingPrice: 0,
+          reservePrice: 0,
+          currentPrice: 0,
+          minIncrement: 500,
+          images: { additional: [] },
+          sellerId: SELLER,
+          status: "draft",
+          createdAt: 0,
+        });
+      }
+    });
+    tick();
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        categoryId,
+      })
+    ).rejects.toThrow("maximum of 20 drafts");
+    await as(t, SELLER).mutation(api.lots.mutations.lifecycle.withdrawLot, {
+      lotId: sent,
+    });
+    expect((await getLot(t, sent))?.status).toBe("draft");
+  });
+});

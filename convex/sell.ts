@@ -421,18 +421,15 @@ export const getMyDraft = query({
       lot = await ctx.db.get("lots", args.lotId);
       if (lot?.sellerId !== userId) return null;
     } else {
-      // At most MAX_DRAFTS_PER_USER drafts (plus reopened rejected lots).
-      const drafts = await ctx.db
+      // The most recently saved draft. Drafts from before `updatedAt` sort
+      // first, so they are picked only when no draft has been saved since.
+      lot = await ctx.db
         .query("lots")
-        .withIndex("by_seller_status", (q) =>
+        .withIndex("by_sellerId_and_status_and_updatedAt", (q) =>
           q.eq("sellerId", userId).eq("status", "draft")
         )
-        .take(100);
-      lot = drafts.reduce<Doc<"lots"> | null>(
-        (best, row) =>
-          best === null || lastSavedAt(row) > lastSavedAt(best) ? row : best,
-        null
-      );
+        .order("desc")
+        .first();
     }
     if (lot === null) return null;
     // The wizard opens a draft, or a not-approved lot the seller may fix.

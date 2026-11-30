@@ -456,6 +456,14 @@ describe("cold start video validation", () => {
     return await t.run(async (ctx) => {
       const id = await ctx.storage.store(new Blob(["video"]));
       await ctx.db.patch("lots", lotId, { coldStartVideo: id });
+      // The seller's own upload, bound to this lot (the upload registry).
+      await ctx.db.insert("uploads", {
+        storageId: id,
+        userId: SELLER,
+        kind: "cold_start_video",
+        lotId,
+        createdAt: Date.now(),
+      });
       return id;
     });
   }

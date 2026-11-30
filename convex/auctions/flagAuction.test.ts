@@ -123,6 +123,7 @@ describe("flagLot mutation", () => {
     expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", lotId, {
       status: "pending_review",
       hiddenByFlags: true,
+      hiddenByFlagsAt: expect.any(Number) as number,
     });
     expect(adminUtils.updateCounter).toHaveBeenCalledWith(
       mockCtx as unknown as MutationCtx,

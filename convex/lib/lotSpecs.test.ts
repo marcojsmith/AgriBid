@@ -1,12 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { COLD_START_VIDEO_MAX_BYTES } from "../constants";
 import {
   assertValidColdStartVideo,
   deleteReplacedColdStartVideo,
 } from "./lotSpecs";
+import { deleteOwnedLotFile } from "./uploads";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+
+// Ownership rules are covered by uploads.test.ts and sell.integration.test.ts.
+vi.mock("./uploads", () => ({ deleteOwnedLotFile: vi.fn() }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 const VIDEO_ID = "video1" as Id<"_storage">;
 
@@ -98,48 +106,30 @@ describe("assertValidColdStartVideo size and removal", () => {
 describe("deleteReplacedColdStartVideo", () => {
   const OLD_ID = "old1" as Id<"_storage">;
   const NEW_ID = "new1" as Id<"_storage">;
-
-  /**
-   * Builds a ctx exposing only `storage.delete`.
-   *
-   * @returns The ctx and the delete spy
-   */
-  function makeStorageCtx() {
-    const del = vi.fn().mockResolvedValue(undefined);
-    return {
-      ctx: { storage: { delete: del } } as unknown as MutationCtx,
-      del,
-    };
-  }
-
-  it("deletes the old file when replaced by a different id", async () => {
-    const { ctx, del } = makeStorageCtx();
-    await deleteReplacedColdStartVideo(ctx, OLD_ID, NEW_ID);
-    expect(del).toHaveBeenCalledWith(OLD_ID);
+  const ctx = {} as MutationCtx;
+  const lot = (coldStartVideo?: Id<"_storage">) => ({
+    _id: "lot1" as Id<"lots">,
+    sellerId: "seller",
+    coldStartVideo,
   });
 
-  it("deletes the old file when removed with null", async () => {
-    const { ctx, del } = makeStorageCtx();
-    await deleteReplacedColdStartVideo(ctx, OLD_ID, null);
-    expect(del).toHaveBeenCalledWith(OLD_ID);
+  it("deletes the old file (if the lot owns it) when replaced or removed", async () => {
+    await deleteReplacedColdStartVideo(ctx, lot(OLD_ID), NEW_ID);
+    await deleteReplacedColdStartVideo(ctx, lot(OLD_ID), null);
+    expect(deleteOwnedLotFile).toHaveBeenCalledTimes(2);
+    expect(deleteOwnedLotFile).toHaveBeenCalledWith(
+      ctx,
+      lot(OLD_ID),
+      OLD_ID,
+      "old cold start video"
+    );
   });
 
   it("keeps the file for the same id, an untouched field or no previous video", async () => {
-    const { ctx, del } = makeStorageCtx();
-    await deleteReplacedColdStartVideo(ctx, OLD_ID, OLD_ID);
-    await deleteReplacedColdStartVideo(ctx, OLD_ID, undefined);
-    await deleteReplacedColdStartVideo(ctx, undefined, NEW_ID);
-    await deleteReplacedColdStartVideo(ctx, undefined, null);
-    expect(del).not.toHaveBeenCalled();
-  });
-
-  it("does not fail the update when the old file is already gone", async () => {
-    const del = vi.fn().mockRejectedValue(new Error("missing"));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const ctx = { storage: { delete: del } } as unknown as MutationCtx;
-    await expect(
-      deleteReplacedColdStartVideo(ctx, OLD_ID, NEW_ID)
-    ).resolves.toBeUndefined();
-    warn.mockRestore();
+    await deleteReplacedColdStartVideo(ctx, lot(OLD_ID), OLD_ID);
+    await deleteReplacedColdStartVideo(ctx, lot(OLD_ID), undefined);
+    await deleteReplacedColdStartVideo(ctx, lot(), NEW_ID);
+    await deleteReplacedColdStartVideo(ctx, lot(), null);
+    expect(deleteOwnedLotFile).not.toHaveBeenCalled();
   });
 });

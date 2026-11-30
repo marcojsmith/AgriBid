@@ -85,6 +85,11 @@ export async function sendLotForApproval(
   let address: CollectionAddress | null = await decryptCollectionAddress(
     lot.collectionAddress
   );
+  // An address the lot has but we can't read is never replaced silently.
+  if (lot.collectionAddress !== undefined && address === null) {
+    console.error("Could not read the collection address of lot", lot._id);
+    throw new ConvexError(UNREADABLE_ADDRESS);
+  }
   let snapshot: string | undefined;
   if (address === null) {
     address = addressFromAccount(
@@ -102,6 +107,8 @@ export async function sendLotForApproval(
 
   await ctx.db.patch("lots", lot._id, {
     status: "pending_review",
+    hiddenByFlags: false,
+    hiddenByFlagsAt: undefined,
     title,
     location: address.town,
     province: address.province,
@@ -122,6 +129,10 @@ export async function sendLotForApproval(
   // First submitted lot: give the seller their public page slug.
   await ensureSellerSlug(ctx, userId);
 }
+
+/** Shown when a lot's saved collection address can't be decrypted. */
+export const UNREADABLE_ADDRESS =
+  "We couldn't read where this machine stands. Choose the collection address again, then send it.";
 
 /**
  * Seller submits a draft (or a not-approved) lot for admin review.
@@ -182,8 +193,12 @@ export const withdrawLotHandler = async (
     throw new ConvexError("Only lots waiting for approval can be withdrawn");
   }
 
+  // A lot hidden by flags comes back as an ordinary draft: dismissing an old
+  // flag must never approve what the seller sends next.
   await ctx.db.patch("lots", args.lotId, {
     status: "draft",
+    hiddenByFlags: false,
+    hiddenByFlagsAt: undefined,
     updatedAt: Date.now(),
   });
   await adjustLotStatusCounters(ctx, "pending_review", "draft");
@@ -249,6 +264,7 @@ export const approveLotHandler = async (
   await ctx.db.patch("lots", args.lotId, {
     status: "approved",
     hiddenByFlags: false,
+    hiddenByFlagsAt: undefined,
   });
   await adjustLotStatusCounters(ctx, "pending_review", "approved");
 
@@ -304,6 +320,7 @@ export const rejectLotHandler = async (
   await ctx.db.patch("lots", args.lotId, {
     status: "rejected",
     hiddenByFlags: false,
+    hiddenByFlagsAt: undefined,
     rejectionReason: reason === "" ? undefined : reason,
     rejectedAt: Date.now(),
   });

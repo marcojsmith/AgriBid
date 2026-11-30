@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { updateCounter } from "../../admin_utils";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
@@ -9,7 +9,9 @@ import {
   PHOTO_ANGLE_LABELS,
   REQUIRED_PHOTO_ANGLES,
 } from "../../lib/lotSpecs";
+import { bindUploadsToLot, NOT_YOUR_UPLOAD } from "../../lib/uploads";
 import {
+  MAX_ADDITIONAL_IMAGES,
   MAX_AUCTION_TITLE_LENGTH,
   MAX_AUCTION_DESCRIPTION_LENGTH,
 } from "../../constants";
@@ -467,5 +469,79 @@ export async function adjustLotStatusCounters(
   }
   if (newKey && oldKey !== newKey) {
     await updateCounter(ctx, "lots", newKey, 1);
+  }
+}
+
+/**
+ * On an existing lot, photos are never silently dropped: extra photos may
+ * exceed the usual cap only up to the number of photos the lot already has
+ * (legacy lots stored more than the slots allow).
+ * @param images - The images sent.
+ * @param images.additional - The extra (non-slot) photos sent.
+ * @param existing - The lot's current images.
+ * @throws ConvexError when new extra photos go over the cap.
+ */
+export function assertAdditionalImageCap(
+  images: { additional?: string[] },
+  existing: LotValidationInput["images"] | undefined
+): void {
+  const limit = Math.max(
+    MAX_ADDITIONAL_IMAGES,
+    new Set(collectImageRefs(existing)).size
+  );
+  if ((images.additional?.length ?? 0) > limit) {
+    throw new ConvexError(
+      `Additional images limit exceeded (max ${MAX_ADDITIONAL_IMAGES.toString()})`
+    );
+  }
+}
+
+/**
+ * Binds the photos and cold start video a seller saves on a lot to that lot
+ * in the upload registry. New files must be the seller's own uploads; files
+ * the lot already has are left alone.
+ * @param ctx - Mutation context.
+ * @param userId - The seller.
+ * @param lotId - The lot.
+ * @param next - What is being saved (undefined fields are untouched).
+ * @param next.images - The photos being saved.
+ * @param next.coldStartVideo - The video being saved (`null` removes it).
+ * @param existing - The lot's current files, if it already exists.
+ * @param existing.images - The lot's current photos.
+ * @param existing.coldStartVideo - The lot's current video.
+ * @throws ConvexError when a new file isn't the seller's or is on another lot.
+ */
+export async function bindSellerUploads(
+  ctx: MutationCtx,
+  userId: string,
+  lotId: Id<"lots">,
+  next: {
+    images?: LotValidationInput["images"];
+    coldStartVideo?: Id<"_storage"> | null;
+  },
+  existing: {
+    images?: LotValidationInput["images"];
+    coldStartVideo?: Id<"_storage">;
+  } = {}
+): Promise<void> {
+  if (next.images !== undefined) {
+    await bindUploadsToLot(ctx, {
+      userId,
+      lotId,
+      refs: collectImageRefs(next.images),
+      existingRefs: collectImageRefs(existing.images),
+      kind: "lot_photo",
+      notOwnedMessage: UPLOADED_PHOTOS_ONLY,
+    });
+  }
+  if (next.coldStartVideo) {
+    await bindUploadsToLot(ctx, {
+      userId,
+      lotId,
+      refs: [next.coldStartVideo],
+      existingRefs: existing.coldStartVideo ? [existing.coldStartVideo] : [],
+      kind: "cold_start_video",
+      notOwnedMessage: NOT_YOUR_UPLOAD,
+    });
   }
 }

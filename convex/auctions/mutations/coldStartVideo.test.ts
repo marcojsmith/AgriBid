@@ -6,6 +6,53 @@ import { adminUpdateLotHandler } from "./update";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
+// Every lot file counts as this lot's own upload here; the ownership rules
+// themselves are covered in uploads.test.ts and sell.integration.test.ts.
+vi.mock("../../lib/uploads", async () => {
+  const storage = await import("../../lib/storage");
+  type Ctx = Parameters<typeof storage.safeDelete>[0];
+  type Ref = Parameters<typeof storage.safeDelete>[1];
+  const deleteOwnedLotFile = async (
+    ctx: Ctx,
+    _lot: unknown,
+    ref: string | undefined,
+    label: string
+  ): Promise<boolean> => {
+    if (!ref) return false;
+    await storage.safeDelete(ctx, ref as Ref, label);
+    return true;
+  };
+  return {
+    NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+    deleteOwnedLotFile,
+    deleteOwnedLotFiles: async (
+      ctx: Ctx,
+      lot: {
+        images: Parameters<typeof storage.extractImageStorageIds>[0];
+        conditionReportUrl?: string;
+        coldStartVideo?: string;
+      }
+    ): Promise<void> => {
+      for (const ref of storage.extractImageStorageIds(lot.images)) {
+        await deleteOwnedLotFile(ctx, lot, ref, "storage item");
+      }
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.conditionReportUrl,
+        "condition report"
+      );
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.coldStartVideo,
+        "cold start video"
+      );
+    },
+  };
+});
+
 /**
  * Handler-level coverage for replacing a lot's cold start video. convex-test
  * does not record a stored file's content type, so the replace path (which has

@@ -45,6 +45,7 @@ const { mockApi } = vi.hoisted(() => ({
     lots: {
       mutations: {
         lifecycle: {
+          withdrawLot: { name: "lots/mutations/lifecycle:withdrawLot" },
           submitLotForReview: {
             name: "lots/mutations/lifecycle:submitLotForReview",
           },
@@ -212,6 +213,7 @@ describe("MyListings Page", () => {
 
   const mockSubmitForReview = vi.fn();
   const mockDeleteDraft = vi.fn();
+  const mockWithdraw = vi.fn();
 
   // Mock localStorage
   let store: Record<string, string> = {};
@@ -253,6 +255,8 @@ describe("MyListings Page", () => {
         return mockSubmitForReview;
       if (apiPath === mockApi.auctions.mutations.delete.deleteDraft)
         return mockDeleteDraft;
+      if (apiPath === mockApi.lots.mutations.lifecycle.withdrawLot)
+        return mockWithdraw;
       return vi.fn();
     });
 
@@ -505,6 +509,75 @@ describe("MyListings Page", () => {
       localStorage.setItem("agribid_listing_step", "0");
     }).not.toThrow();
     expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1");
+  });
+
+  it("never saves the row's display images as the draft's photos", () => {
+    renderMyListings();
+    const draftCard = screen
+      .getByText("Draft Tractor")
+      .closest("div[class*='group']");
+    fireEvent.click(
+      within(draftCard as HTMLElement).getByRole("button", { name: /edit/i })
+    );
+    const saved = (localStorageMock.setItem as Mock).mock.calls.find(
+      ([key]) => key === "agribid_listing_draft"
+    );
+    expect(JSON.parse(String(saved?.[1]))).toMatchObject({
+      lotId: "listing1",
+      images: { additional: [] },
+    });
+  });
+
+  describe("a lot waiting for approval", () => {
+    const pendingCard = () =>
+      screen
+        .getByText("Pending Baler")
+        .closest<HTMLElement>("div[class*='group']") ?? document.body;
+
+    it("offers Withdraw instead of Edit", async () => {
+      mockWithdraw.mockResolvedValue({ success: true });
+      renderMyListings();
+      expect(
+        within(pendingCard()).queryByRole("button", { name: /edit/i })
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(
+        within(pendingCard()).getByRole("button", { name: /withdraw/i })
+      );
+
+      expect(mockWithdraw).toHaveBeenCalledWith({ lotId: "listing3" });
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "Withdrawn. It's a draft again, so you can edit it."
+        );
+      });
+    });
+
+    it("shows the error when withdrawing fails", async () => {
+      mockWithdraw.mockRejectedValue(
+        new Error("Only lots waiting for approval can be withdrawn")
+      );
+      renderMyListings();
+      fireEvent.click(
+        within(pendingCard()).getByRole("button", { name: /withdraw/i })
+      );
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "Only lots waiting for approval can be withdrawn"
+        );
+      });
+    });
+
+    it("shows a generic error for a non-Error failure", async () => {
+      mockWithdraw.mockRejectedValue("nope");
+      renderMyListings();
+      fireEvent.click(
+        within(pendingCard()).getByRole("button", { name: /withdraw/i })
+      );
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("Failed to withdraw the lot");
+      });
+    });
   });
 
   it("navigates to sell page when 'Create Listing' is clicked", () => {

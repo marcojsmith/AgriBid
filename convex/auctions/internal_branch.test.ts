@@ -4,6 +4,53 @@ import type { MutationCtx } from "../_generated/server";
 import type { Id, Doc } from "../_generated/dataModel";
 import { settleExpiredLotsHandler, cleanupDraftsHandler } from "./internal";
 
+// Every lot file counts as this lot's own upload here; the ownership rules
+// themselves are covered in uploads.test.ts and sell.integration.test.ts.
+vi.mock("../lib/uploads", async () => {
+  const storage = await import("../lib/storage");
+  type Ctx = Parameters<typeof storage.safeDelete>[0];
+  type Ref = Parameters<typeof storage.safeDelete>[1];
+  const deleteOwnedLotFile = async (
+    ctx: Ctx,
+    _lot: unknown,
+    ref: string | undefined,
+    label: string
+  ): Promise<boolean> => {
+    if (!ref) return false;
+    await storage.safeDelete(ctx, ref as Ref, label);
+    return true;
+  };
+  return {
+    NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+    deleteOwnedLotFile,
+    deleteOwnedLotFiles: async (
+      ctx: Ctx,
+      lot: {
+        images: Parameters<typeof storage.extractImageStorageIds>[0];
+        conditionReportUrl?: string;
+        coldStartVideo?: string;
+      }
+    ): Promise<void> => {
+      for (const ref of storage.extractImageStorageIds(lot.images)) {
+        await deleteOwnedLotFile(ctx, lot, ref, "storage item");
+      }
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.conditionReportUrl,
+        "condition report"
+      );
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.coldStartVideo,
+        "cold start video"
+      );
+    },
+  };
+});
+
 vi.mock("../lib/lotCounters", () => ({
   removeLotWatchData: vi.fn().mockResolvedValue(undefined),
   syncAuctionLotCount: vi.fn().mockResolvedValue(undefined),
@@ -15,6 +62,20 @@ vi.mock("../admin_utils", () => ({
 }));
 
 vi.mock("../lib/storage", () => ({
+  extractImageStorageIds: vi.fn((images: unknown): string[] => {
+    if (Array.isArray(images)) return images.filter(Boolean) as string[];
+    if (images && typeof images === "object") {
+      const o = images as Record<string, unknown>;
+      return [
+        o.front,
+        o.engine,
+        o.cabin,
+        o.rear,
+        ...((o.additional as unknown[] | undefined) ?? []),
+      ].filter((id): id is string => typeof id === "string" && id.length > 0);
+    }
+    return [];
+  }),
   deleteAuctionImages: vi.fn(),
   safeDelete: vi.fn(
     async (

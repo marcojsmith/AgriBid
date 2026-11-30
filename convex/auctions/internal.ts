@@ -4,7 +4,7 @@ import { internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { updateCounter, logAudit } from "../admin_utils";
 import { logActivity } from "../userActivity";
-import { deleteAuctionImages, safeDelete } from "../lib/storage";
+import { deleteOwnedLotFiles } from "../lib/uploads";
 import { formatNotificationRand, notifyUser } from "../lib/notify";
 import { createLotPayment } from "../lib/lotPayments";
 import {
@@ -862,17 +862,8 @@ export const cleanupDraftsHandler = async (
 
   for (const lot of oldDrafts) {
     try {
-      // Delete images
-      await deleteAuctionImages(ctx, lot.images);
-
-      // Delete condition report PDF if it exists
-      if (lot.conditionReportUrl) {
-        await safeDelete(ctx, lot.conditionReportUrl, "condition report");
-      }
-
-      if (lot.coldStartVideo) {
-        await safeDelete(ctx, lot.coldStartVideo, "cold start video");
-      }
+      // Only files this lot owns are deleted; legacy or shared files stay.
+      await deleteOwnedLotFiles(ctx, lot);
 
       await removeLotWatchData(ctx, lot._id);
       await ctx.db.delete("lots", lot._id);

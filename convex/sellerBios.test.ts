@@ -831,9 +831,10 @@ describe("slug assignment paths", () => {
           await ctx.db.patch("lots", lot._id, { createdAt: NOW - 86_400_000 });
         }
       });
+      // A second lot needs its own uploads (one file is on one lot).
       await asSeller(t).mutation(
         api.auctions.createLot,
-        lotArgs(categoryId, photos)
+        lotArgs(categoryId, await uploadFullPhotos(t))
       );
       expect((await load(t, SELLER)).slug).toBe("submit-farm");
     });

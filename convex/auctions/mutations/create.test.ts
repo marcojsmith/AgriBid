@@ -64,6 +64,14 @@ const { ensureSellerSlug } = vi.hoisted(() => ({
 
 vi.mock("../../lib/sellerSlugs", () => ({ ensureSellerSlug }));
 
+// Upload ownership is covered against convex-test in sell.integration.test.ts.
+vi.mock("../../lib/uploads", () => ({
+  bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+  deleteOwnedLotFile: vi.fn().mockResolvedValue(false),
+  deleteOwnedLotFiles: vi.fn().mockResolvedValue(undefined),
+  NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+}));
+
 // The shared submit (seller details, machine fields, angles, address) is
 // covered against convex-test in convex/sell.integration.test.ts.
 const { sendLotForApproval } = vi.hoisted(() => ({
@@ -91,6 +99,8 @@ interface MockIndexBuilder {
 interface MockIndexQuery {
   withIndex: ReturnType<typeof vi.fn>;
   collect: ReturnType<typeof vi.fn>;
+  first: ReturnType<typeof vi.fn>;
+  take: ReturnType<typeof vi.fn>;
   indexBuilder: MockIndexBuilder;
 }
 
@@ -115,6 +125,8 @@ const makeIndexQuery = (rows: unknown[]): MockIndexQuery => {
       }
     ),
     collect: vi.fn().mockResolvedValue(rows),
+    first: vi.fn().mockResolvedValue(rows[0] ?? null),
+    take: vi.fn().mockResolvedValue(rows),
     indexBuilder,
   };
   return chain;
@@ -126,6 +138,8 @@ describe("Create Mutations", () => {
     const mockLotsQuery = {
       withIndex: vi.fn().mockReturnThis(),
       collect: vi.fn().mockResolvedValue([]),
+      first: vi.fn().mockResolvedValue(null),
+      take: vi.fn().mockResolvedValue([]),
     };
     mockCtx = {
       db: {
@@ -140,6 +154,8 @@ describe("Create Mutations", () => {
           return {
             withIndex: vi.fn().mockReturnThis(),
             collect: vi.fn().mockResolvedValue([]),
+            first: vi.fn().mockResolvedValue(null),
+            take: vi.fn().mockResolvedValue([]),
           };
         }),
         normalizeId: vi

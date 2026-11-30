@@ -13,8 +13,10 @@ import {
   adjustLotStatusCounters,
   assertLotEditable,
   assertLotOwnership,
+  assertAdditionalImageCap,
   assertRejectedLotReopenable,
   assertUploadedImageRefs,
+  bindSellerUploads,
   buildLotTitle,
 } from "../../lots/mutations/helpers";
 import { sendLotForApproval } from "../../lots/mutations/lifecycle";
@@ -36,7 +38,6 @@ import {
   assertImageAnglesMatchImages,
   assertValidColdStartVideo,
   assertValidLotSpecs,
-  collectImageRefs,
   deleteReplacedColdStartVideo,
   lotSpecEditFields,
   lotSpecFields,
@@ -98,27 +99,24 @@ async function addressFields(address: CollectionAddress): Promise<{
 }
 
 /**
- * On an existing lot, photos are never silently dropped: extra photos may
- * exceed the usual cap only up to the number of photos the lot already has
- * (legacy lots stored more than the slots allow).
- * @param images - The images sent.
- * @param images.additional - The extra (non-slot) photos sent.
- * @param existing - The lot's current images.
- * @throws ConvexError when new extra photos go over the cap.
+ * Whether the seller already has the maximum number of drafts. The cap
+ * limits creating new drafts only: withdrawing a lot or reopening a
+ * not-approved one may take a seller over it. Reads at most the cap.
+ * @param ctx - Mutation context.
+ * @param userId - The seller.
+ * @returns True when no new draft may be created.
  */
-function assertAdditionalImageCap(
-  images: { additional?: string[] },
-  existing: Parameters<typeof collectImageRefs>[0]
-): void {
-  const limit = Math.max(
-    MAX_ADDITIONAL_IMAGES,
-    new Set(collectImageRefs(existing)).size
-  );
-  if ((images.additional?.length ?? 0) > limit) {
-    throw new ConvexError(
-      `Additional images limit exceeded (max ${MAX_ADDITIONAL_IMAGES.toString()})`
-    );
-  }
+async function hasReachedDraftCap(
+  ctx: MutationCtx,
+  userId: string
+): Promise<boolean> {
+  const drafts = await ctx.db
+    .query("lots")
+    .withIndex("by_seller_status", (q) =>
+      q.eq("sellerId", userId).eq("status", "draft")
+    )
+    .take(MAX_DRAFTS_PER_USER);
+  return drafts.length >= MAX_DRAFTS_PER_USER;
 }
 
 /**
@@ -211,13 +209,13 @@ export const createLotHandler = async (
 
   // Rate limiting: check last lot creation time
   const now = Date.now();
-  const recentLots = await ctx.db
+  const recentLot = await ctx.db
     .query("lots")
     .withIndex("by_seller_createdAt", (q) =>
       q.eq("sellerId", userId).gte("createdAt", now - LOT_CREATION_COOLDOWN_MS)
     )
-    .collect();
-  if (recentLots.length > 0) {
+    .first();
+  if (recentLot !== null) {
     throw new ConvexError(
       "You're creating listings too quickly. Please wait a moment before trying again."
     );
@@ -225,13 +223,7 @@ export const createLotHandler = async (
 
   // Draft cap: max MAX_DRAFTS_PER_USER drafts per user
   if (isDraft) {
-    const existingDrafts = await ctx.db
-      .query("lots")
-      .withIndex("by_seller_status", (q) =>
-        q.eq("sellerId", userId).eq("status", "draft")
-      )
-      .collect();
-    if (existingDrafts.length >= MAX_DRAFTS_PER_USER) {
+    if (await hasReachedDraftCap(ctx, userId)) {
       throw new ConvexError(
         `You have reached the maximum of ${MAX_DRAFTS_PER_USER.toString()} drafts. Please submit or delete an existing draft before creating a new one.`
       );
@@ -299,6 +291,10 @@ export const createLotHandler = async (
     updatedAt: now,
   });
 
+  await bindSellerUploads(ctx, userId, lotId, {
+    images: normalizedImages,
+    coldStartVideo: args.coldStartVideo,
+  });
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);
 
@@ -441,15 +437,15 @@ export const saveDraftHandler = async (
 
   // Rate limiting: check last lot creation time (only for new drafts)
   if (!lotId) {
-    const recentLots = await ctx.db
+    const recentLot = await ctx.db
       .query("lots")
       .withIndex("by_seller_createdAt", (q) =>
         q
           .eq("sellerId", userId)
           .gte("createdAt", now - LOT_CREATION_COOLDOWN_MS)
       )
-      .collect();
-    if (recentLots.length > 0) {
+      .first();
+    if (recentLot !== null) {
       throw new ConvexError(
         "You're creating listings too quickly. Please wait a moment before trying again."
       );
@@ -506,6 +502,14 @@ export const saveDraftHandler = async (
     if (restArgs.coldStartVideo !== existing.coldStartVideo) {
       await assertValidColdStartVideo(ctx, restArgs.coldStartVideo);
     }
+    // New files must be the seller's own uploads; they are bound to this lot.
+    await bindSellerUploads(
+      ctx,
+      userId,
+      validLotId,
+      { images, coldStartVideo: restArgs.coldStartVideo },
+      existing
+    );
 
     // The photo minimum and required angles are enforced on submit.
     const title =
@@ -568,11 +572,7 @@ export const saveDraftHandler = async (
     if (existing.status === "rejected") {
       await adjustLotStatusCounters(ctx, "rejected", "draft");
     }
-    await deleteReplacedColdStartVideo(
-      ctx,
-      existing.coldStartVideo,
-      restArgs.coldStartVideo
-    );
+    await deleteReplacedColdStartVideo(ctx, existing, restArgs.coldStartVideo);
 
     return validLotId;
   }
@@ -585,13 +585,7 @@ export const saveDraftHandler = async (
   await assertValidColdStartVideo(ctx, args.coldStartVideo);
 
   // Draft cap: max MAX_DRAFTS_PER_USER drafts per user
-  const existingDrafts = await ctx.db
-    .query("lots")
-    .withIndex("by_seller_status", (q) =>
-      q.eq("sellerId", userId).eq("status", "draft")
-    )
-    .collect();
-  if (existingDrafts.length >= MAX_DRAFTS_PER_USER) {
+  if (await hasReachedDraftCap(ctx, userId)) {
     throw new ConvexError(
       `You have reached the maximum of ${MAX_DRAFTS_PER_USER.toString()} drafts. Please submit or delete an existing draft before creating a new one.`
     );
@@ -627,6 +621,10 @@ export const saveDraftHandler = async (
     updatedAt: now,
   });
 
+  await bindSellerUploads(ctx, userId, newLotId, {
+    images: newImages,
+    coldStartVideo: args.coldStartVideo,
+  });
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);
 
