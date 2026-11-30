@@ -45,7 +45,7 @@ export function LostRow({ row }: { row: MyBidRow }) {
       }
       footer={
         closedAt === undefined ? null : (
-          <p className="text-[15px]">Closed {formatSastDate(closedAt)}</p>
+          <p className="text-body">Closed {formatSastDate(closedAt)}</p>
         )
       }
     />

@@ -81,7 +81,7 @@ function PaySteps({ row }: { row: WonLotRow }) {
             )}
           </span>
           <div>
-            <p className="text-[15px] leading-tight font-semibold">
+            <p className="text-body leading-tight font-semibold">
               {step.title}
               {step.state === "done" ? (
                 <span className="sr-only"> (done)</span>
@@ -131,7 +131,7 @@ function PaySummary({
       : []),
   ];
   return (
-    <dl className="divide-y divide-border border-y border-border text-[15px]">
+    <dl className="divide-y divide-border border-y border-border text-body">
       {lines.map((line) => (
         <div
           key={line.label}
@@ -208,7 +208,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
           <p className="mt-0.5 text-sm text-muted-foreground">{meta}</p>
         ) : null}
         {!paid && row.closedAt !== undefined ? (
-          <p className="mt-2 text-[15px]">
+          <p className="mt-2 text-body">
             Closed {formatSastDate(row.closedAt)}
           </p>
         ) : null}
@@ -222,7 +222,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
               <Figure label="Paid">{formatRand(row.total)}</Figure>
             </div>
             {row.confirmedAt === undefined ? null : (
-              <p className="text-[15px]">
+              <p className="text-body">
                 Payment received {formatSastDate(row.confirmedAt)}
               </p>
             )}
@@ -234,7 +234,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
         {paid ? (
           <CollectionCard lotId={row.lotId} />
         ) : (
-          <p className="text-[15px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             Collection details show once we confirm your payment.
           </p>
         )}
@@ -261,7 +261,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
           onClick={() => {
             transport.setOpen(true);
           }}
-          className="flex min-h-11 w-full items-center gap-2 border-t border-border text-left text-[15px] font-semibold"
+          className="flex min-h-11 w-full items-center gap-2 border-t border-border text-left text-body font-semibold"
         >
           <Truck aria-hidden="true" className="size-4" />
           <span className="flex-1">Request a transport quote</span>

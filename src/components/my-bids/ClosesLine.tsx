@@ -30,7 +30,7 @@ export function ClosesLine({ closesAt }: ClosesLineProps) {
       }
       data-tone={tone}
       className={cn(
-        "num text-[15px] font-semibold",
+        "num text-body font-semibold",
         tone === "urgent"
           ? "text-urgent-fg"
           : tone === "warn"

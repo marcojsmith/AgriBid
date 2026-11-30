@@ -23,11 +23,11 @@ export const appearance: ClerkAppearance = {
   },
   elements: {
     card: "rounded-lg border border-border shadow-none bg-card",
-    headerTitle: "font-display text-[28px] font-semibold",
+    headerTitle: "font-display text-title-lg font-semibold",
     formFieldInput: "h-[52px] rounded-md",
-    formButtonPrimary: "h-12 rounded-md text-[15px] font-semibold normal-case",
+    formButtonPrimary: "h-12 rounded-md text-body font-semibold normal-case",
     socialButtonsBlockButton:
-      "h-12 rounded-md text-[15px] font-semibold normal-case",
+      "h-12 rounded-md text-body font-semibold normal-case",
     footerActionLink: "underline text-primary font-semibold",
   },
 };

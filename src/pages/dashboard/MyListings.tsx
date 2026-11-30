@@ -234,7 +234,7 @@ export default function MyListings() {
       {sentForApproval ? (
         <div className="space-y-2">
           <Banner kind="ok">Sent for approval</Banner>
-          <p className="text-[15px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             {sellSettings
               ? `We check it within ${String(sellSettings.approvalBusinessDays)} business days and tell you here. Then we add it to the next sale.`
               : "We check it and tell you here. Then we add it to the next sale."}

@@ -229,7 +229,7 @@ function SellerForm({ profile, collectionAddress, bio, returnTo }: FormProps) {
         maxLength={MAX_PROFILE_FIELD_LENGTH}
       />
       <div className="flex min-h-14 items-center justify-between gap-3 border-y border-border py-2">
-        <label htmlFor="seller-vat" className="text-[17px] font-semibold">
+        <label htmlFor="seller-vat" className="text-lead font-semibold">
           VAT registered
         </label>
         <Switch
@@ -265,8 +265,8 @@ function SellerForm({ profile, collectionAddress, bio, returnTo }: FormProps) {
               }}
               className={
                 type === value
-                  ? "min-h-11 rounded-md border border-primary bg-primary-soft px-3 text-[15px] font-semibold"
-                  : "min-h-11 rounded-md border border-border px-3 text-[15px]"
+                  ? "min-h-11 rounded-md border border-primary bg-primary-soft px-3 text-body font-semibold"
+                  : "min-h-11 rounded-md border border-border px-3 text-body"
               }
             >
               {SELLER_TYPE_LABELS[value]}
@@ -290,7 +290,7 @@ function SellerForm({ profile, collectionAddress, bio, returnTo }: FormProps) {
           onChange={(e) => {
             setAddress(e.target.value);
           }}
-          className="min-h-24 text-[17px]"
+          className="min-h-24 text-lead"
         />
       </Field>
       <Field
@@ -317,7 +317,7 @@ function SellerForm({ profile, collectionAddress, bio, returnTo }: FormProps) {
           onChange={(e) => {
             setAbout(e.target.value);
           }}
-          className="min-h-32 text-[17px]"
+          className="min-h-32 text-lead"
         />
         {pending ? (
           <Button

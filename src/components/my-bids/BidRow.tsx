@@ -147,7 +147,7 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
           </>
         }
         footer={
-          <p className="text-[15px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             {row.isLeadingConsideration
               ? row.considerationDeadline === undefined
                 ? "Your bid is with the seller. We'll notify you either way."

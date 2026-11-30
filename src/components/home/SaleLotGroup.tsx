@@ -62,7 +62,7 @@ export function SaleLotGroup({
         <div className="min-w-0">
           <h2
             id={`sale-group-${sale._id}`}
-            className="font-display text-[22px] leading-tight font-semibold md:text-2xl"
+            className="font-display text-section leading-tight font-semibold md:text-2xl"
           >
             {sale.title}
           </h2>

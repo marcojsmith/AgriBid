@@ -13,7 +13,7 @@ The mockups are built from one component kit. Each kit component maps 1:1 to a c
 
 Rules of use, in one line each:
 
-- Use theme tokens, never hard-coded colours or fonts (`src/lib/theme-tokens.test.ts` fails on Tailwind palette classes).
+- Use theme tokens, never hard-coded colours, sizes or fonts. The design guard in `src/lib/theme-tokens.test.ts` (part of the unit tests, so it runs in CI) fails on Tailwind palette classes, colour literals (`#hex`, `rgb()`, `hsl()` other than `hsl(var(--x))`), arbitrary font sizes (`text-[15px]`) and arbitrary max widths (`max-w-[1200px]`) in `src/`. A deliberate exception goes in its allowlist with the file and a reason; an entry that no longer matches fails too.
 - Every text/background pair must pass WCAG AA (4.5:1) in light and dark.
 - Status is never shown by colour alone: always an icon or text too.
 - Prefer flat sections and dividers to cards; never put a card in a card.
@@ -55,6 +55,8 @@ Tokens are HSL triples in `:root` (light) and `.dark`, exposed to Tailwind throu
 | `scrim`                             | 24 10% 10%                | 24 10% 10%                | Overlays on a photo: upload progress (55%), remove, Upload again (60%) | New (S2 round 2)                           |
 | `scrim-foreground`                  | 0 0% 100%                 | 0 0% 100%                 | Text, icons and the progress bar on a scrim                            | New (S2 round 2)                           |
 | `scrim-danger`                      | 0 50% 14%                 | 0 50% 14%                 | Not uploaded overlay on a photo (80%)                                  | New (S2 round 2)                           |
+| `overlay`                           | 0 0% 0%                   | 0 0% 0%                   | Behind a sheet or dialog: `bg-overlay/50`                              | New (C1)                                   |
+| `toast`                             | 120 7.7% 10.2%            | 120 7.7% 10.2%            | Toast fill: `bg-toast/96` (= `rgb(24 28 24 / .96)`), white text        | New (C1)                                   |
 | `destructive`                       | 0 68% 42%                 | 0 80% 70%                 | Errors and destructive actions                                         | Same                                       |
 | `secondary`, `accent`, `chart-1..5` | see index                 | see index                 | Not used on the three redesigned screens                               | Same                                       |
 
@@ -70,37 +72,43 @@ Image filter: photos get `brightness(.92)` in dark mode.
 - **Inter** (`font-sans`): everything else, including all prices (700, tabular).
 - **Numbers**: money, counts and times use the `num` utility (tabular figures). Never use a monospace font for timers.
 
-| Role                            | Size (px)                                           | Weight, font   | Line height | Notes                                                           |
-| ------------------------------- | --------------------------------------------------- | -------------- | ----------- | --------------------------------------------------------------- |
-| Wordmark                        | 23                                                  | 600 Lora       | 1           | Header and footer, `primary` colour                             |
-| Page h1 (hero, sale, lot title) | 26 phone; 38 desktop on the dark band; 32 lot title | 600 Lora       | 1.15        | Letter spacing -0.01em, balanced wrap. Home hero was 27, lot 27 |
-| Section heading (h2)            | 22                                                  | 600 Lora       | 1.2         | Bottom margin 10px                                              |
-| Sheet and dialog title          | 20                                                  | 600 Lora       | 1.2         | Was 21 and 19                                                   |
-| Card title                      | 16                                                  | 600 Lora       | 1.25        | Two lines max, reserve 40px so prices align across a row        |
-| Price, bid panel                | 34                                                  | 700 Inter      | 1.15        | Tabular. Was documented as Lora                                 |
-| Price, card                     | 18 (20 desktop)                                     | 700 Inter      | 1.25        |                                                                 |
-| Amount field                    | 22                                                  | 700 Inter      | n/a         | 52px high                                                       |
-| Worked total                    | 16                                                  | 700 Inter      | n/a         | "Bid R 400 000 → pay R 455 200"                                 |
-| Body                            | 15                                                  | 400 Inter      | 1.5         | Page default                                                    |
-| Secondary, labels               | 14                                                  | 400 Inter      | 1.4         | Meta lines, "Opening bid" label, list sub-lines                 |
-| Controls                        | 15                                                  | 600 Inter      | n/a         | Buttons (14 for `sm`), chips 15/500, banners 15/600             |
-| Pills                           | 14 (13 inside cards)                                | 600 Inter      | 1.4         | Never wrap                                                      |
-| Sticky bar                      | 14.5 title, 13 sub                                  | 700, 400 Inter | n/a         | Title is the key figure, sub is context                         |
-| Meta, counter                   | 13                                                  | 400 to 600     | n/a         | Smallest text on a control or label that carries meaning        |
-| Eyebrow, badge                  | 12                                                  | 600 Inter      | n/a         | Uppercase eyebrows and the solid sale badge only                |
+| Role                            | Size (px)                                           | Class                                           | Weight, font   | Line height | Notes                                                                                          |
+| ------------------------------- | --------------------------------------------------- | ----------------------------------------------- | -------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| Wordmark                        | 23                                                  | none yet (the header draws 21, the footer 26)   | 600 Lora       | 1           | Header and footer, `primary` colour                                                            |
+| Page h1 (hero, sale, lot title) | 26 phone; 38 desktop on the dark band; 32 lot title | `text-title`, `text-title-2xl`, `text-title-xl` | 600 Lora       | 1.15        | Letter spacing -0.01em, balanced wrap. Home hero was 27, lot 27                                |
+| Page h1 (app pages), sign-in    | 28                                                  | `text-title-lg`                                 | 600 Lora       | 1.25        | Account, My bids, register, seller page, legal, lot title on phone; Clerk title                |
+| Section heading (h2)            | 22                                                  | `text-section`                                  | 600 Lora       | 1.2         | Bottom margin 10px                                                                             |
+| Sheet and dialog title          | 20                                                  | `text-xl`                                       | 600 Lora       | 1.2         | Was 21 and 19                                                                                  |
+| Lead                            | 17                                                  | `text-lead`                                     | 400 to 600     | n/a         | Account rows, form inputs (`TextField`, `SelectField`), legal body; "lead" on `/design-system` |
+| Card title                      | 16                                                  | `text-base`                                     | 600 Lora       | 1.25        | Two lines max, reserve 40px so prices align across a row                                       |
+| Price, bid panel                | 34                                                  | `text-price`                                    | 700 Inter      | 1.15        | Tabular. Was documented as Lora                                                                |
+| Price, card                     | 18 (20 desktop)                                     | `text-lg` (`text-xl`)                           | 700 Inter      | 1.25        |                                                                                                |
+| Amount field                    | 22                                                  | `text-section`                                  | 700 Inter      | n/a         | 52px high                                                                                      |
+| Worked total                    | 16                                                  | `text-base`                                     | 700 Inter      | n/a         | "Bid R 400 000 → pay R 455 200"                                                                |
+| Body                            | 15                                                  | `text-body`                                     | 400 Inter      | 1.5         | Page default                                                                                   |
+| Secondary, labels               | 14                                                  | `text-sm`                                       | 400 Inter      | 1.4         | Meta lines, "Opening bid" label, list sub-lines                                                |
+| Controls                        | 15                                                  | `text-body`                                     | 600 Inter      | n/a         | Buttons (14 for `sm`), chips 15/500, banners 15/600                                            |
+| Pills                           | 14 (13 inside cards)                                | `text-sm` (`text-meta`)                         | 600 Inter      | 1.4         | Never wrap                                                                                     |
+| Sticky bar                      | 14.5 title, 13 sub                                  | `text-bar-title`, `text-meta`                   | 700, 400 Inter | n/a         | Title is the key figure, sub is context                                                        |
+| Meta, counter                   | 13                                                  | `text-meta`                                     | 400 to 600     | n/a         | Smallest text on a control or label that carries meaning                                       |
+| Eyebrow, badge                  | 12                                                  | `text-xs`                                       | 600 Inter      | n/a         | Uppercase eyebrows and the solid sale badge only                                               |
 
 Nothing below 13px except uppercase eyebrows and badge text.
 
+**One place to change a size.** The named sizes are the `--text-*` entries in the `@theme` block of `src/index.css`; Tailwind's own `text-xs` to `text-xl` cover 12, 14, 16, 18 and 20. They set font size only (no paired line height), so line height stays with the `leading-*` class, exactly as the old arbitrary sizes did. Never write `text-[15px]`: the design guard fails on it. A new name also goes in `THEME_SCALE` in `src/lib/utils.ts` (the guard checks they match), or `cn()` (tailwind-merge) reads it as a text colour and drops the size when a colour class follows it.
+
+Sizes in use that the scale does not define (C1, 2026-12-01; allowlisted in the guard with a reason until the owner decides): the wordmark at 21 (header) and 26 (footer) against the documented 23; 19 (lot card title on desktop, auction event card, Sell review); 27 (Sell resume draft); and 8 to 11 on older screens not yet redesigned (notification and account-menu badges, old auction cards, admin lots, audit and legal editor, and Messages and Support until the Help rewrite).
+
 ## 3. Spacing, radius, elevation
 
-- **Spacing** follows a 4px rhythm. Page gutter 16px on phone; desktop container 1200px, centred, no padding. Section gap 20px on a lot page (`padding-top` 20 and `margin-top` 20 with a 1px divider), 24px on phone elsewhere, 32 to 40px on desktop. Card grid: 2 columns, gap 22px by 12px on phone; 3 columns, gap 36px by 24px on desktop. Header 56px high on phone, 68px on desktop.
+- **Spacing** follows a 4px rhythm. Page gutter 16px on phone; desktop container 1200px (`max-w-page`), centred, no padding. Main column 760px (`max-w-main`: lot gallery, Sell). One-column form pages 480px (`max-w-form`: register, sign-in, sign-up, account sub-pages). The widths are the `--container-*` entries in `src/index.css`; other widths in use (1000, 640, 520, 500, 360, 250) are one-offs listed in the guard. Section gap 20px on a lot page (`padding-top` 20 and `margin-top` 20 with a 1px divider), 24px on phone elsewhere, 32 to 40px on desktop. Card grid: 2 columns, gap 22px by 12px on phone; 3 columns, gap 36px by 24px on desktop. Header 56px high on phone, 68px on desktop.
 - **Radius**: `rounded-sm` 4px (badges, pills, chips, lot chip, step numbers, quick-bid chips), `rounded-md` 6px (buttons, inputs, panels, banners, cost box, toast), `rounded-lg` 8px (images, avatars, sheet top corners). No `rounded-xl`/`rounded-2xl`. Pills are `rounded-sm`, not fully round. The signed-in avatar is the one circle.
 - **Borders**: 1px `border`. A flat section is separated by a 1px divider, never by a card. The cost box and bid panel use a 1px border at 6px radius.
-- **Elevation**: borders and dividers, not shadows. The only shadows are on floating layers: the watch heart on a photo (`0 1px 3px rgb(0 0 0 / .3)`) and the toast (`0 4px 16px rgb(0 0 0 / .3)`). Scrim behind a sheet: `rgb(0 0 0 / .5)`.
+- **Elevation**: borders and dividers, not shadows. The only shadows are on floating layers: the watch heart and share button on a photo (`shadow-float`, `0 1px 3px rgb(0 0 0 / .3)`) and the toast (`shadow-toast`, `0 4px 16px rgb(0 0 0 / .3)`); the lot chip has an inner ring (`shadow-chip-ring`). Scrim behind a sheet or dialog: `bg-overlay/50` (`rgb(0 0 0 / .5)`).
 - **Tap targets**: 44px minimum below `md`. Buttons are 48px high (default) with 6px radius and 15px/600 text; `sm` is 40px and only appears in the desktop header. Chips, quick-bid chips, icon buttons, the WhatsApp icon button, back links and list links are 44px. Heart on a photo: 48px tap area around a 34px circle.
 - **Sticky bar (phone)**: 68px high, `card` background, 1px top border, 16px sides. Left block (flex 1): title 14.5px/700 and sub 13px. Then a 44 by 44 WhatsApp icon button (1px border, 6px radius, 6px gap), then the CTA (48px high, 12px side padding). One layout, always in this order.
 - **Bottom sheet**: `card` background, 8px top radius, padding 8px 16px 20px, grab bar 36 by 4px (2px radius, `border` colour), title row with 20px Lora title and a 44px close button, rows as 1px-divided definition list (term 14px muted, 118px wide).
-- **Toast**: 16px from both sides, 24px from the bottom, `rgb(24 28 24 / .96)` background, white 15px text, 6px radius, padding 12px 14px, check icon. `tone="error"` (`showToast(message, "error")`) swaps the icon for an alert and uses the destructive background; use it for failures.
+- **Toast**: 16px from both sides, 24px from the bottom, `bg-toast/96` (`rgb(24 28 24 / .96)`) background, white 15px text, 6px radius, padding 12px 14px, check icon. `tone="error"` (`showToast(message, "error")`) swaps the icon for an alert and uses the destructive background; use it for failures.
 
 ## 4. Breakpoints
 
@@ -245,7 +253,7 @@ Notes:
 
 ## 9. Adding to the system
 
-1. Add or change a token in `src/index.css` (both themes), expose it in `@theme`, add its contrast pair to `src/lib/theme-tokens.test.ts`.
+1. Add or change a token in `src/index.css` (both themes), expose it in `@theme`, add its contrast pair to `src/lib/theme-tokens.test.ts`. A new size, width or shadow name also goes in `THEME_SCALE` (`src/lib/utils.ts`). Do not invent sizes: a one-off with no place in section 2 goes in the guard's allowlist with a reason.
 2. Add a component in `src/components/ds/` (PascalCase, JSDoc, tests for success and edge cases), then show it in `src/pages/DesignSystem.tsx`.
 3. Add it to the component kit (`conductor/tracks/improve-screen-mockups/rounds/components.html`) with every state, and to the kit table above (spec, states, pages, status).
 4. When a page draws the same thing differently from the kit, the kit wins; record a deliberate change in `decisions.md` with a date.

@@ -69,7 +69,7 @@ export function SellerHeader({
   return (
     <header>
       <div className="flex items-start justify-between gap-2">
-        <h1 className="font-display text-[28px] leading-tight font-semibold">
+        <h1 className="font-display text-title-lg leading-tight font-semibold">
           {publicName}
         </h1>
         {onReport ? (

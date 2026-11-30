@@ -29,8 +29,8 @@ export function WhyBox({ reason, checkedAt, className }: WhyBoxProps) {
       )}
     >
       <b className="text-sm font-bold">Why</b>
-      <p className="my-0.5 text-[15px]">{reason}</p>
-      <small className="text-[13px] text-muted-foreground">
+      <p className="my-0.5 text-body">{reason}</p>
+      <small className="text-meta text-muted-foreground">
         {`Checked ${formatSastDate(checkedAt)}`}
       </small>
     </div>

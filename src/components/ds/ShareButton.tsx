@@ -55,7 +55,7 @@ export function ShareButton({
       )}
     >
       {overlay ? (
-        <span className="flex size-[34px] items-center justify-center rounded-full bg-card/95 shadow-[0_1px_3px_rgb(0_0_0/.3)]">
+        <span className="flex size-[34px] items-center justify-center rounded-full bg-card/95 shadow-float">
           <Share2 aria-hidden="true" strokeWidth={2} className="size-[18px]" />
         </span>
       ) : (

@@ -61,7 +61,7 @@ function GroupHeading({
     <div className="mt-6 flex items-baseline justify-between gap-3 first:mt-2">
       <h2
         id={id}
-        className="font-display text-[22px] leading-tight font-semibold"
+        className="font-display text-section leading-tight font-semibold"
       >
         {title}
       </h2>
@@ -304,14 +304,14 @@ export default function MyBids() {
   );
 
   const pageHead = (
-    <h1 className="font-display text-[28px] leading-tight font-semibold">
+    <h1 className="font-display text-title-lg leading-tight font-semibold">
       My bids
     </h1>
   );
 
   if (overview === undefined || (explicit === null && !ready)) {
     return (
-      <div className="mx-auto max-w-[1200px]">
+      <div className="mx-auto max-w-page">
         {pageHead}
         <div
           className="mt-4 space-y-4"
@@ -376,7 +376,7 @@ export default function MyBids() {
   }
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="mx-auto max-w-page">
       {pageHead}
       <div className="mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16">
         <div className="min-w-0 space-y-4">

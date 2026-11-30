@@ -139,7 +139,7 @@ export function PaySheet({
         )
       }
     >
-      <p className="text-[15px] text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         By EFT before {formatSastDate(row.payBy)}.
         {row.depositCredit > 0
           ? ` Your ${formatRand(row.depositCredit)} deposit is already counted.`

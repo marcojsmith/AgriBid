@@ -12,6 +12,32 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Lora", Georgia, "Times New Roman", serif;
 
+  /* Type scale: the named sizes of design-system.md section 2. Font size only
+     (no paired line height), so `text-body` renders exactly like the old
+     `text-[15px]` and line height stays with the `leading-*` class. Sizes
+     Tailwind already has keep its names: 12 text-xs, 14 text-sm, 16 text-base,
+     18 text-lg, 20 text-xl. Change a size here and every page follows. */
+  --text-meta: 13px; /* meta, counter, pills inside cards, sticky bar sub */
+  --text-bar-title: 14.5px; /* sticky bar title */
+  --text-body: 15px; /* body, controls, chips, banners, toast */
+  --text-lead: 17px; /* lead text, account rows, form inputs */
+  --text-section: 22px; /* section heading (h2) */
+  --text-title: 26px; /* page h1 on phone (Home, sale, Sell) */
+  --text-title-lg: 28px; /* page h1 on app pages, sign-in title */
+  --text-title-xl: 32px; /* lot title on desktop */
+  --text-title-2xl: 38px; /* h1 on the dark band, desktop */
+  --text-price: 34px; /* price in the bid panel */
+
+  /* Widths (`max-w-page`, `max-w-main`, `max-w-form`). */
+  --container-page: 1200px; /* desktop page container */
+  --container-main: 760px; /* main column: lot gallery, Sell */
+  --container-form: 480px; /* one-column form pages: register, sign-in, account */
+
+  /* Floating layers only (design-system.md section 3); same in both themes. */
+  --shadow-float: 0 1px 3px rgb(0 0 0 / 0.3); /* watch heart, share button on a photo */
+  --shadow-toast: 0 4px 16px rgb(0 0 0 / 0.3);
+  --shadow-chip-ring: inset 0 0 0 1px rgb(255 255 255 / 0.22); /* lot chip inner ring */
+
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
 
@@ -73,6 +99,8 @@
   --color-scrim: hsl(var(--scrim));
   --color-scrim-foreground: hsl(var(--scrim-foreground));
   --color-scrim-danger: hsl(var(--scrim-danger));
+  --color-overlay: hsl(var(--overlay));
+  --color-toast: hsl(var(--toast));
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -154,6 +182,10 @@
     --scrim: 24 10% 10%;
     --scrim-foreground: 0 0% 100%;
     --scrim-danger: 0 50% 14%;
+    /* Behind a sheet or dialog (`bg-overlay/50`) and the toast fill
+       (`bg-toast/96`, = rgb(24 28 24)): same in both themes */
+    --overlay: 0 0% 0%;
+    --toast: 120 7.7% 10.2%;
 
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
@@ -220,6 +252,8 @@
     --scrim: 24 10% 10%;
     --scrim-foreground: 0 0% 100%;
     --scrim-danger: 0 50% 14%;
+    --overlay: 0 0% 0%;
+    --toast: 120 7.7% 10.2%;
 
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;

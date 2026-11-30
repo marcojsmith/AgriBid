@@ -47,7 +47,7 @@ export function SortControl({
     <button
       type="button"
       aria-haspopup={desktop ? "menu" : "dialog"}
-      className="inline-flex h-11 items-center gap-1 text-[15px]"
+      className="inline-flex h-11 items-center gap-1 text-body"
       onClick={
         desktop
           ? undefined
@@ -66,7 +66,7 @@ export function SortControl({
       data-slot="sort-control"
       className={cn("flex items-center justify-between", className)}
     >
-      <p className="num text-[15px] font-medium" role="status">
+      <p className="num text-body font-medium" role="status">
         {countText}
       </p>
       {desktop ? (

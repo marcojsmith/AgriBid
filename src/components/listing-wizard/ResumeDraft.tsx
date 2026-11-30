@@ -66,7 +66,7 @@ export function ResumeDraft({
   const title = draft.title.trim() === "" ? "New listing" : draft.title;
 
   return (
-    <div className="mx-auto max-w-[760px]">
+    <div className="mx-auto max-w-main">
       <h1 className="mt-1 mb-3 font-display text-[27px] font-semibold">
         Sell equipment
       </h1>
@@ -91,15 +91,12 @@ export function ResumeDraft({
         </div>
       </div>
       <div className="mt-5 grid gap-2">
-        <Button
-          className="w-full text-[15px] font-semibold"
-          onClick={onContinue}
-        >
+        <Button className="w-full text-body font-semibold" onClick={onContinue}>
           Continue draft
         </Button>
         <Button
           variant="outline"
-          className="w-full text-[15px] font-semibold"
+          className="w-full text-body font-semibold"
           onClick={onNew}
         >
           Start a new listing
@@ -111,7 +108,7 @@ export function ResumeDraft({
           onClick={() => {
             setAsking(true);
           }}
-          className="inline-flex min-h-11 items-center text-[15px] font-semibold underline underline-offset-2"
+          className="inline-flex min-h-11 items-center text-body font-semibold underline underline-offset-2"
         >
           Delete this draft
         </button>

@@ -135,7 +135,7 @@ export function MachineStep({
       <h2 className="mt-6 mb-1 font-display text-xl font-semibold">
         More details
       </h2>
-      <p className="mt-0 mb-2.5 text-[15px] text-muted-foreground">
+      <p className="mt-0 mb-2.5 text-body text-muted-foreground">
         Buyers ask for these. Skip any you don&apos;t know.
       </p>
       <SegmentedField

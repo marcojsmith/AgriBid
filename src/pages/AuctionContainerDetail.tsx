@@ -393,11 +393,11 @@ function EventPage({ id }: { id: string | undefined }) {
 
       <nav
         aria-label="Back"
-        className="container mx-auto max-w-[1200px] px-4 py-2.5"
+        className="container mx-auto max-w-page px-4 py-2.5"
       >
         <Link
           to="/auctions"
-          className="inline-flex min-h-11 items-center gap-1 text-[15px] font-medium"
+          className="inline-flex min-h-11 items-center gap-1 text-body font-medium"
         >
           <ChevronLeft aria-hidden="true" className="size-4" />
           Auctions
@@ -451,7 +451,7 @@ function EventPage({ id }: { id: string | undefined }) {
 
       <section
         aria-label="Lots"
-        className="container mx-auto max-w-[1200px] px-4 py-5 md:py-8"
+        className="container mx-auto max-w-page px-4 py-5 md:py-8"
       >
         {facets ? (
           <HomeFilters
@@ -552,7 +552,7 @@ function EventPage({ id }: { id: string | undefined }) {
         <SellerStrip
           href={waHref}
           commissionPct={settings.sellerCosts.commissionPct}
-          className="container mx-auto max-w-[1200px] border"
+          className="container mx-auto max-w-page border"
         />
       ) : null}
 

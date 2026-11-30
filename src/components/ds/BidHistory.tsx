@@ -70,7 +70,7 @@ export function BidHistory({
         {shown.map((row) => (
           <li
             key={row.id}
-            className="flex items-baseline justify-between gap-3 py-2.5 text-[15px]"
+            className="flex items-baseline justify-between gap-3 py-2.5 text-body"
           >
             <span className={cn(row.isMine && "font-bold")}>{row.label}</span>
             <span className="num font-bold">{formatRand(row.amount)}</span>

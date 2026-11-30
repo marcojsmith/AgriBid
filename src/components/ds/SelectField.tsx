@@ -59,7 +59,7 @@ export function SelectField({
         {optional ? (
           <>
             {" "}
-            <span className="text-[13px] font-normal text-muted-foreground">
+            <span className="text-meta font-normal text-muted-foreground">
               optional
             </span>
           </>
@@ -75,7 +75,7 @@ export function SelectField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(
-            "h-[52px] w-full appearance-none rounded-md border bg-card pr-10 pl-3.5 text-[17px] font-medium text-foreground outline-none focus:ring-2 focus:ring-ring",
+            "h-[52px] w-full appearance-none rounded-md border bg-card pr-10 pl-3.5 text-lead font-medium text-foreground outline-none focus:ring-2 focus:ring-ring",
             error ? "border-2 border-destructive" : "border-foreground",
             value === "" && "text-muted-foreground"
           )}

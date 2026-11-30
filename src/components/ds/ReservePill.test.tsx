@@ -31,6 +31,6 @@ describe("ReservePill", () => {
 
   it("uses the smaller size inside cards", () => {
     render(<ReservePill state="met" size="card" />);
-    expect(screen.getByText("Reserve met")).toHaveClass("text-[13px]");
+    expect(screen.getByText("Reserve met")).toHaveClass("text-meta");
   });
 });

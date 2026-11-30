@@ -37,7 +37,7 @@ export function PermissionPrompt({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgb(0_0_0/.5)]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay/50" />
         <Dialog.Content
           data-slot="permission-prompt"
           className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-4 text-center"
@@ -45,7 +45,7 @@ export function PermissionPrompt({
           <Dialog.Title className="font-display text-xl font-semibold">
             Allow notifications?
           </Dialog.Title>
-          <Dialog.Description className="mt-1 text-[15px] text-muted-foreground">
+          <Dialog.Description className="mt-1 text-body text-muted-foreground">
             {description}
           </Dialog.Description>
           <div className="mt-4 flex gap-2">

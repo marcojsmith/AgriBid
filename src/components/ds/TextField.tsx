@@ -70,7 +70,7 @@ export function TextField({
         {optional ? (
           <>
             {" "}
-            <span className="text-[13px] font-normal text-muted-foreground">
+            <span className="text-meta font-normal text-muted-foreground">
               optional
             </span>
           </>
@@ -85,7 +85,7 @@ export function TextField({
         {prefix ? (
           <span
             id={`${id}-prefix`}
-            className="border-r border-border pr-2.5 text-[17px] text-muted-foreground"
+            className="border-r border-border pr-2.5 text-lead text-muted-foreground"
           >
             {prefix}
           </span>
@@ -109,13 +109,10 @@ export function TextField({
               .filter(Boolean)
               .join(" ") || undefined
           }
-          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-[17px] font-medium text-foreground outline-none"
+          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-lead font-medium text-foreground outline-none"
         />
         {suffix ? (
-          <span
-            id={`${id}-suffix`}
-            className="text-[15px] text-muted-foreground"
-          >
+          <span id={`${id}-suffix`} className="text-body text-muted-foreground">
             {suffix}
           </span>
         ) : null}

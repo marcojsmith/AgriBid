@@ -155,7 +155,7 @@ export const AuctionEventCard = ({
             {event.description}
           </p>
         ) : null}
-        <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-meta text-muted-foreground">
           {event.location ? (
             <>
               <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
@@ -176,7 +176,7 @@ export const AuctionEventCard = ({
         </p>
         <div
           className={cn(
-            "mt-auto flex flex-col gap-2.5 border-t border-border pt-3 text-[13px] text-muted-foreground",
+            "mt-auto flex flex-col gap-2.5 border-t border-border pt-3 text-meta text-muted-foreground",
             featured && "lg:mt-2"
           )}
         >

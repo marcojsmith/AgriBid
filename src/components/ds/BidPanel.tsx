@@ -259,9 +259,7 @@ export function BidPanel({
       {viewer === "outbid" ? (
         <Banner kind="warn">You&apos;ve been outbid</Banner>
       ) : null}
-      {note ? (
-        <p className="text-[15px] text-muted-foreground">{note}</p>
-      ) : null}
+      {note ? <p className="text-body text-muted-foreground">{note}</p> : null}
 
       <div>
         <Money
@@ -276,7 +274,7 @@ export function BidPanel({
       </div>
 
       <div>
-        <p className="text-[15px]">
+        <p className="text-body">
           <b className="font-bold">
             Closes in <Countdown endTime={closesAt} className="font-bold" />
           </b>{" "}

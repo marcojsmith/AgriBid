@@ -108,7 +108,7 @@ export default function Account() {
   if (!loaded) {
     return (
       <div className="mx-auto max-w-[640px]">
-        <h1 className="font-display text-[28px] leading-tight font-semibold">
+        <h1 className="font-display text-title-lg leading-tight font-semibold">
           Account
         </h1>
         <div className="mt-4">
@@ -140,7 +140,7 @@ export default function Account() {
         <title>{buildTitle("Account")}</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <div className="mx-auto max-w-[1200px] lg:grid lg:grid-cols-[220px_minmax(0,640px)] lg:justify-center lg:gap-20">
+      <div className="mx-auto max-w-page lg:grid lg:grid-cols-[220px_minmax(0,640px)] lg:justify-center lg:gap-20">
         <nav
           aria-label="Account sections"
           className="sticky top-24 hidden self-start pt-14 lg:block"
@@ -159,7 +159,7 @@ export default function Account() {
                     setActive(section.id);
                   }}
                   className={cn(
-                    "flex min-h-11 items-center rounded-md px-3 text-[15px] hover:bg-primary-soft",
+                    "flex min-h-11 items-center rounded-md px-3 text-body hover:bg-primary-soft",
                     section.id === (active ?? sections[0]?.id) &&
                       "bg-primary-soft font-semibold"
                   )}
@@ -171,7 +171,7 @@ export default function Account() {
           </ul>
         </nav>
         <div className="min-w-0">
-          <h1 className="font-display text-[28px] leading-tight font-semibold">
+          <h1 className="font-display text-title-lg leading-tight font-semibold">
             Account
           </h1>
           <div className="mt-3 flex items-center gap-3">
@@ -211,7 +211,7 @@ export default function Account() {
               />
             ) : !sellerView ? (
               <AccountSection id="sell" title="Selling" className="mt-5">
-                <p className="mt-2 text-[17px]">
+                <p className="mt-2 text-lead">
                   <Link to="/sell" className="font-semibold underline">
                     Sell equipment
                   </Link>

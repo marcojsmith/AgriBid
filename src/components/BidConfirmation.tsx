@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { formatRand } from "@/lib/currency";
 
 interface BidConfirmationProps {
   isOpen: boolean;
@@ -40,16 +41,8 @@ export const BidConfirmation = ({
   onCancel,
 }: BidConfirmationProps) => {
   const isConfirmingRef = useRef(false);
-  const formattedAmount = new Intl.NumberFormat("en-ZA", {
-    maximumFractionDigits: 0,
-  }).format(amount);
-
-  const formattedMaxAmount =
-    maxAmount != null
-      ? new Intl.NumberFormat("en-ZA", { maximumFractionDigits: 0 }).format(
-          maxAmount
-        )
-      : null;
+  const formattedAmount = formatRand(amount);
+  const formattedMaxAmount = maxAmount != null ? formatRand(maxAmount) : null;
 
   const handleConfirm = () => {
     isConfirmingRef.current = true;
@@ -87,7 +80,7 @@ export const BidConfirmation = ({
                 Current Bid Amount
               </p>
               <span className="text-5xl font-bold text-primary tracking-tight">
-                R {formattedAmount}
+                {formattedAmount}
               </span>
             </div>
 
@@ -99,7 +92,7 @@ export const BidConfirmation = ({
                     Auto-bid Limit (Proxy)
                   </p>
                   <span className="text-2xl font-bold text-primary/60 tracking-tight">
-                    R {formattedMaxAmount}
+                    {formattedMaxAmount}
                   </span>
                 </div>
               </div>

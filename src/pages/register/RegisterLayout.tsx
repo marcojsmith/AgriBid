@@ -51,7 +51,7 @@ export function RegisterLayout({
   const lot = callback?.lot;
 
   return (
-    <div className="mx-auto w-full max-w-[480px] lg:grid lg:max-w-[1000px] lg:grid-cols-[minmax(0,600px)_minmax(0,320px)] lg:justify-between lg:gap-16">
+    <div className="mx-auto w-full max-w-form lg:grid lg:max-w-[1000px] lg:grid-cols-[minmax(0,600px)_minmax(0,320px)] lg:justify-between lg:gap-16">
       <div>
         <Link
           to={back.href}
@@ -61,7 +61,7 @@ export function RegisterLayout({
           {back.label}
         </Link>
         {progress ? <RegProgress {...progress} /> : null}
-        <h1 className="mt-2 font-display text-[28px] leading-tight font-semibold">
+        <h1 className="mt-2 font-display text-title-lg leading-tight font-semibold">
           {title}
         </h1>
         {intro ? (

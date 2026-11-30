@@ -119,7 +119,7 @@ export function FeesRulesSheet({
         {rows.map(([term, text]) => (
           <div
             key={term}
-            className="grid grid-cols-[7.5rem_1fr] gap-x-4 py-3 text-[15px]"
+            className="grid grid-cols-[7.5rem_1fr] gap-x-4 py-3 text-body"
           >
             <dt className="text-muted-foreground">{term}</dt>
             <dd className="num font-medium">{text}</dd>

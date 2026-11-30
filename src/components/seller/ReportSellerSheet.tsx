@@ -53,7 +53,7 @@ export function ReportSellerForm({ sellerName, onSubmit }: FormProps) {
 
   return (
     <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <p className="text-[15px] text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         {sellerName}. We don&apos;t tell the seller who reported.
       </p>
       <RadioGroup.Root

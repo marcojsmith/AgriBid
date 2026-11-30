@@ -93,14 +93,14 @@ export function MyBidsTabs({
               onKeyDown(event, index);
             }}
             className={cn(
-              "-mb-px flex min-h-12 flex-col items-center justify-center border-b-2 px-1 text-[15px] leading-tight",
+              "-mb-px flex min-h-12 flex-col items-center justify-center border-b-2 px-1 text-body leading-tight",
               selected
                 ? "border-primary font-semibold text-foreground"
                 : "border-transparent font-medium text-muted-foreground"
             )}
           >
             {tabLabel(tab)}
-            <span className="num text-[13px] font-medium">
+            <span className="num text-meta font-medium">
               {tabCount(counts, tab)}
               <span className="sr-only"> lots</span>
             </span>

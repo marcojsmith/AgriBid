@@ -329,7 +329,7 @@ function FrameView({ frame }: { frame: Frame }): ReactNode {
       <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
         {frame.id}: {frame.label}
       </h3>
-      <div ref={host} className="mx-auto max-w-[1200px]" />
+      <div ref={host} className="mx-auto max-w-page" />
     </section>
   );
 }

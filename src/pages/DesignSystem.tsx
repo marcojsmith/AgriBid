@@ -98,15 +98,15 @@ const SWATCHES = [
 
 const TYPE_SCALE = [
   ["12 · eyebrow, uppercase", "text-xs uppercase tracking-wide"],
-  ["13 · meta", "text-[13px]"],
+  ["13 · meta", "text-meta"],
   ["14 · secondary", "text-sm"],
-  ["15 · body", "text-[15px]"],
-  ["17 · lead", "text-[17px]"],
+  ["15 · body", "text-body"],
+  ["17 · lead", "text-lead"],
   ["20 · sheet title", "text-xl font-display"],
-  ["22 · section heading", "text-[22px] font-display"],
-  ["26 · page h1 (phone)", "text-[26px] font-display"],
-  ["32 · lot title (desktop)", "text-[32px] font-display"],
-  ["38 · page h1 (desktop band)", "text-[38px] font-display"],
+  ["22 · section heading", "text-section font-display"],
+  ["26 · page h1 (phone)", "text-title font-display"],
+  ["32 · lot title (desktop)", "text-title-xl font-display"],
+  ["38 · page h1 (desktop band)", "text-title-2xl font-display"],
 ] as const;
 
 const NOW = Date.now();
@@ -199,7 +199,7 @@ export default function DesignSystem() {
         <SectionHeader id="ds-tokens" title="Colour tokens" />
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {SWATCHES.map((name) => (
-            <li key={name} className="text-[13px]">
+            <li key={name} className="text-meta">
               <div
                 className="h-12 rounded-md border border-border"
                 style={{ background: `hsl(var(--${name}))` }}
@@ -211,7 +211,7 @@ export default function DesignSystem() {
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Text and background contrast</caption>
           <thead>
-            <tr className="border-b border-border text-[13px] text-muted-foreground">
+            <tr className="border-b border-border text-meta text-muted-foreground">
               <th className="py-2 font-medium">Pair</th>
               <th className="py-2 font-medium">Sample</th>
               <th className="py-2 text-right font-medium">Contrast</th>
@@ -229,7 +229,7 @@ export default function DesignSystem() {
                   </td>
                   <td className="py-2">
                     <span
-                      className="rounded-sm px-2 py-0.5 text-[13px] font-medium"
+                      className="rounded-sm px-2 py-0.5 text-meta font-medium"
                       style={{
                         color: `hsl(var(--${fg}))`,
                         background: `hsl(var(--${bg}))`,
@@ -256,7 +256,7 @@ export default function DesignSystem() {
             {label}: Tractor, 2019
           </p>
         ))}
-        <p className="num text-[15px]">
+        <p className="num text-body">
           Tabular figures: 0123456789 · {formatRand(1234567)}
         </p>
       </section>
@@ -291,7 +291,7 @@ export default function DesignSystem() {
         />
         {(["solid", "soft"] as const).map((variant) => (
           <div key={variant} className="flex flex-wrap items-center gap-2">
-            <span className="w-12 text-[13px] text-muted-foreground">
+            <span className="w-12 text-meta text-muted-foreground">
               {variant}
             </span>
             {STATUSES.map((s, i) => (
@@ -402,7 +402,7 @@ export default function DesignSystem() {
             setFilters([]);
           }}
         />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           The sticky action bar shows below 768px only (resize to see it).
         </p>
       </section>
@@ -531,7 +531,7 @@ export default function DesignSystem() {
           />
         </div>
         <SellerStrip href="https://wa.me/27837000000" />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           The sticky bar shows below 768px only (resize to see it).
         </p>
       </section>
@@ -598,7 +598,7 @@ export default function DesignSystem() {
         </div>
         <div className="grid gap-8 md:grid-cols-2">
           <div className="rounded-md border border-border px-3.5 py-1">
-            <h3 className="mt-3 mb-1 text-[17px] font-semibold">Pay by EFT</h3>
+            <h3 className="mt-3 mb-1 text-lead font-semibold">Pay by EFT</h3>
             <CopyRow label="Bank" value="First National Bank" />
             <CopyRow label="Account number" value="62 1234 5678" />
             <CopyRow
@@ -742,7 +742,7 @@ export default function DesignSystem() {
           rendered with fixture data (no backend): one frame per state of{" "}
           <code>sell-r1</code>. Switch the theme above for the dark frames.
         </p>
-        <div className="grid max-w-[760px] grid-cols-2 gap-x-2.5 gap-y-3.5 lg:grid-cols-4">
+        <div className="grid max-w-main grid-cols-2 gap-x-2.5 gap-y-3.5 lg:grid-cols-4">
           <PhotoTile
             label="Hour meter"
             hint="Close-up of the reading"

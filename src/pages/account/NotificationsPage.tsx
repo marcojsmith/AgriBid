@@ -81,7 +81,7 @@ function SwitchRow({
       <label htmlFor={id} className="min-w-0 flex-1">
         <span
           className={cn(
-            "block text-[17px] font-semibold",
+            "block text-lead font-semibold",
             disabled && "text-muted-foreground"
           )}
         >

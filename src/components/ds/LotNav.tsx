@@ -26,7 +26,7 @@ export function BackLink({ to, children, className }: BackLinkProps) {
       data-slot="back-link"
       to={to}
       className={cn(
-        "inline-flex min-h-11 items-center gap-1 text-[15px] font-medium",
+        "inline-flex min-h-11 items-center gap-1 text-body font-medium",
         className
       )}
     >
@@ -66,10 +66,7 @@ export function LotNav({ prev, next, className }: LotNavProps) {
     <nav
       data-slot="lot-nav"
       aria-label="Lots in this sale"
-      className={cn(
-        "flex items-center gap-5 text-[15px] font-medium",
-        className
-      )}
+      className={cn("flex items-center gap-5 text-body font-medium", className)}
     >
       {prev ? (
         <Link

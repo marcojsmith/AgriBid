@@ -38,7 +38,7 @@ export function TabEmpty({ title, text, browse, primary }: TabEmptyProps) {
       </span>
       <h2 className="font-display text-xl font-semibold">{title}</h2>
       {text ? (
-        <p className="mt-1 text-[15px] text-muted-foreground">{text}</p>
+        <p className="mt-1 text-body text-muted-foreground">{text}</p>
       ) : null}
       {browse ? (
         <Button

@@ -35,7 +35,7 @@ export function SettingsRow({ label, value, to, action }: SettingsRowProps) {
         <span className="block text-sm font-semibold text-muted-foreground">
           {label}
         </span>
-        <span className="block text-[17px] leading-snug break-words">
+        <span className="block text-lead leading-snug break-words">
           {value}
         </span>
       </span>
@@ -146,7 +146,7 @@ export function SubPage({
   children,
 }: SubPageProps) {
   return (
-    <div className="mx-auto w-full max-w-[480px]">
+    <div className="mx-auto w-full max-w-form">
       <Link
         to={backTo}
         className="inline-flex min-h-11 items-center gap-1 text-base font-semibold"
@@ -154,7 +154,7 @@ export function SubPage({
         <ChevronLeft aria-hidden="true" className="size-4" />
         {backLabel}
       </Link>
-      <h1 className="mt-2 font-display text-[28px] leading-tight font-semibold">
+      <h1 className="mt-2 font-display text-title-lg leading-tight font-semibold">
         {title}
       </h1>
       <div className="mt-4 space-y-4">{children}</div>

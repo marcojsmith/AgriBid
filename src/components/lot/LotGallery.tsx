@@ -200,7 +200,7 @@ export function LotGallery({
         ) : null}
         <p
           aria-live="polite"
-          className="num pointer-events-none absolute bottom-2.5 left-2.5 rounded-sm bg-black/65 px-2 py-0.5 text-[13px] font-semibold text-white"
+          className="num pointer-events-none absolute bottom-2.5 left-2.5 rounded-sm bg-black/65 px-2 py-0.5 text-meta font-semibold text-white"
         >
           {counterText(index, slides)}
         </p>
@@ -353,7 +353,7 @@ function GalleryViewer({
           className="fixed inset-0 z-50 flex flex-col text-white outline-none"
         >
           <div className="flex items-center justify-between px-4 py-2">
-            <Dialog.Title className="num text-[15px] font-semibold">
+            <Dialog.Title className="num text-body font-semibold">
               {counterText(current, slides)}
             </Dialog.Title>
             <Dialog.Close

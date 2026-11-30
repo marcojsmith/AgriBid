@@ -44,8 +44,8 @@ function Pill({
     <span
       className={
         tone === "ok"
-          ? "inline-flex items-center gap-1.5 rounded-sm bg-ok-soft px-2.5 py-1 text-[15px] font-semibold text-ok-fg"
-          : "inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[15px] font-semibold text-muted-foreground ring-1 ring-border ring-inset"
+          ? "inline-flex items-center gap-1.5 rounded-sm bg-ok-soft px-2.5 py-1 text-body font-semibold text-ok-fg"
+          : "inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-body font-semibold text-muted-foreground ring-1 ring-border ring-inset"
       }
     >
       <Icon aria-hidden="true" className="size-4" />
