@@ -14,6 +14,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { encryptPII } from "./lib/encryption";
 import { REQUIRED_PHOTO_ANGLES } from "./lib/lotSpecs";
+import { MAX_MIN_PHOTOS_PER_LOT } from "./constants";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -379,6 +380,7 @@ describe("getMyDraft", () => {
         ref: "https://img.test/a.jpg",
         url: "https://img.test/a.jpg",
         angle: null,
+        uploaded: false,
       },
     ]);
     expect(draft?.coldStartVideoUrl).toEqual(expect.any(String));
@@ -1867,5 +1869,200 @@ describe("round 3: draft cap and latest draft (G)", () => {
       lotId: sent,
     });
     expect((await getLot(t, sent))?.status).toBe("draft");
+  });
+});
+
+describe("PR #453 round 2", () => {
+  it("P1-2. keeps 'Set a reserve' with no amount apart from No reserve", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId, SELLER, {
+      reservePrice: 0,
+      reserveChoice: "set",
+    });
+
+    const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    expect(draft).toMatchObject({ reservePrice: 0, reserveChoice: "set" });
+    // Sending stays blocked until the reserve has an amount.
+    await expect(submit(t, lotId)).rejects.toThrow(
+      "Enter the reserve, or choose No reserve."
+    );
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      reserveChoice: "none",
+    });
+    await submit(t, lotId);
+    expect((await getLot(t, lotId))?.status).toBe("pending_review");
+  });
+
+  it("P1-2. a draft saved before the choice existed has none", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+
+    const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    expect(draft?.reserveChoice).toBeNull();
+  });
+
+  it("P2-3. caps the photo minimum at the required shots", () => {
+    expect(MAX_MIN_PHOTOS_PER_LOT).toBe(REQUIRED_PHOTO_ANGLES.length);
+  });
+
+  it("P2-6. clearing the address also clears its town and province, so submit never falls back", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      collectionAddress: null,
+    });
+
+    const lot = await getLot(t, lotId);
+    expect(lot?.collectionAddress).toBeUndefined();
+    expect(lot?.location).toBe("");
+    expect(lot?.province).toBeUndefined();
+    await expect(submit(t, lotId)).rejects.toThrow(
+      "Add where the machine stands."
+    );
+  });
+
+  it("P2-6. null on a lot that never had an address leaves its town alone", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId, SELLER, {
+      collectionAddress: undefined,
+      location: "Bethlehem",
+      province: "free_state",
+    });
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      collectionAddress: null,
+    });
+
+    expect(await getLot(t, lotId)).toMatchObject({
+      location: "Bethlehem",
+      province: "free_state",
+    });
+  });
+
+  it("P2-7. tells the wizard which photos are uploads", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    const lot = await getLot(t, lotId);
+    const legacyUrl = "https://example.com/old-front.jpg";
+    await t.run(async (ctx) => {
+      if (lot === null || Array.isArray(lot.images)) throw new Error("lot");
+      await ctx.db.patch("lots", lotId, {
+        images: {
+          ...lot.images,
+          additional: [...(lot.images.additional ?? []), legacyUrl],
+        },
+      });
+    });
+
+    const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    const byRef = new Map(draft?.photos.map((p) => [p.ref, p.uploaded]));
+    expect(byRef.get(legacyUrl)).toBe(false);
+    const front =
+      lot && !Array.isArray(lot.images) ? lot.images.front : undefined;
+    expect(byRef.get(front ?? "")).toBe(true);
+  });
+
+  it("P2-8. deletes the seller's own photos that a save replaces or removes", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const photos = await eightPhotos(t);
+    const lotId = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { ...photos, categoryId }
+    );
+    tick();
+    const oldFront = photos.images.front;
+    const [left, ...otherExtras] = photos.images.additional;
+    const newFront = await storeFile(t, "new-front");
+    const angles = Object.fromEntries(
+      Object.entries(photos.imageAngles).filter(
+        ([ref]) => ref !== oldFront && ref !== left
+      )
+    );
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      images: { ...photos.images, front: newFront, additional: otherExtras },
+      imageAngles: { ...angles, [newFront]: "front" },
+    });
+
+    expect(await fileExists(t, oldFront as Id<"_storage">)).toBe(false);
+    expect(await fileExists(t, left as Id<"_storage">)).toBe(false);
+    expect(await fileExists(t, newFront)).toBe(true);
+    expect(await fileExists(t, photos.images.rear as Id<"_storage">)).toBe(
+      true
+    );
+    const rows = await t.run(async (ctx) => ctx.db.query("uploads").collect());
+    expect(rows.map((r) => r.storageId)).not.toContain(oldFront);
+    expect(rows.map((r) => r.storageId)).not.toContain(left);
+  });
+
+  it("P2-8. keeps a photo that only moves slot, and never deletes legacy files", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const legacy = await storeFile(t, "legacy");
+    tick(2 * DAY);
+    const own = await storeFile(t, "own");
+    const lotId = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { categoryId, images: { front: own } }
+    );
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        images: { front: own, additional: [legacy] },
+      });
+    });
+    tick();
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      images: { additional: [own] },
+    });
+
+    expect(await fileExists(t, own)).toBe(true);
+    expect(await fileExists(t, legacy)).toBe(true);
+  });
+
+  it("P2-9. My listings says which lots can be sent again", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    const draftId = await completeDraft(t, categoryId, SELLER, {
+      model: "Draft",
+    });
+    await submit(t, lotId);
+    await as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
+      lotId,
+      reason: "Blurred photo.",
+    });
+
+    const list = async () =>
+      (
+        await as(t, SELLER).query(api.auctions.getMyListings, {
+          paginationOpts: { numItems: 10, cursor: null },
+        })
+      ).page;
+    const flag = (page: Awaited<ReturnType<typeof list>>, id: string) =>
+      page.find((lot) => lot._id === id)?.canResubmit;
+    let page = await list();
+    expect(flag(page, lotId)).toBe(true);
+    expect(flag(page, draftId)).toBe(false);
+
+    // Rejected outside review (no rejectedAt): not editable here.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { rejectedAt: undefined });
+    });
+    page = await list();
+    expect(flag(page, lotId)).toBe(false);
   });
 });

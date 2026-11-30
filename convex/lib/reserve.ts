@@ -1,4 +1,22 @@
+import { v } from "convex/values";
+
 import type { Doc } from "../_generated/dataModel";
+
+/**
+ * The seller's reserve choice in the Sell wizard, kept apart from the amount
+ * so "Set a reserve" with no amount yet is not read back as "No reserve".
+ * `reservePrice` stays the contract for bidding: 0 means no reserve.
+ */
+export const reserveChoiceValidator = v.union(
+  v.literal("set"),
+  v.literal("none")
+);
+/** "set" or "none". */
+export type ReserveChoice = typeof reserveChoiceValidator.type;
+
+/** Shown when a lot says "Set a reserve" but has no amount. */
+export const RESERVE_AMOUNT_REQUIRED =
+  "Enter the reserve, or choose No reserve.";
 
 /** Reserve state of a lot as shown to buyers; the reserve amount is never sent. */
 export type ReserveStateValue = "none" | "applies" | "met" | "not_met";

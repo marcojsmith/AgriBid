@@ -163,7 +163,7 @@ function registerRoute(page: ReactElement): ReactElement {
  * - "/sellers/:slug" → SellerPage (public seller page, addressed by name slug)
  * - "/profile/:userId", "/sellers/:userId/listings", "/sellers/:userId/listings/sold"
  *   → SellerRedirect (replace-redirects to "/sellers/:slug"; no user id stays in a public URL)
- * - "/sell" → Sell
+ * - "/sell" → Sell (protected; drafts save to the server as you go)
  * - "/faq" → FAQ
  * - "/terms", "/privacy", "/paia" → LegalPage (published admin-edited markdown)
  * - "/auctions" → AuctionGallery (public gallery of past/present auctions)
@@ -223,7 +223,14 @@ function App() {
               path="/sellers/:userId/listings/sold"
               element={withBoundary(<SellerRedirect />)}
             />
-            <Route path="/sell" element={withBoundary(<Sell />)} />
+            <Route
+              path="/sell"
+              element={withBoundary(
+                <RoleProtectedRoute allowedRole="any">
+                  <Sell />
+                </RoleProtectedRoute>
+              )}
+            />
             <Route path="/faq" element={<FAQ />} />
             <Route path="/terms" element={<LegalPage slug="terms" />} />
             <Route path="/privacy" element={<LegalPage slug="privacy" />} />

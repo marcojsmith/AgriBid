@@ -12,6 +12,7 @@ import {
   sellerResponseTimeValidator,
 } from "./lib/provinces";
 import { profileFlagReasonValidator } from "./lib/reportReasons";
+import { reserveChoiceValidator } from "./lib/reserve";
 
 export default defineSchema({
   // AgriBid Tables
@@ -78,6 +79,8 @@ export default defineSchema({
     location: v.string(),
     categoryId: v.optional(v.id("equipmentCategories")),
     reservePrice: v.number(),
+    /** Sell wizard: "Set a reserve" or "No reserve" (absent on older lots). */
+    reserveChoice: v.optional(reserveChoiceValidator),
     startingPrice: v.number(),
     currentPrice: v.number(),
     minIncrement: v.number(),

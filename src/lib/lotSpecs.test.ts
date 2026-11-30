@@ -5,9 +5,7 @@ import {
   getLotSpecsError,
   parseDrive,
   parseOptionalNumber,
-  parsePhotoAngle,
   parseSellerType,
-  pickImageAngles,
 } from "./lotSpecs";
 
 describe("lotSpecs helpers", () => {
@@ -16,8 +14,6 @@ describe("lotSpecs helpers", () => {
     expect(parseDrive("")).toBeUndefined();
     expect(parseSellerType("dealer")).toBe("dealer");
     expect(parseSellerType("nope")).toBeUndefined();
-    expect(parsePhotoAngle("hour_meter")).toBe("hour_meter");
-    expect(parsePhotoAngle("")).toBeUndefined();
   });
 
   it("parses optional numbers", () => {
@@ -93,19 +89,6 @@ describe("lotSpecs helpers", () => {
         rearTyrePct: 60,
         serialNumber: "SN9",
       });
-    });
-  });
-
-  describe("pickImageAngles", () => {
-    it("returns undefined without angles or matches", () => {
-      expect(pickImageAngles(undefined, ["a"])).toBeUndefined();
-      expect(pickImageAngles({ gone: "front" }, ["a"])).toBeUndefined();
-    });
-
-    it("keeps only angles whose image is still present", () => {
-      expect(pickImageAngles({ a: "front", gone: "rear" }, ["a", "b"])).toEqual(
-        { a: "front" }
-      );
     });
   });
 });

@@ -372,23 +372,23 @@ describe("PlatformSettingsCards", () => {
 
   it("saves the minimum photos and validates the range", async () => {
     render(<PlatformSettingsCards />);
-    fill("Minimum photos", "11");
+    fill("Minimum photos", "9");
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Minimum photos must be a whole number between 1 and 10."
+      "Minimum photos must be a whole number between 1 and 8."
     );
-    fill("Minimum photos", "10");
+    fill("Minimum photos", "7");
     fireEvent.click(
       screen.getByRole("button", { name: "Save minimum photos" })
     );
     await waitFor(() => {
-      expect(mutations["ps:photos"]).toHaveBeenCalledWith({ count: 10 });
+      expect(mutations["ps:photos"]).toHaveBeenCalledWith({ count: 7 });
     });
   });
 
   it("shows the server error when saving fails", async () => {
     mutations["ps:photos"].mockRejectedValue(new Error("Not authorized"));
     render(<PlatformSettingsCards />);
-    fill("Minimum photos", "10");
+    fill("Minimum photos", "7");
     fireEvent.click(
       screen.getByRole("button", { name: "Save minimum photos" })
     );
@@ -406,7 +406,7 @@ describe("PlatformSettingsCards", () => {
       })
     );
     render(<PlatformSettingsCards />);
-    fill("Minimum photos", "10");
+    fill("Minimum photos", "7");
     const form = getForm("Minimum photos");
     fireEvent.submit(form);
     fireEvent.submit(form);

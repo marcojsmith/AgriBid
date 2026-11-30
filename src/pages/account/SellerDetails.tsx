@@ -5,6 +5,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { Helmet } from "react-helmet-async";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 
@@ -17,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { safeCallbackPath } from "@/lib/registrationCopy";
 import { buildTitle } from "@/lib/seo";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -46,6 +48,8 @@ interface FormProps {
     bioStatus?: string;
     bioRejectionReason?: string;
   } | null;
+  /** Where to go after saving (the Sell wizard), if anywhere. */
+  returnTo: string | null;
 }
 
 /**
@@ -95,9 +99,11 @@ function Field({
  * @param props.profile - Saved seller fields
  * @param props.collectionAddress - Saved collection address
  * @param props.bio - Saved About text and its review state
+ * @param props.returnTo - Where to go after saving
  * @returns The form
  */
-function SellerForm({ profile, collectionAddress, bio }: FormProps) {
+function SellerForm({ profile, collectionAddress, bio, returnTo }: FormProps) {
+  const navigate = useNavigate();
   const updateProfile = useMutation(api.users.updateMyProfile);
   const updateAddress = useMutation(api.lotPayments.updateMyCollectionAddress);
   const startBio = bio?.bioPending ?? bio?.bio ?? "";
@@ -174,6 +180,7 @@ function SellerForm({ profile, collectionAddress, bio }: FormProps) {
           ? "Saved. Your About text is waiting for approval."
           : "Seller details saved."
       );
+      if (returnTo) void navigate(returnTo);
     } catch (err) {
       setError(getErrorMessage(err, "Couldn't save your details."));
     } finally {
@@ -299,7 +306,7 @@ function SellerForm({ profile, collectionAddress, bio }: FormProps) {
         {rejected ? (
           <Banner kind="warn" className="mb-2">
             Not approved
-            {bio?.bioRejectionReason ? `: ${bio.bioRejectionReason}` : "."}
+            {bio.bioRejectionReason ? `: ${bio.bioRejectionReason}` : "."}
           </Banner>
         ) : null}
         <Textarea
@@ -336,18 +343,24 @@ function SellerForm({ profile, collectionAddress, bio }: FormProps) {
 /**
  * Seller details: the fields that describe the seller (business name, town,
  * VAT, seller type), the private collection address and the moderated About
- * text.
+ * text. Opened from the Sell wizard with `?callbackUrl=`, it goes straight
+ * back there after saving.
  *
  * @returns The page
  */
 export default function SellerDetails() {
+  const [params] = useSearchParams();
+  const returnTo = safeCallbackPath(params.get("callbackUrl"));
   const userData = useUserProfile();
   const address = useQuery(api.lotPayments.getMyCollectionAddress);
   const bio = useQuery(api.users.getMyBio);
   const profile = userData?.profile;
 
   return (
-    <SubPage title="Seller details">
+    <SubPage
+      title="Seller details"
+      {...(returnTo && { backTo: returnTo, backLabel: "Back to your listing" })}
+    >
       <Helmet>
         <title>{buildTitle("Seller details")}</title>
         <meta name="robots" content="noindex" />
@@ -367,6 +380,7 @@ export default function SellerDetails() {
           profile={profile ?? {}}
           collectionAddress={address ?? ""}
           bio={bio}
+          returnTo={returnTo}
         />
       )}
     </SubPage>

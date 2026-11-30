@@ -16,7 +16,7 @@ import {
   afterEach,
   type Mock,
 } from "vitest";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, MemoryRouter } from "react-router-dom";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
 
@@ -41,6 +41,9 @@ const { mockApi } = vi.hoisted(() => ({
           deleteDraft: { name: "auctions/mutations/delete:deleteDraft" },
         },
       },
+    },
+    sell: {
+      getSellSettings: { name: "sell:getSellSettings" },
     },
     lots: {
       mutations: {
@@ -215,28 +218,8 @@ describe("MyListings Page", () => {
   const mockDeleteDraft = vi.fn();
   const mockWithdraw = vi.fn();
 
-  // Mock localStorage
-  let store: Record<string, string> = {};
-  const localStorageMock = {
-    getItem: vi.fn(
-      (key: string) => (Reflect.get(store, key) as string | undefined) ?? null
-    ),
-    setItem: vi.fn((key: string, value: string) => {
-      store = { ...store, [key]: value };
-    }),
-    removeItem: vi.fn((key: string) => {
-      store = Object.fromEntries(
-        Object.entries(store).filter(([k]) => k !== key)
-      );
-    }),
-    clear: vi.fn(() => {
-      store = {};
-    }),
-  };
-
   beforeEach(() => {
     vi.clearAllMocks();
-    store = {}; // Reset store
 
     // Default mocks with matching for full API paths
     (useQuery as Mock).mockImplementation((apiPath) => {
@@ -258,11 +241,6 @@ describe("MyListings Page", () => {
       if (apiPath === mockApi.lots.mutations.lifecycle.withdrawLot)
         return mockWithdraw;
       return vi.fn();
-    });
-
-    Object.defineProperty(window, "localStorage", {
-      value: localStorageMock,
-      writable: true,
     });
   });
 
@@ -414,49 +392,6 @@ describe("MyListings Page", () => {
     expect(screen.queryByText("Pending Baler")).not.toBeInTheDocument();
   });
 
-  it("submits a draft for review", async () => {
-    mockSubmitForReview.mockResolvedValueOnce({});
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /submit/i,
-    });
-
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    expect(mockSubmitForReview).toHaveBeenCalledWith({ lotId: "listing1" });
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Listing submitted for review!"
-      );
-    });
-  });
-
-  it("handles submission error", async () => {
-    mockSubmitForReview.mockRejectedValueOnce(new Error("Submission failed"));
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /submit/i,
-    });
-
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Submission failed");
-    });
-  });
-
   it("deletes a draft", async () => {
     mockDeleteDraft.mockResolvedValueOnce({});
     renderMyListings();
@@ -488,30 +423,42 @@ describe("MyListings Page", () => {
     });
   });
 
-  it("saves to localStorage and navigates on edit", () => {
+  it("P2-9. sends a draft through the Sell wizard's Review step", () => {
     renderMyListings();
-
     const draftCard = screen
       .getByText("Draft Tractor")
       .closest("div[class*='group']");
-    const editBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /edit/i,
-    });
-
-    act(() => {
-      fireEvent.click(editBtn);
-    });
-
-    expect(() => {
-      localStorage.setItem("agribid_listing_draft", "{}");
-    }).not.toThrow();
-    expect(() => {
-      localStorage.setItem("agribid_listing_step", "0");
-    }).not.toThrow();
-    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1");
+    fireEvent.click(
+      within(draftCard as HTMLElement).getByRole("button", { name: /submit/i })
+    );
+    // Review handles the seller-details gate and every refusal.
+    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1&step=4");
+    expect(mockSubmitForReview).not.toHaveBeenCalled();
   });
 
-  it("never saves the row's display images as the draft's photos", () => {
+  it("P2-9. offers Edit and send again only when the lot can be sent again", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        {
+          ...mockListings[0],
+          _id: "listing8",
+          title: "Old Rejected Tractor",
+          status: "rejected",
+          rejectionReason: "Sold elsewhere.",
+          canResubmit: false,
+        },
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderMyListings();
+    expect(screen.getByText("Sold elsewhere.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Edit and send again/ })
+    ).toBeNull();
+  });
+
+  it("opens a draft in the Sell wizard on edit", () => {
     renderMyListings();
     const draftCard = screen
       .getByText("Draft Tractor")
@@ -519,13 +466,77 @@ describe("MyListings Page", () => {
     fireEvent.click(
       within(draftCard as HTMLElement).getByRole("button", { name: /edit/i })
     );
-    const saved = (localStorageMock.setItem as Mock).mock.calls.find(
-      ([key]) => key === "agribid_listing_draft"
-    );
-    expect(JSON.parse(String(saved?.[1]))).toMatchObject({
-      lotId: "listing1",
-      images: { additional: [] },
+    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1");
+  });
+
+  it("shows a not-approved lot's reason with Edit and send again", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        {
+          ...mockListings[0],
+          _id: "listing9",
+          title: "Rejected Tractor",
+          status: "rejected",
+          rejectionReason: "Add a clear photo of the hour meter.",
+          canResubmit: true,
+        },
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
     });
+    renderMyListings();
+    expect(screen.getByText("Not approved:")).toBeInTheDocument();
+    expect(
+      screen.getByText("Add a clear photo of the hour meter.")
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Edit and send again/ })
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing9");
+  });
+
+  it("confirms a lot was sent for approval, with the approval time", () => {
+    (useQuery as Mock).mockImplementation((apiPath) => {
+      if (apiPath === mockApi.auctions.getMyListingsStats)
+        return mockListingStats;
+      if (apiPath === mockApi.sell.getSellSettings)
+        return { approvalBusinessDays: 2 };
+      return null;
+    });
+    render(
+      <MemoryRouter
+        initialEntries={[
+          { pathname: "/dashboard/listings", state: { sentForApproval: true } },
+        ]}
+      >
+        <MyListings />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Sent for approval");
+    expect(
+      screen.getByText(
+        "We check it within 2 business days and tell you here. Then we add it to the next sale."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("shows no sent note on a normal visit, and a short one while settings load", () => {
+    renderMyListings();
+    expect(screen.queryByText("Sent for approval")).toBeNull();
+    render(
+      <MemoryRouter
+        initialEntries={[
+          { pathname: "/dashboard/listings", state: { sentForApproval: true } },
+        ]}
+      >
+        <MyListings />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByText(
+        "We check it and tell you here. Then we add it to the next sale."
+      )
+    ).toBeInTheDocument();
   });
 
   describe("a lot waiting for approval", () => {
@@ -588,13 +599,7 @@ describe("MyListings Page", () => {
       fireEvent.click(createBtn);
     });
 
-    expect(localStorageMock.removeItem).toHaveBeenCalledWith(
-      "agribid_listing_draft"
-    );
-    expect(localStorageMock.removeItem).toHaveBeenCalledWith(
-      "agribid_listing_step"
-    );
-    expect(mockNavigate).toHaveBeenCalledWith("/sell");
+    expect(mockNavigate).toHaveBeenCalledWith("/sell?new=1");
   });
 
   it("handles delete draft error", async () => {
@@ -623,52 +628,6 @@ describe("MyListings Page", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Delete failed");
     });
-  });
-
-  it("handles localStorage error when editing", async () => {
-    vi.spyOn(window.localStorage, "setItem").mockImplementationOnce(() => {
-      throw new Error("Storage full");
-    });
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const editBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /edit/i,
-    });
-
-    act(() => {
-      fireEvent.click(editBtn);
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.stringContaining("Could not save draft data")
-      );
-    });
-    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1");
-  });
-
-  it("handles missing categoryId when editing", () => {
-    const listingNoCategory = { ...mockListings[0], categoryId: undefined };
-    (usePaginatedQuery as Mock).mockReturnValue({
-      results: [listingNoCategory],
-      status: "Exhausted",
-      loadMore: vi.fn(),
-    });
-
-    renderMyListings();
-
-    const editBtn = screen.getByRole("button", { name: /edit/i });
-    act(() => {
-      fireEvent.click(editBtn);
-    });
-
-    expect(localStorageMock.setItem).toHaveBeenCalledWith(
-      "agribid_listing_draft",
-      expect.stringContaining('"make":""')
-    );
   });
 
   it("handles image normalization for various image formats", () => {
@@ -767,42 +726,6 @@ describe("MyListings Page", () => {
     expect(screen.getByText(/unknown/i)).toBeInTheDocument();
   });
 
-  it("handles publishing guard when already publishing", () => {
-    mockSubmitForReview.mockImplementation(
-      () =>
-        new Promise(() => {
-          // Mock hangs indefinitely
-        })
-    );
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /Submit/i,
-    });
-
-    fireEvent.click(submitBtn);
-    fireEvent.click(submitBtn); // Second click while publishingId is set
-
-    expect(mockSubmitForReview).toHaveBeenCalledTimes(1);
-  });
-
-  it("handles non-Error objects in submit catch block", async () => {
-    mockSubmitForReview.mockRejectedValueOnce("String error");
-    renderMyListings();
-
-    const submitBtn = screen.getByRole("button", { name: /Submit/i });
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Failed to submit for review");
-    });
-  });
-
   it("handles non-Error objects in delete catch block", async () => {
     mockDeleteDraft.mockRejectedValueOnce({ custom: "object error" });
     renderMyListings();
@@ -828,25 +751,6 @@ describe("MyListings Page", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to delete draft");
     });
-  });
-
-  it("handles localStorage clear error when creating listing", () => {
-    vi.spyOn(window.localStorage, "removeItem").mockImplementationOnce(() => {
-      throw new Error("Clear failed");
-    });
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => {
-      // no-op
-    });
-
-    renderMyListings();
-    fireEvent.click(screen.getByText("Create Listing"));
-
-    expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to clear localStorage"),
-      expect.any(Error)
-    );
-    expect(mockNavigate).toHaveBeenCalledWith("/sell");
-    spy.mockRestore();
   });
 
   it("handles null listingStats in getStatusCount", () => {

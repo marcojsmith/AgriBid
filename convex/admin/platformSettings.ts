@@ -154,7 +154,7 @@ async function readText(ctx: QueryCtx, key: string): Promise<string | null> {
  * Minimum number of photos a lot needs before it can be submitted.
  *
  * @param ctx - Query context
- * @returns The configured minimum (1 to `MAX_MIN_PHOTOS_PER_LOT`, i.e. 10), default 8
+ * @returns The configured minimum (1 to `MAX_MIN_PHOTOS_PER_LOT`, i.e. 8), default 8
  */
 export async function getMinPhotosPerLot(ctx: QueryCtx): Promise<number> {
   return await readNumber(
@@ -759,8 +759,8 @@ export const updateWatchAlerts = mutation({
 });
 
 /**
- * Admin-only: set the minimum number of photos per lot (1-10: the four angle
- * slots plus the maximum additional images).
+ * Admin-only: set the minimum number of photos per lot (1-8: at most the
+ * eight required shots, the wizard's photo slots).
  */
 export const updateMinPhotos = mutation({
   args: { count: v.number() },
@@ -780,7 +780,7 @@ export const updateMinPhotos = mutation({
         {
           key: KEYS.minPhotosPerLot,
           value: args.count,
-          description: "Minimum photos required per lot (1-10)",
+          description: "Minimum photos required per lot (1-8)",
         },
       ],
       "min-photos"

@@ -271,7 +271,7 @@ export const adminAction = internalMutation({
   (`src/lib/utils.ts`) before use: it must be a same-origin relative path starting with
   a single `/` (rejects `//host`, `https://host`, etc.). Anything invalid falls back to
   `/`.
-- Implemented in `src/pages/Login.tsx` and `src/hooks/useAuthRedirect.ts`.
+- Implemented in `src/pages/Login.tsx` (and `safeCallbackPath` in `src/lib/registrationCopy.ts` for in-app return paths such as Account → Seller details).
 
 ### Password Requirements
 

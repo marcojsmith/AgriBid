@@ -13,6 +13,7 @@ import { notifyUser } from "../../lib/notify";
 import { ensureSellerSlug } from "../../lib/sellerSlugs";
 import { logActivity } from "../../userActivity";
 import { MAX_REJECTION_REASON_LENGTH } from "../../constants";
+import { RESERVE_AMOUNT_REQUIRED } from "../../lib/reserve";
 import {
   adjustLotStatusCounters,
   assertLotOwnership,
@@ -41,7 +42,8 @@ const SUBMITTABLE_STATUSES: readonly Doc<"lots">["status"][] = [
  * 1. seller type and VAT set in Account (typed `SELLER_DETAILS_REQUIRED` error);
  * 2. machine type, make, model, year (not in the future) and hours;
  * 3. title (built from make and model when blank), opening bid above zero,
- *    reserve 0 ("No reserve") or at least the opening bid;
+ *    reserve 0 ("No reserve") or at least the opening bid, and an amount when
+ *    the seller chose "Set a reserve";
  * 4. the admin photo minimum, then the eight required angle photos;
  * 5. a collection address: the lot's own, else (lots saved by the old wizard)
  *    a snapshot of the Account address with the lot's town and province.
@@ -76,6 +78,10 @@ export async function sendLotForApproval(
   }
   const title = lot.title.trim() || buildLotTitle(lot.make, lot.model);
   validateLotBeforeSubmit({ ...lot, title });
+  // "Set a reserve" with no amount is unfinished, not "No reserve".
+  if (lot.reserveChoice === "set" && lot.reservePrice <= 0) {
+    throw new ConvexError(RESERVE_AMOUNT_REQUIRED);
+  }
   // Only our uploads count (legacy URL refs are kept but never count).
   // Count first ("add 5 more"), then which of the eight angles are missing.
   const photos = await uploadedImageRefs(ctx, lot.images);

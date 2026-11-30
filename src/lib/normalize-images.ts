@@ -1,4 +1,11 @@
-import type { ListingImages } from "@/components/listing-wizard/types";
+/** A lot's photos by named slot, plus the extra photos. */
+export interface ListingImages {
+  front?: string;
+  engine?: string;
+  cabin?: string;
+  rear?: string;
+  additional: string[];
+}
 
 /**
  * Normalizes ListingImages by ensuring the additional array is present,

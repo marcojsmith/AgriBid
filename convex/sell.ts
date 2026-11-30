@@ -39,9 +39,11 @@ import {
 } from "./lib/lotSpecs";
 import { provinceValidator } from "./lib/provinces";
 import { publicNameForProfile } from "./lib/sellerSlugs";
+import { reserveChoiceValidator } from "./lib/reserve";
 import {
   isReopenableRejectedLot,
   missingSellerDetails,
+  uploadedImageRefs,
 } from "./lots/mutations/helpers";
 
 /** How many of the seller's most recent lots the address list reads. */
@@ -257,8 +259,10 @@ const SellDraftValidator = v.object({
   province: v.union(provinceValidator, v.null()),
   /** Opening bid; 0 = not set yet. */
   startingPrice: v.number(),
-  /** 0 = no reserve. */
+  /** 0 = no reserve (or "Set a reserve" with no amount yet: see reserveChoice). */
   reservePrice: v.number(),
+  /** The seller's reserve choice; null on lots saved before it existed. */
+  reserveChoice: v.union(reserveChoiceValidator, v.null()),
   conditionChecklist: v.union(
     v.object({
       engine: v.boolean(),
@@ -292,6 +296,11 @@ const SellDraftValidator = v.object({
       ref: v.string(),
       url: v.union(v.string(), v.null()),
       angle: v.union(photoAngleValidator, v.null()),
+      /**
+       * True for our uploads. Only these count on submit; a legacy URL-only
+       * photo must be uploaded again.
+       */
+      uploaded: v.boolean(),
     })
   ),
   photoCount: v.number(),
@@ -356,6 +365,7 @@ async function toSellDraft(
   const angles = lot.imageAngles ?? {};
   const angleOf = new Map<string, string>(Object.entries(angles));
   const refs = [...new Set(collectImageRefs(images))];
+  const uploaded = new Set(await uploadedImageRefs(ctx, images));
   const photos = await Promise.all(
     refs.map(async (ref) => {
       const angle = angleOf.get(ref);
@@ -363,6 +373,7 @@ async function toSellDraft(
         ref,
         url: (await resolveUrlCached(ctx.storage, ref)) ?? null,
         angle: isPhotoAngle(angle) ? angle : null,
+        uploaded: uploaded.has(ref),
       };
     })
   );
@@ -383,6 +394,7 @@ async function toSellDraft(
     province: lot.province ?? null,
     startingPrice: lot.startingPrice,
     reservePrice: lot.reservePrice,
+    reserveChoice: lot.reserveChoice ?? null,
     conditionChecklist: lot.conditionChecklist ?? null,
     powerKw: lot.powerKw ?? null,
     drive: lot.drive ?? null,

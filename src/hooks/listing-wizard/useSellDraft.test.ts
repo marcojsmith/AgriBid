@@ -1,0 +1,204 @@
+import { act, renderHook } from "@testing-library/react";
+import { api } from "convex/_generated/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mutationMock, resetConvexState } from "@/pages/register/testing";
+import type { SellDraft } from "@/lib/sellForm";
+
+import { useSellDraft } from "./useSellDraft";
+
+vi.mock("convex/react", async () => {
+  const t = await import("@/pages/register/testing");
+  return { useQuery: t.mockUseQuery, useMutation: t.mockUseMutation };
+});
+
+const saveDraftRef = api.auctions.mutations.create.saveDraft;
+
+/**
+ * A saved draft.
+ *
+ * @returns The draft
+ */
+function savedDraft(): SellDraft {
+  return {
+    lotId: "lot1" as SellDraft["lotId"],
+    status: "draft",
+    title: "Case JX45T",
+    categoryId: null,
+    make: "Case",
+    model: "JX45T",
+    year: 2012,
+    operatingHours: 3000,
+    location: "",
+    province: null,
+    startingPrice: 0,
+    reservePrice: 0,
+    reserveChoice: null,
+    conditionChecklist: null,
+    powerKw: null,
+    drive: null,
+    transmission: null,
+    frontTyrePct: null,
+    rearTyrePct: null,
+    serialNumber: null,
+    coldStartVideo: null,
+    coldStartVideoUrl: null,
+    images: { additional: [] },
+    imageAngles: {},
+    photos: [],
+    photoCount: 0,
+    collectionAddress: null,
+    rejectionReason: null,
+    rejectedAt: null,
+    updatedAt: 1000,
+  };
+}
+
+beforeEach(() => {
+  resetConvexState();
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("useSellDraft", () => {
+  it("creates the lot on the first change, once, and saves later changes to it", async () => {
+    let finish: (id: string) => void = () => undefined;
+    const save = mutationMock(saveDraftRef);
+    save.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    save.mockResolvedValue("new1");
+    const onCreated = vi.fn();
+    const { result } = renderHook(() =>
+      useSellDraft({ initial: null, onCreated })
+    );
+    expect(result.current.saveState).toBe("idle");
+
+    act(() => {
+      result.current.update({ make: "Case" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(result.current.saveState).toBe("saving");
+    // A change while the first save runs waits for it.
+    act(() => {
+      result.current.update((f) => ({ ...f, model: "JX45T" }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]?.[0]).not.toHaveProperty("lotId");
+
+    await act(async () => {
+      finish("new1");
+      await vi.runAllTimersAsync();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+      lotId: "new1",
+      model: "JX45T",
+    });
+    expect(onCreated).toHaveBeenCalledTimes(1);
+    expect(onCreated).toHaveBeenCalledWith("new1");
+    expect(result.current.lotId).toBe("new1");
+    expect(result.current.saveState).toBe("saved");
+    expect(result.current.savedAt).not.toBeNull();
+  });
+
+  it("resumes a draft and flushes only when something changed", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockResolvedValue("lot1");
+    const { result } = renderHook(() =>
+      useSellDraft({ initial: savedDraft() })
+    );
+    expect(result.current.form.make).toBe("Case");
+    expect(result.current.savedAt).toBe(1000);
+    await act(async () => {
+      await expect(result.current.flush()).resolves.toBe("lot1");
+    });
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.update({ hours: "3100" });
+    });
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ lotId: "lot1", operatingHours: 3100 })
+    );
+  });
+
+  it("shows a failed save and tries again on the next flush", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockRejectedValueOnce(new Error("offline"));
+    save.mockResolvedValue("lot1");
+    const { result } = renderHook(() =>
+      useSellDraft({ initial: savedDraft() })
+    );
+    act(() => {
+      result.current.update({ make: "Case IH" });
+    });
+    await act(async () => {
+      await expect(result.current.flush()).rejects.toThrow("offline");
+    });
+    expect(result.current.saveState).toBe("error");
+    expect(result.current.saveError).toBe("offline");
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(result.current.saveState).toBe("saved");
+    expect(result.current.saveError).toBeNull();
+  });
+
+  it("saves unsaved changes when it unmounts", () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockResolvedValue("lot1");
+    const { result, unmount } = renderHook(() =>
+      useSellDraft({ initial: savedDraft() })
+    );
+    act(() => {
+      result.current.update({ make: "Case IH" });
+    });
+    unmount();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useSellDraft, PR #453 round 2", () => {
+  it("P2-5. never reports the new lot once the wizard has closed", async () => {
+    let finish: (id: string) => void = () => undefined;
+    mutationMock(saveDraftRef).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const onCreated = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useSellDraft({ initial: null, onCreated })
+    );
+    act(() => {
+      result.current.update({ make: "Case" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    // The seller leaves while the first save is still running.
+    unmount();
+    await act(async () => {
+      finish("late1");
+      await Promise.resolve();
+    });
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+});

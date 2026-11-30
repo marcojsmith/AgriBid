@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,10 @@ interface TextFieldProps {
   error?: string;
   /** A boxed segment on the left of the input, e.g. "+27", with a divider. */
   prefix?: ReactNode;
+  /** A muted unit on the right of the input, e.g. "hrs" or "kW". */
+  suffix?: string;
+  /** Marks the field "optional" next to its label. */
+  optional?: boolean;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   autoComplete?: string;
   maxLength?: number;
@@ -20,9 +25,10 @@ interface TextFieldProps {
 }
 
 /**
- * A labelled text input for the registration forms: 15px/600 label, a 52px
- * `rounded-md` input with a `border` token border, an optional prefix segment,
- * and a 14px muted hint or a destructive error (`role="alert"`,
+ * A labelled text input for the registration and Sell forms: 15px/600 label
+ * (with a muted "optional" tag), a 52px `rounded-md` input with a `border`
+ * token border, an optional prefix segment and unit suffix, and a 14px muted
+ * hint or a destructive error with a warning icon (`role="alert"`,
  * `aria-invalid`, `aria-describedby`).
  *
  * @param props - Component props
@@ -33,6 +39,8 @@ interface TextFieldProps {
  * @param props.hint - Muted help text
  * @param props.error - Error text; replaces the hint
  * @param props.prefix - A segment shown before the input
+ * @param props.suffix - A unit shown after the input
+ * @param props.optional - Shows "optional" after the label
  * @param props.inputMode - The virtual keyboard to show
  * @param props.autoComplete - The autocomplete token
  * @param props.maxLength - Maximum characters
@@ -47,6 +55,8 @@ export function TextField({
   hint,
   error,
   prefix,
+  suffix,
+  optional,
   inputMode,
   autoComplete,
   maxLength,
@@ -57,11 +67,19 @@ export function TextField({
     <div data-slot="text-field" className={cn("mb-3.5", className)}>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold">
         {label}
+        {optional ? (
+          <>
+            {" "}
+            <span className="text-[13px] font-normal text-muted-foreground">
+              optional
+            </span>
+          </>
+        ) : null}
       </label>
       <div
         className={cn(
           "flex h-[52px] items-center gap-2 rounded-md border bg-card px-3.5 focus-within:ring-2 focus-within:ring-ring",
-          error ? "border-destructive" : "border-foreground"
+          error ? "border-2 border-destructive" : "border-foreground"
         )}
       >
         {prefix ? (
@@ -83,19 +101,35 @@ export function TextField({
           maxLength={maxLength}
           aria-invalid={error ? true : undefined}
           aria-describedby={
-            [prefix ? `${id}-prefix` : null, helpId]
+            [
+              prefix ? `${id}-prefix` : null,
+              suffix ? `${id}-suffix` : null,
+              helpId,
+            ]
               .filter(Boolean)
               .join(" ") || undefined
           }
           className="num h-full min-w-0 flex-1 border-0 bg-transparent text-[17px] font-medium text-foreground outline-none"
         />
+        {suffix ? (
+          <span
+            id={`${id}-suffix`}
+            className="text-[15px] text-muted-foreground"
+          >
+            {suffix}
+          </span>
+        ) : null}
       </div>
       {error ? (
         <p
           id={helpId}
           role="alert"
-          className="mt-1 text-sm font-medium text-destructive"
+          className="mt-1 flex items-start gap-1.5 text-sm font-semibold text-destructive"
         >
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 size-[15px] shrink-0"
+          />
           {error}
         </p>
       ) : hint ? (

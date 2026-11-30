@@ -1,6 +1,6 @@
 // app/src/pages/dashboard/MyListings.tsx
 import { useState, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
 import {
   Plus,
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
+import { Banner } from "@/components/ds/Banner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -39,11 +40,9 @@ import { ConsiderationActions } from "@/components/lot/ConsiderationActions";
 import { formatSastDate } from "@/lib/dates";
 import { formatCurrency } from "@/lib/currency";
 import { normalizeListingImages } from "@/lib/normalize-images";
-import type { ListingFormData } from "@/components/listing-wizard/types";
 import {
   DASHBOARD_PAGINATION_INITIAL_ITEMS,
   DASHBOARD_PAGINATION_LOAD_MORE_ITEMS,
-  DEFAULT_AUCTION_DURATION_DAYS,
 } from "@/lib/constants";
 
 type StatusFilter =
@@ -80,9 +79,17 @@ function effectiveLotEndTime(lot: {
  */
 export default function MyListings() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Set by the Sell wizard after "Send for approval".
+  const sentForApproval =
+    (location.state as { sentForApproval?: boolean } | null)
+      ?.sentForApproval === true;
+  const sellSettings = useQuery(
+    api.sell.getSellSettings,
+    sentForApproval ? {} : "skip"
+  );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [deletingId, setDeletingId] = useState<Id<"lots"> | null>(null);
-  const [publishingId, setPublishingId] = useState<Id<"lots"> | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<Id<"lots"> | null>(null);
 
   const {
@@ -95,9 +102,6 @@ export default function MyListings() {
     { initialNumItems: DASHBOARD_PAGINATION_INITIAL_ITEMS }
   );
 
-  const submitForReview = useMutation(
-    api.lots.mutations.lifecycle.submitLotForReview
-  );
   const deleteDraft = useMutation(api.auctions.mutations.delete.deleteDraft);
   const withdrawLot = useMutation(api.lots.mutations.lifecycle.withdrawLot);
   const listingStats = useQuery(api.auctions.getMyListingsStats);
@@ -114,21 +118,6 @@ export default function MyListings() {
     }
     return listings.filter((listing) => listing.status === statusFilter);
   }, [listings, statusFilter]);
-
-  const handleSubmitForReview = async (lotId: Id<"lots">) => {
-    if (publishingId) return;
-    setPublishingId(lotId);
-    try {
-      await submitForReview({ lotId });
-      toast.success("Listing submitted for review!");
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to submit for review"
-      );
-    } finally {
-      setPublishingId(null);
-    }
-  };
 
   const handleDeleteDraft = async (lotId: Id<"lots">) => {
     setDeletingId(lotId);
@@ -159,45 +148,24 @@ export default function MyListings() {
     }
   };
 
-  const handleEdit = (auction: (typeof listings)[0]) => {
-    // Save to local storage and redirect to /sell?edit=ID
-    const draftData: ListingFormData = {
-      lotId: auction._id,
-      year: auction.year,
-      categoryId: auction.categoryId ?? "",
-      // If we don't have a categoryId, we can't trust the make/model hierarchy
-      make: auction.categoryId ? auction.make : "",
-      model: auction.categoryId ? auction.model : "",
-      location: auction.location,
-      description: auction.description ?? "",
-      operatingHours: auction.operatingHours,
-      title: auction.title,
-      conditionChecklist: {
-        engine: auction.conditionChecklist?.engine ?? null,
-        hydraulics: auction.conditionChecklist?.hydraulics ?? null,
-        tires: auction.conditionChecklist?.tires ?? null,
-        serviceHistory: auction.conditionChecklist?.serviceHistory ?? null,
-        notes: auction.conditionChecklist?.notes ?? "",
-      },
-      // The row's images are display URLs with extras cut off, so they must
-      // never be saved back. The wizard loads the lot's own photo refs
-      // (sell.getMyDraft) and keeps the lot's photos until they arrive.
-      images: { additional: [] },
-      startingPrice: auction.startingPrice,
-      reservePrice: auction.reservePrice,
-      durationDays: auction.durationDays ?? DEFAULT_AUCTION_DURATION_DAYS,
-    };
+  /**
+   * Opens a draft or a not-approved lot in the Sell wizard, which loads it
+   * from the server (`sell.getMyDraft`).
+   *
+   * @param lotId - The lot
+   */
+  const handleEdit = (lotId: Id<"lots">) => {
+    void navigate(`/sell?edit=${lotId}`);
+  };
 
-    try {
-      localStorage.setItem("agribid_listing_draft", JSON.stringify(draftData));
-      localStorage.setItem("agribid_listing_step", "0");
-    } catch (e) {
-      console.warn("Failed to save draft to localStorage:", e);
-      toast.error(
-        "Could not save draft data. You may need to re-enter some fields."
-      );
-    }
-    void navigate(`/sell?edit=${auction._id}`);
+  /**
+   * Sends a draft from the Sell wizard's Review step, which shows the
+   * seller-details gate and opens the step that fixes any refusal.
+   *
+   * @param lotId - The lot
+   */
+  const handleSubmit = (lotId: Id<"lots">) => {
+    void navigate(`/sell?edit=${lotId}&step=4`);
   };
 
   const getStatusCount = (s: StatusFilter) => {
@@ -242,7 +210,7 @@ export default function MyListings() {
 
   return (
     <div className="space-y-8 pb-12">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
             <LayoutDashboard className="h-6 w-6 text-primary" />
@@ -255,20 +223,24 @@ export default function MyListings() {
           size="lg"
           className="rounded-md font-bold shadow-lg shadow-primary/20"
           onClick={() => {
-            try {
-              localStorage.removeItem("agribid_listing_draft");
-              localStorage.removeItem("agribid_listing_step");
-            } catch (e) {
-              console.warn("Failed to clear localStorage:", e);
-            } finally {
-              void navigate("/sell");
-            }
+            void navigate("/sell?new=1");
           }}
         >
           <Plus className="h-4 w-4 mr-2" />
           Create Listing
         </Button>
       </div>
+
+      {sentForApproval ? (
+        <div className="space-y-2">
+          <Banner kind="ok">Sent for approval</Banner>
+          <p className="text-[15px] text-muted-foreground">
+            {sellSettings
+              ? `We check it within ${String(sellSettings.approvalBusinessDays)} business days and tell you here. Then we add it to the next sale.`
+              : "We check it and tell you here. Then we add it to the next sale."}
+          </p>
+        </div>
+      ) : null}
 
       <Tabs
         value={statusFilter}
@@ -385,6 +357,12 @@ export default function MyListings() {
                     </span>
                   )}
                 </div>
+                {auction.status === "rejected" && auction.rejectionReason ? (
+                  <p className="text-sm">
+                    <span className="font-semibold">Not approved: </span>
+                    {auction.rejectionReason}
+                  </p>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap md:flex-nowrap gap-2 w-full md:w-auto">
@@ -454,6 +432,20 @@ export default function MyListings() {
                       </Button>
                     )}
 
+                    {auction.status === "rejected" && auction.canResubmit && (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        className="flex-1 md:flex-none font-bold"
+                        onClick={() => {
+                          handleEdit(auction._id);
+                        }}
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit and send again
+                      </Button>
+                    )}
+
                     {auction.status === "draft" && (
                       <>
                         <Button
@@ -461,7 +453,7 @@ export default function MyListings() {
                           size="sm"
                           className="flex-1 md:flex-none font-bold"
                           onClick={() => {
-                            handleEdit(auction);
+                            handleEdit(auction._id);
                           }}
                         >
                           <Edit className="h-4 w-4 mr-2" />
@@ -471,16 +463,11 @@ export default function MyListings() {
                           variant="default"
                           size="sm"
                           className="flex-1 md:flex-none font-bold"
-                          disabled={publishingId === auction._id}
                           onClick={() => {
-                            void handleSubmitForReview(auction._id);
+                            handleSubmit(auction._id);
                           }}
                         >
-                          {publishingId === auction._id ? (
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          ) : (
-                            <Send className="h-4 w-4 mr-2" />
-                          )}
+                          <Send className="h-4 w-4 mr-2" />
                           Submit
                         </Button>
                         <AlertDialog>

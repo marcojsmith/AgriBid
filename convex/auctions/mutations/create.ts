@@ -8,6 +8,8 @@ import {
 } from "../../lib/auth";
 import { normalizeImages } from "../../lib/storage";
 import { provinceValidator, type Province } from "../../lib/provinces";
+import { reserveChoiceValidator, type ReserveChoice } from "../../lib/reserve";
+import { deleteOwnedLotFile } from "../../lib/uploads";
 import { updateCounter } from "../../admin_utils";
 import {
   adjustLotStatusCounters,
@@ -38,11 +40,12 @@ import {
   assertImageAnglesMatchImages,
   assertValidColdStartVideo,
   assertValidLotSpecs,
+  collectImageRefs,
   deleteReplacedColdStartVideo,
   lotSpecEditFields,
   lotSpecFields,
 } from "../../lib/lotSpecs";
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
 /** Optional machine spec fields accepted by lot creation and draft saving. */
@@ -96,6 +99,28 @@ async function addressFields(address: CollectionAddress): Promise<{
     location: clean.town,
     province: clean.province,
   };
+}
+
+/**
+ * Deletes the photos a draft save replaced or removed, in the same
+ * transaction: only files the seller uploaded that are bound to this lot
+ * (legacy, imported and other people's files stay in storage).
+ * @param ctx - Mutation context.
+ * @param lot - The lot before the save.
+ * @param next - The images being saved.
+ */
+async function deleteRemovedPhotos(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  next: Doc<"lots">["images"]
+): Promise<void> {
+  const kept = new Set(collectImageRefs(next));
+  const removed = new Set(
+    collectImageRefs(lot.images).filter((ref) => !kept.has(ref))
+  );
+  for (const ref of removed) {
+    await deleteOwnedLotFile(ctx, lot, ref, "replaced lot photo");
+  }
 }
 
 /**
@@ -387,7 +412,10 @@ export const createLot = mutation({
  * @param args.conditionChecklist.serviceHistory - The service history of the equipment.
  * @param args.conditionChecklist.notes - Additional notes on the condition.
  * @param args.startTime - Legacy scheduling field; accepted but not persisted on the lot.
- * @param args.collectionAddress - Where the machine stands; `null` clears it.
+ * @param args.collectionAddress - Where the machine stands; `null` clears it
+ *   (and the town and province copied from it).
+ * @param args.reserveChoice - "Set a reserve" or "No reserve", kept apart from
+ *   the amount so an unfinished reserve is not read back as no reserve.
  * @returns Promise<Id<"lots">>
  */
 export const saveDraftHandler = async (
@@ -422,6 +450,7 @@ export const saveDraftHandler = async (
     };
     startTime?: number;
     collectionAddress?: CollectionAddress | null;
+    reserveChoice?: ReserveChoice;
   } & LotSpecEditArgs
 ) => {
   // Drafts may be saved before the ID check (owner decision 2026-11-29);
@@ -550,6 +579,12 @@ export const saveDraftHandler = async (
       Object.assign(patchData, address);
     } else if (collectionAddress === null) {
       patchData.collectionAddress = undefined;
+      // The town and province came from the cleared address: clear them too,
+      // so a send never falls back to the Account address with the old town.
+      if (existing.collectionAddress !== undefined) {
+        patchData.location = "";
+        patchData.province = undefined;
+      }
     }
     patchData.updatedAt = now;
     // Editing a not-approved lot reopens it as a draft.
@@ -573,6 +608,9 @@ export const saveDraftHandler = async (
       await adjustLotStatusCounters(ctx, "rejected", "draft");
     }
     await deleteReplacedColdStartVideo(ctx, existing, restArgs.coldStartVideo);
+    if (images !== undefined) {
+      await deleteRemovedPhotos(ctx, existing, images);
+    }
 
     return validLotId;
   }
@@ -605,6 +643,7 @@ export const saveDraftHandler = async (
     startingPrice: args.startingPrice ?? 0,
     // 0 is "No reserve"; never default the reserve to the opening bid.
     reservePrice: args.reservePrice ?? 0,
+    ...(args.reserveChoice && { reserveChoice: args.reserveChoice }),
     images: newImages,
     ...(args.conditionChecklist && {
       conditionChecklist: args.conditionChecklist,
@@ -675,6 +714,8 @@ export const saveDraft = mutation({
     collectionAddress: v.optional(
       v.union(collectionAddressValidator, v.null())
     ),
+    /** "Set a reserve" or "No reserve" (the amount is `reservePrice`). */
+    reserveChoice: v.optional(reserveChoiceValidator),
     ...lotSpecEditFields,
   },
   returns: v.id("lots"),
