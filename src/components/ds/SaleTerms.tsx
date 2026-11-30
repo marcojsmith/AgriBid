@@ -58,7 +58,7 @@ export function SaleTerms({
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
         {rows.map((row) => (
           <div key={row.label}>
-            <dt className="text-[13px] text-muted-foreground">{row.label}</dt>
+            <dt className="text-meta text-muted-foreground">{row.label}</dt>
             <dd>{row.value}</dd>
           </div>
         ))}

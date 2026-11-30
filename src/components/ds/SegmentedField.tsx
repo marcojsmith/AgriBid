@@ -70,7 +70,7 @@ export function SegmentedField<T extends string>({
         {optional ? (
           <>
             {" "}
-            <span className="text-[13px] font-normal text-muted-foreground">
+            <span className="text-meta font-normal text-muted-foreground">
               optional
             </span>
           </>

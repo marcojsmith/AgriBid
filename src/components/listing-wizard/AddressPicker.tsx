@@ -139,7 +139,7 @@ export function AddressPicker({
           onClick={() => {
             setOpen(true);
           }}
-          className="inline-flex min-h-11 items-center text-[15px] font-semibold text-primary underline underline-offset-2"
+          className="inline-flex min-h-11 items-center text-body font-semibold text-primary underline underline-offset-2"
         >
           Change where it stands
         </button>

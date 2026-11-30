@@ -18,6 +18,6 @@ describe("StatusPill", () => {
 
   it("uses the smaller size inside cards", () => {
     render(<StatusPill outcome="sold" size="card" />);
-    expect(screen.getByText("Sold")).toHaveClass("text-[13px]");
+    expect(screen.getByText("Sold")).toHaveClass("text-meta");
   });
 });

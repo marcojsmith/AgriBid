@@ -348,8 +348,8 @@ export default function Home() {
           ) : null}
 
           {mode === "none" && !loading ? (
-            <section className="container mx-auto max-w-[1200px] px-4 py-10">
-              <h1 className="font-display text-[26px] font-semibold">
+            <section className="container mx-auto max-w-page px-4 py-10">
+              <h1 className="font-display text-title font-semibold">
                 No auctions are open right now
               </h1>
               <Button asChild variant="outline" className="mt-4">
@@ -361,7 +361,7 @@ export default function Home() {
           {mode === "multi" ? (
             <section
               aria-label="Lots by auction"
-              className="container mx-auto max-w-[1200px] px-4 py-5 md:py-8"
+              className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
               {liveSales.map((sale) => (
                 <SaleLotGroup
@@ -380,7 +380,7 @@ export default function Home() {
           {gridSaleIds.length > 0 && home && facets ? (
             <section
               aria-label="Lots"
-              className="container mx-auto max-w-[1200px] px-4 py-5 md:py-8"
+              className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
               <HomeFilters
                 total={totalLots}
@@ -437,7 +437,7 @@ export default function Home() {
             <SellerStrip
               href={waHref}
               commissionPct={settings.sellerCosts.commissionPct}
-              className="container mx-auto max-w-[1200px] border"
+              className="container mx-auto max-w-page border"
             />
           ) : null}
 

@@ -116,11 +116,11 @@ export default function Sell() {
 
   if (editId && draft === null) {
     return page(
-      <div className="mx-auto max-w-[760px] py-6">
-        <h1 className="mt-0 mb-2 font-display text-[26px] font-semibold">
+      <div className="mx-auto max-w-main py-6">
+        <h1 className="mt-0 mb-2 font-display text-title font-semibold">
           This listing can&apos;t be edited here
         </h1>
-        <p className="mt-0 mb-4 text-[15px] text-muted-foreground">
+        <p className="mt-0 mb-4 text-body text-muted-foreground">
           A listing waiting for approval must be withdrawn first. Live and sold
           lots can&apos;t be changed.
         </p>

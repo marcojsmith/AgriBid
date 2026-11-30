@@ -57,7 +57,7 @@ export function IconRow({
       data-slot="icon-row"
       className={cn(
         "flex gap-2.5 py-1.5",
-        onDark ? "text-sm text-hero-muted" : "text-[15px]",
+        onDark ? "text-sm text-hero-muted" : "text-body",
         className
       )}
     >

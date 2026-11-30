@@ -134,7 +134,7 @@ export function BeforeYouBid({
       aria-labelledby="before-you-bid"
       className={cn("bg-muted/60 py-8 md:py-10", className)}
     >
-      <div className="mx-auto max-w-[1200px] px-4">
+      <div className="mx-auto max-w-page px-4">
         <h2 id="before-you-bid" className="mb-4 font-display text-2xl">
           Before you bid
         </h2>

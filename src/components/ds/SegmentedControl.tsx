@@ -100,7 +100,7 @@ export function SegmentedControl<T extends string>({
           >
             {option.label}
             {typeof option.count === "number" ? (
-              <span className="num ml-1.5 text-[13px] text-muted-foreground">
+              <span className="num ml-1.5 text-meta text-muted-foreground">
                 {option.count}
               </span>
             ) : null}

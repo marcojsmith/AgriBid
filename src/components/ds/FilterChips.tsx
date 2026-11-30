@@ -50,7 +50,7 @@ export function FilterChips({
           onClick={() => {
             onRemove(f.key);
           }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-sm bg-primary-soft px-2.5 text-[13px] font-medium text-primary md:min-h-8"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-sm bg-primary-soft px-2.5 text-meta font-medium text-primary md:min-h-8"
         >
           {f.label}
           <X aria-hidden="true" className="size-3.5" />
@@ -59,7 +59,7 @@ export function FilterChips({
       <button
         type="button"
         onClick={onClear}
-        className="min-h-11 px-2 text-[13px] font-medium text-primary underline underline-offset-4 md:min-h-8"
+        className="min-h-11 px-2 text-meta font-medium text-primary underline underline-offset-4 md:min-h-8"
       >
         Clear filters
       </button>

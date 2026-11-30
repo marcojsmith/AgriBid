@@ -25,7 +25,7 @@ export function NumberedSteps({ steps, className }: NumberedStepsProps) {
       className={cn("m-0 list-none p-0", className)}
     >
       {steps.map((step, i) => (
-        <li key={i} className="flex gap-3 py-1.5 text-[15px] leading-snug">
+        <li key={i} className="flex gap-3 py-1.5 text-body leading-snug">
           <span
             aria-hidden="true"
             className="num mt-px flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-sm font-bold text-primary"

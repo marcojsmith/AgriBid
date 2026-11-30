@@ -17,7 +17,7 @@ describe("IconRow", () => {
     expect(list).toHaveClass("extra", "list-none");
     const row = screen.getByRole("listitem");
     expect(row).toHaveTextContent("Seller says: starts and runs. Details");
-    expect(row).toHaveClass("text-[15px]");
+    expect(row).toHaveClass("text-body");
     const icon = row.querySelector("svg");
     expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(icon).toHaveClass("text-primary");

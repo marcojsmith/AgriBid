@@ -98,13 +98,13 @@ export function PhotosStep({
 
   return (
     <>
-      <p className="mt-0 mb-3.5 text-[15px] leading-snug text-muted-foreground">
+      <p className="mt-0 mb-3.5 text-body leading-snug text-muted-foreground">
         We add it to the next sale. No listing fee. You pay{" "}
         {formatPct(settings.commissionPct)} + VAT commission when it sells.
       </p>
       <p
         id="photo-count"
-        className="mt-0 mb-2.5 text-[15px] text-muted-foreground"
+        className="mt-0 mb-2.5 text-body text-muted-foreground"
       >
         <b className="font-semibold text-foreground">
           {`${String(progress.have)} of ${String(progress.total)}`}

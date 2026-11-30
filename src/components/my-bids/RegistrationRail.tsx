@@ -46,7 +46,7 @@ export function RegistrationRail() {
           />
           <Link
             to="/register/status"
-            className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold"
+            className="inline-flex min-h-11 items-center gap-1 text-body font-semibold"
           >
             Registration
             <ChevronRight aria-hidden="true" className="size-4" />

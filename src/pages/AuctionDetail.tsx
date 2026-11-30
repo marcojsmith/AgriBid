@@ -420,11 +420,11 @@ function LotPage({ id }: { id: string | undefined }) {
           <ReservePill state={reserve} />
         )}
       </div>
-      <h1 className="mt-2 font-display text-[28px] leading-tight font-semibold lg:text-[32px]">
+      <h1 className="mt-2 font-display text-title-lg leading-tight font-semibold lg:text-title-xl">
         {title}
       </h1>
       {keyFacts ? (
-        <p className="mt-1 text-[15px] text-muted-foreground">{keyFacts}</p>
+        <p className="mt-1 text-body text-muted-foreground">{keyFacts}</p>
       ) : null}
     </div>
   );
@@ -437,7 +437,7 @@ function LotPage({ id }: { id: string | undefined }) {
           label={hasBids ? "Current bid" : "Opening bid"}
           display
         />
-        <p className="text-[15px]">
+        <p className="text-body">
           This is your lot. Sellers can't bid on their own lots.
         </p>
       </section>
@@ -479,7 +479,7 @@ function LotPage({ id }: { id: string | undefined }) {
     ) : isUpcoming ? (
       <section aria-label="Bidding" className="flex flex-col gap-3">
         <Money amount={lot.startingPrice} label="Opening bid" display />
-        <p className="text-[15px]">
+        <p className="text-body">
           <b className="font-bold">
             Opens {formatSastDate(liveWindow.effectiveStartTime ?? 0)}
           </b>
@@ -515,7 +515,7 @@ function LotPage({ id }: { id: string | undefined }) {
         ) : null}
         {canDecide ? (
           <>
-            <p className="text-[15px]">
+            <p className="text-body">
               {lot.isSeller
                 ? "This closed below your reserve."
                 : "This closed below the reserve."}{" "}
@@ -544,7 +544,7 @@ function LotPage({ id }: { id: string | undefined }) {
             display
           />
         ) : (
-          <p className="text-[15px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             No bids were placed.
           </p>
         )}
@@ -621,7 +621,7 @@ function LotPage({ id }: { id: string | undefined }) {
         </script>
       </Helmet>
 
-      <div className="container mx-auto max-w-[1200px] px-4 pb-24 md:pb-12">
+      <div className="container mx-auto max-w-page px-4 pb-24 md:pb-12">
         <div className="flex flex-col pt-1">
           {backLink}
           <LotNav

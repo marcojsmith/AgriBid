@@ -37,19 +37,19 @@ export function Money({
   return (
     <span data-slot="money" className={cn("inline-flex flex-col", className)}>
       {label ? (
-        <span className="text-[13px] text-muted-foreground">{label}</span>
+        <span className="text-meta text-muted-foreground">{label}</span>
       ) : null}
       <span>
         <span
           className={cn(
             "num font-semibold",
-            display && "text-[34px] leading-[1.15] font-bold"
+            display && "text-price leading-[1.15] font-bold"
           )}
         >
           {formatRand(amount)}
         </span>
         {exclVat ? (
-          <span className="ml-1 text-[13px] font-normal text-muted-foreground">
+          <span className="ml-1 text-meta font-normal text-muted-foreground">
             excl. VAT
           </span>
         ) : null}

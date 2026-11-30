@@ -62,7 +62,7 @@ export function PhotoFrame({
         )}
       >
         <Tractor aria-hidden="true" className="size-8" />
-        <span className="text-[13px]">No photo yet</span>
+        <span className="text-meta">No photo yet</span>
       </div>
     );
   }

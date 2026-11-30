@@ -78,7 +78,7 @@ export function SellingSection({ stats, profile, slug }: SellingProps) {
       {slug ? (
         <Link
           to={`/sellers/${slug}`}
-          className="mt-1 inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold"
+          className="mt-1 inline-flex min-h-11 items-center gap-1 text-body font-semibold"
         >
           View my public page
           <span aria-hidden="true">›</span>
@@ -139,7 +139,7 @@ export function BiddingSection({
             action={
               <Link
                 to={replace}
-                className="inline-flex min-h-11 shrink-0 items-center text-[15px] font-semibold underline"
+                className="inline-flex min-h-11 shrink-0 items-center text-body font-semibold underline"
               >
                 Replace
               </Link>
@@ -260,11 +260,11 @@ export function DetailsSection({
         />
       </RowList>
       {editable ? (
-        <p className="mt-3 text-[15px] text-muted-foreground">
+        <p className="mt-3 text-body text-muted-foreground">
           Changing your name or ID number means we check your documents again.
         </p>
       ) : registration ? (
-        <p className="mt-3 text-[15px] text-muted-foreground">
+        <p className="mt-3 text-body text-muted-foreground">
           To change these,{" "}
           {whatsappHref ? (
             <a

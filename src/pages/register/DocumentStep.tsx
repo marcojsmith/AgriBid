@@ -188,7 +188,7 @@ export function DocumentStep({
           </div>
         );
       })}
-      <ul className="m-0 mb-5 list-none space-y-1 p-0 text-[15px] text-muted-foreground">
+      <ul className="m-0 mb-5 list-none space-y-1 p-0 text-body text-muted-foreground">
         {checklist.map((item) => (
           <li key={item} className="flex items-center gap-2">
             <Check aria-hidden="true" className="size-4 shrink-0" />

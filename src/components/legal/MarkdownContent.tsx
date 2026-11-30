@@ -8,51 +8,51 @@ import { cn } from "@/lib/utils";
  */
 const COMPONENTS: Components = {
   h1: ({ children }) => (
-    <h2 className="font-display mt-10 mb-4 text-[28px] font-semibold leading-tight text-foreground first:mt-0">
+    <h2 className="font-display mt-10 mb-4 text-title-lg font-semibold leading-tight text-foreground first:mt-0">
       {children}
     </h2>
   ),
   h2: ({ children }) => (
-    <h2 className="font-display mt-10 mb-3 text-[22px] font-semibold leading-snug text-foreground first:mt-0">
+    <h2 className="font-display mt-10 mb-3 text-section font-semibold leading-snug text-foreground first:mt-0">
       {children}
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="font-display mt-8 mb-2 text-[17px] font-semibold text-foreground">
+    <h3 className="font-display mt-8 mb-2 text-lead font-semibold text-foreground">
       {children}
     </h3>
   ),
   h4: ({ children }) => (
-    <h4 className="mt-6 mb-2 text-[15px] font-semibold text-foreground">
+    <h4 className="mt-6 mb-2 text-body font-semibold text-foreground">
       {children}
     </h4>
   ),
   h5: ({ children }) => (
-    <h4 className="mt-6 mb-2 text-[15px] font-semibold text-foreground">
+    <h4 className="mt-6 mb-2 text-body font-semibold text-foreground">
       {children}
     </h4>
   ),
   h6: ({ children }) => (
-    <h4 className="mt-6 mb-2 text-[15px] font-semibold text-foreground">
+    <h4 className="mt-6 mb-2 text-body font-semibold text-foreground">
       {children}
     </h4>
   ),
   p: ({ children }) => (
-    <p className="mb-4 text-[15px] leading-7 text-foreground">{children}</p>
+    <p className="mb-4 text-body leading-7 text-foreground">{children}</p>
   ),
   ul: ({ children }) => (
-    <ul className="mb-4 list-disc space-y-1 pl-6 text-[15px] leading-7 text-foreground">
+    <ul className="mb-4 list-disc space-y-1 pl-6 text-body leading-7 text-foreground">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="mb-4 list-decimal space-y-1 pl-6 text-[15px] leading-7 text-foreground">
+    <ol className="mb-4 list-decimal space-y-1 pl-6 text-body leading-7 text-foreground">
       {children}
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="mb-4 rounded border-l-4 border-border bg-muted/40 px-4 py-3 text-[15px] leading-7 text-muted-foreground [&>p]:mb-0">
+    <blockquote className="mb-4 rounded border-l-4 border-border bg-muted/40 px-4 py-3 text-body leading-7 text-muted-foreground [&>p]:mb-0">
       {children}
     </blockquote>
   ),
@@ -75,12 +75,12 @@ const COMPONENTS: Components = {
     );
   },
   code: ({ children }) => (
-    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[13px]">
+    <code className="rounded bg-muted px-1 py-0.5 font-mono text-meta">
       {children}
     </code>
   ),
   pre: ({ children }) => (
-    <pre className="mb-4 overflow-x-auto rounded bg-muted p-4 font-mono text-[13px] leading-6">
+    <pre className="mb-4 overflow-x-auto rounded bg-muted p-4 font-mono text-meta leading-6">
       {children}
     </pre>
   ),

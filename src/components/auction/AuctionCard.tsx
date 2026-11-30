@@ -344,9 +344,7 @@ export const AuctionCard = ({
             variant={isCompact ? "default" : "outline"}
             className={cn(
               "flex-1 font-semibold shadow-sm",
-              isCompact
-                ? "text-[13px] h-8 rounded-md"
-                : "text-xs h-11 rounded-md"
+              isCompact ? "text-meta h-8 rounded-md" : "text-xs h-11 rounded-md"
             )}
             onClick={handleBidInitiate}
             disabled={isBidding || !liveWindow.isLive}

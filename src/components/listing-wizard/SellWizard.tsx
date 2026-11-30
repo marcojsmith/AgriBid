@@ -47,7 +47,7 @@ const HEADINGS: Record<SellStep, string> = {
 
 /** Underlined text link style of "Back · Save and exit". */
 const TEXT_LINK =
-  "inline-flex min-h-11 items-center text-[15px] font-semibold text-primary underline underline-offset-2";
+  "inline-flex min-h-11 items-center text-body font-semibold text-primary underline underline-offset-2";
 
 /**
  * Reads the `step` search parameter.
@@ -80,7 +80,7 @@ function SaveLine({
     return (
       <p
         role="alert"
-        className="mt-0 mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-destructive"
+        className="mt-0 mb-1 flex items-center gap-1.5 text-meta font-semibold text-destructive"
       >
         <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
         {draft.saveError}
@@ -90,7 +90,7 @@ function SaveLine({
   if (uploading > 0) {
     return (
       <p
-        className="mt-0 mb-1 flex items-center gap-1.5 text-[13px] text-muted-foreground"
+        className="mt-0 mb-1 flex items-center gap-1.5 text-meta text-muted-foreground"
         aria-live="polite"
       >
         <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
@@ -103,7 +103,7 @@ function SaveLine({
   if (draft.saveState === "saving") {
     return (
       <p
-        className="mt-0 mb-1 text-[13px] text-muted-foreground"
+        className="mt-0 mb-1 text-meta text-muted-foreground"
         aria-live="polite"
       >
         Saving…
@@ -113,7 +113,7 @@ function SaveLine({
   if (draft.savedAt === null) return null;
   return (
     <p
-      className="mt-0 mb-1 flex items-center gap-1.5 text-[13px] text-muted-foreground"
+      className="mt-0 mb-1 flex items-center gap-1.5 text-meta text-muted-foreground"
       aria-live="polite"
     >
       <Check aria-hidden="true" className="size-3.5 text-primary" />
@@ -337,11 +337,11 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
   const isResend = initial?.status === "rejected";
 
   return (
-    <div className="mx-auto max-w-[1200px] pb-10 lg:grid lg:grid-cols-[minmax(0,760px)_1fr] lg:items-start lg:gap-[72px]">
+    <div className="mx-auto max-w-page pb-10 lg:grid lg:grid-cols-[minmax(0,760px)_1fr] lg:items-start lg:gap-[72px]">
       <div ref={top} className="min-w-0 scroll-mt-20">
         <Link
           to="/dashboard/listings"
-          className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold lg:min-h-12"
+          className="inline-flex min-h-11 items-center gap-1 text-body font-semibold lg:min-h-12"
         >
           <ChevronLeft aria-hidden="true" className="size-4" />
           My listings
@@ -356,7 +356,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
         <h1
           ref={heading}
           tabIndex={-1}
-          className="mt-1.5 mb-1.5 font-display text-[26px] leading-tight font-semibold outline-none lg:text-[32px]"
+          className="mt-1.5 mb-1.5 font-display text-title leading-tight font-semibold outline-none lg:text-title-xl"
         >
           {HEADINGS[step]}
         </h1>
@@ -422,7 +422,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
         ) : (
           <Button
             type="button"
-            className="mt-3.5 w-full text-[15px] font-semibold"
+            className="mt-3.5 w-full text-body font-semibold"
             onClick={next}
             disabled={step === 1 && !complete[1]}
             aria-describedby={step === 1 ? "photo-count" : undefined}
@@ -431,7 +431,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
           </Button>
         )}
 
-        <p className="mt-3.5 mb-0 text-center text-[15px]">
+        <p className="mt-3.5 mb-0 text-center text-body">
           {step > 1 ? (
             <>
               <button

@@ -97,6 +97,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-09 - `git diff -- 'convex/'` is an invalid pathspec → use `git diff -- convex/`.
 
 - 2026-11 - convex-test `t.run` serialises its return value, so `undefined` comes back as `null`; normalise with `?? undefined` before asserting a field was cleared.
+- 2026-12-01 - tailwind-merge does not read the Tailwind theme: a custom `text-body` looks like a text colour to it, so `cn("text-body text-muted-foreground")` silently drops the size (arbitrary `text-[15px]` was safe because it parses as a length). Register custom `--text-*` / `--container-*` / `--shadow-*` names with `extendTailwindMerge` (`THEME_SCALE` in `src/lib/utils.ts`; the design guard checks it matches `index.css`). Also: a Tailwind 4 `--text-*` token without a `--line-height` sub-token emits font size only, the same as the arbitrary value, so swapping them changes nothing; one with a line height would change every element that has no `leading-*` class (it stops inheriting line height).
 
 ## Process
 

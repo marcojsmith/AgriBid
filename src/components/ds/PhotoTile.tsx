@@ -172,7 +172,7 @@ export function PhotoTile({
           </button>
         ) : null}
       </div>
-      <p className="mt-1.5 mb-0 flex items-center justify-between text-[15px]">
+      <p className="mt-1.5 mb-0 flex items-center justify-between text-body">
         <b
           className={cn(
             "font-semibold",
@@ -187,7 +187,7 @@ export function PhotoTile({
         ) : null}
       </p>
       {hint && state.kind === "empty" ? (
-        <small className="mt-px block text-[13px] leading-snug text-muted-foreground">
+        <small className="mt-px block text-meta leading-snug text-muted-foreground">
           {hint}
         </small>
       ) : null}

@@ -164,7 +164,7 @@ export function LotCard({
             {lot.title}
           </a>
         </h3>
-        <p className="mb-1.5 min-h-10 text-sm leading-[1.35] text-muted-foreground lg:text-[15px]">
+        <p className="mb-1.5 min-h-10 text-sm leading-[1.35] text-muted-foreground lg:text-body">
           {specs.length > 0 ? (
             <span className="num">
               {specs.join(" · ")}

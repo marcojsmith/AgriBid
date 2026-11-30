@@ -173,7 +173,7 @@ function SellerPageBody({ slug }: { slug: string }) {
           content={`${seller.publicName} · ${SITE_NAME}`}
         />
       </Helmet>
-      <div className="mx-auto max-w-[1200px] lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12">
+      <div className="mx-auto max-w-page lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12">
         <div className="lg:col-start-1 lg:row-start-1 lg:rounded-t-md lg:border lg:border-b-0 lg:border-border lg:p-5 lg:pb-4">
           <SellerHeader
             publicName={seller.publicName}

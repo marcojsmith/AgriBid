@@ -74,7 +74,7 @@ export function SellSideCard({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "inline-flex size-[26px] shrink-0 items-center justify-center rounded-full border-[1.5px] text-[13px] font-semibold",
+                  "inline-flex size-[26px] shrink-0 items-center justify-center rounded-full border-[1.5px] text-meta font-semibold",
                   current &&
                     "border-primary bg-primary text-primary-foreground",
                   done && "border-transparent bg-ok-soft text-ok-fg",
@@ -103,7 +103,7 @@ export function SellSideCard({
       </ol>
       <div className="border-t border-border pt-3">
         <p className="m-0 text-sm text-muted-foreground">Selling as</p>
-        <p className="mt-1 mb-0 text-[15px] leading-normal">
+        <p className="mt-1 mb-0 text-body leading-normal">
           {readiness?.sellingAs ? (
             <b className="block font-semibold">{readiness.sellingAs}</b>
           ) : null}

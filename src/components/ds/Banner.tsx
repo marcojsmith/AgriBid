@@ -41,7 +41,7 @@ export function Banner({ kind, children, className }: BannerProps) {
       data-slot="banner"
       data-kind={kind}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-[15px] leading-snug font-semibold",
+        "flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-body leading-snug font-semibold",
         classes,
         className
       )}

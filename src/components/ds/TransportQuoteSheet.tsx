@@ -137,7 +137,7 @@ function TransportQuoteForm({
       className="flex flex-col gap-3"
     >
       {lot ? (
-        <div className="text-[15px]">
+        <div className="text-body">
           <p className="text-muted-foreground">{lot.label}</p>
           <p className="font-medium">Collect from {lot.place}</p>
         </div>

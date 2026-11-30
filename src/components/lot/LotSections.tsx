@@ -327,7 +327,7 @@ export function ViewCollect({
         <button
           type="button"
           onClick={onTransportClick}
-          className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-[15px] font-medium"
+          className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-body font-medium"
         >
           <Truck
             aria-hidden="true"
@@ -341,7 +341,7 @@ export function ViewCollect({
         <li className="border-t border-border">
           <a
             href={finance.tel}
-            className="flex min-h-12 items-center gap-2.5 py-1.5 text-[15px] font-medium"
+            className="flex min-h-12 items-center gap-2.5 py-1.5 text-body font-medium"
           >
             <Wallet
               aria-hidden="true"

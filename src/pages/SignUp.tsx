@@ -32,7 +32,7 @@ export default function SignUp() {
   }
 
   return (
-    <div className="mx-auto mt-4 mb-16 flex w-full max-w-[480px] flex-col gap-4 px-4 sm:mt-10">
+    <div className="mx-auto mt-4 mb-16 flex w-full max-w-form flex-col gap-4 px-4 sm:mt-10">
       <ContinuingTo callbackUrl={callback} />
       <ClerkSignUp
         routing="hash"

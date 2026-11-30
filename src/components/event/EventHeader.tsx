@@ -135,7 +135,7 @@ export function EventHeader({
       aria-labelledby="event-title"
       className={cn("bg-hero text-hero-foreground", className)}
     >
-      <div className="container mx-auto max-w-[1200px] px-4 pt-5 pb-6 lg:grid lg:grid-cols-2 lg:gap-12 lg:py-9">
+      <div className="container mx-auto max-w-page px-4 pt-5 pb-6 lg:grid lg:grid-cols-2 lg:gap-12 lg:py-9">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <StatusBadge
@@ -154,13 +154,13 @@ export function EventHeader({
                     : { kind: "closed" }
               }
             />
-            <span className="num text-[15px] font-semibold">
+            <span className="num text-body font-semibold">
               {live ? formatClosesIn(sale.effectiveEndTime - now) : dateText}
             </span>
           </div>
           <h1
             id="event-title"
-            className="mt-3 font-display text-[26px] leading-[1.15] font-semibold text-balance md:text-4xl"
+            className="mt-3 font-display text-title leading-[1.15] font-semibold text-balance md:text-4xl"
           >
             {sale.title}
           </h1>

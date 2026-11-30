@@ -38,7 +38,7 @@ export function SectionHeader({
         className
       )}
     >
-      <h2 id={id} className="text-[22px] leading-tight">
+      <h2 id={id} className="text-section leading-tight">
         {title}
       </h2>
       {controls ? (

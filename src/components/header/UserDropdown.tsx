@@ -346,7 +346,7 @@ export function UserDropdown({
                           ? `${link.name}, ${link.badge.label}`
                           : undefined
                       }
-                      className="flex min-h-[52px] items-center gap-4 text-[17px] font-medium"
+                      className="flex min-h-[52px] items-center gap-4 text-lead font-medium"
                     >
                       <Icon aria-hidden="true" className="size-5" />
                       {link.name}

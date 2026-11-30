@@ -46,7 +46,7 @@ export function CollectionCard({ lotId }: CollectionCardProps) {
       className="rounded-md border border-border p-4"
     >
       <h4 className="font-display text-lg font-semibold">Collection details</h4>
-      <dl className="mt-2 divide-y divide-border border-t border-border text-[15px]">
+      <dl className="mt-2 divide-y divide-border border-t border-border text-body">
         {rows.map((row) => (
           <div key={row.label} className="flex gap-4 py-2">
             <dt className="w-28 shrink-0 text-muted-foreground">{row.label}</dt>

@@ -1,6 +1,40 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { ConvexError } from "convex/values";
+
+/**
+ * The named sizes, widths and shadows that `src/index.css` adds to the theme
+ * (`--text-*`, `--container-*`, `--shadow-*`). tailwind-merge must know them:
+ * otherwise it reads `text-body` as a text colour and `cn("text-body
+ * text-muted-foreground")` silently drops the size. `src/lib/theme-tokens.test.ts`
+ * fails when this list and `index.css` disagree.
+ */
+export const THEME_SCALE = {
+  text: [
+    "meta",
+    "bar-title",
+    "body",
+    "lead",
+    "section",
+    "title",
+    "title-lg",
+    "title-xl",
+    "title-2xl",
+    "price",
+  ],
+  container: ["page", "main", "form"],
+  shadow: ["float", "toast", "chip-ring"],
+} as const;
+
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: [...THEME_SCALE.text],
+      container: [...THEME_SCALE.container],
+      shadow: [...THEME_SCALE.shadow],
+    },
+  },
+});
 
 /**
  * Merges class names using tailwind-merge and clsx.

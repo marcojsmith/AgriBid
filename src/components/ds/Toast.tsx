@@ -37,8 +37,8 @@ export function Toast({ children, tone = "success", className }: ToastProps) {
       data-slot="toast"
       data-tone={tone}
       className={cn(
-        "flex w-full items-start gap-2.5 rounded-md px-3.5 py-3 text-[15px] leading-snug text-white shadow-[0_4px_16px_rgb(0_0_0/.3)]",
-        tone === "error" ? "bg-destructive" : "bg-[rgb(24_28_24/.96)]",
+        "flex w-full items-start gap-2.5 rounded-md px-3.5 py-3 text-body leading-snug text-white shadow-toast",
+        tone === "error" ? "bg-destructive" : "bg-toast/96",
         className
       )}
     >

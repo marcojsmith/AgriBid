@@ -60,9 +60,7 @@ export function CopyRow({
       )}
     >
       <span className="min-w-0">
-        <small className="block text-[13px] text-muted-foreground">
-          {label}
-        </small>
+        <small className="block text-meta text-muted-foreground">{label}</small>
         <b
           className={cn(
             "num block break-words",

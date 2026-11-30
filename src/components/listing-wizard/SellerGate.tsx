@@ -62,7 +62,7 @@ export function SellerGate({ readiness, callbackUrl }: SellerGateProps) {
       >
         Before you send
       </h2>
-      <p className="mt-0 mb-3 text-[15px] text-muted-foreground">
+      <p className="mt-0 mb-3 text-body text-muted-foreground">
         We ask once. You can change them any time in Account.
       </p>
       <ul className="m-0 mb-3.5 list-none border-t border-border p-0">
@@ -98,12 +98,12 @@ export function SellerGate({ readiness, callbackUrl }: SellerGateProps) {
           );
         })}
       </ul>
-      <Button asChild className="w-full text-[15px] font-semibold">
+      <Button asChild className="w-full text-body font-semibold">
         <Link to={href}>
           {needsId ? "Check your ID" : "Add seller details"}
         </Link>
       </Button>
-      <p className="mt-3.5 mb-0 text-center text-[15px] text-muted-foreground">
+      <p className="mt-3.5 mb-0 text-center text-body text-muted-foreground">
         Then you come straight back here.
       </p>
     </section>

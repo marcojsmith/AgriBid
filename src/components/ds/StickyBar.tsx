@@ -76,7 +76,7 @@ export function StickyBar({
 }: StickyBarProps) {
   const variant = ctaVariant === "outline" ? "outline" : "default";
   const ctaClass = cn(
-    "h-12 px-3 text-[15px] font-semibold max-md:h-[46px]",
+    "h-12 px-3 text-body font-semibold max-md:h-[46px]",
     ctaVariant === "outline" && "bg-card"
   );
   return (
@@ -84,14 +84,14 @@ export function StickyBar({
       <div data-slot="sticky-bar-text" className="min-w-0 flex-1">
         <b
           className={cn(
-            "num block truncate text-[14.5px] font-bold",
+            "num block truncate text-bar-title font-bold",
             urgent && "text-urgent-fg"
           )}
         >
           {title}
         </b>
         {sub ? (
-          <small className={cn("num block text-[13px]", SUB_TONE[subTone])}>
+          <small className={cn("num block text-meta", SUB_TONE[subTone])}>
             {sub}
           </small>
         ) : null}

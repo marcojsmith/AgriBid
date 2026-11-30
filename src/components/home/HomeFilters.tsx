@@ -45,7 +45,7 @@ interface HomeFiltersProps {
 }
 
 const CHIP =
-  "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-[15px] whitespace-nowrap transition-colors";
+  "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-body whitespace-nowrap transition-colors";
 
 /**
  * One filter chip. The selected chip is filled; the count is quieter.

@@ -190,7 +190,7 @@ export function HomeHero({
           <>
             <h1
               id="home-hero-title"
-              className="font-display text-[26px] leading-[1.15] font-semibold md:text-4xl"
+              className="font-display text-title leading-[1.15] font-semibold md:text-4xl"
             >
               <span className="md:hidden">Auctions</span>
               <span className="hidden md:inline">Live auctions</span>
@@ -211,14 +211,14 @@ export function HomeHero({
                 }
               />
               {live ? (
-                <span className="num text-[15px] font-semibold">
+                <span className="num text-body font-semibold">
                   {formatClosesIn(sale.effectiveEndTime - now)}
                 </span>
               ) : null}
             </div>
             <h1
               id="home-hero-title"
-              className="mt-3 font-display text-[26px] leading-[1.15] font-semibold text-balance md:text-4xl"
+              className="mt-3 font-display text-title leading-[1.15] font-semibold text-balance md:text-4xl"
             >
               {sale.title}
             </h1>

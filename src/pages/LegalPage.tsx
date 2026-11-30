@@ -58,12 +58,12 @@ export default function LegalPage({ slug }: LegalPageProps) {
           <meta name="robots" content="noindex" />
         </Helmet>
         <h1 className="text-4xl font-semibold">{fallbackTitle}</h1>
-        <p className="mt-4 text-[15px] text-muted-foreground">
+        <p className="mt-4 text-body text-muted-foreground">
           This page is not published yet.
         </p>
         <Link
           to="/"
-          className="mt-6 inline-flex min-h-11 items-center rounded-sm text-[15px] font-medium text-primary underline underline-offset-2"
+          className="mt-6 inline-flex min-h-11 items-center rounded-sm text-body font-medium text-primary underline underline-offset-2"
         >
           Back to home
         </Link>
@@ -79,7 +79,7 @@ export default function LegalPage({ slug }: LegalPageProps) {
         <link rel="canonical" href={canonical} />
       </Helmet>
       <h1 className="text-4xl font-semibold tracking-tight">{page.title}</h1>
-      <p className="mt-2 text-[13px] text-muted-foreground">
+      <p className="mt-2 text-meta text-muted-foreground">
         Last updated {formatSastDay(page.updatedAt)}
       </p>
       <MarkdownContent markdown={page.body} className="mt-8" />

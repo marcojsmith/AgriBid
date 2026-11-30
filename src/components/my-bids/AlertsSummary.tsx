@@ -22,7 +22,7 @@ export function AlertsSummary() {
     <div className="flex items-start gap-3">
       <Icon aria-hidden="true" className="mt-0.5 size-[18px] text-primary" />
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold">
+        <p className="text-body font-semibold">
           {on ? "Alerts on" : "Alerts off"}
         </p>
         <p className="text-sm text-muted-foreground">
@@ -33,7 +33,7 @@ export function AlertsSummary() {
       </div>
       <Link
         to="/account/notifications"
-        className="inline-flex min-h-11 items-center text-[15px] font-semibold text-primary underline"
+        className="inline-flex min-h-11 items-center text-body font-semibold text-primary underline"
       >
         Change
       </Link>

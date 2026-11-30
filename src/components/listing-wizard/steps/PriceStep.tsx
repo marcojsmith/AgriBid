@@ -67,7 +67,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
         <h2 className="mt-5 mb-1 font-display text-xl font-semibold">
           Condition
         </h2>
-        <p className="mt-0 mb-1 text-[15px] text-muted-foreground">
+        <p className="mt-0 mb-1 text-body text-muted-foreground">
           Tick what&apos;s true. Buyers see it as &ldquo;Seller says&rdquo;.
         </p>
         {TICKS.map(([key, label]) => (
@@ -86,7 +86,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
             className="mb-1 block text-sm font-semibold"
           >
             Anything else?{" "}
-            <span className="text-[13px] font-normal text-muted-foreground">
+            <span className="text-meta font-normal text-muted-foreground">
               optional
             </span>
           </label>
@@ -143,7 +143,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
                 aria-hidden="true"
                 className="mt-0.5 size-5 shrink-0 text-primary"
               />
-              <p className="m-0 text-[15px] leading-snug">
+              <p className="m-0 text-body leading-snug">
                 <b className="font-semibold">What is a reserve?</b> The lowest
                 price you&apos;ll accept. Buyers don&apos;t see the amount, only
                 whether it&apos;s met. If bidding ends below it, you have{" "}

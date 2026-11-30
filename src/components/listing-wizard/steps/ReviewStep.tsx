@@ -115,7 +115,7 @@ export function ReviewStep({
         goTo(step);
       }}
       aria-label={`Edit ${what}`}
-      className="inline-flex min-h-11 items-center pl-2 text-[15px] font-semibold text-primary underline underline-offset-2"
+      className="inline-flex min-h-11 items-center pl-2 text-body font-semibold text-primary underline underline-offset-2"
     >
       Edit
     </button>
@@ -201,7 +201,7 @@ export function ReviewStep({
       <ReadOnlyRow label="VAT" value={vat} />
       <Link
         to={sellerDetailsPath(callbackUrl)}
-        className="inline-flex min-h-11 items-center gap-0.5 text-[15px] font-semibold"
+        className="inline-flex min-h-11 items-center gap-0.5 text-body font-semibold"
       >
         Change in Account
         <ChevronRight aria-hidden="true" className="size-4" />
@@ -236,7 +236,7 @@ export function ReviewStep({
           ) : null}
           <Button
             type="button"
-            className="w-full text-[15px] font-semibold"
+            className="w-full text-body font-semibold"
             onClick={onSend}
             disabled={sending || uploading || readiness === undefined}
             aria-describedby={uploading ? "send-waiting" : undefined}

@@ -162,7 +162,7 @@ export default function DepositStep() {
       <p className="mt-3 text-center">
         <Link
           to={path("status")}
-          className="inline-flex min-h-11 items-center text-[15px] font-semibold text-primary underline"
+          className="inline-flex min-h-11 items-center text-body font-semibold text-primary underline"
         >
           I&apos;ll pay later
         </Link>

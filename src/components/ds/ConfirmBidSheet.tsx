@@ -94,8 +94,8 @@ export function ConfirmBidSheet({
         </div>
       }
     >
-      <p className="text-[15px] text-muted-foreground">{lotLabel}</p>
-      <dl className="mt-3 divide-y divide-border border-y border-border text-[15px]">
+      <p className="text-body text-muted-foreground">{lotLabel}</p>
+      <dl className="mt-3 divide-y divide-border border-y border-border text-body">
         {breakdown.rows.map((row) => (
           <div
             key={row.label}
@@ -112,7 +112,7 @@ export function ConfirmBidSheet({
           </dd>
         </div>
       </dl>
-      <p className="mt-3 text-[15px] text-muted-foreground">
+      <p className="mt-3 text-body text-muted-foreground">
         Your bid is binding. If you win, pay by EFT within{" "}
         {PAYMENT_WINDOW_HOURS} hours.
       </p>

@@ -132,7 +132,7 @@ function LegalPageEditor({ page }: LegalPageEditorProps) {
         </Alert>
       )}
 
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-meta text-muted-foreground">
         Last updated {formatSastDate(page.updatedAt)} by {page.updatedByName}.
         {page.publishedAt !== undefined &&
           ` Last published ${formatSastDate(page.publishedAt)}.`}
@@ -160,9 +160,9 @@ function LegalPageEditor({ page }: LegalPageEditorProps) {
             onChange={(e) => {
               setBody(e.target.value);
             }}
-            className="min-h-[420px] font-mono text-[13px]"
+            className="min-h-[420px] font-mono text-meta"
           />
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             {body.length.toLocaleString("en-ZA")} /{" "}
             {BODY_MAX_LENGTH.toLocaleString("en-ZA")} characters. Raw HTML and
             images are not rendered.
@@ -174,7 +174,7 @@ function LegalPageEditor({ page }: LegalPageEditorProps) {
             data-testid={`legal-preview-${page.slug}`}
             className="max-h-[560px] overflow-y-auto rounded-md border border-border p-4"
           >
-            <h2 className="font-display mb-4 text-[28px] font-semibold">
+            <h2 className="font-display mb-4 text-title-lg font-semibold">
               {title}
             </h2>
             <MarkdownContent markdown={body} />
@@ -197,7 +197,7 @@ function LegalPageEditor({ page }: LegalPageEditorProps) {
           {page.isPublished ? "Unpublish" : "Publish"}
         </Button>
         {!page.isPublished && isDirty && (
-          <span className="text-[13px] text-muted-foreground">
+          <span className="text-meta text-muted-foreground">
             Save your changes before publishing.
           </span>
         )}

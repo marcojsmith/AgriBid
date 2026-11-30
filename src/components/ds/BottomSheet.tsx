@@ -46,7 +46,7 @@ export function BottomSheet({
       <Dialog.Portal>
         <Dialog.Overlay
           data-slot="bottom-sheet-overlay"
-          className="fixed inset-0 z-50 bg-[rgb(0_0_0/.5)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+          className="fixed inset-0 z-50 bg-overlay/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
         />
         <Dialog.Content
           data-slot="bottom-sheet"
