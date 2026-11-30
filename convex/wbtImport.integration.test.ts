@@ -81,7 +81,7 @@ async function makeSale(
 }
 
 describe("wbtImport", () => {
-  it("creates the seller once, with VAT defaults and no contact details", async () => {
+  it("creates the seller once, as a VAT-registered dealer with no contact details", async () => {
     const t = createTestContext();
     await t.mutation(internal.wbtImport.ensureSeller, {});
     await t.mutation(internal.wbtImport.ensureSeller, {});
@@ -94,14 +94,14 @@ describe("wbtImport", () => {
     expect(sellers).toHaveLength(1);
     expect(sellers[0]).toMatchObject({
       name: "We Buy Tractors",
-      sellerType: "farming_business",
+      sellerType: "dealer",
       vatRegistered: true,
     });
     expect(sellers[0].email).toBeUndefined();
     expect(sellers[0].phoneNumber).toBeUndefined();
   });
 
-  it("fills missing VAT fields on an existing seller without overwriting", async () => {
+  it("fills missing fields on an existing seller without overwriting VAT status", async () => {
     const t = createTestContext();
     await t.run((ctx) =>
       ctx.db.insert("profiles", {
@@ -122,8 +122,37 @@ describe("wbtImport", () => {
     );
     expect(seller).toMatchObject({
       vatRegistered: false,
-      sellerType: "farming_business",
+      sellerType: "dealer",
     });
+  });
+
+  it("turns an existing farming-business seller into a dealer", async () => {
+    const t = createTestContext();
+    await t.run((ctx) =>
+      ctx.db.insert("profiles", {
+        userId: "wbt-seller",
+        role: "seller",
+        isVerified: true,
+        sellerType: "farming_business",
+        vatRegistered: true,
+        companyName: "We Buy Tractors",
+        createdAt: 1,
+        updatedAt: 1,
+      })
+    );
+    await t.mutation(internal.wbtImport.ensureSeller, {});
+    const seller = await t.run((ctx) =>
+      ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", "wbt-seller"))
+        .unique()
+    );
+    expect(seller).toMatchObject({
+      sellerType: "dealer",
+      vatRegistered: true,
+      companyName: "We Buy Tractors",
+    });
+    expect(seller?.updatedAt).toBeGreaterThan(1);
   });
 
   it("upserts a sale on its key and places it on the timeline", async () => {
@@ -187,7 +216,7 @@ describe("wbtImport", () => {
         premiumSource: "auction",
         commissionSource: "auction",
         sellerVatRegistered: true,
-        sellerType: "farming_business",
+        sellerType: "dealer",
         status: "assigned",
         year: 0,
       });
@@ -483,6 +512,161 @@ describe("wbtImport", () => {
     await expect(
       t.mutation(internal.wbtImport.finalizeImport, {})
     ).resolves.toBeNull();
+  });
+});
+
+describe("markShowcaseSellerDealer", () => {
+  /**
+   * Imports one live lot, then reverts the seller and the lot to the old
+   * farming-business type (the state prod is in before the backfill).
+   * @param t - Test context
+   * @returns The lot id
+   */
+  async function importFarmingBusinessLot(t: TestContext): Promise<Id<"lots">> {
+    const sale = await makeSale(t, "live", "wbt:auction:1");
+    const photo = await storePhoto(t);
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [
+        buildLotInput(
+          raw(),
+          { role: "live", seedId: "wbt:auction:1" },
+          0,
+          1,
+          1,
+          [photo]
+        ),
+      ],
+    });
+    return await t.run(async (ctx) => {
+      const seller = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", "wbt-seller"))
+        .unique();
+      if (!seller) throw new Error("no seller");
+      await ctx.db.patch("profiles", seller._id, {
+        sellerType: "farming_business",
+      });
+      const [lot] = await ctx.db.query("lots").collect();
+      await ctx.db.patch("lots", lot._id, { sellerType: "farming_business" });
+      return lot._id;
+    });
+  }
+
+  it("makes the seller and its lots dealer, and is idempotent", async () => {
+    const t = createTestContext();
+    const lotId = await importFarmingBusinessLot(t);
+    const other = await t.run((ctx) =>
+      ctx.db.insert("lots", {
+        title: "Someone else's",
+        make: "Ford",
+        model: "5000",
+        year: 1990,
+        operatingHours: 1,
+        location: "x",
+        description: "x",
+        reservePrice: 1,
+        startingPrice: 1,
+        currentPrice: 1,
+        minIncrement: 1,
+        sellerId: "user_other",
+        status: "pending_review",
+        images: { additional: [] },
+        sellerType: "farming_business",
+      })
+    );
+
+    const first = await t.mutation(
+      internal.wbtImport.markShowcaseSellerDealer,
+      {}
+    );
+    expect(first).toEqual({ patchedLots: 1, done: true });
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot?.sellerType).toBe("dealer");
+    const untouched = await t.run((ctx) => ctx.db.get("lots", other));
+    expect(untouched?.sellerType).toBe("farming_business");
+    const seller = await t.run((ctx) =>
+      ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", "wbt-seller"))
+        .unique()
+    );
+    expect(seller?.sellerType).toBe("dealer");
+
+    const second = await t.mutation(
+      internal.wbtImport.markShowcaseSellerDealer,
+      {}
+    );
+    expect(second).toEqual({ patchedLots: 0, done: true });
+  });
+
+  it("walks the seller's lots in batches with a cursor", async () => {
+    const t = createTestContext();
+    await importFarmingBusinessLot(t);
+    await t.run(async (ctx) => {
+      for (const title of ["Ford 5000", "John Deere 2140"]) {
+        await ctx.db.insert("lots", {
+          title,
+          make: "x",
+          model: "x",
+          year: 1990,
+          operatingHours: 1,
+          location: "x",
+          reservePrice: 1,
+          startingPrice: 1,
+          currentPrice: 1,
+          minIncrement: 1,
+          sellerId: "wbt-seller",
+          status: "unsold",
+          images: { additional: [] },
+          sellerType: "farming_business",
+        });
+      }
+    });
+
+    let calls = 0;
+    let patched = 0;
+    let cursor: string | undefined;
+    for (;;) {
+      const result = await t.mutation(
+        internal.wbtImport.markShowcaseSellerDealer,
+        { batchSize: 1, cursor }
+      );
+      calls++;
+      patched += result.patchedLots;
+      if (result.done) {
+        expect(result.cursor).toBeUndefined();
+        break;
+      }
+      expect(result.cursor).toBeTypeOf("string");
+      cursor = result.cursor;
+    }
+    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(patched).toBe(3);
+    const lots = await t.run((ctx) => ctx.db.query("lots").collect());
+    expect(lots.every((lot) => lot.sellerType === "dealer")).toBe(true);
+  });
+
+  it("labels the showcase seller Dealer on the lot page and the seller page", async () => {
+    const t = createTestContext();
+    const lotId = await importFarmingBusinessLot(t);
+    const before = await t.query(api.auctions.getLotById, { lotId });
+    expect(before).toMatchObject({ sellerLabel: "Private seller" });
+
+    await t.mutation(internal.wbtImport.markShowcaseSellerDealer, {});
+
+    const detail = await t.query(api.auctions.getLotById, { lotId });
+    expect(detail).toMatchObject({
+      sellerLabel: "Dealer",
+      sellerSlug: "we-buy-tractors",
+    });
+    const page = await t.query(api.sellers.getSellerPage, {
+      slug: "we-buy-tractors",
+    });
+    expect(page).toMatchObject({
+      kind: "ok",
+      seller: { sellerLabel: "Dealer", publicName: "We Buy Tractors" },
+    });
   });
 });
 

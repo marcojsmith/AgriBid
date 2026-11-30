@@ -17,7 +17,7 @@ The demo shows real data from webuytractors.shop (owned by the AgriBid owner): t
 - Live lots open at the source opening bid. `weeklyReset` adds short bid histories and watchers (`mock-*` users) to about 12 live lots so the featured lot, bid counts and watching counts are populated. Only good machines are decorated: tractors first, then the dearest lots, with at least 4 photos and no "non runner", "spares" or "scrap" in the title or description, so the most-engaged (featured) lot is a good showcase.
 - Unknown year and hours are stored as `0` (hidden in the UI, ignored by year and hours filters); an unknown make is stored as an empty string (the lot title is shown). Province is set only when it is unambiguous from the town.
 - Every lot snapshots the 12% auction premium with `premiumSource: "auction"` and the 5% seller commission. The seeded fee rows stay inactive.
-- The seller is a synthetic profile "We Buy Tractors" (`wbt-seller`, farming business, VAT registered). No phone, e-mail or address is stored; company details are never seeded.
+- The seller is a synthetic profile "We Buy Tractors" (`wbt-seller`, dealer, VAT registered; owner decision 2026-11-30: "We Buy Tractors is a dealer"). No phone, e-mail or address is stored; company details are never seeded. Imported lots snapshot the dealer type. A deployment imported before 0.48.4 needs `bunx convex run wbtImport:markShowcaseSellerDealer '{}'` once (re-run with the returned `cursor` until `done`; idempotent).
 - Idempotent: sales are keyed on `auctions.seedId` (`wbt:auction:<source id>`), lots on `lots.seedId` (`wbt:lot:<source item id>`, or the product page for listings). A re-run updates in place and only uploads photos for lots that do not have them all.
 
 ## Environment

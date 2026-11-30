@@ -71,51 +71,110 @@ export const generateUploadUrl = internalMutation({
 });
 
 /**
+ * The showcase seller's type: We Buy Tractors is a dealer (owner decision,
+ * 2026-11-30), so its seller page and lot pages read "Dealer".
+ */
+const WBT_SELLER_TYPE = "dealer" as const;
+
+/** Lots one `markShowcaseSellerDealer` call reads by default. */
+const DEALER_BACKFILL_BATCH = 100;
+
+/**
+ * Creates or refreshes the showcase seller profile. Sets the dealer type
+ * whenever the profile has another type, and fills a missing VAT status
+ * (default: registered) and business name without overwriting set ones.
+ *
+ * @param ctx - Mutation context
+ * @returns The seller's user id
+ */
+async function upsertShowcaseSeller(ctx: MutationCtx): Promise<string> {
+  const now = Date.now();
+  const existing = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", WBT_SELLER_USER_ID))
+    .unique();
+  if (existing) {
+    if (
+      existing.sellerType !== WBT_SELLER_TYPE ||
+      existing.vatRegistered === undefined ||
+      existing.companyName === undefined
+    ) {
+      await ctx.db.patch("profiles", existing._id, {
+        sellerType: WBT_SELLER_TYPE,
+        vatRegistered: existing.vatRegistered ?? true,
+        // The public seller name (and page slug) is the business name.
+        companyName: existing.companyName ?? WBT_SELLER_NAME,
+        updatedAt: now,
+      });
+    }
+    await ensureSellerSlug(ctx, WBT_SELLER_USER_ID);
+    return WBT_SELLER_USER_ID;
+  }
+  await ctx.db.insert("profiles", {
+    userId: WBT_SELLER_USER_ID,
+    name: WBT_SELLER_NAME,
+    companyName: WBT_SELLER_NAME,
+    role: "seller",
+    isVerified: true,
+    kycStatus: "verified",
+    sellerType: WBT_SELLER_TYPE,
+    vatRegistered: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await ensureSellerSlug(ctx, WBT_SELLER_USER_ID);
+  return WBT_SELLER_USER_ID;
+}
+
+/**
  * Creates (or refreshes) the synthetic "We Buy Tractors" seller profile that
  * owns every imported lot. The name is the real company name from the source;
- * no phone, address or email is stored. VAT status defaults to a VAT-registered
- * farming business for the demo.
+ * no phone, address or email is stored. The seller is a VAT-registered dealer
+ * (an existing profile of another type becomes a dealer; a VAT status already
+ * set is kept).
  */
 export const ensureSeller = internalMutation({
   args: {},
   returns: v.string(),
-  handler: async (ctx) => {
-    const now = Date.now();
-    const existing = await ctx.db
-      .query("profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", WBT_SELLER_USER_ID))
-      .unique();
-    if (existing) {
-      if (
-        existing.sellerType === undefined ||
-        existing.vatRegistered === undefined ||
-        existing.companyName === undefined
-      ) {
-        await ctx.db.patch("profiles", existing._id, {
-          sellerType: existing.sellerType ?? "farming_business",
-          vatRegistered: existing.vatRegistered ?? true,
-          // The public seller name (and page slug) is the business name.
-          companyName: existing.companyName ?? WBT_SELLER_NAME,
-          updatedAt: now,
-        });
-      }
-      await ensureSellerSlug(ctx, WBT_SELLER_USER_ID);
-      return WBT_SELLER_USER_ID;
+  handler: async (ctx) => await upsertShowcaseSeller(ctx),
+});
+
+/**
+ * One-off backfill for the 2026-11-30 owner decision: makes the showcase
+ * seller a dealer and patches `sellerType: "dealer"` on every one of its lots
+ * whose snapshot says otherwise, so the lot page agrees with the seller page.
+ * Reads the seller's lots through `by_seller`, one batch per call; run it
+ * again with the returned `cursor` until `done`. Idempotent.
+ */
+export const markShowcaseSellerDealer = internalMutation({
+  args: {
+    cursor: v.optional(v.string()),
+    batchSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    patchedLots: v.number(),
+    done: v.boolean(),
+    cursor: v.optional(v.string()),
+  }),
+  handler: async (ctx, args) => {
+    await upsertShowcaseSeller(ctx);
+    const numItems = Math.max(
+      1,
+      Math.min(Math.floor(args.batchSize ?? DEALER_BACKFILL_BATCH), 500)
+    );
+    const page = await ctx.db
+      .query("lots")
+      .withIndex("by_seller", (q) => q.eq("sellerId", WBT_SELLER_USER_ID))
+      .paginate({ numItems, cursor: args.cursor ?? null });
+    let patchedLots = 0;
+    for (const lot of page.page) {
+      if (lot.sellerType === WBT_SELLER_TYPE) continue;
+      await ctx.db.patch("lots", lot._id, { sellerType: WBT_SELLER_TYPE });
+      patchedLots++;
     }
-    await ctx.db.insert("profiles", {
-      userId: WBT_SELLER_USER_ID,
-      name: WBT_SELLER_NAME,
-      companyName: WBT_SELLER_NAME,
-      role: "seller",
-      isVerified: true,
-      kycStatus: "verified",
-      sellerType: "farming_business",
-      vatRegistered: true,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await ensureSellerSlug(ctx, WBT_SELLER_USER_ID);
-    return WBT_SELLER_USER_ID;
+    return page.isDone
+      ? { patchedLots, done: true }
+      : { patchedLots, done: false, cursor: page.continueCursor };
   },
 });
 
@@ -329,7 +388,7 @@ export const upsertLots = internalMutation({
         resolvedSellerCommissionPct: WBT_SELLER_COMMISSION_PCT / 100,
         commissionSource: "auction" as const,
         sellerVatRegistered: seller.vatRegistered ?? true,
-        sellerType: seller.sellerType ?? "farming_business",
+        sellerType: seller.sellerType ?? WBT_SELLER_TYPE,
         seedId: input.seedId,
       };
 

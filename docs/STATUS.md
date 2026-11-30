@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 ## How to keep this file useful
 
@@ -14,6 +14,7 @@ Last updated: 2026-11-29
 
 ## In progress
 
+- Branch `fix/wbt-dealer` (track `improve-screen-mockups`, 0.48.4): the showcase seller "We Buy Tractors" is a dealer (owner, 2026-11-30), so its seller page and lot pages read "Dealer". `wbtImport:ensureSeller` creates it as a dealer and turns another type into dealer (VAT status kept); imported lots snapshot `dealer`. **Owed ops:** `bunx convex deploy`, then `bunx convex run wbtImport:markShowcaseSellerDealer '{}'` once (patches the profile and every `wbt-seller` lot whose snapshot is not dealer, 100 lots per call; re-run with `{"cursor": "<cursor>"}` until `done`; idempotent).
 - Branch `fix/vat-only-on-fees` (track `improve-screen-mockups`, V1, 0.48.3; ADR 0017): VAT only on AgriBid's fees, never on the bid (R 400 000 → R 455 200 for every lot; seller payout = price − commission − VAT on commission), one shared formula in `convex/lib/buyerTotal.ts`; public seller label is "Dealer" or "Private seller" (`sellerLabel` on `getLotById` and `getSellerPage`, replacing `sellerVatKind` / `sellerTypeLabel` / `vatKind`). **Owed ops:** `bunx convex deploy` before the frontend ships (query shapes changed; `lotPayments.vatKind` became optional); no migration (prod has no `lotPayments` rows, nothing else stores a VAT-inclusive amount).
 - Branch `fix/bounded-counts` (track `improve-screen-mockups`, M9, 0.48.2): seller page sold counts read at most 1001 lots (`countUpTo`; header shows "1000+"); `countQuery` documented as reading every doc (only a bare `ctx.db.query(table)` has an internal `count()`); public and hot-path callers bounded (`getActiveLots`, `getLotBids`, `getLotBidCount`, `getMyBids`, `getSellerInfo`, `getSellerListings`); fixed `support.getMyTickets` always returning no tickets (reused query); admin announcements use an index range. **Owed ops:** `bunx convex deploy` before the frontend ships (`soldCountCapped` / `soldTotalCapped` added); no migration.
 - Branch `feature/lot-seller-link` (track `improve-screen-mockups`, My bids build M8, 0.48.1): the lot page's Condition section links "Sold by <name> ›" to `/sellers/<slug>` (`getLotById` now returns optional `sellerSlug` and `sellerPublicName`). **Owed ops:** `bunx convex deploy` before the frontend ships; no migration. Sellers without a slug or public name (backfill not run) show the old plain text.
