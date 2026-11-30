@@ -69,16 +69,6 @@ export function parseSellerType(value: string): SellerType | undefined {
 }
 
 /**
- * Narrows a string to a photo angle.
- *
- * @param value - Raw select value
- * @returns The matching photo angle, or undefined
- */
-export function parsePhotoAngle(value: string): PhotoAngle | undefined {
-  return PHOTO_ANGLES.find((angle) => angle === value);
-}
-
-/**
  * Parses an optional numeric input; blank means "not provided".
  *
  * @param raw - Raw input text
@@ -150,20 +140,4 @@ export function buildSpecArgs(specs: LotSpecValues): LotSpecValues {
     ...(specs.rearTyrePct !== undefined && { rearTyrePct: specs.rearTyrePct }),
     ...(serialNumber ? { serialNumber } : {}),
   };
-}
-
-/**
- * Keeps only angle captions whose image is still on the lot.
- *
- * @param angles - Map of image reference to angle
- * @param refs - The lot's current image references
- * @returns The filtered map, or undefined when nothing remains
- */
-export function pickImageAngles(
-  angles: Record<string, PhotoAngle> | undefined,
-  refs: readonly string[]
-): Record<string, PhotoAngle> | undefined {
-  if (!angles) return undefined;
-  const kept = Object.entries(angles).filter(([ref]) => refs.includes(ref));
-  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }

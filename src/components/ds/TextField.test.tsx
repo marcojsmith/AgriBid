@@ -88,4 +88,20 @@ describe("TextField", () => {
       "extra"
     );
   });
+
+  it("shows a unit suffix and an optional tag", () => {
+    render(
+      <TextField
+        id="power"
+        label="Power"
+        value="104"
+        onChange={vi.fn()}
+        suffix="kW"
+        optional
+      />
+    );
+    const input = screen.getByLabelText("Power optional");
+    expect(input).toHaveAttribute("aria-describedby", "power-suffix");
+    expect(screen.getByText("kW")).toHaveAttribute("id", "power-suffix");
+  });
 });

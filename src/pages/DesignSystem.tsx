@@ -10,6 +10,7 @@ import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
 import { HomeFilters } from "@/components/home/HomeFilters";
 import { DesignSystemAccount } from "@/pages/DesignSystemAccount";
 import { DesignSystemMyBids } from "@/pages/DesignSystemMyBids";
+import { DesignSystemSell } from "@/pages/DesignSystemSell";
 import { DesignSystemSeller } from "@/pages/DesignSystemSeller";
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { ConditionReport } from "@/components/ds/ConditionReport";
@@ -28,6 +29,7 @@ import { ReservePill } from "@/components/ds/ReservePill";
 import { SaleTerms } from "@/components/ds/SaleTerms";
 import { SellerStrip } from "@/components/ds/SellerStrip";
 import { ShareButton } from "@/components/ds/ShareButton";
+import { PhotoTile } from "@/components/ds/PhotoTile";
 import { SectionHeader } from "@/components/ds/SectionHeader";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { SpecTable } from "@/components/ds/SpecTable";
@@ -730,6 +732,34 @@ export default function DesignSystem() {
         </p>
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemSeller />
+        </div>
+      </section>
+
+      <section aria-labelledby="ds-sell" className="space-y-4">
+        <SectionHeader id="ds-sell" title="Sell" />
+        <p className="text-sm text-muted-foreground">
+          Photo tiles in every state, then the real Sell wizard and My listings
+          rendered with fixture data (no backend): one frame per state of{" "}
+          <code>sell-r1</code>. Switch the theme above for the dark frames.
+        </p>
+        <div className="grid max-w-[760px] grid-cols-2 gap-x-2.5 gap-y-3.5 lg:grid-cols-4">
+          <PhotoTile
+            label="Hour meter"
+            hint="Close-up of the reading"
+            state={{ kind: "empty" }}
+          />
+          <PhotoTile
+            label="Right side"
+            state={{ kind: "uploading", progress: 62, src: null }}
+          />
+          <PhotoTile
+            label="Cab interior"
+            state={{ kind: "failed", src: null }}
+          />
+          <PhotoTile label="Front" state={{ kind: "done", src: null }} />
+        </div>
+        <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
+          <DesignSystemSell />
         </div>
       </section>
 

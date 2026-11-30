@@ -5,17 +5,22 @@ import { explainSubmitError } from "./submitErrors";
 
 describe("explainSubmitError", () => {
   it.each([
-    ["Add the missing photos: Tyres.", { step: 3 }],
-    ["At least 8 photos are required (you have 5)", { step: 3 }],
-    ["Photos must be uploaded through AgriBid.", { step: 3 }],
-    ["Choose the machine type.", { step: 1 }],
-    ["Enter the make, for example John Deere.", { step: 1 }],
-    ["Enter the model.", { step: 1 }],
-    ["The year can't be in the future.", { step: 0 }],
-    ["Enter the hours on the meter.", { step: 0 }],
-    ["Enter an opening bid above zero.", { step: 4 }],
-    ["Reserve can't be lower than the opening bid.", { step: 4 }],
-    ["Add where the machine stands.", { inAccount: true }],
+    ["Add the missing photos: Tyres.", { step: 1 }],
+    ["At least 8 photos are required (you have 5)", { step: 1 }],
+    ["Photos must be uploaded through AgriBid.", { step: 1 }],
+    ["Cold start video must be a video file", { step: 1 }],
+    ["Choose the machine type.", { step: 2 }],
+    ["Enter the make, for example John Deere.", { step: 2 }],
+    ["Enter the model.", { step: 2 }],
+    ["The year can't be in the future.", { step: 2 }],
+    ["Enter the hours on the meter.", { step: 2 }],
+    ["Add where the machine stands.", { step: 2 }],
+    [
+      "We couldn't read where this machine stands. Choose the collection address again, then send it.",
+      { step: 2 },
+    ],
+    ["Enter an opening bid above zero.", { step: 3 }],
+    ["Reserve can't be lower than the opening bid.", { step: 3 }],
   ])("sends %s to the place it is fixed", (message, where) => {
     expect(explainSubmitError(new ConvexError(message))).toEqual({
       message,
@@ -23,7 +28,7 @@ describe("explainSubmitError", () => {
     });
   });
 
-  it("sends the seller-details gate to Account with its message", () => {
+  it("sends the seller-details gate to Review with its message", () => {
     const error = new ConvexError({
       code: "SELLER_DETAILS_REQUIRED",
       message: "Verify your ID before you send a lot.",
@@ -31,7 +36,7 @@ describe("explainSubmitError", () => {
     });
     expect(explainSubmitError(error)).toEqual({
       message: "Verify your ID before you send a lot.",
-      inAccount: true,
+      step: 4,
     });
   });
 

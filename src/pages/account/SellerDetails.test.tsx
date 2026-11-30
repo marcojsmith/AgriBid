@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import { HelmetProvider } from "react-helmet-async";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -111,6 +111,44 @@ describe("SellerDetails", () => {
     expect(
       mutationMock(api.lotPayments.updateMyCollectionAddress)
     ).not.toHaveBeenCalled();
+  });
+
+  it("goes straight back to the Sell wizard after saving", async () => {
+    m.user = {
+      profile: { vatRegistered: false, sellerType: "farming_business" },
+    };
+    setQuery(api.lotPayments.getMyCollectionAddress, "");
+    setQuery(api.users.getMyBio, null);
+    /**
+     * Shows where the router is.
+     *
+     * @returns The path and query
+     */
+    function Where() {
+      const location = useLocation();
+      return <p>{`at ${location.pathname}${location.search}`}</p>;
+    }
+    render(
+      <HelmetProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/account/seller?callbackUrl=%2Fsell%3Fedit%3Dlot1%26step%3D4",
+          ]}
+        >
+          <Routes>
+            <Route path="/account/seller" element={<SellerDetails />} />
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </HelmetProvider>
+    );
+    expect(
+      screen.getByRole("link", { name: "Back to your listing" })
+    ).toHaveAttribute("href", "/sell?edit=lot1&step=4");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("at /sell?edit=lot1&step=4")
+    ).toBeInTheDocument();
   });
 
   it("sends the bio and the address only when they changed", async () => {
