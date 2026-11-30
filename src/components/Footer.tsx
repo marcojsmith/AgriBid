@@ -10,9 +10,9 @@ import { telLink, whatsappLink } from "@/lib/homeSales";
 
 /** Links that are always shown, before the published legal pages. */
 const FOOTER_LINKS = [
-  { name: "Fees & rules", href: "/faq" },
+  { name: "Fees & rules", href: "/faq#buyer-fees" },
   { name: "Sell equipment", href: "/sell" },
-  { name: "Help", href: "/support" },
+  { name: "Help", href: "/faq" },
 ] as const;
 
 const LINK_CLASS =

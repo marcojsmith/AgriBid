@@ -82,7 +82,8 @@ const notificationType = v.union(
   v.literal("info"),
   v.literal("success"),
   v.literal("warning"),
-  v.literal("error")
+  v.literal("error"),
+  v.literal("support_reply")
 );
 
 interface StreamCursor {

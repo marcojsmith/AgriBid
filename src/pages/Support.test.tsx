@@ -1,324 +1,116 @@
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { BrowserRouter } from "react-router-dom";
-import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
-import { toast } from "sonner";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 
 import Support from "./Support";
 
-// Mock Convex hooks
+const fixture = vi.hoisted(() => ({
+  signedIn: true,
+  loading: false,
+  create: vi.fn(),
+  token: vi.fn(),
+}));
+
+vi.mock("@clerk/clerk-react", () => ({
+  useAuth: () => ({ getToken: fixture.token }),
+}));
 vi.mock("convex/react", () => ({
-  useQuery: vi.fn(),
-  useMutation: vi.fn(),
-  usePaginatedQuery: vi.fn(),
+  useConvexAuth: () => ({
+    isAuthenticated: fixture.signedIn,
+    isLoading: fixture.loading,
+  }),
+  useQuery: () => [],
+  useMutation: () => fixture.create,
 }));
 
-// Mock Convex API
-const { mockApi } = vi.hoisted(() => ({
-  mockApi: {
-    support: {
-      getMyTickets: { name: "support:getMyTickets" },
-      createTicket: { name: "support:createTicket" },
-    },
-  },
-}));
+function show() {
+  render(
+    <MemoryRouter initialEntries={["/support"]}>
+      <Support />
+    </MemoryRouter>
+  );
+}
 
-vi.mock("convex/_generated/api", () => ({
-  api: mockApi,
-}));
+function fill() {
+  fireEvent.change(screen.getByRole("combobox", { name: "Topic" }), {
+    target: { value: "collection" },
+  });
+  fireEvent.change(screen.getByLabelText("Message"), {
+    target: { value: "When can I collect?" },
+  });
+}
 
-// Mock sonner toast
-vi.mock("sonner", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-// Mock select component since it's a Radix primitive that can be hard to test
-vi.mock("@/components/ui/select", () => ({
-  Select: ({
-    children,
-    value,
-    onValueChange,
-  }: {
-    children: React.ReactNode;
-    value: string;
-    onValueChange: (v: string) => void;
-  }) => (
-    <select
-      value={value}
-      onChange={(e) => {
-        onValueChange(e.target.value);
-      }}
-      aria-label="Priority"
-    >
-      {children}
-    </select>
-  ),
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
-  SelectValue: ({ placeholder }: { placeholder?: string }) => (
-    <>{placeholder}</>
-  ),
-  SelectContent: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
-  SelectItem: ({
-    children,
-    value,
-  }: {
-    children: React.ReactNode;
-    value: string;
-  }) => <option value={value}>{children}</option>,
-}));
-
-describe("Support Page", () => {
-  const mockTickets = [
-    {
-      _id: "ticket1",
-      subject: "Bidding Issue",
-      message: "I cannot place a bid",
-      status: "open",
-      priority: "high",
-      createdAt: Date.now(),
-    },
-    {
-      _id: "ticket2",
-      subject: "General Question",
-      message: "How do I verify my account?",
-      status: "resolved",
-      priority: "low",
-      createdAt: Date.now() - 86400000,
-    },
-  ];
-
-  const mockCreateTicket = vi.fn();
-
+describe("Help contact", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: mockTickets,
-          status: "Exhausted",
-          loadMore: vi.fn(),
-        };
-      return { results: [], status: "Exhausted", loadMore: vi.fn() };
-    });
-    (useQuery as Mock).mockReturnValue(null);
-    (useMutation as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.createTicket) return mockCreateTicket;
-      return mockCreateTicket;
-    });
+    fixture.signedIn = true;
+    fixture.loading = false;
+    fixture.create.mockReset();
   });
 
-  const renderSupport = () => {
-    return render(
-      <BrowserRouter>
-        <Support />
-      </BrowserRouter>
+  it("shows the sign-in return path to a guest", () => {
+    fixture.signedIn = false;
+    show();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      `/login?${new URLSearchParams({ callbackUrl: "/support" })}`
     );
-  };
-
-  it("renders page title and ticket form", () => {
-    renderSupport();
-    expect(screen.getByText("Help & Support")).toBeInTheDocument();
-    expect(screen.getByText("Open New Ticket")).toBeInTheDocument();
-    expect(screen.getByLabelText(/subject/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /submit support ticket/i })
-    ).toBeInTheDocument();
+      screen.queryByRole("link", { name: "My tickets" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
   });
 
-  it("renders the list of existing tickets", () => {
-    renderSupport();
-    expect(screen.getByText("My Tickets")).toBeInTheDocument();
-    expect(screen.getByText("Bidding Issue")).toBeInTheDocument();
-    expect(screen.getByText("General Question")).toBeInTheDocument();
-    expect(screen.getAllByText("open")).toHaveLength(1);
-    expect(screen.getAllByText("resolved")).toHaveLength(1);
-  });
-
-  it("submits a new support ticket successfully", async () => {
-    mockCreateTicket.mockResolvedValueOnce({});
-    renderSupport();
-
-    fireEvent.change(screen.getByLabelText(/subject/i), {
-      target: { value: "New Issue" },
-    });
-    fireEvent.change(screen.getByLabelText(/message/i), {
-      target: { value: "Detailed description" },
-    });
-
-    const submitBtn = screen.getByRole("button", {
-      name: /submit support ticket/i,
-    });
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    expect(mockCreateTicket).toHaveBeenCalledWith({
-      subject: "New Issue",
-      message: "Detailed description",
-      priority: "medium", // Default value
-    });
-
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Support ticket created");
-      // Form should be reset
-      expect(screen.getByLabelText(/subject/i)).toHaveValue("");
-      expect(screen.getByLabelText(/message/i)).toHaveValue("");
-    });
-  });
-
-  it("shows error toast if subject or message is empty", async () => {
-    renderSupport();
-
-    // Input spaces to pass HTML5 validation but fail custom validation
-    fireEvent.change(screen.getByLabelText(/subject/i), {
-      target: { value: "   " },
-    });
-    fireEvent.change(screen.getByLabelText(/message/i), {
-      target: { value: "   " },
-    });
-
-    const submitBtn = screen.getByRole("button", {
-      name: /submit support ticket/i,
-    });
-    await act(() => {
-      fireEvent.click(submitBtn);
-      return Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        "Subject and message cannot be empty"
-      );
-      expect(mockCreateTicket).not.toHaveBeenCalled();
-    });
-  });
-
-  it("renders empty state when no tickets are found", () => {
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: [],
-          status: "Exhausted",
-          loadMore: vi.fn(),
-        };
-      return { results: [], status: "Exhausted", loadMore: vi.fn() };
-    });
-    renderSupport();
-    expect(screen.getByText("No active tickets")).toBeInTheDocument();
-  });
-
-  it("shows loading state when tickets are being fetched", () => {
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: [],
-          status: "LoadingFirstPage",
-          loadMore: vi.fn(),
-        };
-      return { results: [], status: "LoadingFirstPage", loadMore: vi.fn() };
-    });
-    renderSupport();
+  it("waits for authentication", () => {
+    fixture.loading = true;
+    show();
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
-  it("handles priority change", () => {
-    renderSupport();
-    const select = screen.getByLabelText("Priority");
-    fireEvent.change(select, { target: { value: "high" } });
-    expect(select).toHaveValue("high");
-  });
-
-  it("handles ticket creation failure", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {
-      "suppress error logging";
+  it("sends a topic and message, then shows the ticket reference and link", async () => {
+    fixture.create.mockResolvedValue({
+      ticketId: "ticket1",
+      reference: "ABH-101",
     });
-    mockCreateTicket.mockRejectedValue(new Error("Creation failed"));
-
-    renderSupport();
-
-    fireEvent.change(screen.getByLabelText(/subject/i), {
-      target: { value: "Fail" },
+    show();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(fixture.create).toHaveBeenCalledWith({
+      topic: "collection",
+      message: "When can I collect?",
+      lotId: undefined,
+      previousTicketId: undefined,
     });
-    fireEvent.change(screen.getByLabelText(/message/i), {
-      target: { value: "Fail" },
-    });
-
-    const submitBtn = screen.getByRole("button", {
-      name: /submit support ticket/i,
-    });
-    await act(() => {
-      fireEvent.click(submitBtn);
-      return Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Creation failed");
-      expect(consoleSpy).toHaveBeenCalled();
-    });
-    consoleSpy.mockRestore();
-  });
-
-  it("shows Load more button when status is CanLoadMore", () => {
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: mockTickets,
-          status: "CanLoadMore",
-          loadMore: vi.fn(),
-        };
-      return { results: [], status: "Exhausted", loadMore: vi.fn() };
-    });
-    renderSupport();
+    expect(await screen.findByText("Ticket ABH-101")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: /load more/i })
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "View my tickets" })
+    ).toHaveAttribute("href", "/support/tickets/ticket1");
   });
 
-  it("calls loadMore when Load more button is clicked", () => {
-    const loadMore = vi.fn();
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: mockTickets,
-          status: "CanLoadMore",
-          loadMore,
-        };
-      return { results: [], status: "Exhausted", loadMore: vi.fn() };
-    });
-    renderSupport();
-    const loadMoreBtn = screen.getByRole("button", { name: /load more/i });
-    act(() => {
-      fireEvent.click(loadMoreBtn);
-    });
-    expect(loadMore).toHaveBeenCalledWith(10);
+  it("reports submission failures and keeps the message", async () => {
+    fixture.create.mockRejectedValue(new Error("Please try again."));
+    show();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Please try again."
+    );
+    expect(screen.getByLabelText("Message")).toHaveValue("When can I collect?");
   });
 
-  it("shows loading indicator when loading more tickets", () => {
-    (usePaginatedQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.support.getMyTickets)
-        return {
-          results: mockTickets,
-          status: "LoadingMore",
-          loadMore: vi.fn(),
-        };
-      return { results: [], status: "Exhausted", loadMore: vi.fn() };
+  it("refuses unsupported photos and lets the user remove a selected photo", () => {
+    show();
+    const input = screen.getByLabelText("Add photo");
+    const unexpected = new File(["test"], "sample.svg", {
+      type: "image/svg+xml",
     });
-    renderSupport();
-    expect(screen.getByText(/loading…/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /loading/i })).toBeDisabled();
+    fireEvent.change(input, { target: { files: { item: () => unexpected } } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Choose a JPG, PNG or WebP photo"
+    );
+    const photo = new File(["test"], "sample.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: { item: () => photo } } });
+    expect(screen.getByText("sample.png")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(screen.queryByText("sample.png")).not.toBeInTheDocument();
   });
 });

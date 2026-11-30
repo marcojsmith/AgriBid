@@ -5,6 +5,10 @@ items; this file is the complete record. Items are drawn from merged PRs on
 `main` (PR numbers in parentheses), completed conductor tracks and the original
 build checklist. Dates are merge dates.
 
+## Unreleased
+
+- Help (H1, v0.50.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The existing Admin Support screen can resolve both old and new tickets. Buyer–seller Messages links now open My tickets.
+
 ## 2026-11
 
 - VAT only on AgriBid's fees (V1 of improve-screen-mockups, v0.48.3, ADR 0017): no VAT is added to the bid for any seller; the buyer pays bid + premium + VAT on the premium (R 400 000 → R 455 200), and a seller's payout is sale price − commission − VAT on the commission. One formula (`calculateBuyerTotal`, new `calculateSellerPayout` in `convex/lib/buyerTotal.ts`) drives won-lot payment records, the confirm sheet, the cost box on the lot, Home and Event pages, Fees & rules, My bids and the sold-lot fee breakdown (which now shows the seller's VAT on fees and payout). The lot page drops its "No VAT on the bid (private seller)" / "VAT: tax invoice issued" row, and the lot page and seller page show "Dealer" or "Private seller" from the seller type instead of VAT wording (`sellerLabel`, `convex/lib/sellerLabel.ts`). `lotPayments.vatKind` is no longer written (optional, legacy).

@@ -1,285 +1,296 @@
-import { useState, useId } from "react";
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useRef, useState, type SubmitEvent } from "react";
+import { useAuth } from "@clerk/clerk-react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { toast } from "sonner";
-import { MessageSquare, Clock, CheckCircle2, HelpCircle, Loader2 } from "lucide-react";
-import { Helmet } from "react-helmet-async";
+import { Camera } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 
-import { Button } from "@/components/ui/button";
-import { getErrorMessage } from "@/lib/utils";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Banner } from "@/components/ds/Banner";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { buildTitle, buildCanonical } from "@/lib/seo";
-import { DASHBOARD_PAGINATION_INITIAL_ITEMS, DASHBOARD_PAGINATION_LOAD_MORE_ITEMS } from "@/lib/constants";
+import { getConvexSiteUrl } from "@/lib/documentRoutes";
+import { getErrorMessage } from "@/lib/utils";
+
+import { SUPPORT_TICKET_MAX_MESSAGE_LENGTH } from "../../convex/constants";
+import {
+  MAX_TICKET_PHOTO_BYTES,
+  ticketTopics,
+} from "../../convex/lib/helpTopics";
+import { HelpLayout } from "./help/HelpLayout";
+
+const selectClass =
+  "h-11 rounded-md border border-input bg-card px-3 text-base font-normal w-full";
+const photoTypes = ["image/jpeg", "image/png", "image/webp"];
+const sectionHeading = "font-display text-xl font-semibold";
+interface TicketSent {
+  ticketId: string;
+  reference: string;
+}
+
+function isSent(value: unknown): value is TicketSent {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ticketId" in value &&
+    typeof value.ticketId === "string" &&
+    "reference" in value &&
+    typeof value.reference === "string"
+  );
+}
+
+async function submitPhoto(form: FormData, token: string) {
+  const response = await fetch(`${getConvexSiteUrl()}/tickets/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const data: unknown = await response.json();
+  if (response.ok && isSent(data)) return data;
+  const error =
+    typeof data === "object" && data !== null && "error" in data
+      ? data.error
+      : null;
+  throw new Error(
+    typeof error === "string" ? error : "Couldn't send your message."
+  );
+}
 
 /**
- * Render the Help & Support page that lets users create new support tickets and view their existing tickets.
- *
- * Provides a form to submit tickets (subject, priority, message), displays the current user's tickets with status and date,
- * and shows loading indicators and toast feedback for submission results.
- *
- * @returns The Support page component as a JSX.Element
+ * Signed-in Help form. The token callback also lets fixture renders stay offline.
+ * @param props - Component props.
+ * @param props.fetchToken - Retrieves the bearer token for an authenticated photo upload.
+ * @returns The contact form or its confirmation.
  */
-export default function Support() {
-  const { results: ticketsResult, status, loadMore } = usePaginatedQuery(
-    api.support.getMyTickets,
-    {},
-    { initialNumItems: DASHBOARD_PAGINATION_INITIAL_ITEMS }
+export function ContactForm({
+  fetchToken,
+}: {
+  fetchToken: () => Promise<string | null>;
+}) {
+  const lots = useQuery(api.support.getTicketLots);
+  const [params] = useSearchParams();
+  const previousTicketId = params.get("from");
+  const previous = useQuery(
+    api.support.getMyTicket,
+    previousTicketId ? { ticketId: previousTicketId } : "skip"
   );
   const createTicket = useMutation(api.support.createTicket);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [sent, setSent] = useState<TicketSent | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
-  const [priority, setPriority] = useState<"low" | "medium" | "high">("medium");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const priorityId = useId();
+  const followUp = previous?.status !== "open" ? previous : null;
 
-  const tickets = ticketsResult;
-  const isTicketsLoading = status === "LoadingFirstPage";
-
-  const handleSubmit = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-
-    const cleanSubject = subject.trim();
-    const cleanMessage = message.trim();
-
-    if (!cleanSubject || !cleanMessage) {
-      toast.error("Subject and message cannot be empty");
+  async function send(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    const topic = ticketTopics.find(
+      ([value]) => value === form.get("topic")
+    )?.[0];
+    const message = form.get("message");
+    const selected = lots?.find((lot) => lot.id === form.get("lotId"));
+    if (!topic || typeof message !== "string" || !message.trim()) {
+      setError("Choose a topic and enter a message.");
       return;
     }
-
-    setIsSubmitting(true);
+    setBusy(true);
+    setError("");
     try {
-      await createTicket({
-        subject: cleanSubject,
-        message: cleanMessage,
-        priority,
-      });
-      toast.success("Support ticket created");
-      setSubject("");
-      setMessage("");
-      setPriority("medium");
+      if (photo) {
+        const token = await fetchToken();
+        if (!token) throw new Error("Sign in again to send your message.");
+        form.set("photo", photo);
+        if (followUp) form.set("previousTicketId", followUp._id);
+        setSent(await submitPhoto(form, token));
+      } else {
+        setSent(
+          await createTicket({
+            topic,
+            message,
+            lotId: selected?.id,
+            previousTicketId: followUp?._id,
+          })
+        );
+      }
     } catch (err) {
-      console.error("Failed to create ticket:", err);
-      toast.error(getErrorMessage(err, "Failed to create ticket"));
+      setError(getErrorMessage(err));
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
-  };
+  }
 
-  const pageTitle = buildTitle("Help & Support");
-  const canonical = buildCanonical("/support");
+  if (sent) {
+    return (
+      <section className="max-w-150">
+        <Banner kind="ok" className="mb-3">
+          Sent to AgriBid
+        </Banner>
+        <h2 className={sectionHeading}>We’ll reply in My tickets.</h2>
+        <p className="num mt-1 mb-4 text-muted-foreground">
+          Ticket {sent.reference}
+        </p>
+        <Button asChild>
+          <Link to={`/support/tickets/${sent.ticketId}`}>View my tickets</Link>
+        </Button>
+      </section>
+    );
+  }
+
+  if (previousTicketId && (previous === undefined || lots === undefined))
+    return <LoadingIndicator />;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-12 space-y-12">
-      <Helmet>
-        <title>{pageTitle}</title>
-        <meta
-          name="description"
-          content="Get help with AgriBid auctions, accounts, KYC verification, and equipment listings. Open a support ticket and track your requests."
+    <form
+      onSubmit={send}
+      aria-label="Contact us"
+      className="grid max-w-138 gap-4"
+    >
+      {followUp && (
+        <p className="text-sm text-muted-foreground">
+          Following up on {followUp.reference}
+        </p>
+      )}
+      <label className="grid gap-1.5 font-semibold">
+        Topic
+        <select
+          name="topic"
+          required
+          defaultValue={followUp?.topic ?? ""}
+          className={selectClass}
+        >
+          <option value="">Choose a topic</option>
+          {ticketTopics.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1.5 font-semibold">
+        <span>
+          Lot{" "}
+          <span className="text-sm font-normal text-muted-foreground">
+            optional
+          </span>
+        </span>
+        <select
+          name="lotId"
+          defaultValue={followUp?.lot?.id ?? ""}
+          className={selectClass}
+        >
+          <option value="">
+            {lots === undefined ? "Loading lots…" : "No lot selected"}
+          </option>
+          {lots?.map((lot) => (
+            <option key={lot.id} value={lot.id}>
+              {lot.lotNumber ? `Lot ${String(lot.lotNumber)} · ` : ""}
+              {lot.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1.5 font-semibold">
+        Message
+        <Textarea
+          name="message"
+          required
+          maxLength={SUPPORT_TICKET_MAX_MESSAGE_LENGTH}
+          className="h-28 resize-y bg-card text-base font-normal"
         />
-        <link rel="canonical" href={canonical} />
-      </Helmet>
+      </label>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <label
+          className={buttonVariants({
+            variant: "outline",
+            size: "touch",
+            className:
+              "relative cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+          })}
+        >
+          <Camera aria-hidden="true" /> Add photo
+          <input
+            ref={fileInput}
+            type="file"
+            name="photo"
+            accept={photoTypes.join(",")}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.item(0);
+              if (!file) return;
+              if (
+                !photoTypes.includes(file.type) ||
+                file.size > MAX_TICKET_PHOTO_BYTES
+              ) {
+                event.currentTarget.value = "";
+                setPhoto(null);
+                setError("Choose a JPG, PNG or WebP photo up to 10 MB.");
+              } else {
+                setError("");
+                setPhoto(file);
+              }
+            }}
+          />
+        </label>
+        <span className="wrap-anywhere text-sm text-muted-foreground">
+          {photo?.name ?? "Optional"}
+        </span>
+        {photo && (
+          <Button
+            variant="ghost"
+            size="touch"
+            onClick={() => {
+              if (fileInput.current) fileInput.current.value = "";
+              setPhoto(null);
+            }}
+          >
+            Remove photo
+          </Button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={busy} className="justify-self-start">
+        {busy ? "Sending…" : "Send message"}
+      </Button>
+    </form>
+  );
+}
 
-      <div className="flex justify-between items-end">
-        <div className="space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight">Help & Support</h1>
-          <p className="text-muted-foreground font-medium text-sm">
-            Get assistance with auctions, accounts, or equipment.
+/**
+ * Public Contact us tab with a sign-in prompt for guests.
+ * @returns The contact tab.
+ */
+export default function Support() {
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { getToken } = useAuth();
+
+  return (
+    <HelpLayout active="contact" signedIn={isAuthenticated}>
+      {isLoading ? (
+        <LoadingIndicator />
+      ) : isAuthenticated ? (
+        <ContactForm fetchToken={() => getToken({ template: "convex" })} />
+      ) : (
+        <section className="space-y-3">
+          <h2 className={sectionHeading}>Contact us</h2>
+          <p className="text-muted-foreground">
+            Sign in to send a message and see our reply.
           </p>
-        </div>
-        <div className="hidden md:flex gap-4">
-          <Card className="p-4 border flex items-center gap-3 bg-muted/30">
-            <div className="h-10 w-10 bg-primary/10 rounded-md flex items-center justify-center text-primary">
-              <Clock className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">
-                Response Time
-              </p>
-              <p className="text-sm font-bold">&lt; 4 Hours</p>
-            </div>
-          </Card>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-        <div className="lg:col-span-2 space-y-6">
-          <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-primary" />
-            Open New Ticket
-          </h2>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <Card className="p-6 border space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="subject" className="text-xs font-semibold">
-                    Subject
-                  </Label>
-                  <Input
-                    id="subject"
-                    value={subject}
-                    onChange={(e) => {
-                      setSubject(e.target.value.slice(0, 100));
-                    }}
-                    placeholder="e.g. Bidding Issue"
-                    className="h-12 border rounded-md"
-                    required
-                    maxLength={100}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={priorityId} className="text-xs font-semibold">Priority</Label>
-                  <Select
-                    value={priority}
-                    onValueChange={(v: "low" | "medium" | "high") => {
-                      setPriority(v);
-                    }}
-                  >
-                    <SelectTrigger
-                      id={priorityId}
-                      aria-label="Priority"
-                      className="h-12 border rounded-md"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low - General Inquiry</SelectItem>
-                      <SelectItem value="medium">
-                        Medium - Active Auction
-                      </SelectItem>
-                      <SelectItem value="high">
-                        High - Technical Issue
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-end">
-                  <Label htmlFor="message" className="text-xs font-semibold">
-                    Message
-                  </Label>
-                  <span className="text-[9px] font-bold text-muted-foreground">
-                    {message.length} / 2000
-                  </span>
-                </div>
-                <Textarea
-                  id="message"
-                  value={message}
-                  onChange={(e) => {
-                    setMessage(e.target.value.slice(0, 2000));
-                  }}
-                  placeholder="Describe your issue in detail..."
-                  className="min-h-[150px] border rounded-md resize-none"
-                  required
-                  maxLength={2000}
-                />
-              </div>
-              <Button
-                type="submit"
-                className="w-full h-14 rounded-md font-semibold shadow-lg shadow-primary/20"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <LoadingIndicator size="sm" className="border-white" />
-                ) : (
-                  "Submit Support Ticket"
-                )}
-              </Button>
-            </Card>
-          </form>
-        </div>
-
-        <div className="space-y-6">
-          <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Clock className="h-5 w-5 text-primary" />
-            My Tickets
-          </h2>
-          <div className="space-y-4">
-            {isTicketsLoading ? (
-              <div className="flex h-[300px] items-center justify-center">
-                <LoadingIndicator />
-              </div>
-            ) : (
-              <>
-                {tickets.map((ticket) => (
-                  <Card
-                    key={ticket._id}
-                    className="p-4 border hover:border-primary/40 transition-all"
-                  >
-                    <div className="flex justify-between items-start mb-2">
-                      <Badge
-                        variant={
-                          ticket.status === "open" ? "destructive" : "outline"
-                        }
-                        className="text-[9px] font-semibold"
-                      >
-                        {ticket.status}
-                      </Badge>
-                      <span className="text-[9px] font-mono text-muted-foreground">
-                        {new Date(ticket.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <h3 className="font-bold text-sm mb-1">{ticket.subject}</h3>
-                    <p className="text-xs text-muted-foreground line-clamp-2">
-                      {ticket.message}
-                    </p>
-                    {ticket.status === "resolved" && (
-                      <div className="mt-3 pt-3 border-t flex items-center gap-2 text-success">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span className="text-xs font-semibold">
-                          Resolved by Admin
-                        </span>
-                      </div>
-                    )}
-                  </Card>
-                ))}
-                {tickets.length === 0 && (
-                  <div className="text-center py-12 bg-muted/20 border border-dashed rounded-lg">
-                    <HelpCircle className="h-10 w-10 text-muted-foreground/20 mx-auto mb-2" />
-                    <p className="text-xs font-semibold text-muted-foreground">
-                      No active tickets
-                    </p>
-                  </div>
-                )}
-                {status === "CanLoadMore" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      loadMore(DASHBOARD_PAGINATION_LOAD_MORE_ITEMS);
-                    }}
-                    className="w-full h-12 rounded-md font-semibold"
-                  >
-                    Load More
-                  </Button>
-                )}
-                {status === "LoadingMore" && (
-                  <Button
-                    disabled
-                    variant="outline"
-                    className="w-full h-12 rounded-md"
-                  >
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Loading…
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+          <Button asChild>
+            <Link
+              to={`/login?${new URLSearchParams({ callbackUrl: "/support" })}`}
+            >
+              Sign in
+            </Link>
+          </Button>
+        </section>
+      )}
+    </HelpLayout>
   );
 }

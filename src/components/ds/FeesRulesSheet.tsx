@@ -126,6 +126,12 @@ export function FeesRulesSheet({
           </div>
         ))}
       </dl>
+      <a
+        href="/faq#buyer-fees"
+        className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
+      >
+        See the worked fees example
+      </a>
     </BottomSheet>
   );
 }

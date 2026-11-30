@@ -105,7 +105,7 @@ function readFileName(request: Request): string {
  * @param limit - Maximum bytes accepted
  * @returns The bytes, or null when the body is larger than the limit
  */
-async function readBodyWithLimit(
+export async function readBodyWithLimit(
   request: Request,
   limit: number
 ): Promise<Uint8Array | null> {

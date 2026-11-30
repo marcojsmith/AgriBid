@@ -22,7 +22,8 @@ const referenceTableValidator = v.union(
   v.literal("lots"),
   v.literal("profiles"),
   v.literal("auctions"),
-  v.literal("registrationDocuments")
+  v.literal("registrationDocuments"),
+  v.literal("supportTickets")
 );
 
 const REFERENCE_TABLES = [
@@ -30,6 +31,7 @@ const REFERENCE_TABLES = [
   "profiles",
   "auctions",
   "registrationDocuments",
+  "supportTickets",
 ] as const;
 
 /** Max rows re-read per table by the delete mutation's freshness re-check. */
@@ -49,6 +51,7 @@ function idsFromRow(
     | Doc<"profiles">
     | Doc<"auctions">
     | Doc<"registrationDocuments">
+    | Doc<"supportTickets">
 ): string[] {
   if (table === "lots") {
     const lot = row as Doc<"lots">;
@@ -62,6 +65,10 @@ function idsFromRow(
   }
   if (table === "registrationDocuments") {
     return [(row as Doc<"registrationDocuments">).storageId];
+  }
+  if (table === "supportTickets") {
+    const photo = (row as Doc<"supportTickets">).photo;
+    return photo ? [photo.storageId] : [];
   }
   const banner = (row as Doc<"auctions">).bannerImage;
   return banner ? [banner] : [];

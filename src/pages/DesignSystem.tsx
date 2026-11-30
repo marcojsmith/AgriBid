@@ -8,6 +8,8 @@ import { Banner } from "@/components/ds/Banner";
 import { BeforeYouBid } from "@/components/ds/BeforeYouBid";
 import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
 import { HomeFilters } from "@/components/home/HomeFilters";
+import { DesignSystemHelp } from "@/pages/DesignSystemHelp";
+import { HelpTopicList } from "@/components/ds/HelpTopicList";
 import { DesignSystemAccount } from "@/pages/DesignSystemAccount";
 import { DesignSystemMyBids } from "@/pages/DesignSystemMyBids";
 import { DesignSystemSell } from "@/pages/DesignSystemSell";
@@ -52,6 +54,8 @@ import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { formatClosesIn } from "@/lib/countdown";
 import type { DisplayStatus } from "@/lib/auction-badges";
+
+import { faqTopics } from "../../convex/lib/helpTopics";
 
 /** [foreground token, background token] pairs shown with their contrast. */
 const PAIRS: readonly (readonly [string, string])[] = [
@@ -762,6 +766,12 @@ export default function DesignSystem() {
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemSell />
         </div>
+      </section>
+
+      <section aria-labelledby="ds-help" className="space-y-4">
+        <SectionHeader id="ds-help" title="Help" />
+        <HelpTopicList topics={faqTopics} />
+        <DesignSystemHelp />
       </section>
 
       <FeesRulesSheet

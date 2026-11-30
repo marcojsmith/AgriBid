@@ -86,7 +86,7 @@ vi.mock("./pages/AuctionContainerDetail", () =>
   mockPage("auction-container-detail")
 );
 vi.mock("./pages/FAQ", () => mockPage("faq"));
-vi.mock("./pages/Messages", () => mockPage("messages"));
+vi.mock("./pages/help/MyTickets", () => mockPage("my-tickets"));
 vi.mock("./pages/account/Account", () => mockPage("account"));
 vi.mock("./pages/account/SellerDetails", () => mockPage("account-seller"));
 vi.mock("./pages/account/DepositPage", () => mockPage("account-deposit"));
@@ -375,16 +375,16 @@ describe("App Routing", () => {
     expect(screen.queryByTestId("seller-page-page")).toBeNull();
   });
 
-  it("renders the Messages inbox for /messages", async () => {
+  it("redirects the old Messages inbox to protected My tickets", async () => {
     renderApp("/messages");
     expect(await screen.findByTestId("protected")).toBeInTheDocument();
-    expect(await screen.findByTestId("messages-page")).toBeInTheDocument();
+    expect(await screen.findByTestId("my-tickets-page")).toBeInTheDocument();
   });
 
-  it("renders the Messages thread view for /messages/:conversationId", async () => {
+  it("redirects old Messages threads to protected My tickets", async () => {
     renderApp("/messages/conv123");
     expect(await screen.findByTestId("protected")).toBeInTheDocument();
-    expect(await screen.findByTestId("messages-page")).toBeInTheDocument();
+    expect(await screen.findByTestId("my-tickets-page")).toBeInTheDocument();
   });
 
   it.each([

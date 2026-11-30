@@ -1,4 +1,10 @@
-import { CheckCircle2, AlertCircle, Info, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  MessageCircle,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { Id } from "convex/_generated/dataModel";
 
@@ -10,6 +16,8 @@ import type { Id } from "convex/_generated/dataModel";
  */
 export function getNotificationIcon(type: string) {
   switch (type) {
+    case "support_reply":
+      return <MessageCircle className="h-4 w-4 text-primary" />;
     case "success":
       return <CheckCircle2 className="h-4 w-4 text-success" />;
     case "error":

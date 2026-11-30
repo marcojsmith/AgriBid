@@ -118,27 +118,18 @@ describe("UserDropdown", () => {
     expect(screen.getByText("Sign out")).toBeInTheDocument();
   });
 
-  it("renders the Messages link to /messages", () => {
+  it("links to Help and My tickets", () => {
     renderWithRouter();
-    const messagesLink = screen.getByRole("link", { name: "Messages" });
-    expect(messagesLink).toHaveAttribute("href", "/messages");
-  });
-
-  it("shows the unread-conversations badge when the count is above zero", () => {
-    (useQuery as Mock).mockReturnValue(3);
-    renderWithRouter();
+    expect(screen.getByRole("link", { name: "My tickets" })).toHaveAttribute(
+      "href",
+      "/support/tickets"
+    );
+    expect(screen.getByRole("link", { name: "Help" })).toHaveAttribute(
+      "href",
+      "/faq"
+    );
     expect(
-      screen.getByRole("link", { name: "Messages, 3 unread" })
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("3").length).toBeGreaterThan(0);
-  });
-
-  it("hides the unread-conversations badge when there is nothing unread", () => {
-    (useQuery as Mock).mockReturnValue(0);
-    renderWithRouter();
-    expect(screen.getByRole("link", { name: "Messages" })).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Messages, 0 unread")
+      screen.queryByRole("link", { name: "Messages" })
     ).not.toBeInTheDocument();
   });
 
@@ -267,9 +258,9 @@ describe("UserDropdown links", () => {
       "/auctions",
       "/dashboard/bids",
       "/dashboard/bids?tab=watching",
-      "/messages",
       "/account",
-      "/support",
+      "/faq",
+      "/support/tickets",
     ]);
     expect(screen.queryByText(/Public Profile/)).toBeNull();
     expect(screen.queryByText(/Settings/)).toBeNull();

@@ -99,7 +99,7 @@ export async function recalculateCounters(ctx: MutationCtx): Promise<void> {
     ctx,
     "support",
     "resolved",
-    allTickets.filter((t) => t.status === "resolved").length,
+    allTickets.filter((t) => t.status !== "open").length,
     true
   );
 

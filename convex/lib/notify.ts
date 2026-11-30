@@ -30,7 +30,7 @@ export async function notifyUser(
   ctx: MutationCtx,
   notification: {
     recipientId: string;
-    type: "info" | "success" | "warning" | "error";
+    type: "info" | "success" | "warning" | "error" | "support_reply";
     title: string;
     message: string;
     link: string;

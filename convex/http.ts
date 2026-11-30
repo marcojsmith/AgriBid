@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 
+import { downloadTicketPhoto, uploadTicket } from "./supportHttp";
 import {
   documentPreflight,
   downloadDocument,
@@ -27,6 +28,23 @@ http.route({
 });
 http.route({
   path: "/documents/file",
+  method: "OPTIONS",
+  handler: documentPreflight,
+});
+
+http.route({ path: "/tickets/upload", method: "POST", handler: uploadTicket });
+http.route({
+  path: "/tickets/upload",
+  method: "OPTIONS",
+  handler: documentPreflight,
+});
+http.route({
+  path: "/tickets/photo",
+  method: "GET",
+  handler: downloadTicketPhoto,
+});
+http.route({
+  path: "/tickets/photo",
   method: "OPTIONS",
   handler: documentPreflight,
 });

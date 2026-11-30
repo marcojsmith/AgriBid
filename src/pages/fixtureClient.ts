@@ -20,7 +20,11 @@ export function fixtureClient(answers: Answers): ConvexReactClient {
     const name = getFunctionName(ref);
     const key = `${name}:${JSON.stringify(args)}`;
     if (!cache.has(key)) {
-      const raw = new Map(Object.entries(answers)).get(name);
+      const fixture = new Map(Object.entries(answers)).get(name);
+      const raw =
+        typeof fixture === "function"
+          ? (fixture as (args: unknown) => unknown)(args)
+          : fixture;
       const isPaged =
         typeof args === "object" && args !== null && "paginationOpts" in args;
       cache.set(
