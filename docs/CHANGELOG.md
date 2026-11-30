@@ -7,7 +7,7 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
-- Help (H1, v0.51.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The admin inbox shows open and closed conversations, with replies and private photos. Buyer–seller Messages links now open My tickets.
+- Help (H1, v0.51.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The admin inbox shows open tickets oldest first and a closed tab, with the full thread, private photos, replies and Close ticket. Customer replies are rate-limited, staff replies notify the customer, and the FAQ migration retires the old seeded answers (unpublished, not deleted). Buyer–seller Messages links now open My tickets (ADR 0019).
 
 ## 2026-11
 
