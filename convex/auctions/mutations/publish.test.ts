@@ -339,6 +339,7 @@ describe("Publish Mutations", () => {
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         status: "pending_review",
         hiddenByFlags: true,
+        hiddenByFlagsAt: expect.any(Number) as number,
       });
     });
 

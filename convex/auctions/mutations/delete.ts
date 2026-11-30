@@ -2,7 +2,7 @@ import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
 import { requireAdmin, getAuthenticatedUserId } from "../../lib/auth";
-import { deleteAuctionImages, safeDelete } from "../../lib/storage";
+import { deleteOwnedLotFile, deleteOwnedLotFiles } from "../../lib/uploads";
 import { logAudit, updateCounter } from "../../admin_utils";
 import { removeLotWatchData } from "../../lib/lotCounters";
 import {
@@ -68,15 +68,8 @@ export const deleteDraftHandler = async (
     throw new ConvexError("Only draft lots can be deleted");
   }
 
-  await deleteAuctionImages(ctx, lot.images);
-
-  if (lot.conditionReportUrl) {
-    await safeDelete(ctx, lot.conditionReportUrl, "condition report");
-  }
-
-  if (lot.coldStartVideo) {
-    await safeDelete(ctx, lot.coldStartVideo, "cold start video");
-  }
+  // Only files this lot owns are deleted; legacy or shared files stay.
+  await deleteOwnedLotFiles(ctx, lot);
 
   await removeLotWatchData(ctx, args.lotId);
   await ctx.db.delete("lots", args.lotId);
@@ -126,9 +119,12 @@ export const deleteConditionReportHandler = async (
   assertLotOwnership(lot, userId);
   assertLotEditable(lot);
 
-  if (lot.conditionReportUrl) {
-    await safeDelete(ctx, lot.conditionReportUrl, "condition report");
-  }
+  await deleteOwnedLotFile(
+    ctx,
+    lot,
+    lot.conditionReportUrl,
+    "condition report"
+  );
 
   await ctx.db.patch("lots", args.lotId, {
     conditionReportUrl: undefined,

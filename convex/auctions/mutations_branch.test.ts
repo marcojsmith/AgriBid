@@ -15,6 +15,53 @@ import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { logAudit } from "../admin_utils";
 
+// Every lot file counts as this lot's own upload here; the ownership rules
+// themselves are covered in uploads.test.ts and sell.integration.test.ts.
+vi.mock("../lib/uploads", async () => {
+  const storage = await import("../lib/storage");
+  type Ctx = Parameters<typeof storage.safeDelete>[0];
+  type Ref = Parameters<typeof storage.safeDelete>[1];
+  const deleteOwnedLotFile = async (
+    ctx: Ctx,
+    _lot: unknown,
+    ref: string | undefined,
+    label: string
+  ): Promise<boolean> => {
+    if (!ref) return false;
+    await storage.safeDelete(ctx, ref as Ref, label);
+    return true;
+  };
+  return {
+    NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+    deleteOwnedLotFile,
+    deleteOwnedLotFiles: async (
+      ctx: Ctx,
+      lot: {
+        images: Parameters<typeof storage.extractImageStorageIds>[0];
+        conditionReportUrl?: string;
+        coldStartVideo?: string;
+      }
+    ): Promise<void> => {
+      for (const ref of storage.extractImageStorageIds(lot.images)) {
+        await deleteOwnedLotFile(ctx, lot, ref, "storage item");
+      }
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.conditionReportUrl,
+        "condition report"
+      );
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.coldStartVideo,
+        "cold start video"
+      );
+    },
+  };
+});
+
 // Mocking necessary modules
 vi.mock("../admin/platformSettings", () => ({
   getMinPhotosPerLot: vi.fn().mockResolvedValue(1),
@@ -40,7 +87,7 @@ vi.mock("../lib/auth", () => ({
   requireAuth: vi.fn(),
   requireAdmin: vi.fn(),
   tryRequireAdmin: vi.fn(),
-  requireVerified: vi.fn(),
+  requireProfile: vi.fn(),
   UnauthorizedError: class extends Error {
     name = "UnauthorizedError";
   },
@@ -52,6 +99,20 @@ vi.mock("../admin_utils", () => ({
 }));
 
 vi.mock("../lib/storage", () => ({
+  extractImageStorageIds: vi.fn((images: unknown): string[] => {
+    if (Array.isArray(images)) return images.filter(Boolean) as string[];
+    if (images && typeof images === "object") {
+      const o = images as Record<string, unknown>;
+      return [
+        o.front,
+        o.engine,
+        o.cabin,
+        o.rear,
+        ...((o.additional as unknown[] | undefined) ?? []),
+      ].filter((id): id is string => typeof id === "string" && id.length > 0);
+    }
+    return [];
+  }),
   normalizeImages: vi.fn((i: unknown) => i),
   deleteAuctionImages: vi.fn(),
   safeDelete: vi.fn(async (ctx: MockCtx, storageId: string, label: string) => {
@@ -82,6 +143,7 @@ interface MockCtx {
     delete: Mock;
     query: Mock;
     normalizeId: Mock;
+    system: { normalizeId: Mock; get: Mock };
   };
   storage: {
     generateUploadUrl: Mock;
@@ -110,10 +172,17 @@ describe("Mutations Branch Coverage Expansion", () => {
         query: vi.fn(() => ({
           withIndex: vi.fn().mockReturnThis(),
           collect: vi.fn().mockResolvedValue([]),
+          first: vi.fn().mockResolvedValue(null),
+          take: vi.fn().mockResolvedValue([]),
         })),
         normalizeId: vi.fn(
           (_table: string, id: unknown) => id as string | null
         ),
+        // Every photo ref is an uploaded image.
+        system: {
+          normalizeId: vi.fn((_table: string, id: string) => id),
+          get: vi.fn().mockResolvedValue({ contentType: "image/jpeg" }),
+        },
       },
       storage: {
         generateUploadUrl: vi.fn(),
@@ -204,7 +273,9 @@ describe("Mutations Branch Coverage Expansion", () => {
       await createLotHandler(
         mockCtx as unknown as MutationCtx,
         {
-          durationDays: 7,
+          title: "Big tractor",
+          make: "Make",
+          model: "Model",
           categoryId: "c1" as Id<"equipmentCategories">,
           startingPrice: 15000,
           images: {},
@@ -222,9 +293,9 @@ describe("Mutations Branch Coverage Expansion", () => {
 
   describe("saveDraftHandler branches", () => {
     it("should truncate additional images to 6 instead of throwing", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue({ _id: "c1" });
 
       await saveDraftHandler(mockCtx as unknown as MutationCtx, {
@@ -240,9 +311,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should throw if lotId is invalid (normalizeId returns null)", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.normalizeId).mockReturnValue(null);
 
       await expect(
@@ -255,9 +326,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should throw if existing auction is not found", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue(null);
 
       await expect(
@@ -270,9 +341,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should validate before publish if status is pending_review", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue({
         _id: "a1",
         sellerId: "u1",

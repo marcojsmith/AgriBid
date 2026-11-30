@@ -26,9 +26,21 @@ const OTHER = "user_other";
 const PAGE = { numItems: 20, cursor: null };
 
 /** Field names that must never appear in a public query result. */
-const FORBIDDEN_KEYS = ["reservePrice", "sellerId", "winnerId", "bidderId"];
+const FORBIDDEN_KEYS = [
+  "reservePrice",
+  "sellerId",
+  "winnerId",
+  "bidderId",
+  "collectionAddress",
+  "rejectionReason",
+];
 /** Raw ids that must never appear in a public query result. */
-const FORBIDDEN_VALUES = [SELLER, WINNER, BIDDER];
+const FORBIDDEN_VALUES = [
+  SELLER,
+  WINNER,
+  BIDDER,
+  "iv.ciphertext-of-the-street-address",
+];
 
 type TestContext = ReturnType<typeof convexTest>;
 /** Anything that can run a query: the base context or one with an identity. */
@@ -87,6 +99,8 @@ async function seed(t: TestContext): Promise<{
       sellerId: SELLER,
       images: { additional: [] },
       auctionId,
+      // Private per-lot address (ciphertext); must never reach a public query.
+      collectionAddress: "iv.ciphertext-of-the-street-address",
     } satisfies Partial<Doc<"lots">>;
     const lotId = await ctx.db.insert("lots", {
       ...base,

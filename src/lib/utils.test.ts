@@ -73,13 +73,20 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage(error)).toBe("Convex error data");
   });
 
-  it("falls back to message for ConvexError with object data", () => {
+  it("uses the message of typed ConvexError data", () => {
     const error = new ConvexError({
-      code: "INVALID_INPUT",
-      message: "Invalid",
+      code: "SELLER_DETAILS_REQUIRED",
+      message: "Add your seller details in Account before you send a lot.",
+      missing: ["sellerType"],
     });
-    const result = getErrorMessage(error);
-    expect(result).toContain("Invalid");
+    expect(getErrorMessage(error)).toBe(
+      "Add your seller details in Account before you send a lot."
+    );
+  });
+
+  it("falls back to the error message when object data has no message", () => {
+    const error = new ConvexError({ code: "INVALID_INPUT", message: 5 });
+    expect(getErrorMessage(error)).toContain("INVALID_INPUT");
   });
 
   it("falls back to default fallback if ConvexError message is missing", () => {

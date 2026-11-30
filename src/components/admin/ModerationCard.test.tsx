@@ -65,6 +65,8 @@ describe("ModerationCard", () => {
       additional: [],
     },
     categoryName: "Tractors",
+    updatedAt: Date.now(),
+    photoCount: 1,
     conditionChecklist: {
       engine: true,
       hydraulics: true,

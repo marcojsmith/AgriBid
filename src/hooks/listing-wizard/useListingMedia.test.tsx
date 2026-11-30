@@ -25,6 +25,7 @@ vi.mock("convex/_generated/api", () => ({
         },
       },
     },
+    uploads: { registerUpload: "uploads:registerUpload" },
   },
 }));
 
@@ -62,6 +63,7 @@ describe("useListingMedia", () => {
     }
   );
   const mockGenerateUploadUrl = vi.fn();
+  const mockRegisterUpload = vi.fn();
 
   let currentFormData: ListingFormData;
   let currentPreviews: Record<string, string>;
@@ -119,9 +121,14 @@ describe("useListingMedia", () => {
       images: { additional: [] },
     } as unknown as ListingFormData;
     currentPreviews = {};
-    vi.mocked(useMutation).mockReturnValue(
-      mockGenerateUploadUrl as unknown as ReturnType<typeof useMutation>
+    vi.mocked(useMutation).mockImplementation(
+      (ref) =>
+        ((ref as unknown) === "uploads:registerUpload"
+          ? mockRegisterUpload
+          : mockGenerateUploadUrl) as unknown as ReturnType<typeof useMutation>
     );
+    mockRegisterUpload.mockReset();
+    mockRegisterUpload.mockResolvedValue(null);
     mockFetch.mockReset();
     mockCreateObjectURL.mockReturnValue("blob:test-url");
     mockRevokeObjectURL.mockReset();
@@ -179,6 +186,49 @@ describe("useListingMedia", () => {
 
     expect(mockRevokeObjectURL).not.toHaveBeenCalled();
     expect(mockSetPreviews).toHaveBeenCalled();
+  });
+
+  it("registers every upload as the seller's own", async () => {
+    mockGenerateUploadUrl.mockResolvedValue("http://upload.url");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ storageId: "storage-9" }),
+    });
+    const file = new File([""], "test.jpg", { type: "image/jpeg" });
+    const { result } = renderHook(() => useListingMedia(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleUpload("front", file);
+      await result.current.handleAdditionalUpload([file]);
+    });
+
+    expect(mockRegisterUpload).toHaveBeenCalledTimes(2);
+    expect(mockRegisterUpload).toHaveBeenCalledWith({
+      storageId: "storage-9",
+      kind: "lot_photo",
+    });
+  });
+
+  it("treats a refused registration as a failed upload", async () => {
+    mockGenerateUploadUrl.mockResolvedValue("http://upload.url");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ storageId: "storage-9" }),
+    });
+    mockRegisterUpload.mockRejectedValue(
+      new Error("This upload can't be used. Upload the file again.")
+    );
+    const file = new File([""], "test.jpg", { type: "image/jpeg" });
+    const { result } = renderHook(() => useListingMedia(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleUpload("front", file);
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "This upload can't be used. Upload the file again."
+    );
+    expect(mockRevokeObjectURL).toHaveBeenCalledWith("blob:test-url");
   });
 
   it("should handle single upload failure", async () => {

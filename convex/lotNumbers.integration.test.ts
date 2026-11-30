@@ -577,49 +577,6 @@ describe("profile queries with a response time set", () => {
   });
 });
 
-describe("submitting a draft for review", () => {
-  it("requires a province", async () => {
-    const t = createTestContext();
-    const world = await seedWorld(t);
-    const lotId = await t.run(async (ctx) =>
-      ctx.db.insert("lots", {
-        title: "Draft tractor",
-        make: "M",
-        model: "X",
-        year: 2020,
-        operatingHours: 1,
-        location: "Pretoria",
-        categoryId: world.categoryId,
-        description: "A description",
-        reservePrice: 100,
-        startingPrice: 100,
-        currentPrice: 100,
-        minIncrement: 10,
-        sellerId: SELLER,
-        status: "draft",
-        images: { front: "https://img.test/a.jpg", additional: [] },
-        createdAt: Date.now(),
-      })
-    );
-    const seller = t.withIdentity({ subject: SELLER });
-
-    await expect(
-      seller.mutation(api.lots.mutations.lifecycle.submitLotForReview, {
-        lotId,
-      })
-    ).rejects.toThrow("Province is required");
-
-    await t.run(async (ctx) =>
-      ctx.db.patch("lots", lotId, { province: "gauteng" })
-    );
-    const result = await seller.mutation(
-      api.lots.mutations.lifecycle.submitLotForReview,
-      { lotId }
-    );
-    expect(result.success).toBe(true);
-  });
-});
-
 describe("watcher counts", () => {
   it("tracks watch and unwatch per lot", async () => {
     const t = createTestContext();

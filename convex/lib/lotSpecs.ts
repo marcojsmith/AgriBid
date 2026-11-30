@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
 
 import { COLD_START_VIDEO_MAX_BYTES } from "../constants";
-import { safeDelete } from "./storage";
-import type { Id } from "../_generated/dataModel";
+import { deleteOwnedLotFile } from "./uploads";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /** Fixed photo shot list (Serial plate is optional for sellers). */
@@ -20,6 +20,21 @@ export const PHOTO_ANGLES = [
 
 /** One entry of the fixed photo shot list. */
 export type PhotoAngle = (typeof PHOTO_ANGLES)[number];
+
+/**
+ * The eight angles a seller must photograph before a lot can be sent for
+ * approval, in the wizard's order (Serial plate is optional).
+ */
+export const REQUIRED_PHOTO_ANGLES = [
+  "front",
+  "rear",
+  "left_side",
+  "right_side",
+  "cab_interior",
+  "hour_meter",
+  "engine_bay",
+  "tyres",
+] as const satisfies readonly PhotoAngle[];
 
 /** Validator for a per-photo angle caption. */
 export const photoAngleValidator = v.union(
@@ -180,21 +195,23 @@ export async function assertValidColdStartVideo(
  * Deletes a lot's previous cold start video file once it has been replaced by
  * a different file or removed (`null`). Call after the lot was patched. Does
  * nothing when the field was not touched, there was no previous video, or the
- * same file is kept.
+ * same file is kept. Only a file the lot owns in the upload registry is
+ * deleted (see `deleteOwnedLotFile`).
  *
  * @param ctx - Mutation context
- * @param previous - The lot's cold start video before the update
+ * @param lot - The lot as it was before the update
  * @param next - The requested value: a new id, `null` to remove, or `undefined` for untouched
  */
 export async function deleteReplacedColdStartVideo(
   ctx: MutationCtx,
-  previous: Id<"_storage"> | undefined,
+  lot: Pick<Doc<"lots">, "_id" | "sellerId" | "coldStartVideo">,
   next: Id<"_storage"> | null | undefined
 ): Promise<void> {
+  const previous = lot.coldStartVideo;
   if (previous === undefined || next === undefined || next === previous) {
     return;
   }
-  await safeDelete(ctx, previous, "old cold start video");
+  await deleteOwnedLotFile(ctx, lot, previous, "old cold start video");
 }
 
 /** Max length of free-text spec fields (transmission, serial number). */

@@ -10,6 +10,53 @@ import * as auth from "../lib/auth";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
+// Every lot file counts as this lot's own upload here; the ownership rules
+// themselves are covered in uploads.test.ts and sell.integration.test.ts.
+vi.mock("../lib/uploads", async () => {
+  const storage = await import("../lib/storage");
+  type Ctx = Parameters<typeof storage.safeDelete>[0];
+  type Ref = Parameters<typeof storage.safeDelete>[1];
+  const deleteOwnedLotFile = async (
+    ctx: Ctx,
+    _lot: unknown,
+    ref: string | undefined,
+    label: string
+  ): Promise<boolean> => {
+    if (!ref) return false;
+    await storage.safeDelete(ctx, ref as Ref, label);
+    return true;
+  };
+  return {
+    NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+    deleteOwnedLotFile,
+    deleteOwnedLotFiles: async (
+      ctx: Ctx,
+      lot: {
+        images: Parameters<typeof storage.extractImageStorageIds>[0];
+        conditionReportUrl?: string;
+        coldStartVideo?: string;
+      }
+    ): Promise<void> => {
+      for (const ref of storage.extractImageStorageIds(lot.images)) {
+        await deleteOwnedLotFile(ctx, lot, ref, "storage item");
+      }
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.conditionReportUrl,
+        "condition report"
+      );
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.coldStartVideo,
+        "cold start video"
+      );
+    },
+  };
+});
+
 vi.mock("../lib/auth", () => ({
   getAuthUser: vi.fn(),
   resolveUserId: vi.fn(),
@@ -71,6 +118,7 @@ describe("updateLot mutation", () => {
     expect(result.success).toBe(true);
     expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "auction_123", {
       title: "New Title",
+      updatedAt: expect.any(Number) as number,
     });
   });
 
@@ -128,7 +176,7 @@ describe("updateLot mutation", () => {
 
     await expect(
       updateLotHandler(mockCtx as unknown as MutationCtx, args)
-    ).rejects.toThrow("Only draft or pending_review lots can be edited");
+    ).rejects.toThrow("Only draft lots can be edited");
   });
 });
 

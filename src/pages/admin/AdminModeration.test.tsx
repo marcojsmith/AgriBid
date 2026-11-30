@@ -9,6 +9,7 @@ import {
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 
 import AdminModeration from "./AdminModeration";
@@ -92,6 +93,7 @@ const mockPendingAuctions = [
   {
     _id: "a1",
     title: "Tractor 2024",
+    submittedAt: 1_764_000_000_000,
     year: 2024,
     make: "John Deere",
     location: "Iowa",
@@ -281,7 +283,11 @@ describe("AdminModeration Page", () => {
     })[0];
     fireEvent.click(approveButton);
 
-    expect(mockApproveMutation).toHaveBeenCalledWith({ lotId: "a1" });
+    // The row's submittedAt goes along, so a lot changed since is refused.
+    expect(mockApproveMutation).toHaveBeenCalledWith({
+      lotId: "a1",
+      submittedAt: 1_764_000_000_000,
+    });
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Lot approved");
     });
@@ -296,9 +302,24 @@ describe("AdminModeration Page", () => {
     })[0];
     fireEvent.click(approveButton);
 
-    expect(mockApproveMutation).toHaveBeenCalledWith({ lotId: "a1" });
+    expect(mockApproveMutation).toHaveBeenCalled();
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to approve lot");
+    });
+  });
+
+  it("shows the server's reason when approval is refused", async () => {
+    mockApproveMutation.mockRejectedValue(
+      new ConvexError(
+        "This lot changed since you opened it. Reload and review it again."
+      )
+    );
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: /approve/i })[0]);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "This lot changed since you opened it. Reload and review it again."
+      );
     });
   });
 
@@ -309,9 +330,28 @@ describe("AdminModeration Page", () => {
     const rejectButton = screen.getAllByRole("button", { name: /reject/i })[0];
     fireEvent.click(rejectButton);
 
-    expect(mockRejectMutation).toHaveBeenCalledWith({ lotId: "a1" });
+    // A reason is required before the lot can be marked not approved.
+    const confirm = screen.getByRole("button", { name: "Not approved" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason"), {
+      target: { value: "  The hour meter photo is unreadable.  " },
+    });
+    fireEvent.click(confirm);
+
+    expect(mockRejectMutation).toHaveBeenCalledWith({
+      lotId: "a1",
+      reason: "The hour meter photo is unreadable.",
+      submittedAt: 1_764_000_000_000,
+    });
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Lot rejected");
+      expect(toast.success).toHaveBeenCalledWith(
+        "Lot not approved. The seller can see why."
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Not approved" })
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -321,11 +361,25 @@ describe("AdminModeration Page", () => {
 
     const rejectButton = screen.getAllByRole("button", { name: /reject/i })[0];
     fireEvent.click(rejectButton);
+    fireEvent.change(screen.getByLabelText("Reason"), {
+      target: { value: "Blurry photos" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Not approved" }));
 
-    expect(mockRejectMutation).toHaveBeenCalledWith({ lotId: "a1" });
+    expect(mockRejectMutation).toHaveBeenCalled();
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to reject lot");
     });
+  });
+
+  it("closes the not-approved dialog on cancel without rejecting", async () => {
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: /reject/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+    });
+    expect(mockRejectMutation).not.toHaveBeenCalled();
   });
 
   it("handles flag dismissal successfully (with restoration)", async () => {

@@ -10,6 +10,53 @@ import { deleteAuctionEngagementScores } from "../lib/lotCounters";
 import type { MutationCtx } from "../_generated/server";
 import type { Id, Doc } from "../_generated/dataModel";
 
+// Every lot file counts as this lot's own upload here; the ownership rules
+// themselves are covered in uploads.test.ts and sell.integration.test.ts.
+vi.mock("../lib/uploads", async () => {
+  const storage = await import("../lib/storage");
+  type Ctx = Parameters<typeof storage.safeDelete>[0];
+  type Ref = Parameters<typeof storage.safeDelete>[1];
+  const deleteOwnedLotFile = async (
+    ctx: Ctx,
+    _lot: unknown,
+    ref: string | undefined,
+    label: string
+  ): Promise<boolean> => {
+    if (!ref) return false;
+    await storage.safeDelete(ctx, ref as Ref, label);
+    return true;
+  };
+  return {
+    NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
+    deleteOwnedLotFile,
+    deleteOwnedLotFiles: async (
+      ctx: Ctx,
+      lot: {
+        images: Parameters<typeof storage.extractImageStorageIds>[0];
+        conditionReportUrl?: string;
+        coldStartVideo?: string;
+      }
+    ): Promise<void> => {
+      for (const ref of storage.extractImageStorageIds(lot.images)) {
+        await deleteOwnedLotFile(ctx, lot, ref, "storage item");
+      }
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.conditionReportUrl,
+        "condition report"
+      );
+      await deleteOwnedLotFile(
+        ctx,
+        lot,
+        lot.coldStartVideo,
+        "cold start video"
+      );
+    },
+  };
+});
+
 vi.mock("../lib/lotCounters", () => ({
   removeLotWatchData: vi.fn().mockResolvedValue(undefined),
   deleteAuctionEngagementScores: vi.fn().mockResolvedValue(0),
@@ -179,7 +226,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.collect.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValueOnce([mockDraft]).mockResolvedValue([]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.storage.delete.mockRejectedValue(
         new Error("Storage delete failed")
@@ -206,7 +253,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.collect.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValueOnce([mockDraft]).mockResolvedValue([]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.db.delete.mockRejectedValue(new Error("DB delete failed"));
       const spy = vi.spyOn(console, "error").mockImplementation(() => {
@@ -609,7 +656,7 @@ describe("Internal Logic Coverage", () => {
     it("should handle no drafts to clean up", async () => {
       mockCtx.db.query = vi.fn().mockReturnValue(
         Object.assign(mockQuery(), {
-          collect: vi.fn().mockResolvedValue([]),
+          take: vi.fn().mockResolvedValue([]),
         })
       );
 
@@ -630,7 +677,7 @@ describe("Internal Logic Coverage", () => {
       };
       mockCtx.db.query = vi.fn().mockReturnValue(
         Object.assign(mockQuery(), {
-          collect: vi.fn().mockResolvedValue([mockDraft]),
+          take: vi.fn().mockResolvedValue([mockDraft]),
         })
       );
 

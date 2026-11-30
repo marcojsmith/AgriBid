@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
@@ -65,13 +66,31 @@ vi.mock("convex/_generated/api", () => ({
     errors: {
       submitErrorReport: { _path: "errors:submitErrorReport" },
     },
+    sell: {
+      getMyDraft: { _path: "sell:getMyDraft" },
+    },
+    uploads: {
+      registerUpload: { _path: "uploads:registerUpload" },
+    },
   },
 }));
 
+/** What `sell.getMyDraft` returns for a lot opened from My listings. */
+const { draftState } = vi.hoisted(() => {
+  const state: { value: unknown } = { value: undefined };
+  return { draftState: state };
+});
+
 // Mock Convex hooks
 vi.mock("convex/react", () => ({
-  useQuery: (apiFunc: { _path?: string } | null | undefined) => {
+  useQuery: (
+    apiFunc: { _path?: string } | null | undefined,
+    args?: unknown
+  ) => {
     const path = apiFunc?._path ?? "";
+    if (path === "sell:getMyDraft") {
+      return args === "skip" ? undefined : draftState.value;
+    }
     if (path === "auctions:getCategories") {
       return [{ _id: "cat1", name: "Tractor", isActive: true }];
     }
@@ -141,6 +160,7 @@ describe("ListingWizard Full Coverage", () => {
 
   beforeEach(() => {
     mockSearchParams.delete("edit");
+    draftState.value = undefined;
     localStorage.clear();
     mockEnsureAuthenticated.mockReturnValue(true);
     global.fetch = vi.fn().mockResolvedValue({
@@ -767,6 +787,169 @@ describe("ListingWizard Full Coverage", () => {
       expect(saved.lotId).toBe("new-id-999");
     });
     localStorage.getItem = originalGetItem;
+  });
+
+  describe("a lot opened from My listings", () => {
+    /** The wizard state My listings stores: no photos (they load). */
+    const resumedDraft = {
+      lotId: "lot-r",
+      title: "Tractor",
+      categoryId: "cat1",
+      make: "John Deere",
+      model: "6155R",
+      year: 2024,
+      operatingHours: 100,
+      location: "Pretoria",
+      province: "gauteng",
+      description: "Desc",
+      conditionChecklist: {
+        engine: true,
+        hydraulics: true,
+        tires: true,
+        serviceHistory: true,
+      },
+      images: { additional: [] },
+      startingPrice: 1000,
+      reservePrice: 2000,
+      durationDays: 7,
+    };
+
+    const openLot = (step = 0) => {
+      mockSearchParams.set("edit", "lot-r");
+      localStorage.setItem(
+        "agribid_listing_draft",
+        JSON.stringify(resumedDraft)
+      );
+      localStorage.setItem("agribid_listing_step", String(step));
+      return renderWizard();
+    };
+
+    it("keeps the lot's photos while they are still loading", async () => {
+      mockSaveDraft.mockResolvedValue("lot-r");
+      openLot();
+      fireEvent.click(screen.getByRole("button", { name: /^Save/i }));
+
+      await waitFor(() => {
+        expect(mockSaveDraft).toHaveBeenCalled();
+      });
+      const [args] = mockSaveDraft.mock.calls[0] as [Record<string, unknown>];
+      expect(args.lotId).toBe("lot-r");
+      expect(args).not.toHaveProperty("images");
+      expect(args).not.toHaveProperty("imageAngles");
+    });
+
+    it("loads the lot's own photo refs and saves those, never URLs", async () => {
+      draftState.value = {
+        images: { front: "kg-front", additional: ["kg-extra"] },
+        imageAngles: { "kg-front": "front" },
+        photos: [
+          {
+            ref: "kg-front",
+            url: "https://cdn.test/front.jpg",
+            angle: "front",
+          },
+          { ref: "kg-extra", url: "https://cdn.test/extra.jpg", angle: null },
+        ],
+      };
+      mockSaveDraft.mockResolvedValue("lot-r");
+      openLot(5);
+
+      expect(
+        await screen.findByRole("img", { name: /Front 45/i })
+      ).toHaveAttribute("src", "https://cdn.test/front.jpg");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Save/i }));
+      await waitFor(() => {
+        expect(mockSaveDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            lotId: "lot-r",
+            images: expect.objectContaining({
+              front: "kg-front",
+              additional: ["kg-extra"],
+            }) as unknown,
+            imageAngles: { "kg-front": "front" },
+          })
+        );
+      });
+    });
+  });
+
+  describe("a refused submit", () => {
+    const readyDraft = {
+      title: "Tractor",
+      categoryId: "cat1",
+      make: "John Deere",
+      model: "6155R",
+      year: 2024,
+      operatingHours: 100,
+      location: "Pretoria",
+      province: "gauteng",
+      description: "Desc",
+      conditionChecklist: {
+        engine: true,
+        hydraulics: true,
+        tires: true,
+        serviceHistory: true,
+      },
+      images: { front: "img.jpg" },
+      startingPrice: 1000,
+      reservePrice: 2000,
+      durationDays: 7,
+    };
+
+    const submitReady = async () => {
+      localStorage.setItem("agribid_listing_draft", JSON.stringify(readyDraft));
+      localStorage.setItem("agribid_listing_step", "5");
+      renderWizard();
+      await screen.findByRole("heading", { name: /Review & Submit/i });
+      fireEvent.click(screen.getByRole("button", { name: /Submit Listing/i }));
+    };
+
+    it("opens the step to fix and shows the server's message", async () => {
+      mockCreateAuction.mockRejectedValue(
+        new ConvexError("Add the missing photos: Tyres.")
+      );
+      await submitReady();
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "Add the missing photos: Tyres.",
+          undefined
+        );
+      });
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByRole("heading", { name: /Media Gallery/i })
+      ).toBeInTheDocument();
+    });
+
+    it("points seller-details refusals to Account", async () => {
+      mockCreateAuction.mockRejectedValue(
+        new ConvexError({
+          code: "SELLER_DETAILS_REQUIRED",
+          message: "Verify your ID before you send a lot.",
+          missing: ["idVerified"],
+        })
+      );
+      await submitReady();
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "Verify your ID before you send a lot.",
+          expect.objectContaining({
+            action: expect.objectContaining({
+              label: "Open Account",
+            }) as unknown,
+          })
+        );
+      });
+      const options = (toast.error as Mock).mock.calls[0][1] as {
+        action: { onClick: () => void };
+      };
+      expect(() => {
+        options.action.onClick();
+      }).not.toThrow();
+    });
   });
 
   it("uses editingLotId from search params for submission", async () => {

@@ -10,6 +10,7 @@ import {
   Eye,
   Loader2,
   Send,
+  Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "convex/_generated/api";
@@ -82,6 +83,7 @@ export default function MyListings() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [deletingId, setDeletingId] = useState<Id<"lots"> | null>(null);
   const [publishingId, setPublishingId] = useState<Id<"lots"> | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<Id<"lots"> | null>(null);
 
   const {
     results: listings,
@@ -97,6 +99,7 @@ export default function MyListings() {
     api.lots.mutations.lifecycle.submitLotForReview
   );
   const deleteDraft = useMutation(api.auctions.mutations.delete.deleteDraft);
+  const withdrawLot = useMutation(api.lots.mutations.lifecycle.withdrawLot);
   const listingStats = useQuery(api.auctions.getMyListingsStats);
 
   const filteredListings = useMemo(() => {
@@ -141,6 +144,21 @@ export default function MyListings() {
     }
   };
 
+  const handleWithdraw = async (lotId: Id<"lots">) => {
+    if (withdrawingId) return;
+    setWithdrawingId(lotId);
+    try {
+      await withdrawLot({ lotId });
+      toast.success("Withdrawn. It's a draft again, so you can edit it.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to withdraw the lot"
+      );
+    } finally {
+      setWithdrawingId(null);
+    }
+  };
+
   const handleEdit = (auction: (typeof listings)[0]) => {
     // Save to local storage and redirect to /sell?edit=ID
     const draftData: ListingFormData = {
@@ -161,7 +179,10 @@ export default function MyListings() {
         serviceHistory: auction.conditionChecklist?.serviceHistory ?? null,
         notes: auction.conditionChecklist?.notes ?? "",
       },
-      images: normalizeListingImages(auction.images),
+      // The row's images are display URLs with extras cut off, so they must
+      // never be saved back. The wizard loads the lot's own photo refs
+      // (sell.getMyDraft) and keeps the lot's photos until they arrive.
+      images: { additional: [] },
       startingPrice: auction.startingPrice,
       reservePrice: auction.reservePrice,
       durationDays: auction.durationDays ?? DEFAULT_AUCTION_DURATION_DAYS,
@@ -414,8 +435,26 @@ export default function MyListings() {
                       </Link>
                     </Button>
 
-                    {(auction.status === "draft" ||
-                      auction.status === "pending_review") && (
+                    {auction.status === "pending_review" && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1 md:flex-none font-bold"
+                        disabled={withdrawingId === auction._id}
+                        onClick={() => {
+                          void handleWithdraw(auction._id);
+                        }}
+                      >
+                        {withdrawingId === auction._id ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Undo2 className="h-4 w-4 mr-2" />
+                        )}
+                        Withdraw
+                      </Button>
+                    )}
+
+                    {auction.status === "draft" && (
                       <>
                         <Button
                           variant="secondary"
@@ -428,65 +467,59 @@ export default function MyListings() {
                           <Edit className="h-4 w-4 mr-2" />
                           Edit
                         </Button>
-                        {auction.status === "draft" && (
-                          <Button
-                            variant="default"
-                            size="sm"
-                            className="flex-1 md:flex-none font-bold"
-                            disabled={publishingId === auction._id}
-                            onClick={() => {
-                              void handleSubmitForReview(auction._id);
-                            }}
-                          >
-                            {publishingId === auction._id ? (
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            ) : (
-                              <Send className="h-4 w-4 mr-2" />
-                            )}
-                            Submit
-                          </Button>
-                        )}
-                        {auction.status === "draft" && (
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                className="flex-1 md:flex-none font-bold"
-                                disabled={deletingId === auction._id}
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="flex-1 md:flex-none font-bold"
+                          disabled={publishingId === auction._id}
+                          onClick={() => {
+                            void handleSubmitForReview(auction._id);
+                          }}
+                        >
+                          {publishingId === auction._id ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Send className="h-4 w-4 mr-2" />
+                          )}
+                          Submit
+                        </Button>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="flex-1 md:flex-none font-bold"
+                              disabled={deletingId === auction._id}
+                            >
+                              {deletingId === auction._id ? (
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4 w-4 mr-2" />
+                              )}
+                              Delete
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Delete Draft</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Are you sure you want to delete this draft? This
+                                action cannot be undone.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => {
+                                  void handleDeleteDraft(auction._id);
+                                }}
+                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                               >
-                                {deletingId === auction._id ? (
-                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-4 w-4 mr-2" />
-                                )}
                                 Delete
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>
-                                  Delete Draft
-                                </AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Are you sure you want to delete this draft?
-                                  This action cannot be undone.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                  onClick={() => {
-                                    void handleDeleteDraft(auction._id);
-                                  }}
-                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                >
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        )}
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       </>
                     )}
                   </>

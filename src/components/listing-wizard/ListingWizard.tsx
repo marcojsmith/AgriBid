@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { toast } from "sonner";
 import type { Id } from "convex/_generated/dataModel";
@@ -19,6 +19,7 @@ import { ListingWizardProvider } from "./context/ListingWizardContext";
 import { StepIndicator } from "./StepIndicator";
 import { WizardNavigation } from "./WizardNavigation";
 import { STEPS } from "./constants";
+import { explainSubmitError } from "./submitErrors";
 import { GeneralInfoStep } from "./steps/GeneralInfoStep";
 import { TechnicalSpecsStep } from "./steps/TechnicalSpecsStep";
 import { ConditionChecklistStep } from "./steps/ConditionChecklistStep";
@@ -50,6 +51,40 @@ function buildSpecPayload(formData: ListingFormData, images: ListingImages) {
 }
 
 /**
+ * Photo state for a lot opened from My listings: the lot's own photo refs
+ * (never display URLs) plus the previews keyed the way the media step reads
+ * them (slot id for the four slots, the ref for extra photos).
+ *
+ * @param draft - The lot as `sell.getMyDraft` returns it.
+ * @param draft.images - The lot's photo refs by slot.
+ * @param draft.imageAngles - Angle per photo ref.
+ * @param draft.photos - Each photo's ref and URL.
+ * @returns Form images, angles and previews.
+ */
+function photosFromDraft(draft: {
+  images: Partial<Record<"front" | "engine" | "cabin" | "rear", string>> & {
+    additional: string[];
+  };
+  imageAngles?: ListingFormData["imageAngles"];
+  photos: { ref: string; url: string | null }[];
+}) {
+  const urls = new Map(draft.photos.map((photo) => [photo.ref, photo.url]));
+  const urlOf = (ref: string | undefined) =>
+    (ref ? urls.get(ref) : undefined) ?? undefined;
+  const images = normalizeListingImages(draft.images);
+  const previews: Record<string, string | undefined> = {
+    front: urlOf(images.front),
+    engine: urlOf(images.engine),
+    cabin: urlOf(images.cabin),
+    rear: urlOf(images.rear),
+    ...Object.fromEntries(
+      images.additional.map((ref) => [ref, urlOf(ref)] as const)
+    ),
+  };
+  return { images, imageAngles: draft.imageAngles, previews };
+}
+
+/**
  * Inner component that renders the listing wizard content and handles form submission.
  * Consumes ListingWizardContext via useListingWizard, session state via useSession,
  * routing via useLocation/useNavigate, validation via useListingForm, and auction
@@ -69,7 +104,10 @@ const ListingWizardContent = () => {
     resetForm,
     setDraftSaved,
     updateField,
+    setFormData,
+    setPreviews,
   } = useListingWizard();
+  const navigate = useNavigate();
 
   const { ensureAuthenticated, isPending } = useAuthRedirect();
   const { getStepError } = useListingForm();
@@ -85,6 +123,13 @@ const ListingWizardContent = () => {
     api.lots.mutations.lifecycle.submitLotForReview
   );
   const { handleError } = useErrorHandler({ reportToGitHub: true });
+
+  // A lot opened from My listings: load its own photo refs. Until they are
+  // in, saves leave the lot's photos alone (never shrink or empty them).
+  const resumed = useQuery(
+    api.sell.getMyDraft,
+    editingLotId ? { lotId: editingLotId as Id<"lots"> } : "skip"
+  );
 
   const initializedRef = useRef(false);
   const submissionStateRef = useRef(false);
@@ -112,6 +157,64 @@ const ListingWizardContent = () => {
     }
     initializedRef.current = true;
   }, [resetForm]);
+
+  // Which lot's photos are in the form; read when saving, so a ref will do.
+  const photosLoadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    // After the wizard restored its own state (which has no photos yet).
+    if (!initializedRef.current) return;
+    if (!editingLotId || !resumed || photosLoadedFor.current === editingLotId) {
+      return;
+    }
+    const loaded = photosFromDraft(resumed);
+    setFormData((prev) => ({
+      ...prev,
+      images: loaded.images,
+      ...(loaded.imageAngles && { imageAngles: loaded.imageAngles }),
+    }));
+    setPreviews((prev) => ({ ...prev, ...loaded.previews }));
+    photosLoadedFor.current = editingLotId;
+  }, [editingLotId, resumed, setFormData, setPreviews]);
+
+  /**
+   * The photo arguments to save: the wizard's photos once they are known,
+   * otherwise only the spec fields (the lot keeps the photos it has).
+   *
+   * @param images - The normalized wizard photos.
+   * @returns Photo, angle and spec arguments for saveDraft / createLot.
+   */
+  const photoArgs = (images: ListingImages) =>
+    !editingLotId || photosLoadedFor.current === editingLotId
+      ? { images, ...buildSpecPayload(formData, images) }
+      : buildSpecArgs(formData);
+
+  /**
+   * Shows an expected refusal with where to fix it, instead of a generic
+   * failure: opens the step, or links to Account → Seller details.
+   *
+   * @param error - The caught error.
+   * @returns True when the error was explained.
+   */
+  const showFixableError = (error: unknown): boolean => {
+    const help = explainSubmitError(error);
+    if (!help) return false;
+    if (help.step !== undefined) setCurrentStep(help.step);
+    toast.error(
+      help.message,
+      help.inAccount
+        ? {
+            description: "Fix it in Account, Seller details, then send again.",
+            action: {
+              label: "Open Account",
+              onClick: () => {
+                void navigate("/account/seller");
+              },
+            },
+          }
+        : undefined
+    );
+    return true;
+  };
 
   const handleSaveDraft = async () => {
     if (isSubmitting) return;
@@ -141,7 +244,6 @@ const ListingWizardContent = () => {
           description: formData.description,
           startingPrice: formData.startingPrice,
           reservePrice: formData.reservePrice,
-          images,
           durationDays: formData.durationDays,
           conditionChecklist: {
             engine: formData.conditionChecklist.engine ?? false,
@@ -151,7 +253,7 @@ const ListingWizardContent = () => {
             notes: formData.conditionChecklist.notes,
           },
           startTime: formData.startTime,
-          ...buildSpecPayload(formData, images),
+          ...photoArgs(images),
         });
       }
 
@@ -178,7 +280,9 @@ const ListingWizardContent = () => {
         step: "draft save",
         formState: { title: formData.title, make: formData.make },
       });
-      await handleError(error, "Failed to save draft");
+      if (!showFixableError(error)) {
+        await handleError(error, "Failed to save draft");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -232,7 +336,6 @@ const ListingWizardContent = () => {
         description: formData.description,
         startingPrice: formData.startingPrice,
         reservePrice: formData.reservePrice,
-        images,
         durationDays: formData.durationDays,
         conditionChecklist: {
           engine: formData.conditionChecklist.engine ?? false,
@@ -242,7 +345,6 @@ const ListingWizardContent = () => {
           notes: formData.conditionChecklist.notes,
         },
         startTime: formData.startTime,
-        ...buildSpecPayload(formData, images),
       };
 
       const finalLotId = editingLotId ?? formData.lotId;
@@ -252,6 +354,7 @@ const ListingWizardContent = () => {
         const savedId = await saveDraft({
           lotId: finalLotId,
           ...auctionData,
+          ...photoArgs(images),
         });
         // Then submit it
         await submitForReview({
@@ -261,6 +364,8 @@ const ListingWizardContent = () => {
         // Create a new auction directly as pending_review
         await createLot({
           ...auctionData,
+          images,
+          ...buildSpecPayload(formData, images),
           isDraft: false,
         });
       }
@@ -275,7 +380,9 @@ const ListingWizardContent = () => {
         step: "listing submission",
         formState: { title: formData.title, make: formData.make },
       });
-      await handleError(error, "Submission failed");
+      if (!showFixableError(error)) {
+        await handleError(error, "Submission failed");
+      }
     } finally {
       setIsSubmitting(false);
       submissionStateRef.current = false;

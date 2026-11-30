@@ -2,7 +2,11 @@ import { v, ConvexError, type ObjectType } from "convex/values";
 
 import { mutation } from "../../_generated/server";
 import { requireAdmin, getAuthenticatedUserId } from "../../lib/auth";
-import { safeDelete } from "../../lib/storage";
+import {
+  bindUploadsToLot,
+  deleteOwnedLotFile,
+  NOT_YOUR_UPLOAD,
+} from "../../lib/uploads";
 import { provinceValidator, type Province } from "../../lib/provinces";
 import { logAudit } from "../../admin_utils";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
@@ -17,20 +21,20 @@ import {
   type SellerType,
 } from "../../lib/lotSpecs";
 import {
-  MAX_ADDITIONAL_IMAGES,
   PRICE_THRESHOLD_FOR_INCREMENT,
   SMALL_INCREMENT_AMOUNT,
   LARGE_INCREMENT_AMOUNT,
   MAX_BULK_UPDATE_SIZE,
 } from "../../constants";
 import {
+  assertAdditionalImageCap,
   assertLotOwnership,
   assertLotEditable,
-  assertMinPhotosOnEdit,
-  validateLotBeforeSubmit,
+  assertUploadedImageRefs,
   adjustLotStatusCounters,
+  bindSellerUploads,
 } from "../../lots/mutations/helpers";
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
 /** Shown when an admin tries to set a lot to sold by hand. */
@@ -152,31 +156,29 @@ export const updateLotHandler = async (
       ...updates.images,
     };
 
-    if (
-      mergedImages.additional &&
-      mergedImages.additional.length > MAX_ADDITIONAL_IMAGES
-    ) {
-      throw new ConvexError(
-        `Additional images limit exceeded (max ${MAX_ADDITIONAL_IMAGES.toString()})`
-      );
-    }
+    // Kept legacy extras may exceed the usual cap; new ones may not.
+    assertAdditionalImageCap(mergedImages, lot.images);
     updates.images = mergedImages;
   }
 
-  if (lot.status === "pending_review") {
-    validateLotBeforeSubmit({
-      title: updates.title ?? lot.title,
-      description: updates.description ?? lot.description,
-      startingPrice: updates.startingPrice ?? lot.startingPrice,
-      reservePrice: updates.reservePrice ?? lot.reservePrice,
-      images: updates.images ?? lot.images,
-    });
-    if (updates.images) {
-      await assertMinPhotosOnEdit(ctx, lot.images, updates.images);
-    }
+  if (updates.images) {
+    await assertUploadedImageRefs(ctx, updates.images, lot.images);
+    await bindSellerUploads(
+      ctx,
+      userId,
+      args.lotId,
+      { images: updates.images },
+      lot
+    );
+  }
+  // Town and province come only from the collection address once the lot
+  // has one (set through `saveDraft`), so they never diverge.
+  if (lot.collectionAddress !== undefined) {
+    delete updates.location;
+    delete updates.province;
   }
 
-  await ctx.db.patch("lots", args.lotId, updates);
+  await ctx.db.patch("lots", args.lotId, { ...updates, updatedAt: Date.now() });
 
   await logAudit(ctx, {
     action: "SELLER_UPDATE_AUCTION",
@@ -193,7 +195,7 @@ export const updateLotHandler = async (
 };
 
 /**
- * Update a lot. Only allowed for draft or pending_review status.
+ * Update a lot. Only allowed for draft lots (withdraw a pending one first).
  * Once approved, assigned, sold, or unsold - the lot is locked from seller edits.
  */
 export const updateLot = mutation({
@@ -235,6 +237,40 @@ export const updateLot = mutation({
   returns: v.object({ success: v.boolean() }),
   handler: updateLotHandler,
 });
+
+/**
+ * Whether a status change would put a lot into review or approval without
+ * the seller's submit checks (draft or not-approved to review or approved).
+ * @param oldStatus - The lot's status now.
+ * @param newStatus - The requested status, if any.
+ * @returns True when the change would skip the submit checks.
+ */
+function skipsSubmitGate(
+  oldStatus: Doc<"lots">["status"],
+  newStatus: AdminLotStatus | undefined
+): boolean {
+  return (
+    (oldStatus === "draft" || oldStatus === "rejected") &&
+    (newStatus === "pending_review" || newStatus === "approved")
+  );
+}
+
+/**
+ * Refuses an admin status change that would skip the seller's submit checks.
+ * @param oldStatus - The lot's status now.
+ * @param newStatus - The requested status, if any.
+ * @throws ConvexError when the change would skip the submit checks.
+ */
+function assertAdminStatusChangeAllowed(
+  oldStatus: Doc<"lots">["status"],
+  newStatus: AdminLotStatus | undefined
+): void {
+  if (skipsSubmitGate(oldStatus, newStatus)) {
+    throw new ConvexError(
+      "A draft or not-approved lot goes to review only when the seller sends it."
+    );
+  }
+}
 
 /**
  * Handler for admin-initiated lot updates.
@@ -337,7 +373,18 @@ export const adminUpdateLotHandler = async (
     );
   }
 
+  // Draft and not-approved lots reach review only through the seller's
+  // submit (photos, category, address checks); an admin can't skip them.
+  assertAdminStatusChangeAllowed(oldStatus, newStatus);
+
   const { clearProvince, coldStartVideo, ...fieldUpdates } = args.updates;
+  // Town and province come only from the collection address once the lot
+  // has one, for admins too.
+  const addressed = lot.collectionAddress !== undefined;
+  if (addressed) {
+    delete fieldUpdates.location;
+    delete fieldUpdates.province;
+  }
   const patchData: typeof fieldUpdates & {
     coldStartVideo?: Id<"_storage">;
     hiddenByFlags?: boolean;
@@ -351,7 +398,7 @@ export const adminUpdateLotHandler = async (
     patchData.coldStartVideo = coldStartVideo ?? undefined;
   }
   // Patching a field with `undefined` removes it from the document.
-  if (clearProvince) {
+  if (clearProvince && !addressed) {
     patchData.province = undefined;
   }
   if (
@@ -375,7 +422,7 @@ export const adminUpdateLotHandler = async (
   }
 
   await ctx.db.patch("lots", args.lotId, patchData);
-  await deleteReplacedColdStartVideo(ctx, lot.coldStartVideo, coldStartVideo);
+  await deleteReplacedColdStartVideo(ctx, lot, coldStartVideo);
 
   if (newStatus && oldStatus !== newStatus) {
     await adjustLotStatusCounters(ctx, oldStatus, newStatus);
@@ -538,6 +585,11 @@ export const bulkUpdateLotsHandler = async (
         skipped.push(id);
         continue;
       }
+      // Drafts and not-approved lots reach review only through submit.
+      if (skipsSubmitGate(oldStatus, newStatus)) {
+        skipped.push(id);
+        continue;
+      }
       // Sold lots with a payment record keep their sale (see adminUpdateLot).
       if (
         oldStatus === "sold" &&
@@ -644,8 +696,23 @@ export const updateConditionReportHandler = async (
   assertLotOwnership(lot, userId);
   assertLotEditable(lot);
 
-  if (lot.conditionReportUrl) {
-    await safeDelete(ctx, lot.conditionReportUrl, "old condition report");
+  // The report must be the seller's own upload; it is bound to this lot.
+  await bindUploadsToLot(ctx, {
+    userId,
+    lotId: args.lotId,
+    refs: [args.storageId],
+    existingRefs: lot.conditionReportUrl ? [lot.conditionReportUrl] : [],
+    kind: "condition_report",
+    notOwnedMessage: NOT_YOUR_UPLOAD,
+  });
+
+  if (lot.conditionReportUrl && lot.conditionReportUrl !== args.storageId) {
+    await deleteOwnedLotFile(
+      ctx,
+      lot,
+      lot.conditionReportUrl,
+      "old condition report"
+    );
   }
 
   await ctx.db.patch("lots", args.lotId, {

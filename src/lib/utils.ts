@@ -29,7 +29,8 @@ export function isValidCallbackUrl(
 
 /**
  * Extracts a user-friendly error message from various error types.
- * Safely handles ConvexError by checking if data is a string before returning it.
+ * Safely handles ConvexError: string data is returned as is, and typed error
+ * data (e.g. `{ code, message }`) yields its `message` string.
  *
  * @param error - The error to extract a message from
  * @param fallback - The fallback message if no valid message can be extracted
@@ -40,8 +41,13 @@ export function getErrorMessage(
   fallback = "An error occurred"
 ): string {
   if (error instanceof ConvexError) {
-    if (typeof error.data === "string") {
-      return error.data;
+    const data: unknown = error.data;
+    if (typeof data === "string") {
+      return data;
+    }
+    if (typeof data === "object" && data !== null && "message" in data) {
+      const { message } = data;
+      if (typeof message === "string" && message.length > 0) return message;
     }
     return error.message || fallback;
   }

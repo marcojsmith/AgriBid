@@ -23,6 +23,7 @@ import { logActivity } from "./userActivity";
 import { resolveImageUrls } from "./auctions/helpers";
 import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
 import { decryptPII, encryptPII } from "./lib/encryption";
+import { resolveCollectionAddress } from "./lib/lotAddress";
 import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
 import { formatNotificationRand, notifyAdmins } from "./lib/notify";
@@ -214,7 +215,8 @@ export const claimLotPaid = mutation({
 /**
  * Buyer: how the caller collects a lot they won. Null unless the caller is the
  * payment's buyer and an admin has confirmed it, so the seller's phone and
- * address stay private until then.
+ * address stay private until then. The address is the lot's own collection
+ * address, falling back to the seller's Account address for older lots.
  */
 export const getMyCollectionDetails = query({
   args: { lotId: v.id("lots") },
@@ -244,11 +246,16 @@ export const getMyCollectionDetails = query({
       .query("profiles")
       .withIndex("by_userId", (q) => q.eq("userId", payment.sellerId))
       .unique();
-    const [sellerName, sellerPhone, collectionAddress] = await Promise.all([
+    const lot = await ctx.db.get("lots", payment.lotId);
+    const [sellerName, sellerPhone, resolved] = await Promise.all([
       sellerDisplayName(seller),
       decryptPII(seller?.phoneNumber),
-      decryptPII(seller?.collectionAddress),
+      resolveCollectionAddress(
+        { _id: payment.lotId, collectionAddress: lot?.collectionAddress },
+        seller?.collectionAddress
+      ),
     ]);
+    const collectionAddress = resolved?.formatted;
     return {
       sellerName,
       sellerPhone: sellerPhone ?? null,

@@ -161,6 +161,9 @@ export default defineSchema({
     conditionReportUrl: v.optional(v.id("_storage")), // PDF storage ID
     isExtended: v.optional(v.boolean()),
     hiddenByFlags: v.optional(v.boolean()),
+    // When flags hid the lot. Dismissing a flag restores only a lot that was
+    // not withdrawn or sent again since (submittedAt still before this).
+    hiddenByFlagsAt: v.optional(v.number()),
     seedId: v.optional(v.string()),
     conditionChecklist: v.optional(
       v.object({
@@ -172,6 +175,21 @@ export default defineSchema({
       })
     ),
     createdAt: v.optional(v.number()),
+    // Last seller save (wizard "Draft saved <time>"); unset on older lots.
+    updatedAt: v.optional(v.number()),
+    // Where the machine stands: AES-GCM ciphertext of the JSON address
+    // `{ line, town, postalCode?, province }` (lib/lotAddress.ts, ADR 0017).
+    // Owner-only until the buyer's payment is confirmed; never returned by a
+    // lot query. Town and province are copied to `location` / `province`.
+    collectionAddress: v.optional(v.string()),
+    // Admin's reason when the lot was not approved (shown to the seller only),
+    // and when. Cleared when the seller sends the lot again.
+    rejectionReason: v.optional(v.string()),
+    rejectedAt: v.optional(v.number()),
+    // When the seller last sent the lot for approval. The admin's approve or
+    // reject passes the value it showed, so a lot withdrawn and sent again
+    // while the admin was reading cannot be approved unseen.
+    submittedAt: v.optional(v.number()),
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])
@@ -189,6 +207,14 @@ export default defineSchema({
       "considerationDeadline",
     ])
     .index("by_seller_createdAt", ["sellerId", "createdAt"])
+    // Abandoned-draft cleanup: drafts by last seller save (unset on old rows).
+    .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    // The Sell wizard resumes the seller's most recently saved draft.
+    .index("by_sellerId_and_status_and_updatedAt", [
+      "sellerId",
+      "status",
+      "updatedAt",
+    ])
     .searchIndex("search_title", {
       searchField: "title",
       filterFields: ["status"],
@@ -202,6 +228,22 @@ export default defineSchema({
     }),
 
   // Lot flagging system for community moderation
+  // Who uploaded each lot file (photo, condition report, cold start video)
+  // and which lot it is on. A lot only takes its seller's own uploads, and
+  // deleting a lot only deletes files it owns. Files from before this table
+  // have no row and are never deleted by lot cleanup.
+  uploads: defineTable({
+    storageId: v.id("_storage"),
+    userId: v.string(),
+    kind: v.union(
+      v.literal("lot_photo"),
+      v.literal("condition_report"),
+      v.literal("cold_start_video")
+    ),
+    lotId: v.optional(v.id("lots")),
+    createdAt: v.number(),
+  }).index("by_storageId", ["storageId"]),
+
   lotFlags: defineTable({
     lotId: v.id("lots"),
     reporterId: v.string(),

@@ -11,6 +11,7 @@ import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
 import { SELLER_SLUG_BACKFILL_BATCH } from "./migrations";
+import type { PhotoAngle } from "./lib/lotSpecs";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 
@@ -26,6 +27,60 @@ const OTHER = "user_other";
 const SA_ID = "8001015009087";
 
 const asSeller = (t: Ctx) => t.withIdentity({ subject: SELLER });
+
+/** The Sell wizard shot list: the eight required angles, in slot order. */
+const SHOT_LIST: PhotoAngle[] = [
+  "front",
+  "rear",
+  "cab_interior",
+  "engine_bay",
+  "left_side",
+  "right_side",
+  "hour_meter",
+  "tyres",
+];
+
+/** Lot photos: slot images plus the angle of each. */
+interface LotPhotos {
+  images: {
+    front: string;
+    rear: string;
+    cabin: string;
+    engine: string;
+    additional: string[];
+  };
+  imageAngles: Record<string, PhotoAngle>;
+}
+
+/**
+ * Uploads the eight required photos, as the Sell wizard would.
+ *
+ * @param t - The convex-test context.
+ * @returns Images and angles that reference stored files.
+ */
+async function uploadFullPhotos(t: Ctx): Promise<LotPhotos> {
+  const shots = await t.run(async (ctx) => {
+    const out: [string, PhotoAngle][] = [];
+    for (const angle of SHOT_LIST) {
+      out.push([await ctx.storage.store(new Blob([`photo-${angle}`])), angle]);
+    }
+    return out;
+  });
+  const [front = "", rear = "", cabin = "", engine = "", ...additional] =
+    shots.map(([id]) => id);
+  return {
+    images: { front, rear, cabin, engine, additional },
+    imageAngles: Object.fromEntries(shots),
+  };
+}
+
+/** Where the test machine stands. */
+const STANDS_AT = {
+  line: "1 Church Street",
+  town: "Pretoria",
+  province: "gauteng",
+} as const;
+
 const asAdmin = (t: Ctx) => t.withIdentity({ subject: ADMIN });
 
 /**
@@ -714,6 +769,8 @@ describe("slug assignment paths", () => {
       await addProfile(t, SELLER, {
         isVerified: true,
         companyName: "Submit Farm",
+        sellerType: "farming_business",
+        vatRegistered: true,
       });
       return await t.run(async (ctx) => {
         await ctx.db.insert("settings", {
@@ -730,6 +787,7 @@ describe("slug assignment paths", () => {
 
     const lotArgs = (
       categoryId: Id<"equipmentCategories">,
+      photos: LotPhotos,
       isDraft?: boolean
     ) => ({
       title: "John Deere 8R",
@@ -743,8 +801,9 @@ describe("slug assignment paths", () => {
       description: "A fine tractor",
       startingPrice: 1000,
       reservePrice: 2000,
-      durationDays: 7,
-      images: { front: "img-front", additional: [] },
+      images: photos.images,
+      imageAngles: photos.imageAngles,
+      collectionAddress: STANDS_AT,
       conditionChecklist: {
         engine: true,
         hydraulics: true,
@@ -757,10 +816,11 @@ describe("slug assignment paths", () => {
     it("createLot assigns a slug on the first submitted lot, not for a draft", async () => {
       const t = makeContext();
       const categoryId = await seedSeller(t);
+      const photos = await uploadFullPhotos(t);
 
       await asSeller(t).mutation(
         api.auctions.createLot,
-        lotArgs(categoryId, true)
+        lotArgs(categoryId, photos, true)
       );
       expect((await load(t, SELLER)).slug).toBeUndefined();
 
@@ -771,7 +831,11 @@ describe("slug assignment paths", () => {
           await ctx.db.patch("lots", lot._id, { createdAt: NOW - 86_400_000 });
         }
       });
-      await asSeller(t).mutation(api.auctions.createLot, lotArgs(categoryId));
+      // A second lot needs its own uploads (one file is on one lot).
+      await asSeller(t).mutation(
+        api.auctions.createLot,
+        lotArgs(categoryId, await uploadFullPhotos(t))
+      );
       expect((await load(t, SELLER)).slug).toBe("submit-farm");
     });
 
@@ -780,7 +844,7 @@ describe("slug assignment paths", () => {
       const categoryId = await seedSeller(t);
       const lotId = await asSeller(t).mutation(
         api.auctions.createLot,
-        lotArgs(categoryId, true)
+        lotArgs(categoryId, await uploadFullPhotos(t), true)
       );
       expect((await load(t, SELLER)).slug).toBeUndefined();
 

@@ -20,6 +20,7 @@ import {
   sellerLabelValidator,
 } from "../lib/sellerLabel";
 import {
+  collectImageRefs,
   driveValidator,
   imageAnglesValidator,
   photoAngleValidator,
@@ -259,6 +260,15 @@ export const OwnerLotSummaryValidator = v.object({
   reservePrice: v.number(),
   sellerId: v.string(),
   winnerId: v.optional(v.union(v.string(), v.null())),
+  /** Last seller save ("Saved Mon 23 Nov, 18:05"). */
+  updatedAt: v.number(),
+  /** Distinct photos on the lot ("2 of 8 photos"). */
+  photoCount: v.number(),
+  /** Admin's reason when the lot was not approved. */
+  rejectionReason: v.optional(v.string()),
+  rejectedAt: v.optional(v.number()),
+  /** When the seller last sent it for approval; admins pass it back on approve or reject. */
+  submittedAt: v.optional(v.number()),
 });
 
 /**
@@ -426,12 +436,22 @@ export async function toLotSummaries(
  */
 export async function toOwnerLotSummaries(ctx: QueryCtx, lots: Doc<"lots">[]) {
   const summaries = await toLotSummaries(ctx, lots);
-  return summaries.map((summary, index) => ({
-    ...summary,
-    reservePrice: lots[index].reservePrice,
-    sellerId: lots[index].sellerId,
-    winnerId: lots[index].winnerId,
-  }));
+  return summaries.map((summary, index) => {
+    const lot = lots[index];
+    return {
+      ...summary,
+      reservePrice: lot.reservePrice,
+      sellerId: lot.sellerId,
+      winnerId: lot.winnerId,
+      updatedAt: lot.updatedAt ?? lot.createdAt ?? lot._creationTime,
+      photoCount: new Set(collectImageRefs(lot.images)).size,
+      ...(lot.rejectionReason !== undefined && {
+        rejectionReason: lot.rejectionReason,
+      }),
+      ...(lot.rejectedAt !== undefined && { rejectedAt: lot.rejectedAt }),
+      ...(lot.submittedAt !== undefined && { submittedAt: lot.submittedAt }),
+    };
+  });
 }
 
 /**
