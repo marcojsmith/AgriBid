@@ -72,7 +72,7 @@ const RegistrationStatus = lazy(
 );
 const Support = lazy(() => import("./pages/Support"));
 const Notifications = lazy(() => import("./pages/Notifications"));
-const Messages = lazy(() => import("./pages/Messages"));
+const MyTickets = lazy(() => import("./pages/help/MyTickets"));
 const Account = lazy(() => import("./pages/account/Account"));
 const SellerDetails = lazy(() => import("./pages/account/SellerDetails"));
 const DepositPage = lazy(() => import("./pages/account/DepositPage"));
@@ -182,10 +182,9 @@ function registerRoute(page: ReactElement): ReactElement {
  * - "/register/details", "/register/id", "/register/address", "/register/deposit",
  *   "/register/status" → registration steps (protected, allowedRole="any")
  * - "/kyc" → redirects to "/register", keeping the query string
- * - "/support" → Support (protected, allowedRole="any")
+ * - "/support" → Help contact tab
+ * - "/support/tickets" and "/support/tickets/:ticketId" → My tickets (protected)
  * - "/notifications" → Notifications (protected, allowedRole="any")
- * - "/messages" → Messages inbox (protected, allowedRole="any")
- * - "/messages/:conversationId" → Messages thread view (protected, allowedRole="any")
  * - "/account" → Account (protected, allowedRole="any")
  * - "/account/seller", "/account/deposit", "/account/notifications" → Account sub-pages (protected)
  * - "/settings" → redirects to "/account", keeping the query string
@@ -327,13 +326,22 @@ function App() {
               path="/register/status"
               element={registerRoute(<RegistrationStatus />)}
             />
+            <Route path="/support" element={withBoundary(<Support />)} />
             <Route
-              path="/support"
-              element={
+              path="/support/tickets"
+              element={withBoundary(
                 <RoleProtectedRoute allowedRole="any">
-                  <Support />
+                  <MyTickets />
                 </RoleProtectedRoute>
-              }
+              )}
+            />
+            <Route
+              path="/support/tickets/:ticketId"
+              element={withBoundary(
+                <RoleProtectedRoute allowedRole="any">
+                  <MyTickets />
+                </RoleProtectedRoute>
+              )}
             />
             <Route
               path="/notifications"
@@ -345,19 +353,11 @@ function App() {
             />
             <Route
               path="/messages"
-              element={withBoundary(
-                <RoleProtectedRoute allowedRole="any">
-                  <Messages />
-                </RoleProtectedRoute>
-              )}
+              element={<Navigate to="/support/tickets" replace />}
             />
             <Route
               path="/messages/:conversationId"
-              element={withBoundary(
-                <RoleProtectedRoute allowedRole="any">
-                  <Messages />
-                </RoleProtectedRoute>
-              )}
+              element={<Navigate to="/support/tickets" replace />}
             />
             <Route path="/account" element={accountRoute(<Account />)} />
             <Route

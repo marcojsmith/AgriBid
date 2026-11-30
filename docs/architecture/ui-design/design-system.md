@@ -202,6 +202,8 @@ Notes:
 - `LotCard` states: sold shows "Sold for", not sold shows "Highest bid", under consideration shows "Top bid". Watch hearts appear only on open lots.
 - Built in D1 (2026-11-23): everything marked Built (D1). Built in D5 (2026-11-23): `BackLink`, `LotNav`, `BidHistory`, `BidPanel`, `ConfirmBidSheet` (`src/components/ds`), `Gallery` and `GalleryViewer` (`src/components/lot/LotGallery`). Not built yet, left to the page work packages: `Header` states, `SortRow`, `BeforeYouBid`, `Footer`, `RemindMe`, `AddToHomeScreenSheet`, the 48px `Button`, and the `ConditionReport` / `FilterChips` / `SectionHeader` adoption of the new rows.
 
+Help adds `HelpTopicList` (two-column jump links on mobile and a divided rail on desktop), `TicketMessage` (flat transcript row with author and time), `TicketStatus` (Open or Closed), and `NewReplyMarker` (unread staff reply). See the Help section of `/design-system`.
+
 ### Formatters
 
 - `formatRand(n)` in `src/lib/currency.ts`: `R 200 000`, whole rand, no-break spaces (U+00A0) so a price never wraps (U+202F renders almost invisibly in Inter, giving "R250000"). Use it for display. `formatCurrency` keeps cents for statements.

@@ -140,9 +140,9 @@ describe("Footer", () => {
         .getAllByRole("link")
         .map((l) => [l.textContent, l.getAttribute("href")])
     ).toEqual([
-      ["Fees & rules", "/faq"],
+      ["Fees & rules", "/faq#buyer-fees"],
       ["Sell equipment", "/sell"],
-      ["Help", "/support"],
+      ["Help", "/faq"],
     ]);
   });
 

@@ -11,19 +11,9 @@ import {
 } from "./_generated/server";
 import { getAuthenticatedUserId } from "./lib/auth";
 import { parseOffsetCursor } from "./lib/pagination";
-import { MS_PER_MINUTE, MAX_MESSAGE_LENGTH } from "./constants";
 import type { Doc, Id } from "./_generated/dataModel";
 
 /**
- * Window (in milliseconds) used for the per-sender message rate limit.
- * Senders may post at most MESSAGE_RATE_LIMIT_MAX messages per window.
- */
-const MESSAGE_RATE_LIMIT_WINDOW_MS = MS_PER_MINUTE;
-
-/**
- * Maximum number of messages a sender may post within the rate-limit window.
- */
-const MESSAGE_RATE_LIMIT_MAX = 10; /**
  * Upper bound on how many conversations are fetched per index (buyer side and
  * seller side) when building the caller's conversation list. A single Convex
  * query cannot span two indexes, so both sides are fetched, merged and sorted
@@ -57,177 +47,14 @@ async function requireParticipant(
   return conversation;
 }
 
-/**
- * Shared message-insertion path used by both `sendMessage` and
- * `startConversation`: enforces the per-sender rate limit, inserts the
- * message, bumps the conversation's `lastMessageAt`, and inserts a
- * notification row for the recipient.
- *
- * @param ctx - Mutation context
- * @param conversationId - The conversation the message belongs to
- * @param senderId - The authenticated sender's user ID
- * @param recipientId - The other participant's user ID
- * @param content - The pre-trimmed, non-blank message content
- * @throws ConvexError("You are sending messages too quickly...") when the sender already posted MESSAGE_RATE_LIMIT_MAX messages within the rate-limit window
- */
-async function insertMessageAndNotify(
-  ctx: MutationCtx,
-  conversationId: Id<"conversations">,
-  senderId: string,
-  recipientId: string,
-  content: string
-): Promise<void> {
-  const trimmedContent = content.trim();
-  if (trimmedContent.length > MAX_MESSAGE_LENGTH) {
-    throw new ConvexError(
-      `Message is too long. Maximum ${MAX_MESSAGE_LENGTH.toString()} characters allowed.`
-    );
-  }
+const retired =
+  "Buyer–seller Messages have retired. Go to Help to contact AgriBid.";
 
-  const windowStart = Date.now() - MESSAGE_RATE_LIMIT_WINDOW_MS;
-  const recentMessages = await ctx.db
-    .query("messages")
-    .withIndex("by_sender", (q) =>
-      q.eq("senderId", senderId).gte("createdAt", windowStart)
-    )
-    .collect();
-
-  if (recentMessages.length >= MESSAGE_RATE_LIMIT_MAX) {
-    throw new ConvexError(
-      "You are sending messages too quickly. Please wait a moment before trying again."
-    );
-  }
-
-  const now = Date.now();
-
-  await ctx.db.insert("messages", {
-    conversationId,
-    senderId,
-    content,
-    isRead: false,
-    createdAt: now,
-  });
-
-  await ctx.db.patch("conversations", conversationId, { lastMessageAt: now });
-
-  const senderProfile = await ctx.db
-    .query("profiles")
-    .withIndex("by_userId", (q) => q.eq("userId", senderId))
-    .unique();
-
-  await ctx.db.insert("notifications", {
-    recipientId,
-    type: "info",
-    title: "New message",
-    message: senderProfile?.name
-      ? `You have a new message from ${senderProfile.name}`
-      : "You have a new message",
-    link: `/messages/${conversationId}`,
-    isRead: false,
-    createdAt: now,
-  });
+function refuseMessage(): never {
+  throw new ConvexError(retired);
 }
 
-/**
- * Handler for starting (or reusing) a conversation with another user.
- * The caller is the buyer/initiator. If a conversation already exists between
- * the two users (in either direction) it is reused (re-pointed at a newly
- * supplied `lotId`, if any), otherwise a new one is created; the initial
- * message is inserted either way via the shared rate-limited, notifying
- * `insertMessageAndNotify` path.
- *
- * @param ctx - Mutation context
- * @param args - Arguments for starting a conversation
- * @param args.recipientId - The userId of the seller being contacted
- * @param args.initialMessage - The first message content (must be non-blank)
- * @param args.lotId - Optional lot the conversation is about
- * @returns The conversation ID
- * @throws ConvexError when the sender exceeds the per-minute message rate limit
- */
-export const startConversationHandler = async (
-  ctx: MutationCtx,
-  args: {
-    recipientId: string;
-    initialMessage: string;
-    lotId?: Id<"lots">;
-  }
-): Promise<Id<"conversations">> => {
-  const buyerId = await getAuthenticatedUserId(ctx);
-
-  if (args.recipientId === buyerId) {
-    throw new ConvexError("You cannot message yourself");
-  }
-
-  if (args.initialMessage.trim().length === 0) {
-    throw new ConvexError("Message cannot be empty");
-  }
-
-  const recipientProfile = await ctx.db
-    .query("profiles")
-    .withIndex("by_userId", (q) => q.eq("userId", args.recipientId))
-    .unique();
-
-  if (!recipientProfile) {
-    throw new ConvexError("Profile not found");
-  }
-
-  const now = Date.now();
-
-  // Reuse an existing conversation between the two users in either direction
-  // so reversed contact initiation cannot create a parallel thread.
-  const [asBuyer, asSeller] = await Promise.all([
-    ctx.db
-      .query("conversations")
-      .withIndex("by_buyer_seller", (q) =>
-        q.eq("buyerId", buyerId).eq("sellerId", args.recipientId)
-      )
-      .unique(),
-    ctx.db
-      .query("conversations")
-      .withIndex("by_buyer_seller", (q) =>
-        q.eq("buyerId", args.recipientId).eq("sellerId", buyerId)
-      )
-      .unique(),
-  ]);
-
-  const existing = asBuyer ?? asSeller;
-
-  let conversationId: Id<"conversations">;
-  if (existing) {
-    conversationId = existing._id;
-    // Re-point the reused thread at the newly supplied lot (if any)
-    // without ever clearing an existing lotId with an explicit undefined.
-    await ctx.db.patch("conversations", conversationId, {
-      lastMessageAt: now,
-      ...(args.lotId ? { lotId: args.lotId } : {}),
-    });
-  } else {
-    conversationId = await ctx.db.insert("conversations", {
-      buyerId,
-      sellerId: args.recipientId,
-      lotId: args.lotId,
-      lastMessageAt: now,
-      createdAt: now,
-    });
-  }
-
-  await insertMessageAndNotify(
-    ctx,
-    conversationId,
-    buyerId,
-    args.recipientId,
-    args.initialMessage.trim()
-  );
-
-  return conversationId;
-};
-
-/**
- * Start (or reuse) a conversation with a seller and send the initial message.
- * The caller is the buyer/initiator; existing conversations between the two
- * users (in either direction) are reused. Rate limited to 10 messages per
- * minute per sender; notifies the recipient.
- */
+/** Compatibility endpoint for clients with the old Messages screen. */
 export const startConversation = mutation({
   args: {
     recipientId: v.string(),
@@ -235,65 +62,14 @@ export const startConversation = mutation({
     lotId: v.optional(v.id("lots")),
   },
   returns: v.id("conversations"),
-  handler: startConversationHandler,
+  handler: refuseMessage,
 });
 
-/**
- * Handler for sending a message in an existing conversation.
- * Rejects non-participants, blank content, and senders exceeding the
- * per-minute rate limit. Patches the conversation's lastMessageAt and notifies
- * the other participant.
- *
- * @param ctx - Mutation context
- * @param args - Arguments for sending a message
- * @param args.conversationId - The conversation to send the message in
- * @param args.content - The message content (must be non-blank)
- * @returns Object with success boolean
- */
-export const sendMessageHandler = async (
-  ctx: MutationCtx,
-  args: { conversationId: Id<"conversations">; content: string }
-): Promise<{ success: boolean }> => {
-  const senderId = await getAuthenticatedUserId(ctx);
-
-  const conversation = await requireParticipant(
-    ctx,
-    args.conversationId,
-    senderId
-  );
-
-  if (args.content.trim().length === 0) {
-    throw new ConvexError("Message cannot be empty");
-  }
-
-  const recipientId =
-    conversation.buyerId === senderId
-      ? conversation.sellerId
-      : conversation.buyerId;
-
-  await insertMessageAndNotify(
-    ctx,
-    args.conversationId,
-    senderId,
-    recipientId,
-    args.content.trim()
-  );
-
-  return { success: true };
-};
-
-/**
- * Send a message in a conversation the caller participates in.
- * Rate limited to 10 messages per minute per sender; notifies the other
- * participant.
- */
+/** Compatibility endpoint for clients with the old Messages screen. */
 export const sendMessage = mutation({
-  args: {
-    conversationId: v.id("conversations"),
-    content: v.string(),
-  },
+  args: { conversationId: v.id("conversations"), content: v.string() },
   returns: v.object({ success: v.boolean() }),
-  handler: sendMessageHandler,
+  handler: refuseMessage,
 });
 
 /**
@@ -365,7 +141,7 @@ export const getConversationsHandler = async (
           .withIndex("by_conversation_read", (q) =>
             q.eq("conversationId", conversation._id).eq("isRead", false)
           )
-          .collect(),
+          .take(100),
       ]);
 
       return {
@@ -464,7 +240,7 @@ export const getUnreadConversationCountHandler = async (
         .withIndex("by_conversation_read", (q) =>
           q.eq("conversationId", conversation._id).eq("isRead", false)
         )
-        .collect();
+        .take(100);
       return unread.some((message) => message.senderId !== callerId);
     })
   );
@@ -581,7 +357,7 @@ export const markReadHandler = async (
     .withIndex("by_conversation_read", (q) =>
       q.eq("conversationId", args.conversationId).eq("isRead", false)
     )
-    .collect();
+    .take(100);
 
   const toMark = unreadMessages.filter(
     (message) => message.senderId !== callerId

@@ -230,20 +230,19 @@ export const resolveTicket = mutation({
       throw new Error("Ticket not found");
     }
 
-    if (ticket.status === "resolved") {
+    if (ticket.status !== "open") {
       return { success: true };
     }
 
     await ctx.db.patch("supportTickets", args.ticketId, {
       status: "resolved",
-      updatedAt: Date.now(),
+      closedAt: Math.max(Date.now(), ticket.updatedAt),
+      updatedAt: Math.max(Date.now(), ticket.updatedAt),
       resolvedBy: authUser.userId ?? authUser._id,
     });
 
-    if (ticket.status === "open") {
-      await updateCounter(ctx, "support", "open", -1);
-      await updateCounter(ctx, "support", "resolved", 1);
-    }
+    await updateCounter(ctx, "support", "open", -1);
+    await updateCounter(ctx, "support", "resolved", 1);
 
     await logAudit(ctx, {
       action: "RESOLVE_TICKET",

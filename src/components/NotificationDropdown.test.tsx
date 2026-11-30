@@ -130,6 +130,29 @@ describe("NotificationDropdown", () => {
     expect(screen.getByText("You got a bid")).toBeInTheDocument();
   });
 
+  it("keeps support replies in the general bell and opens the ticket", async () => {
+    const reply = {
+      _id: "reply",
+      type: "support_reply",
+      title: "AgriBid replied: Collection",
+      message: "Open My tickets to read the reply.",
+      createdAt: 1,
+      isRead: false,
+      link: "/support/tickets/ticket",
+    };
+    (useQuery as Mock).mockReturnValue({ page: [reply] });
+    renderDropdown();
+    fireEvent.click(screen.getByText(reply.title));
+    await waitFor(() => {
+      expect(handleNotificationClick).toHaveBeenCalledWith(
+        reply._id,
+        reply.link,
+        expect.any(Function),
+        expect.any(Function)
+      );
+    });
+  });
+
   it("renders empty state", () => {
     (useQuery as Mock).mockReturnValue({
       page: [],

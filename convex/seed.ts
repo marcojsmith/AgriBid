@@ -1,6 +1,7 @@
 // app/convex/seed.ts
 import { v } from "convex/values";
 
+import { helpFaqs } from "./lib/helpFaqs";
 import { internalMutation, mutation } from "./_generated/server";
 import {
   DEFAULT_BUYER_PREMIUM_PCT,
@@ -20,7 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getCallerRole } from "./lib/auth";
 import { releaseAllDepositCredits } from "./lib/lotPayments";
 import { deleteAuctionImages, safeDelete } from "./lib/storage";
-import { logAudit } from "./admin_utils";
+import { getCounter, logAudit, updateCounter } from "./admin_utils";
 import { ensureLegalPageDraftRows } from "./lib/legalPages";
 import { recalculateCounters } from "./lib/seedCounters";
 import { scheduleRetime } from "./wbtDemo";
@@ -48,6 +49,7 @@ type SeedTableNames =
   | "messages"
   | "notifications"
   | "supportTickets"
+  | "supportTicketMessages"
   | "userActivity"
   | "lotFlags"
   | "profileFlags"
@@ -1077,38 +1079,7 @@ async function performSeed(
   }
 
   // 4. Seed Default FAQ Items
-  const defaultFaqItems = [
-    {
-      question: "How do I register to bid on AgriBid?",
-      answer:
-        "Create a free account, then complete KYC (Know Your Customer) verification under your profile. Once approved, you can bid on any live auction.",
-    },
-    {
-      question: "How does the bidding process work?",
-      answer:
-        "Each lot lists a starting price and minimum bid increment. Place your bid before the auction's countdown timer reaches zero. The highest bid when the timer expires wins — if the reserve price has been met.",
-    },
-    {
-      question: "What is a reserve price?",
-      answer:
-        "A reserve price is the minimum amount the seller is willing to accept. If bidding does not reach the reserve, the lot closes as 'Unsold' and no sale is concluded.",
-    },
-    {
-      question: "How do I list equipment for auction?",
-      answer:
-        "Navigate to the Sell page, complete the listing form with equipment details, photos, and pricing, then submit for admin review. Approved listings are assigned to an upcoming sale by an admin.",
-    },
-    {
-      question: "What payment methods are accepted?",
-      answer:
-        "Payment terms are agreed directly between buyer and seller after a successful auction. AgriBid facilitates the auction process; payment and collection logistics are handled between the two parties.",
-    },
-    {
-      question: "How long does KYC verification take?",
-      answer:
-        "KYC verification is typically completed within one business day. You will receive a notification once your identity has been confirmed.",
-    },
-  ];
+  const defaultFaqItems = helpFaqs;
 
   const existingFaq = await ctx.db.query("faqItems").first();
   if (!existingFaq) {
@@ -1194,6 +1165,7 @@ export const runSeed = mutation({
         "messages",
         "notifications",
         "supportTickets",
+        "supportTicketMessages",
         "userActivity",
         "lotFlags",
         "profileFlags",
@@ -1309,8 +1281,18 @@ export const clearAllData = mutation({
     totalDeleted += await clearLotsTableWithStorage(ctx);
     await releaseAllDepositCredits(ctx);
 
+    const ticketSequence = await getCounter(ctx, "supportTicketSequence");
     for (const tableName of appTables) {
       totalDeleted += await clearTable(ctx, tableName);
+    }
+    if (ticketSequence) {
+      await updateCounter(
+        ctx,
+        "supportTicketSequence",
+        "total",
+        ticketSequence.total ?? 0,
+        true
+      );
     }
 
     totalDeleted += await clearProfilesTableWithStorage(ctx);

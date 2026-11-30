@@ -24,6 +24,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0016 | [Production backend on self-hosted Convex](0016-self-hosted-convex-prod.md)       | 2026-11    |
 | 0017 | [VAT only on AgriBid's fees](0017-vat-only-on-agribid-fees.md)                    | 2026-11-29 |
 | 0018 | [Per-lot encrypted collection address](0018-per-lot-collection-address.md)        | 2026-11-29 |
+| 0019 | [Help ticket threads and Messages retirement](0019-help-ticket-threads.md)        | 2026-11-30 |
 
 ## Template
 

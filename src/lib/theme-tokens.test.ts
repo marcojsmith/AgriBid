@@ -158,18 +158,6 @@ const ALLOWLIST: AllowEntry[] = [
     reason: BELOW_FLOOR,
   },
   {
-    match: "text-[10px]",
-    files: ["src/pages/Messages.tsx"],
-    reason:
-      "Being replaced by the Help work (feature/help-tickets); delete this entry when that lands.",
-  },
-  {
-    match: "text-[9px]",
-    files: ["src/pages/Support.tsx"],
-    reason:
-      "Being rewritten by the Help work (feature/help-tickets); delete this entry when that lands.",
-  },
-  {
     match: "text-[8px]",
     files: [
       "src/components/NotificationDropdown.tsx",

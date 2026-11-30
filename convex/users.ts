@@ -257,24 +257,35 @@ export const getMyProfile = query({
  * @param ctx - Convex query context
  * @param args - Query arguments
  * @param args.paginationOpts - Convex pagination options
+ * @param args.userId - Optional exact Clerk user ID for a staff deep link.
  * @returns Promise<PaginatedUserProfiles>
  */
 export const listAllProfilesHandler = async (
   ctx: QueryCtx,
-  args: { paginationOpts: PaginationOptions }
+  args: { paginationOpts: PaginationOptions; userId?: string }
 ) => {
   await requireAdmin(ctx);
 
   const profilesQuery = ctx.db.query("profiles");
+  const requested = args.userId;
   const [profiles, counter] = await Promise.all([
-    profilesQuery.order("desc").paginate(args.paginationOpts),
-    ctx.db
-      .query("counters")
-      .withIndex("by_name", (q) => q.eq("name", "profiles"))
-      .unique(),
+    (requested === undefined
+      ? profilesQuery
+      : profilesQuery.withIndex("by_userId", (q) => q.eq("userId", requested))
+    )
+      .order("desc")
+      .paginate(args.paginationOpts),
+    requested === undefined
+      ? ctx.db
+          .query("counters")
+          .withIndex("by_name", (q) => q.eq("name", "profiles"))
+          .unique()
+      : null,
   ]);
   const totalCount =
-    counter?.total ?? (await countQuery(ctx.db.query("profiles")));
+    requested === undefined
+      ? (counter?.total ?? (await countQuery(ctx.db.query("profiles"))))
+      : profiles.page.length;
 
   const now = Date.now();
 
@@ -333,6 +344,7 @@ export const listAllProfilesHandler = async (
 export const listAllProfiles = query({
   args: {
     paginationOpts: paginationOptsValidator,
+    userId: v.optional(v.string()),
   },
   returns: v.object({
     page: v.array(

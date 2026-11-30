@@ -29,7 +29,7 @@ interface SaleTermsProps {
 export function SaleTerms({
   buyersPremiumPct,
   vatPct,
-  rulesHref = "/faq",
+  rulesHref = "/faq#buyer-fees",
   className,
 }: SaleTermsProps) {
   const rows: { label: string; value: string }[] = [

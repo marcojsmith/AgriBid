@@ -37,6 +37,7 @@ interface AdminLayoutProps {
   children: ReactNode;
   title?: string;
   subtitle?: string;
+  compact?: boolean;
   // stats prop removed, handled internally by context
   onAnnounce?: () => void;
 }
@@ -130,6 +131,7 @@ export function AdminLayout(props: AdminLayoutProps) {
  * @param props.children - Main content to render
  * @param props.title - Header title
  * @param props.subtitle - Header subtitle
+ * @param props.compact - Hide the dashboard metrics and subtitle for focused admin screens.
  * @param props.onAnnounce - Announcement callback
  * @returns The layout content element for admin pages
  */
@@ -138,6 +140,7 @@ function AdminLayoutContent({
   title = "Admin Dashboard",
   subtitle = "Global Marketplace Oversight",
   onAnnounce,
+  compact = false,
 }: AdminLayoutProps) {
   const location = useLocation();
   const stats = useAdminStats();
@@ -219,7 +222,12 @@ function AdminLayoutContent({
       <main className="flex-1 min-w-0 overflow-x-hidden bg-background">
         <div className="flex flex-col min-h-full">
           {/* KPI Header */}
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-background px-4 md:px-8 py-4 border-b">
+          <div
+            className={cn(
+              "flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-background px-4 md:px-8 border-b",
+              compact ? "py-2 md:py-3" : "py-4"
+            )}
+          >
             <div className="flex items-center gap-3 w-full lg:w-auto">
               <Button
                 variant="outline"
@@ -233,17 +241,31 @@ function AdminLayoutContent({
                 <Menu className="h-4 w-4" />
               </Button>
               <div className="space-y-0.5 min-w-0">
-                <h1 className="text-xl font-semibold tracking-tight flex items-center gap-2">
-                  <LayoutDashboard className="h-5 w-5 text-primary shrink-0" />
+                <h1
+                  className={cn(
+                    "text-xl font-semibold tracking-tight flex items-center gap-2",
+                    compact && "font-sans"
+                  )}
+                >
+                  {!compact && (
+                    <LayoutDashboard className="h-5 w-5 text-primary shrink-0" />
+                  )}
                   <span className="truncate">{title}</span>
                 </h1>
-                <p className="text-muted-foreground text-xs font-medium">
-                  {subtitle}
-                </p>
+                {!compact && (
+                  <p className="text-muted-foreground text-xs font-medium">
+                    {subtitle}
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="flex gap-4 items-center">
+            <div
+              className={cn(
+                "flex gap-4 items-center",
+                compact && !onAnnounce && "hidden"
+              )}
+            >
               {onAnnounce && (
                 <Button
                   variant="outline"
@@ -254,7 +276,7 @@ function AdminLayoutContent({
                 </Button>
               )}
 
-              {stats && (
+              {!compact && stats && (
                 <div className="flex flex-wrap gap-2">
                   <StatCard
                     label="Online Users"

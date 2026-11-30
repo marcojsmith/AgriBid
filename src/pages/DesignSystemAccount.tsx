@@ -143,7 +143,6 @@ function buildFrames(now: number): Frame[] {
       watchAlertsEnabled: true,
       pushRemindersEnabled: true,
     },
-    [nameOf(api.messages.getUnreadConversationCount)]: 2,
     [nameOf(api.registration.getMyBidEligibility)]: { kind: "ok" },
     [nameOf(api.lotPayments.getMyCollectionAddress)]:
       "Rietfontein Farm, R27, Malmesbury",

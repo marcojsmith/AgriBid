@@ -18,8 +18,7 @@ import { UserDropdown } from "./UserDropdown";
 const NAV_LINKS: readonly { name: string; href: string }[] = [
   { name: "Auctions", href: "/auctions" },
   { name: "Sell equipment", href: "/sell" },
-  { name: "How it works", href: "/faq" },
-  { name: "Support", href: "/support" },
+  { name: "Help", href: "/faq" },
 ];
 
 /**
@@ -49,6 +48,9 @@ export const Header = () => {
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === location.pathname;
+  const activePath = /^\/support(?:\/|$)/.test(location.pathname)
+    ? "/faq"
+    : location.pathname;
   const telephone = branding?.businessInfo?.telephone?.trim() ?? "";
   const tel = telLink(telephone);
 
@@ -72,12 +74,10 @@ export const Header = () => {
             <Link
               key={link.name}
               to={link.href}
-              aria-current={
-                location.pathname === link.href ? "page" : undefined
-              }
+              aria-current={activePath === link.href ? "page" : undefined}
               className={cn(
                 "rounded-sm transition-colors hover:text-primary",
-                location.pathname === link.href
+                activePath === link.href
                   ? "text-foreground font-semibold"
                   : "text-muted-foreground"
               )}

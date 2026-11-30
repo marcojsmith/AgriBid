@@ -3,6 +3,11 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import {
+  faqTopicValidator,
+  ticketTopicValidator,
+  ticketPhotoTypeValidator,
+} from "./lib/helpTopics";
+import {
   driveValidator,
   imageAnglesValidator,
   sellerTypeValidator,
@@ -196,6 +201,7 @@ export default defineSchema({
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])
+    .index("by_winner", ["winnerId"])
     .index("by_seller_status", ["sellerId", "status"])
     .index("by_category", ["categoryId"])
     .index("by_seedId", ["seedId"])
@@ -241,9 +247,11 @@ export default defineSchema({
     kind: v.union(
       v.literal("lot_photo"),
       v.literal("condition_report"),
-      v.literal("cold_start_video")
+      v.literal("cold_start_video"),
+      v.literal("ticket_photo")
     ),
     lotId: v.optional(v.id("lots")),
+    ticketId: v.optional(v.id("supportTickets")),
     createdAt: v.number(),
   }).index("by_storageId", ["storageId"]),
 
@@ -560,7 +568,22 @@ export default defineSchema({
       v.literal("resolved"),
       v.literal("closed")
     ),
-    priority: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
+    priority: v.optional(
+      v.union(v.literal("low"), v.literal("medium"), v.literal("high"))
+    ),
+    topic: v.optional(ticketTopicValidator),
+    reference: v.optional(v.string()),
+    previousReference: v.optional(v.string()),
+    lastReplyAt: v.optional(v.number()),
+    replyCount: v.optional(v.number()),
+    lastReadAt: v.optional(v.number()),
+    closedAt: v.optional(v.number()),
+    photo: v.optional(
+      v.object({
+        storageId: v.id("_storage"),
+        contentType: ticketPhotoTypeValidator,
+      })
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
     resolvedBy: v.optional(v.string()), // adminId
@@ -569,7 +592,21 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_updatedAt", ["updatedAt"])
     .index("by_user_updatedAt", ["userId", "updatedAt"])
+    .index("by_user_status_updatedAt", ["userId", "status", "updatedAt"])
+    .index("by_status_createdAt", ["status", "createdAt"])
+    .index("by_status_closedAt", ["status", "closedAt"])
     .index("by_user_createdAt", ["userId", "createdAt"]),
+
+  supportTicketMessages: defineTable({
+    ticketId: v.id("supportTickets"),
+    authorId: v.string(),
+    authorRole: v.union(v.literal("customer"), v.literal("admin")),
+    body: v.string(),
+    createdAt: v.number(),
+    attachment: v.optional(v.id("_storage")),
+  })
+    .index("by_ticket_createdAt", ["ticketId", "createdAt"])
+    .index("by_author_role_createdAt", ["authorId", "authorRole", "createdAt"]),
 
   // Public "Request a transport quote" form (guests allowed). Admin-only reads.
   transportQuoteRequests: defineTable({
@@ -598,7 +635,8 @@ export default defineSchema({
       v.literal("info"),
       v.literal("success"),
       v.literal("warning"),
-      v.literal("error")
+      v.literal("error"),
+      v.literal("support_reply")
     ),
     title: v.string(),
     message: v.string(),
@@ -787,7 +825,10 @@ export default defineSchema({
     answer: v.string(),
     order: v.number(),
     isPublished: v.boolean(),
+    topic: v.optional(faqTopicValidator),
+    slug: v.optional(v.string()),
   })
+    .index("by_slug", ["slug"])
     .index("by_order", ["order"])
     .index("by_published_order", ["isPublished", "order"]),
 

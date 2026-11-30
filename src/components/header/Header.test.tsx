@@ -120,12 +120,9 @@ describe("Header", () => {
     expect(
       within(nav).getByRole("link", { name: "Sell equipment" })
     ).toHaveAttribute("href", "/sell");
-    expect(
-      within(nav).getByRole("link", { name: "How it works" })
-    ).toHaveAttribute("href", "/faq");
-    expect(within(nav).getByRole("link", { name: "Support" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Help" })).toHaveAttribute(
       "href",
-      "/support"
+      "/faq"
     );
     expect(within(nav).queryByText("About")).toBeNull();
   });
@@ -172,7 +169,7 @@ describe("Header", () => {
     const link = screen.getByRole("link", { name: "Auctions" });
     expect(link).toHaveAttribute("aria-current", "page");
     expect(link).toHaveClass("text-foreground");
-    expect(screen.getByRole("link", { name: "Support" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Help" })).not.toHaveAttribute(
       "aria-current"
     );
   });
@@ -243,9 +240,9 @@ describe("Header", () => {
 
     expect(screen.getByTestId("search-search-mobile")).toBeInTheDocument();
     const menu = screen.getByRole("navigation", { name: "Menu" });
-    expect(within(menu).getByRole("link", { name: "Support" })).toHaveAttribute(
+    expect(within(menu).getByRole("link", { name: "Help" })).toHaveAttribute(
       "href",
-      "/support"
+      "/faq"
     );
     expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute(
       "aria-expanded",
@@ -280,7 +277,7 @@ describe("Header", () => {
     fireEvent.click(
       within(screen.getByRole("navigation", { name: "Menu" })).getByRole(
         "link",
-        { name: "Support" }
+        { name: "Help" }
       )
     );
     expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();

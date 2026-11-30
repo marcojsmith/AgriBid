@@ -21,7 +21,7 @@ export const uploadKindValidator = v.union(
   v.literal("cold_start_video")
 );
 /** What a lot file is. */
-export type UploadKind = typeof uploadKindValidator.type;
+export type UploadKind = typeof uploadKindValidator.type | "ticket_photo";
 
 /**
  * How long after upload an unregistered file may still be claimed by the
@@ -72,7 +72,11 @@ export async function registerUploadFor(
   kind: UploadKind
 ): Promise<Doc<"uploads"> | null> {
   const row = await getUploadRow(ctx, storageId);
-  if (row) return row.userId === userId ? row : null;
+  if (row) {
+    const compatible =
+      (row.kind === "ticket_photo") === (kind === "ticket_photo");
+    return row.userId === userId && compatible ? row : null;
+  }
   const file = await ctx.db.system.get("_storage", storageId);
   const now = Date.now();
   if (!file || file._creationTime < now - UNREGISTERED_UPLOAD_WINDOW_MS) {

@@ -21,7 +21,7 @@ import { query } from "../_generated/server";
 import { requireAdmin } from "../lib/auth";
 import { provinceValidator } from "../lib/provinces";
 import { MAX_RESULTS_CAP } from "../constants";
-import { countQuery } from "../admin_utils";
+import { countUpTo, countQuery } from "../admin_utils";
 import { batchFetchReadCounts } from "../notifications";
 import type { Doc, Id } from "../_generated/dataModel";
 
@@ -188,7 +188,7 @@ export const getTickets = query({
         subject: v.string(),
         message: v.string(),
         status: v.string(),
-        priority: v.string(),
+        priority: v.optional(v.string()),
         createdAt: v.number(),
         updatedAt: v.number(),
         resolvedBy: v.optional(v.string()),
@@ -212,40 +212,57 @@ export const getTickets = query({
     const allowedStatuses = ["open", "resolved", "closed"] as const;
     type TicketStatus = (typeof allowedStatuses)[number];
 
-    if (args.status) {
-      if (!allowedStatuses.includes(args.status as TicketStatus)) {
-        throw new Error(`Invalid status: ${args.status}`);
-      }
-      const status = args.status as TicketStatus;
-      const [results, totalCount] = await Promise.all([
-        ctx.db
-          .query("supportTickets")
-          .withIndex("by_status", (q) => q.eq("status", status))
-          .order("desc")
-          .paginate(args.paginationOpts),
-        countQuery(
-          ctx.db
-            .query("supportTickets")
-            .withIndex("by_status", (q) => q.eq("status", status))
-        ),
-      ]);
-      return {
-        ...results,
-        totalCount,
-      };
-    } else {
-      const [results, totalCount] = await Promise.all([
-        ctx.db
-          .query("supportTickets")
-          .order("desc")
-          .paginate(args.paginationOpts),
-        countQuery(ctx.db.query("supportTickets")),
-      ]);
-      return {
-        ...results,
-        totalCount,
-      };
+    const statusFilter = args.status as TicketStatus | undefined;
+    if (statusFilter !== undefined && !allowedStatuses.includes(statusFilter)) {
+      throw new Error(`Invalid status: ${statusFilter}`);
     }
+    const base = () =>
+      statusFilter === undefined
+        ? ctx.db.query("supportTickets").withIndex("by_updatedAt")
+        : ctx.db
+            .query("supportTickets")
+            .withIndex("by_status", (q) => q.eq("status", statusFilter));
+    const [results, total] = await Promise.all([
+      base()
+        .order("desc")
+        .paginate({
+          ...args.paginationOpts,
+          numItems: Math.min(args.paginationOpts.numItems, 50),
+          maximumRowsRead: 100,
+        }),
+      countUpTo(base(), 100),
+    ]);
+    return {
+      ...results,
+      totalCount: total.count,
+      page: results.page.map(
+        ({
+          _id,
+          _creationTime,
+          userId,
+          lotId,
+          subject,
+          message,
+          status,
+          priority,
+          createdAt,
+          updatedAt,
+          resolvedBy,
+        }) => ({
+          _id,
+          _creationTime,
+          userId,
+          lotId,
+          subject,
+          message,
+          status,
+          priority,
+          createdAt,
+          updatedAt,
+          resolvedBy,
+        })
+      ),
+    };
   },
 });
 

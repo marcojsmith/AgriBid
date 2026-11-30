@@ -56,21 +56,19 @@ interface MenuLink {
 
 /**
  * Builds the menu links in the order of the `menu` frame: Auctions, My bids,
- * Watching, My listings (sellers), Messages, Account, Support, and Admin for
+ * Watching, My listings (sellers), Account, Help, My tickets, and Admin for
  * admins.
  *
  * @param input - What decides the list
  * @param input.role - The user's role
- * @param input.unreadMessages - Conversations with unread messages
  * @param input.unpaidLots - Won lots awaiting payment
  * @returns The links
  */
 function buildLinks(input: {
   role: string | undefined;
-  unreadMessages: number;
   unpaidLots: number;
 }): MenuLink[] {
-  const { role, unreadMessages, unpaidLots } = input;
+  const { role, unpaidLots } = input;
   const links: MenuLink[] = [
     { name: "Auctions", href: "/auctions", icon: Search },
     {
@@ -96,21 +94,9 @@ function buildLinks(input: {
     });
   }
   links.push(
-    {
-      name: "Messages",
-      href: "/messages",
-      icon: MessageCircle,
-      badge:
-        unreadMessages > 0
-          ? {
-              text: String(unreadMessages),
-              label: `${String(unreadMessages)} unread`,
-              urgent: true,
-            }
-          : undefined,
-    },
     { name: "Account", href: "/account", icon: UserRound },
-    { name: "Support", href: "/support", icon: Info }
+    { name: "Help", href: "/faq", icon: Info },
+    { name: "My tickets", href: "/support/tickets", icon: MessageCircle }
   );
   if (role === "admin") {
     links.push({ name: "Admin", href: "/admin", icon: ShieldAlert });
@@ -183,8 +169,7 @@ function Count({ badge }: { badge: NonNullable<MenuLink["badge"]> }) {
  * The account menu: the avatar opens a bottom sheet on a phone (the `menu`
  * frame) and a dropdown from `md`. Both hold the same links, "Finish
  * registration" until the user is verified, and Sign out. "My bids" shows how
- * many won lots wait for payment and "Messages" how many conversations have
- * unread messages. The seller's public page link lives in Account.
+ * many won lots wait for payment. The seller's public page link lives in Account.
  *
  * @param props - Component props
  * @param props.userData - Optional user object; used to display the user's name when available
@@ -208,7 +193,6 @@ export function UserDropdown({
   const [sheetPath, setSheetPath] = useState<string | null>(null);
   // Open for the page it was opened on, so it closes when the route changes.
   const sheetOpen = sheetPath === location.pathname + location.search;
-  const unreadMessageCount = useQuery(api.messages.getUnreadConversationCount);
   const summary = useQuery(api.lotPayments.getMyPaymentSummary);
   const eligibility = useQuery(api.registration.getMyBidEligibility);
   const name = userData?.name?.trim() ?? "";
@@ -216,7 +200,6 @@ export function UserDropdown({
   const initials = initialsOf(name, userData?.email ?? undefined);
   const links = buildLinks({
     role,
-    unreadMessages: unreadMessageCount ?? 0,
     unpaidLots: summary?.awaitingCount ?? 0,
   });
 
