@@ -6,7 +6,7 @@
  * credited once, and collection details stay private until an admin confirms.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
@@ -997,6 +997,32 @@ describe("getMyCollectionDetails", () => {
     );
     expect(await details(t, OTHER, lotId)).toBeNull();
     expect(await details(t, SELLER, lotId)).toBeNull();
+  });
+
+  it("never falls back to the Account address when the lot's own cannot be read", async () => {
+    const t = makeContext();
+    const { lotId, payment } = await seedPayment(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        collectionAddress: "corrupt.ciphertext",
+      });
+    });
+    await as(t, ADMIN).mutation(api.admin.lotPayments.confirmLotPayment, {
+      paymentId: payment._id,
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {
+      // expected
+    });
+
+    const result = await details(t, BUYER, lotId);
+
+    expect(result?.collectionAddress).toBeNull();
+    expect(result?.sellerPhone).toBe("+27825550147");
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("collection address"),
+      lotId
+    );
+    errorSpy.mockRestore();
   });
 
   it("returns null phone and address when the seller has none", async () => {

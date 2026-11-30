@@ -267,6 +267,8 @@ export const OwnerLotSummaryValidator = v.object({
   /** Admin's reason when the lot was not approved. */
   rejectionReason: v.optional(v.string()),
   rejectedAt: v.optional(v.number()),
+  /** When the seller last sent it for approval; admins pass it back on approve or reject. */
+  submittedAt: v.optional(v.number()),
 });
 
 /**
@@ -447,6 +449,7 @@ export async function toOwnerLotSummaries(ctx: QueryCtx, lots: Doc<"lots">[]) {
         rejectionReason: lot.rejectionReason,
       }),
       ...(lot.rejectedAt !== undefined && { rejectedAt: lot.rejectedAt }),
+      ...(lot.submittedAt !== undefined && { submittedAt: lot.submittedAt }),
     };
   });
 }

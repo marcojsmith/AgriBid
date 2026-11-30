@@ -3,7 +3,7 @@ import { v, ConvexError, type ObjectType } from "convex/values";
 import { mutation } from "../../_generated/server";
 import {
   requireAuth,
-  requireVerified,
+  requireProfile,
   getAuthenticatedUserId,
 } from "../../lib/auth";
 import { normalizeImages } from "../../lib/storage";
@@ -13,10 +13,9 @@ import {
   adjustLotStatusCounters,
   assertLotEditable,
   assertLotOwnership,
-  assertMinPhotosOnEdit,
   assertRejectedLotReopenable,
+  assertUploadedImageRefs,
   buildLotTitle,
-  validateLotBeforeSubmit,
 } from "../../lots/mutations/helpers";
 import { sendLotForApproval } from "../../lots/mutations/lifecycle";
 import {
@@ -37,6 +36,7 @@ import {
   assertImageAnglesMatchImages,
   assertValidColdStartVideo,
   assertValidLotSpecs,
+  collectImageRefs,
   deleteReplacedColdStartVideo,
   lotSpecEditFields,
   lotSpecFields,
@@ -95,6 +95,30 @@ async function addressFields(address: CollectionAddress): Promise<{
     location: clean.town,
     province: clean.province,
   };
+}
+
+/**
+ * On an existing lot, photos are never silently dropped: extra photos may
+ * exceed the usual cap only up to the number of photos the lot already has
+ * (legacy lots stored more than the slots allow).
+ * @param images - The images sent.
+ * @param images.additional - The extra (non-slot) photos sent.
+ * @param existing - The lot's current images.
+ * @throws ConvexError when new extra photos go over the cap.
+ */
+function assertAdditionalImageCap(
+  images: { additional?: string[] },
+  existing: Parameters<typeof collectImageRefs>[0]
+): void {
+  const limit = Math.max(
+    MAX_ADDITIONAL_IMAGES,
+    new Set(collectImageRefs(existing)).size
+  );
+  if ((images.additional?.length ?? 0) > limit) {
+    throw new ConvexError(
+      `Additional images limit exceeded (max ${MAX_ADDITIONAL_IMAGES.toString()})`
+    );
+  }
 }
 
 /**
@@ -236,6 +260,7 @@ export const createLotHandler = async (
 
   assertValidLotSpecs(args);
   assertImageAnglesMatchImages(args.imageAngles, normalizedImages);
+  await assertUploadedImageRefs(ctx, normalizedImages);
   await assertValidColdStartVideo(ctx, args.coldStartVideo);
 
   const address = args.collectionAddress
@@ -403,7 +428,9 @@ export const saveDraftHandler = async (
     collectionAddress?: CollectionAddress | null;
   } & LotSpecEditArgs
 ) => {
-  const { userId } = await requireVerified(ctx);
+  // Drafts may be saved before the ID check (owner decision 2026-11-29);
+  // sending for approval requires it (`requireSellerDetails`).
+  const { userId } = await requireProfile(ctx);
 
   const { lotId, collectionAddress, ...restArgs } = args;
   const now = Date.now();
@@ -429,8 +456,10 @@ export const saveDraftHandler = async (
     }
   }
 
-  // Enforce image cap for additional images
+  // A new draft's extra photos are capped (truncated). An existing lot is
+  // never truncated: see `assertAdditionalImageCap` below.
   if (
+    !lotId &&
     restArgs.images?.additional &&
     restArgs.images.additional.length > MAX_ADDITIONAL_IMAGES
   ) {
@@ -456,16 +485,12 @@ export const saveDraftHandler = async (
       throw new ConvexError("Lot not found");
     }
     assertLotOwnership(existing, userId);
+    // Only drafts (and not-approved lots, which reopen as drafts) can be
+    // edited; a lot waiting for approval must be withdrawn first.
     if (existing.status === "rejected") {
       assertRejectedLotReopenable(existing);
     } else {
       assertLotEditable(existing);
-    }
-    // A lot waiting for approval must keep where it stands.
-    if (existing.status === "pending_review" && collectionAddress === null) {
-      throw new ConvexError(
-        "A lot waiting for approval needs a collection address. Withdraw it first."
-      );
     }
 
     assertValidLotSpecs(restArgs);
@@ -473,15 +498,16 @@ export const saveDraftHandler = async (
       restArgs.imageAngles,
       images ?? existing.images
     );
+    if (images) {
+      assertAdditionalImageCap(images, existing.images);
+      await assertUploadedImageRefs(ctx, images, existing.images);
+    }
     // Re-attaching the video the lot already has is a no-op, not re-validated.
     if (restArgs.coldStartVideo !== existing.coldStartVideo) {
       await assertValidColdStartVideo(ctx, restArgs.coldStartVideo);
     }
 
-    // The minimum photo count is enforced on submit (createLot non-draft,
-    // submitLotForReview) and, for a lot awaiting review, only when an edit
-    // LOWERS its photo count below the minimum, so already-short lots stay
-    // grandfathered and editable.
+    // The photo minimum and required angles are enforced on submit.
     const title =
       restArgs.title ??
       (restArgs.make !== undefined || restArgs.model !== undefined
@@ -490,19 +516,6 @@ export const saveDraftHandler = async (
             restArgs.model ?? existing.model
           )
         : undefined);
-
-    if (existing.status === "pending_review") {
-      const mergedState = {
-        ...existing,
-        ...restArgs,
-        ...(title !== undefined && { title }),
-        ...(images && { images }),
-      };
-      validateLotBeforeSubmit(mergedState);
-      if (images) {
-        await assertMinPhotosOnEdit(ctx, existing.images, images);
-      }
-    }
 
     // `durationDays` and `startTime` are legacy scheduling fields the lot no
     // longer owns, so they are dropped from the patch.
@@ -520,6 +533,14 @@ export const saveDraftHandler = async (
     }
     if (title !== undefined) {
       patchData.title = title;
+    }
+    // Town and province come only from the collection address once the lot
+    // has one; separately sent values are ignored so they never diverge.
+    const keepsAddress =
+      collectionAddress !== null && existing.collectionAddress !== undefined;
+    if (address !== undefined || keepsAddress) {
+      delete patchData.location;
+      delete patchData.province;
     }
     if (address !== undefined) {
       Object.assign(patchData, address);
@@ -560,6 +581,7 @@ export const saveDraftHandler = async (
   const newImages = images ?? normalizeImages({});
   assertValidLotSpecs(args);
   assertImageAnglesMatchImages(args.imageAngles, newImages);
+  await assertUploadedImageRefs(ctx, newImages);
   await assertValidColdStartVideo(ctx, args.coldStartVideo);
 
   // Draft cap: max MAX_DRAFTS_PER_USER drafts per user
@@ -587,7 +609,8 @@ export const saveDraftHandler = async (
     ...address,
     description: args.description ?? "",
     startingPrice: args.startingPrice ?? 0,
-    reservePrice: args.reservePrice ?? args.startingPrice ?? 0,
+    // 0 is "No reserve"; never default the reserve to the opening bid.
+    reservePrice: args.reservePrice ?? 0,
     images: newImages,
     ...(args.conditionChecklist && {
       conditionChecklist: args.conditionChecklist,

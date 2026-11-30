@@ -303,7 +303,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       const result = await cleanupDraftsHandler(
@@ -321,7 +321,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       const result = await cleanupDraftsHandler(
@@ -339,7 +339,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       const result = await cleanupDraftsHandler(
@@ -358,7 +358,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       await cleanupDraftsHandler(mockCtx as unknown as MutationCtx);
@@ -375,7 +375,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       await cleanupDraftsHandler(mockCtx as unknown as MutationCtx);
@@ -392,7 +392,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       mockCtx.storage.delete.mockRejectedValue(new Error("Storage fail"));
@@ -417,7 +417,7 @@ describe("Internal Mutations Branch Coverage", () => {
       mockCtx.db.query.mockReturnValue({
         withIndex: vi.fn().mockReturnThis(),
         filter: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue([lot]),
+        take: vi.fn().mockResolvedValueOnce([lot]).mockResolvedValue([]),
       });
 
       mockCtx.db.delete.mockRejectedValue(new Error("DB fail"));

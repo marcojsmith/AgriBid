@@ -19,6 +19,10 @@ interface MockCtxType {
     delete: ReturnType<typeof vi.fn>;
     query: ReturnType<typeof vi.fn>;
     normalizeId: ReturnType<typeof vi.fn>;
+    system: {
+      normalizeId: ReturnType<typeof vi.fn>;
+      get: ReturnType<typeof vi.fn>;
+    };
   };
   storage: {
     generateUploadUrl: ReturnType<typeof vi.fn>;
@@ -64,6 +68,11 @@ describe("Update Mutations", () => {
         normalizeId: vi
           .fn()
           .mockImplementation((_table: string, id: string) => id),
+        // Every photo ref is an uploaded image.
+        system: {
+          normalizeId: vi.fn((_table: string, id: string) => id),
+          get: vi.fn().mockResolvedValue({ contentType: "image/jpeg" }),
+        },
       },
       storage: {
         generateUploadUrl: vi.fn().mockResolvedValue("url"),
@@ -229,7 +238,7 @@ describe("Update Mutations", () => {
 
       await expect(
         updateLotHandler(mockCtx as unknown as MutationCtx, updateArgs)
-      ).rejects.toThrow("Only draft or pending_review lots can be edited");
+      ).rejects.toThrow("Only draft lots can be edited");
     });
 
     it("should throw if too many additional images", async () => {
@@ -252,7 +261,7 @@ describe("Update Mutations", () => {
       ).rejects.toThrow("Additional images limit exceeded");
     });
 
-    it("should validate pending_review lot update", async () => {
+    it("refuses edits to a lot waiting for approval", async () => {
       const userId = "u1";
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue(userId);
       mockCtx.db.get.mockResolvedValue({
@@ -269,9 +278,10 @@ describe("Update Mutations", () => {
       await expect(
         updateLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "a1" as Id<"lots">,
-          updates: { title: "" },
+          updates: { title: "New title" },
         })
-      ).rejects.toThrow("Title is required");
+      ).rejects.toThrow("Withdraw it to make changes");
+      expect(mockCtx.db.patch).not.toHaveBeenCalled();
     });
   });
 

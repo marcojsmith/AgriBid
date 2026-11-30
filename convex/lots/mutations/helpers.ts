@@ -35,9 +35,10 @@ export interface LotValidationInput {
 }
 
 /**
- * Lot statuses a seller may still edit before the lot is reviewed/assigned.
+ * Lot statuses a seller may edit. A lot waiting for approval is frozen (the
+ * admin reviews exactly what was sent); the seller withdraws it to change it.
  */
-export const LOT_EDITABLE_STATUSES = ["draft", "pending_review"] as const;
+export const LOT_EDITABLE_STATUSES = ["draft"] as const;
 
 /**
  * Union type of the lot statuses that permit editing.
@@ -56,15 +57,18 @@ export function isLotEditableStatus(
 }
 
 /**
- * Ensures a lot can be edited (draft or pending_review only).
+ * Ensures a lot can be edited by its seller (draft only).
  * @param lot - The lot document to check.
  * @throws ConvexError when the lot is no longer editable.
  */
 export function assertLotEditable(lot: Doc<"lots">): void {
-  if (!isLotEditableStatus(lot.status)) {
+  if (lot.status === "pending_review") {
     throw new ConvexError(
-      `Only ${LOT_EDITABLE_STATUSES.join(" or ")} lots can be edited`
+      "This lot is waiting for approval. Withdraw it to make changes."
     );
+  }
+  if (!isLotEditableStatus(lot.status)) {
+    throw new ConvexError("Only draft lots can be edited");
   }
 }
 
@@ -264,8 +268,12 @@ export function assertRequiredPhotoAngles(
   }
 }
 
-/** Seller details a lot needs before it can be sent for approval. */
-export type SellerDetail = "sellerType" | "vatRegistered";
+/**
+ * What a seller needs before a lot can be sent for approval, in gate order:
+ * a verified ID first (owner decision 2026-11-29: drafts may be saved before
+ * the ID check, sending needs it), then seller type and VAT status.
+ */
+export type SellerDetail = "idVerified" | "sellerType" | "vatRegistered";
 
 /** Code of the typed error the wizard turns into the seller-details gate. */
 export const SELLER_DETAILS_REQUIRED = "SELLER_DETAILS_REQUIRED";
@@ -276,17 +284,23 @@ export const SELLER_DETAILS_REQUIRED = "SELLER_DETAILS_REQUIRED";
  * @returns The missing details (empty when ready).
  */
 export function missingSellerDetails(
-  profile: Pick<Doc<"profiles">, "sellerType" | "vatRegistered"> | null
+  profile: Pick<
+    Doc<"profiles">,
+    "isVerified" | "sellerType" | "vatRegistered"
+  > | null
 ): SellerDetail[] {
   const missing: SellerDetail[] = [];
+  if (profile?.isVerified !== true) missing.push("idVerified");
   if (profile?.sellerType === undefined) missing.push("sellerType");
   if (profile?.vatRegistered === undefined) missing.push("vatRegistered");
   return missing;
 }
 
 /**
- * Loads the seller's profile and requires seller type and VAT status to be
- * set in Account. Throws a typed `ConvexError` the wizard turns into the gate:
+ * Loads the seller's profile and requires a verified ID plus seller type and
+ * VAT status set in Account. Throws a typed `ConvexError` the wizard turns
+ * into the gate (`missing` lists "idVerified" first when the ID check is
+ * outstanding):
  * `{ code: "SELLER_DETAILS_REQUIRED", message, missing }`.
  * @param ctx - Query or mutation context.
  * @param userId - The seller.
@@ -305,7 +319,9 @@ export async function requireSellerDetails(
   if (profile === null || missing.length > 0) {
     throw new ConvexError({
       code: SELLER_DETAILS_REQUIRED,
-      message: "Add your seller details in Account before you send a lot.",
+      message: missing.includes("idVerified")
+        ? "Verify your ID before you send a lot."
+        : "Add your seller details in Account before you send a lot.",
       missing,
     });
   }
@@ -344,23 +360,64 @@ export async function assertMinPhotos(
   }
 }
 
+/** Shown when a seller sends a photo that is not one of our uploads. */
+export const UPLOADED_PHOTOS_ONLY = "Photos must be uploaded through AgriBid.";
+
 /**
- * Enforces the minimum photo count on an edit of a lot awaiting review.
- * Edits that keep or raise the (distinct) photo count are always allowed, so
- * lots that were already short stay grandfathered and editable; only an edit
- * that LOWERS the count below the minimum is rejected.
- * @param ctx - Mutation context.
- * @param previousImages - The lot's images before the edit.
- * @param nextImages - The lot's images after the edit.
- * @throws ConvexError when the edit lowers the count below the minimum.
+ * Whether an image ref is a stored image from our upload flow (a `_storage`
+ * id that exists and is not a non-image file).
+ * @param ctx - Query or mutation context.
+ * @param ref - The image ref.
+ * @returns True for an uploaded image.
  */
-export async function assertMinPhotosOnEdit(
-  ctx: MutationCtx,
-  previousImages: LotValidationInput["images"] | undefined,
-  nextImages: LotValidationInput["images"] | undefined
+async function isUploadedImage(ctx: QueryCtx, ref: string): Promise<boolean> {
+  const id = ctx.db.system.normalizeId("_storage", ref);
+  if (id === null) return false;
+  const file = await ctx.db.system.get("_storage", id);
+  if (file === null) return false;
+  return (
+    file.contentType === undefined || file.contentType.startsWith("image/")
+  );
+}
+
+/**
+ * Ensures every photo a seller sends is one of our uploads. Refs already on
+ * the lot (e.g. legacy or imported URLs) are kept as they are.
+ * @param ctx - Query or mutation context.
+ * @param images - The images the seller sent.
+ * @param existing - The lot's current images (refs here are always allowed).
+ * @throws ConvexError with {@link UPLOADED_PHOTOS_ONLY}.
+ */
+export async function assertUploadedImageRefs(
+  ctx: QueryCtx,
+  images: LotValidationInput["images"] | undefined,
+  existing?: LotValidationInput["images"]
 ): Promise<void> {
-  if (countLotPhotos(nextImages) >= countLotPhotos(previousImages)) return;
-  await assertMinPhotos(ctx, nextImages);
+  const known = new Set(collectImageRefs(existing));
+  for (const ref of new Set(collectImageRefs(images))) {
+    if (known.has(ref)) continue;
+    if (!(await isUploadedImage(ctx, ref))) {
+      throw new ConvexError(UPLOADED_PHOTOS_ONLY);
+    }
+  }
+}
+
+/**
+ * The lot's distinct photo refs that are uploaded images. Only these count
+ * towards the photo minimum and the required angles on submit.
+ * @param ctx - Query or mutation context.
+ * @param images - The lot's images.
+ * @returns The uploaded refs.
+ */
+export async function uploadedImageRefs(
+  ctx: QueryCtx,
+  images: LotValidationInput["images"] | undefined
+): Promise<string[]> {
+  const refs = [...new Set(collectImageRefs(images))];
+  const uploaded = await Promise.all(
+    refs.map(async (ref) => ((await isUploadedImage(ctx, ref)) ? ref : null))
+  );
+  return uploaded.filter((ref): ref is string => ref !== null);
 }
 
 /**

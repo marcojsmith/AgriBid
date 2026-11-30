@@ -24,6 +24,10 @@ interface MockCtxType {
     delete: ReturnType<typeof vi.fn>;
     query: ReturnType<typeof vi.fn>;
     normalizeId: ReturnType<typeof vi.fn>;
+    system: {
+      normalizeId: ReturnType<typeof vi.fn>;
+      get: ReturnType<typeof vi.fn>;
+    };
   };
   storage: {
     generateUploadUrl: ReturnType<typeof vi.fn>;
@@ -39,7 +43,7 @@ vi.mock("../../lib/auth", () => {
     getAuthenticatedUserId: vi.fn(),
     requireAdmin: vi.fn(),
     requireAuth: vi.fn(),
-    requireVerified: vi.fn(),
+    requireProfile: vi.fn(),
   };
 });
 
@@ -141,6 +145,11 @@ describe("Create Mutations", () => {
         normalizeId: vi
           .fn()
           .mockImplementation((_table: string, id: string) => id),
+        // Every photo ref is an uploaded image.
+        system: {
+          normalizeId: vi.fn((_table: string, id: string) => id),
+          get: vi.fn().mockResolvedValue({ contentType: "image/jpeg" }),
+        },
       },
       storage: {
         generateUploadUrl: vi.fn().mockResolvedValue("url"),
@@ -154,7 +163,7 @@ describe("Create Mutations", () => {
       userId: "u1",
       _id: "u1",
     });
-    vi.mocked(auth.requireVerified).mockResolvedValue({
+    vi.mocked(auth.requireProfile).mockResolvedValue({
       userId: "u1",
       profile: createMockProfile("u1", "verified") as Doc<"profiles">,
     });
@@ -489,7 +498,7 @@ describe("Create Mutations", () => {
       ).rejects.toThrow("You can only modify your own lots");
     });
 
-    it("should validate pending_review draft before saving", async () => {
+    it("refuses edits to a lot waiting for approval", async () => {
       const userId = "u1";
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue(userId);
       mockCtx.db.get.mockResolvedValue({
@@ -498,14 +507,13 @@ describe("Create Mutations", () => {
         status: "pending_review",
       });
 
-      // Should fail because title is missing in this update
       await expect(
         saveDraftHandler(mockCtx as unknown as MutationCtx, {
           lotId: "a1",
-          title: "",
-          images: { front: "img1" },
+          title: "New title",
         })
-      ).rejects.toThrow("Title is required before submitting");
+      ).rejects.toThrow("Withdraw it to make changes");
+      expect(mockCtx.db.patch).not.toHaveBeenCalled();
     });
 
     it("should truncate additional images in saveDraftHandler", async () => {
@@ -634,12 +642,12 @@ describe("Create Mutations", () => {
       );
     });
 
-    it("should ignore a supplied startTime on pending_review (no lot schedule)", async () => {
+    it("should ignore a supplied startTime (no lot schedule)", async () => {
       vi.mocked(auth.getAuthenticatedUserId).mockResolvedValue("u1");
       mockCtx.db.get.mockResolvedValue({
         _id: "a1",
         sellerId: "u1",
-        status: "pending_review",
+        status: "draft",
         title: "Test Auction",
         description: "Test Description",
         startingPrice: 1000,

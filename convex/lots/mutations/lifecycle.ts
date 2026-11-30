@@ -21,6 +21,7 @@ import {
   assertRequiredPhotoAngles,
   buildLotTitle,
   requireSellerDetails,
+  uploadedImageRefs,
   validateLotBeforeSubmit,
   validateMachineFields,
 } from "./helpers";
@@ -67,11 +68,19 @@ export async function sendLotForApproval(
   const now = Date.now();
 
   validateMachineFields(lot, now);
+  const category = lot.categoryId
+    ? await ctx.db.get("equipmentCategories", lot.categoryId)
+    : null;
+  if (!category?.isActive) {
+    throw new ConvexError("Choose the machine type.");
+  }
   const title = lot.title.trim() || buildLotTitle(lot.make, lot.model);
   validateLotBeforeSubmit({ ...lot, title });
+  // Only our uploads count (legacy URL refs are kept but never count).
   // Count first ("add 5 more"), then which of the eight angles are missing.
-  await assertMinPhotos(ctx, lot.images);
-  assertRequiredPhotoAngles(lot.images, lot.imageAngles);
+  const photos = await uploadedImageRefs(ctx, lot.images);
+  await assertMinPhotos(ctx, photos);
+  assertRequiredPhotoAngles(photos, lot.imageAngles);
 
   let address: CollectionAddress | null = await decryptCollectionAddress(
     lot.collectionAddress
@@ -100,6 +109,7 @@ export async function sendLotForApproval(
     rejectionReason: undefined,
     rejectedAt: undefined,
     updatedAt: now,
+    submittedAt: now,
   });
   await adjustLotStatusCounters(ctx, lot.status, "pending_review");
 
@@ -190,6 +200,25 @@ export const withdrawLot = mutation({
 });
 
 /**
+ * Refuses an admin decision on a lot that changed after the admin opened it.
+ * The check runs only when the admin screen passes the `submittedAt` it
+ * showed (optional, so older admin screens keep working).
+ * @param lot - The lot as stored.
+ * @param shownSubmittedAt - The `submittedAt` the admin's screen showed.
+ * @throws ConvexError when the lot was sent again since.
+ */
+function assertUnchangedSinceShown(
+  lot: Doc<"lots">,
+  shownSubmittedAt: number | undefined
+): void {
+  if (shownSubmittedAt !== undefined && lot.submittedAt !== shownSubmittedAt) {
+    throw new ConvexError(
+      "This lot changed since you opened it. Reload and review it again."
+    );
+  }
+}
+
+/**
  * Admin approves a lot under review.
  * Transitions `pending_review -> approved` and clears any flag hiding. The lot
  * has no independent time window; the window comes from the auction it is
@@ -198,11 +227,12 @@ export const withdrawLot = mutation({
  * @param ctx - Mutation context.
  * @param args - Arguments including the lot id.
  * @param args.lotId - The lot being approved.
+ * @param args.submittedAt - The lot's `submittedAt` as the admin saw it.
  * @returns `{ success: true }` once approved.
  */
 export const approveLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots"> }
+  args: { lotId: Id<"lots">; submittedAt?: number }
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -214,6 +244,7 @@ export const approveLotHandler = async (
   if (lot.status !== "pending_review") {
     throw new ConvexError("Only lots in pending_review can be approved");
   }
+  assertUnchangedSinceShown(lot, args.submittedAt);
 
   await ctx.db.patch("lots", args.lotId, {
     status: "approved",
@@ -228,7 +259,7 @@ export const approveLotHandler = async (
  * Approve a lot for assignment to an auction (admin only).
  */
 export const approveLot = mutation({
-  args: { lotId: v.id("lots") },
+  args: { lotId: v.id("lots"), submittedAt: v.optional(v.number()) },
   returns: v.object({ success: v.boolean() }),
   handler: approveLotHandler,
 });
@@ -244,11 +275,12 @@ export const approveLot = mutation({
  * @param args - Arguments including the lot id.
  * @param args.lotId - The lot being rejected.
  * @param args.reason - Why it was not approved (trimmed, at most 500 characters).
+ * @param args.submittedAt - The lot's `submittedAt` as the admin saw it.
  * @returns `{ success: true }` once rejected.
  */
 export const rejectLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; reason?: string }
+  args: { lotId: Id<"lots">; reason?: string; submittedAt?: number }
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -260,6 +292,7 @@ export const rejectLotHandler = async (
   if (lot.status !== "pending_review") {
     throw new ConvexError("Only lots in pending_review can be rejected");
   }
+  assertUnchangedSinceShown(lot, args.submittedAt);
 
   const reason = args.reason?.trim() ?? "";
   if (reason.length > MAX_REJECTION_REASON_LENGTH) {
@@ -294,7 +327,11 @@ export const rejectLotHandler = async (
  * Reject a lot during review (admin only), with an optional reason.
  */
 export const rejectLot = mutation({
-  args: { lotId: v.id("lots"), reason: v.optional(v.string()) },
+  args: {
+    lotId: v.id("lots"),
+    reason: v.optional(v.string()),
+    submittedAt: v.optional(v.number()),
+  },
   returns: v.object({ success: v.boolean() }),
   handler: rejectLotHandler,
 });

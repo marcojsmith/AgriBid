@@ -40,7 +40,7 @@ vi.mock("../lib/auth", () => ({
   requireAuth: vi.fn(),
   requireAdmin: vi.fn(),
   tryRequireAdmin: vi.fn(),
-  requireVerified: vi.fn(),
+  requireProfile: vi.fn(),
   UnauthorizedError: class extends Error {
     name = "UnauthorizedError";
   },
@@ -82,6 +82,7 @@ interface MockCtx {
     delete: Mock;
     query: Mock;
     normalizeId: Mock;
+    system: { normalizeId: Mock; get: Mock };
   };
   storage: {
     generateUploadUrl: Mock;
@@ -114,6 +115,11 @@ describe("Mutations Branch Coverage Expansion", () => {
         normalizeId: vi.fn(
           (_table: string, id: unknown) => id as string | null
         ),
+        // Every photo ref is an uploaded image.
+        system: {
+          normalizeId: vi.fn((_table: string, id: string) => id),
+          get: vi.fn().mockResolvedValue({ contentType: "image/jpeg" }),
+        },
       },
       storage: {
         generateUploadUrl: vi.fn(),
@@ -224,9 +230,9 @@ describe("Mutations Branch Coverage Expansion", () => {
 
   describe("saveDraftHandler branches", () => {
     it("should truncate additional images to 6 instead of throwing", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue({ _id: "c1" });
 
       await saveDraftHandler(mockCtx as unknown as MutationCtx, {
@@ -242,9 +248,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should throw if lotId is invalid (normalizeId returns null)", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.normalizeId).mockReturnValue(null);
 
       await expect(
@@ -257,9 +263,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should throw if existing auction is not found", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue(null);
 
       await expect(
@@ -272,9 +278,9 @@ describe("Mutations Branch Coverage Expansion", () => {
     });
 
     it("should validate before publish if status is pending_review", async () => {
-      vi.mocked(auth.requireVerified).mockResolvedValue({
+      vi.mocked(auth.requireProfile).mockResolvedValue({
         userId: "u1",
-      } as unknown as Awaited<ReturnType<typeof auth.requireVerified>>);
+      } as unknown as Awaited<ReturnType<typeof auth.requireProfile>>);
       vi.mocked(mockCtx.db.get).mockResolvedValue({
         _id: "a1",
         sellerId: "u1",

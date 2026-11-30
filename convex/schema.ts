@@ -183,6 +183,10 @@ export default defineSchema({
     // and when. Cleared when the seller sends the lot again.
     rejectionReason: v.optional(v.string()),
     rejectedAt: v.optional(v.number()),
+    // When the seller last sent the lot for approval. The admin's approve or
+    // reject passes the value it showed, so a lot withdrawn and sent again
+    // while the admin was reading cannot be approved unseen.
+    submittedAt: v.optional(v.number()),
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])
@@ -200,6 +204,8 @@ export default defineSchema({
       "considerationDeadline",
     ])
     .index("by_seller_createdAt", ["sellerId", "createdAt"])
+    // Abandoned-draft cleanup: drafts by last seller save (unset on old rows).
+    .index("by_status_and_updatedAt", ["status", "updatedAt"])
     .searchIndex("search_title", {
       searchField: "title",
       filterFields: ["status"],

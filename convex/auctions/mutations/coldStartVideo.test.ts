@@ -19,7 +19,7 @@ const LOT_ID = "lot1" as Id<"lots">;
 
 vi.mock("../../lib/auth", () => ({
   requireAdmin: vi.fn().mockResolvedValue(undefined),
-  requireVerified: vi.fn().mockResolvedValue({ userId: "seller" }),
+  requireProfile: vi.fn().mockResolvedValue({ userId: "seller" }),
   getAuthenticatedUserId: vi.fn(),
   requireAuth: vi.fn(),
 }));

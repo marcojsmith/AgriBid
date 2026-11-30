@@ -23,10 +23,7 @@ import { logActivity } from "./userActivity";
 import { resolveImageUrls } from "./auctions/helpers";
 import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
 import { decryptPII, encryptPII } from "./lib/encryption";
-import {
-  decryptCollectionAddress,
-  formatCollectionAddress,
-} from "./lib/lotAddress";
+import { resolveCollectionAddress } from "./lib/lotAddress";
 import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
 import { formatNotificationRand, notifyAdmins } from "./lib/notify";
@@ -250,17 +247,15 @@ export const getMyCollectionDetails = query({
       .withIndex("by_userId", (q) => q.eq("userId", payment.sellerId))
       .unique();
     const lot = await ctx.db.get("lots", payment.lotId);
-    const [sellerName, sellerPhone, lotAddress, accountAddress] =
-      await Promise.all([
-        sellerDisplayName(seller),
-        decryptPII(seller?.phoneNumber),
-        decryptCollectionAddress(lot?.collectionAddress),
-        decryptPII(seller?.collectionAddress),
-      ]);
-    const collectionAddress =
-      lotAddress === null
-        ? accountAddress
-        : formatCollectionAddress(lotAddress);
+    const [sellerName, sellerPhone, resolved] = await Promise.all([
+      sellerDisplayName(seller),
+      decryptPII(seller?.phoneNumber),
+      resolveCollectionAddress(
+        { _id: payment.lotId, collectionAddress: lot?.collectionAddress },
+        seller?.collectionAddress
+      ),
+    ]);
+    const collectionAddress = resolved?.formatted;
     return {
       sellerName,
       sellerPhone: sellerPhone ?? null,

@@ -21,6 +21,8 @@ const modules = import.meta.glob("./**/*.*s");
 const SELLER = "user_seller";
 const NEW_SELLER = "user_new_seller";
 const OTHER = "user_other";
+/** Seller details set, but the ID check is not done yet. */
+const UNVERIFIED = "user_unverified";
 const ADMIN = "user_admin";
 const NOW = Date.UTC(2026, 10, 25, 6, 30);
 
@@ -85,6 +87,15 @@ async function seedWorld(t: Ctx): Promise<Id<"equipmentCategories">> {
       ],
       [NEW_SELLER, "seller", {}],
       [OTHER, "seller", { sellerType: "dealer", vatRegistered: false }],
+      [
+        UNVERIFIED,
+        "seller",
+        {
+          isVerified: false,
+          sellerType: "private_farmer",
+          vatRegistered: false,
+        },
+      ],
     ];
     for (const [userId, role, extra] of profiles) {
       await ctx.db.insert("profiles", {
@@ -285,24 +296,17 @@ describe("saveDraft (wizard drafts)", () => {
     expect((await getLot(t, lotId))?.updatedAt).toBe(Date.now());
   });
 
-  it("rebuilds the title and town when a pending lot is edited", async () => {
+  it("rebuilds the title when make or model change", async () => {
     const t = makeContext();
     const categoryId = await seedWorld(t);
     const lotId = await completeDraft(t, categoryId);
-    await submit(t, lotId);
 
     await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
       lotId,
       model: "T6080",
-      collectionAddress: FICKSBURG,
     });
 
-    expect(await getLot(t, lotId)).toMatchObject({
-      status: "pending_review",
-      title: "New Holland T6080",
-      location: "Ficksburg",
-      province: "free_state",
-    });
+    expect((await getLot(t, lotId))?.title).toBe("New Holland T6080");
   });
 
   it("does not let another seller save over a draft", async () => {
@@ -366,7 +370,10 @@ describe("getMyDraft", () => {
 
     const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
 
-    expect(draft?.images).toEqual({ additional: ["https://img.test/a.jpg"] });
+    expect(draft?.images).toEqual({
+      front: "https://img.test/a.jpg",
+      additional: [],
+    });
     expect(draft?.photos).toEqual([
       {
         ref: "https://img.test/a.jpg",
@@ -984,8 +991,10 @@ describe("reopening a rejected lot", () => {
     const won = await adminRejected(t2, { rejectedAt: NOW, winnerId: OTHER });
     await expect(submit(t2, won)).rejects.toThrow("can't be sent again");
   });
+});
 
-  it("does not let a pending lot lose its collection address", async () => {
+describe("coordinator review fixes", () => {
+  it("1. refuses every seller edit while the lot waits for approval", async () => {
     const t = makeContext();
     const categoryId = await seedWorld(t);
     const lotId = await completeDraft(t, categoryId);
@@ -994,8 +1003,382 @@ describe("reopening a rejected lot", () => {
     await expect(
       as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
         lotId,
+        collectionAddress: FICKSBURG,
+      })
+    ).rejects.toThrow("Withdraw it to make changes");
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        lotId,
         collectionAddress: null,
       })
-    ).rejects.toThrow("waiting for approval needs");
+    ).rejects.toThrow("Withdraw it to make changes");
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.update.updateLot, {
+        lotId,
+        updates: { operatingHours: 1 },
+      })
+    ).rejects.toThrow("Withdraw it to make changes");
+    expect(await getLot(t, lotId)).toMatchObject({
+      status: "pending_review",
+      location: "Malmesbury",
+      operatingHours: 4850,
+    });
+  });
+
+  it("2. takes location and province only from the address", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId, SELLER, {
+      location: "Elsewhere",
+      province: "gauteng",
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      location: "Malmesbury",
+      province: "western_cape",
+    });
+
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      location: "Elsewhere",
+      province: "gauteng",
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      location: "Malmesbury",
+      province: "western_cape",
+    });
+
+    await as(t, SELLER).mutation(api.auctions.mutations.update.updateLot, {
+      lotId,
+      updates: { location: "Elsewhere", province: "gauteng" },
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      location: "Malmesbury",
+      province: "western_cape",
+    });
+  });
+
+  it("4. stamps submittedAt and refuses approving or rejecting a changed lot", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await submit(t, lotId);
+    const seen = (await getLot(t, lotId))?.submittedAt;
+    expect(seen).toBe(Date.now());
+    const pending = await as(t, ADMIN).query(api.auctions.getPendingLots, {});
+    expect(pending.items.find((lot) => lot._id === lotId)?.submittedAt).toBe(
+      seen
+    );
+
+    // The seller withdraws and sends it again while the admin is reading.
+    tick();
+    await as(t, SELLER).mutation(api.lots.mutations.lifecycle.withdrawLot, {
+      lotId,
+    });
+    await submit(t, lotId);
+    await expect(
+      as(t, ADMIN).mutation(api.lots.mutations.lifecycle.approveLot, {
+        lotId,
+        submittedAt: seen ?? 0,
+      })
+    ).rejects.toThrow("changed since you opened it");
+    await expect(
+      as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
+        lotId,
+        submittedAt: seen ?? 0,
+      })
+    ).rejects.toThrow("changed since you opened it");
+
+    await as(t, ADMIN).mutation(api.lots.mutations.lifecycle.approveLot, {
+      lotId,
+      submittedAt: Date.now(),
+    });
+    expect((await getLot(t, lotId))?.status).toBe("approved");
+  });
+
+  it("5. accepts only uploaded photos, keeping refs already on the lot", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        images: { front: "https://evil.example/x.jpg" },
+      })
+    ).rejects.toThrow("Photos must be uploaded");
+    // A storage id that no longer exists (convex-test records no content
+    // type, so the non-image case is covered in helpers.test.ts).
+    const deleted = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["x"]));
+      await ctx.storage.delete(id);
+      return id;
+    });
+    await expect(
+      as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+        images: { front: deleted },
+      })
+    ).rejects.toThrow("Photos must be uploaded");
+
+    // A legacy lot with external refs keeps them, but they don't count.
+    const urls = REQUIRED_PHOTO_ANGLES.map(
+      (angle) => `https://img.test/${angle}.jpg`
+    );
+    const lotId = await completeDraft(t, categoryId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        images: urls,
+        imageAngles: Object.fromEntries(
+          REQUIRED_PHOTO_ANGLES.map((angle) => [
+            `https://img.test/${angle}.jpg`,
+            angle,
+          ])
+        ),
+      });
+    });
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      images: { additional: urls.slice(0, 4), front: urls[4] },
+    });
+    await expect(submit(t, lotId)).rejects.toThrow("(you have 0)");
+  });
+
+  it("6. keeps No reserve at 0 on a new draft", async () => {
+    const t = makeContext();
+    await seedWorld(t);
+
+    const lotId = await as(t, SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { startingPrice: 100_000 }
+    );
+
+    expect((await getLot(t, lotId))?.reservePrice).toBe(0);
+  });
+
+  it("7. never drops photos of a legacy array draft when it is re-saved", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    const refs = await t.run(async (ctx) => {
+      const out: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        out.push(await ctx.storage.store(new Blob([`legacy-${String(i)}`])));
+      }
+      await ctx.db.patch("lots", lotId, {
+        images: out,
+        imageAngles: undefined,
+      });
+      return out;
+    });
+
+    const draft = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    expect(draft?.photoCount).toBe(12);
+    await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
+      lotId,
+      images: draft?.images,
+    });
+
+    const after = await as(t, SELLER).query(api.sell.getMyDraft, { lotId });
+    expect(after?.photos.map((p) => p.ref).sort()).toEqual([...refs].sort());
+  });
+
+  it("8. needs an active machine type on submit", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("equipmentCategories", categoryId, {
+        isActive: false,
+      });
+    });
+
+    await expect(submit(t, lotId)).rejects.toThrow("machine type");
+  });
+
+  it("9. keeps a recently created legacy draft without updatedAt", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    tick(40 * 24 * 60 * 60 * 1000);
+    const fresh = await completeDraft(t, categoryId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", fresh, { updatedAt: undefined });
+    });
+
+    await t.mutation(internal.auctions.cleanupDrafts, {});
+
+    expect(await getLot(t, fresh)).not.toBeNull();
+  });
+
+  it("9. finds abandoned drafts by index, not by scanning recent ones", async () => {
+    // Read limit well below the number of old-but-recently-saved drafts, so a
+    // scan of every draft created before the cutoff would throw.
+    const t = convexTest({
+      schema,
+      modules,
+      transactionLimits: { documentsRead: 100 },
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 300; i++) {
+        await ctx.db.insert("lots", {
+          title: `Draft ${String(i)}`,
+          make: "",
+          model: "",
+          year: 0,
+          operatingHours: 0,
+          location: "",
+          reservePrice: 0,
+          startingPrice: 0,
+          currentPrice: 0,
+          minIncrement: 100,
+          sellerId: SELLER,
+          status: "draft",
+          images: { additional: [] },
+          createdAt: NOW,
+          // Saved again (e.g. withdrawn) 40 days later.
+          updatedAt: NOW + 40 * 24 * 60 * 60 * 1000,
+        });
+      }
+    });
+    tick(40 * 24 * 60 * 60 * 1000);
+
+    const result = await t.mutation(internal.auctions.cleanupDrafts, {});
+
+    expect(result.deleted).toBe(0);
+  });
+
+  it("10. lets an admin read a lot's address, and audits it", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+
+    await expect(
+      as(t, SELLER).mutation(api.admin.lotAddress.getLotCollectionAddress, {
+        lotId,
+      })
+    ).rejects.toThrow();
+    const result = await as(t, ADMIN).mutation(
+      api.admin.lotAddress.getLotCollectionAddress,
+      { lotId }
+    );
+
+    expect(result).toEqual({
+      address: MALMESBURY,
+      formatted: "14 Kerk Street, Malmesbury 7300, Western Cape",
+      source: "lot",
+    });
+    const audit = await t.run(async (ctx) =>
+      ctx.db.query("auditLogs").collect()
+    );
+    expect(audit).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: "VIEW_LOT_COLLECTION_ADDRESS",
+          targetId: lotId,
+          adminId: ADMIN,
+        }) as unknown,
+      ])
+    );
+  });
+
+  it("10. returns the Account address for an older lot, or null", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId, SELLER, {
+      collectionAddress: undefined,
+    });
+    const other = await completeDraft(t, categoryId, OTHER, {
+      collectionAddress: undefined,
+    });
+
+    expect(
+      await as(t, ADMIN).mutation(
+        api.admin.lotAddress.getLotCollectionAddress,
+        { lotId }
+      )
+    ).toEqual({
+      address: null,
+      formatted: "Plot 7, Bon Accord, Pretoria",
+      source: "account",
+    });
+    expect(
+      await as(t, ADMIN).mutation(
+        api.admin.lotAddress.getLotCollectionAddress,
+        { lotId: other }
+      )
+    ).toBeNull();
+  });
+});
+
+describe("ID check (owner decision 2026-11-29)", () => {
+  it("lets an unverified seller save a draft but not send it", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+
+    const lotId = await completeDraft(t, categoryId, UNVERIFIED);
+    expect((await getLot(t, lotId))?.status).toBe("draft");
+
+    const data = await errorData(submit(t, lotId, UNVERIFIED));
+    expect(data).toMatchObject({
+      code: "SELLER_DETAILS_REQUIRED",
+      message: "Verify your ID before you send a lot.",
+      missing: ["idVerified"],
+    });
+    expect((await getLot(t, lotId))?.status).toBe("draft");
+  });
+
+  it("lists the ID check first, before seller type and VAT", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    await t.run(async (ctx) => {
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", NEW_SELLER))
+        .unique();
+      if (profile) {
+        await ctx.db.patch("profiles", profile._id, { isVerified: false });
+      }
+    });
+    const lotId = await completeDraft(t, categoryId, NEW_SELLER);
+
+    expect(await errorData(submit(t, lotId, NEW_SELLER))).toMatchObject({
+      missing: ["idVerified", "sellerType", "vatRegistered"],
+    });
+    expect(
+      await as(t, NEW_SELLER).query(api.sell.getMySellerReadiness, {})
+    ).toMatchObject({
+      ready: false,
+      idVerified: false,
+      missing: ["idVerified", "sellerType", "vatRegistered"],
+    });
+  });
+
+  it("lets a verified seller send it", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId, UNVERIFIED);
+    await t.run(async (ctx) => {
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", UNVERIFIED))
+        .unique();
+      if (profile) {
+        await ctx.db.patch("profiles", profile._id, { isVerified: true });
+      }
+    });
+
+    expect(
+      await as(t, UNVERIFIED).query(api.sell.getMySellerReadiness, {})
+    ).toMatchObject({ ready: true, idVerified: true, missing: [] });
+    await submit(t, lotId, UNVERIFIED);
+    expect((await getLot(t, lotId))?.status).toBe("pending_review");
+  });
+
+  it("still needs a profile to save a draft", async () => {
+    const t = makeContext();
+    await seedWorld(t);
+
+    await expect(
+      as(t, "user_no_profile").mutation(
+        api.auctions.mutations.create.saveDraft,
+        {}
+      )
+    ).rejects.toThrow("profile not found");
   });
 });

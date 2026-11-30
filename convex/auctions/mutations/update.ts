@@ -26,8 +26,7 @@ import {
 import {
   assertLotOwnership,
   assertLotEditable,
-  assertMinPhotosOnEdit,
-  validateLotBeforeSubmit,
+  assertUploadedImageRefs,
   adjustLotStatusCounters,
 } from "../../lots/mutations/helpers";
 import type { Id } from "../../_generated/dataModel";
@@ -163,20 +162,17 @@ export const updateLotHandler = async (
     updates.images = mergedImages;
   }
 
-  if (lot.status === "pending_review") {
-    validateLotBeforeSubmit({
-      title: updates.title ?? lot.title,
-      description: updates.description ?? lot.description,
-      startingPrice: updates.startingPrice ?? lot.startingPrice,
-      reservePrice: updates.reservePrice ?? lot.reservePrice,
-      images: updates.images ?? lot.images,
-    });
-    if (updates.images) {
-      await assertMinPhotosOnEdit(ctx, lot.images, updates.images);
-    }
+  if (updates.images) {
+    await assertUploadedImageRefs(ctx, updates.images, lot.images);
+  }
+  // Town and province come only from the collection address once the lot
+  // has one (set through `saveDraft`), so they never diverge.
+  if (lot.collectionAddress !== undefined) {
+    delete updates.location;
+    delete updates.province;
   }
 
-  await ctx.db.patch("lots", args.lotId, updates);
+  await ctx.db.patch("lots", args.lotId, { ...updates, updatedAt: Date.now() });
 
   await logAudit(ctx, {
     action: "SELLER_UPDATE_AUCTION",
@@ -193,7 +189,7 @@ export const updateLotHandler = async (
 };
 
 /**
- * Update a lot. Only allowed for draft or pending_review status.
+ * Update a lot. Only allowed for draft lots (withdraw a pending one first).
  * Once approved, assigned, sold, or unsold - the lot is locked from seller edits.
  */
 export const updateLot = mutation({

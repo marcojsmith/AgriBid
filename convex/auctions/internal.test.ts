@@ -179,7 +179,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.take.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValueOnce([mockDraft]).mockResolvedValue([]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.storage.delete.mockRejectedValue(
         new Error("Storage delete failed")
@@ -206,7 +206,7 @@ describe("Internal Logic Coverage", () => {
         images: {},
       };
       const q = mockQuery();
-      q.take.mockResolvedValue([mockDraft]);
+      q.take.mockResolvedValueOnce([mockDraft]).mockResolvedValue([]);
       mockCtx.db.query = vi.fn().mockReturnValue(q);
       mockCtx.db.delete.mockRejectedValue(new Error("DB delete failed"));
       const spy = vi.spyOn(console, "error").mockImplementation(() => {

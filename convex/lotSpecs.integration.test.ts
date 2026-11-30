@@ -56,6 +56,58 @@ const FULL_PHOTOS: {
   },
 };
 
+/**
+ * Stores `count` image blobs, as the Sell wizard's uploads would.
+ *
+ * @param t - The convex-test context.
+ * @param count - How many photos to store.
+ * @returns The storage ids.
+ */
+async function storePhotos(
+  t: TestContext,
+  count: number
+): Promise<Id<"_storage">[]> {
+  return await t.run(async (ctx) => {
+    const ids: Id<"_storage">[] = [];
+    for (let i = 0; i < count; i++) {
+      ids.push(await ctx.storage.store(new Blob([`photo-${String(i)}`])));
+    }
+    return ids;
+  });
+}
+
+/**
+ * Uploads the eight-angle shot list for real, keeping FULL_PHOTOS' layout.
+ *
+ * @param t - The convex-test context.
+ * @returns Images and angles that reference stored files.
+ */
+async function uploadFullPhotos(t: TestContext): Promise<typeof FULL_PHOTOS> {
+  const idOf = new Map<string, string>();
+  await t.run(async (ctx) => {
+    for (const ref of Object.keys(FULL_PHOTOS.imageAngles)) {
+      idOf.set(ref, await ctx.storage.store(new Blob([ref])));
+    }
+  });
+  const swap = (ref: string) => idOf.get(ref) ?? ref;
+  const { images } = FULL_PHOTOS;
+  return {
+    images: {
+      front: swap(images.front),
+      rear: swap(images.rear),
+      cabin: swap(images.cabin),
+      engine: swap(images.engine),
+      additional: images.additional.map(swap),
+    },
+    imageAngles: Object.fromEntries(
+      Object.entries(FULL_PHOTOS.imageAngles).map(([ref, angle]) => [
+        swap(ref),
+        angle,
+      ])
+    ),
+  };
+}
+
 /** Where the test machine stands. */
 const STANDS_AT = {
   line: "1 Church Street",
@@ -166,8 +218,9 @@ async function insertLot(
     images?: { front?: string; additional: string[] };
   } = {}
 ): Promise<Id<"lots">> {
-  return await t.run(async (ctx) =>
-    ctx.db.insert("lots", {
+  return await t.run(async (ctx) => {
+    const front = await ctx.storage.store(new Blob(["front"]));
+    return await ctx.db.insert("lots", {
       title: "Tractor",
       make: "M",
       model: "X",
@@ -183,20 +236,22 @@ async function insertLot(
       minIncrement: 10,
       sellerId: SELLER,
       status: overrides.status ?? "draft",
-      images: overrides.images ?? { front: "img-front", additional: [] },
+      images: overrides.images ?? { front, additional: [] },
       // Old enough to stay clear of the listing-creation cooldown.
       createdAt: Date.now() - 24 * 60 * 60 * 1000,
-    })
-  );
+    });
+  });
 }
 
 describe("lot specs on createLot", () => {
   it("stores specs and image angles", async () => {
     const t = createTestContext();
     const categoryId = await seed(t, 1);
+    const photos = await uploadFullPhotos(t);
     const lotId = await asSeller(t).mutation(
       api.auctions.createLot,
       lotArgs(categoryId, {
+        ...photos,
         powerKw: 150,
         drive: "4wd",
         transmission: "16x16",
@@ -213,7 +268,7 @@ describe("lot specs on createLot", () => {
       frontTyrePct: 80,
       rearTyrePct: 60,
       serialNumber: "SN-1",
-      imageAngles: FULL_PHOTOS.imageAngles,
+      imageAngles: photos.imageAngles,
     });
   });
 
@@ -252,12 +307,13 @@ describe("lot specs on saveDraft", () => {
   it("stores specs on a new draft and patches an existing one", async () => {
     const t = createTestContext();
     const categoryId = await seed(t);
+    const [front] = await storePhotos(t, 1);
     const draftId = await asSeller(t).mutation(api.auctions.saveDraft, {
       title: "Draft",
-      images: { front: "img-front", additional: [] },
+      images: { front, additional: [] },
       categoryId,
       powerKw: 90,
-      imageAngles: { "img-front": "front" },
+      imageAngles: { [front as string]: "front" },
     });
     expect(
       (await t.run(async (ctx) => ctx.db.get("lots", draftId)))?.powerKw
@@ -301,6 +357,7 @@ describe("adminUpdateLot specs", () => {
     const categoryId = await seed(t); // default minimum is 8 photos
     const lotId = await insertLot(t, categoryId, {
       status: "pending_review",
+      images: { front: "img-front", additional: [] },
     });
     await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
       lotId,
@@ -356,11 +413,12 @@ describe("cold start video validation", () => {
       return id;
     });
     const lotId = await insertLot(t, categoryId);
+    const photos = await uploadFullPhotos(t);
 
     await expect(
       asSeller(t).mutation(
         api.auctions.createLot,
-        lotArgs(categoryId, { coldStartVideo: image })
+        lotArgs(categoryId, { ...photos, coldStartVideo: image })
       )
     ).rejects.toThrow("Cold start video must be a video file");
     await expect(
@@ -372,7 +430,7 @@ describe("cold start video validation", () => {
     await expect(
       asSeller(t).mutation(api.auctions.saveDraft, {
         title: "New draft",
-        images: { front: "img-front", additional: [] },
+        images: { front: photos.images.front, additional: [] },
         coldStartVideo: image,
       })
     ).rejects.toThrow("Cold start video must be a video file");
@@ -477,10 +535,11 @@ describe("cold start video validation", () => {
   it("a new draft ignores a null cold start video", async () => {
     const t = createTestContext();
     const categoryId = await seed(t);
+    const [front] = await storePhotos(t, 1);
     const draftId = await asSeller(t).mutation(api.auctions.saveDraft, {
       title: "New draft",
       categoryId,
-      images: { front: "img-front", additional: [] },
+      images: { front, additional: [] },
       coldStartVideo: null,
     });
     const lot = await t.run(async (ctx) => ctx.db.get("lots", draftId));
@@ -492,9 +551,10 @@ describe("min photos gate", () => {
   it("rejects createLot submissions below the minimum but allows drafts", async () => {
     const t = createTestContext();
     const categoryId = await seed(t); // default 8
+    const [front, a, b] = await storePhotos(t, 3);
     const threePhotos = {
-      images: { front: "img-front", additional: ["img-a", "img-b"] },
-      imageAngles: { "img-front": "front" },
+      images: { front, additional: [a, b] },
+      imageAngles: { [front as string]: "front" },
     };
     await expect(
       asSeller(t).mutation(
@@ -515,7 +575,7 @@ describe("min photos gate", () => {
     const categoryId = await seed(t, 3);
     const lotId = await asSeller(t).mutation(
       api.auctions.createLot,
-      lotArgs(categoryId)
+      lotArgs(categoryId, await uploadFullPhotos(t))
     );
     expect(lotId).toBeDefined();
   });
@@ -545,108 +605,28 @@ describe("min photos gate", () => {
     ).rejects.toThrow("Add the missing photos");
   });
 
-  it("does not gate saveDraft edits that leave a pending_review lot's photos alone", async () => {
+  it("refuses photo edits of a lot waiting for approval", async () => {
     const t = createTestContext();
-    const categoryId = await seed(t); // default 8, lot has 1 photo
+    const categoryId = await seed(t);
     const lotId = await insertLot(t, categoryId, { status: "pending_review" });
-    await asSeller(t).mutation(api.auctions.saveDraft, {
-      lotId,
-      title: "New",
-    });
-    const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-    expect(lot?.title).toBe("New");
+    await expect(
+      asSeller(t).mutation(api.auctions.saveDraft, {
+        lotId,
+        images: { front: "img-front", additional: [] },
+      })
+    ).rejects.toThrow("Withdraw it to make changes");
+    await expect(
+      asSeller(t).mutation(api.auctions.updateLot, {
+        lotId,
+        updates: { images: { additional: [] } },
+      })
+    ).rejects.toThrow("Withdraw it to make changes");
   });
 
-  describe("photo edits of a pending_review lot", () => {
+  describe("photo edits of a draft", () => {
     const photos = (n: number) => ({
       front: "p0",
       additional: Array.from({ length: n - 1 }, (_, i) => `p${String(i + 1)}`),
-    });
-
-    it("keeps already-short lots editable when the count is kept or raised", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t); // default 8, lot has 2 photos
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(2),
-      });
-      // Same count, different ordering/refs.
-      await asSeller(t).mutation(api.auctions.saveDraft, {
-        lotId,
-        images: { front: "x0", additional: ["x1"] },
-      });
-      // Raised, still below the minimum.
-      await asSeller(t).mutation(api.auctions.saveDraft, {
-        lotId,
-        images: photos(3),
-      });
-      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-      expect(lot?.images).toEqual({
-        front: "p0",
-        additional: ["p1", "p2"],
-      });
-    });
-
-    it("rejects an edit that lowers the count below the minimum", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t, 3);
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(3),
-      });
-      await expect(
-        asSeller(t).mutation(api.auctions.saveDraft, {
-          lotId,
-          images: photos(2),
-        })
-      ).rejects.toThrow("At least 3 photos are required (you have 2)");
-      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-      expect(lot?.images).toEqual(photos(3));
-    });
-
-    it("rejects lowering the count of an already-short lot", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t); // default 8
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(3),
-      });
-      await expect(
-        asSeller(t).mutation(api.auctions.saveDraft, {
-          lotId,
-          images: photos(2),
-        })
-      ).rejects.toThrow("At least 8 photos are required (you have 2)");
-    });
-
-    it("allows lowering the count while staying at or above the minimum", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t, 3);
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(5),
-      });
-      await asSeller(t).mutation(api.auctions.saveDraft, {
-        lotId,
-        images: photos(3),
-      });
-      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-      expect(lot?.images).toEqual(photos(3));
-    });
-
-    it("counts duplicate refs once when comparing", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t, 3);
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(3),
-      });
-      await expect(
-        asSeller(t).mutation(api.auctions.saveDraft, {
-          lotId,
-          images: { front: "p0", additional: ["p0", "p1"] },
-        })
-      ).rejects.toThrow("At least 3 photos are required (you have 2)");
     });
 
     it("does not gate draft lots", async () => {
@@ -663,55 +643,18 @@ describe("min photos gate", () => {
       const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
       expect(lot?.images).toEqual(photos(1));
     });
-
-    it("applies the same rule to updateLot", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t, 3);
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(3),
-      });
-      await expect(
-        asSeller(t).mutation(api.auctions.updateLot, {
-          lotId,
-          updates: { images: { additional: ["p1"] } },
-        })
-      ).rejects.toThrow("At least 3 photos are required (you have 2)");
-
-      // Keeping the count (replacing a ref) is fine.
-      await asSeller(t).mutation(api.auctions.updateLot, {
-        lotId,
-        updates: { images: { additional: ["q1", "q2"] } },
-      });
-      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-      expect(lot?.images).toEqual({ front: "p0", additional: ["q1", "q2"] });
-    });
-
-    it("keeps already-short lots editable through updateLot", async () => {
-      const t = createTestContext();
-      const categoryId = await seed(t); // default 8
-      const lotId = await insertLot(t, categoryId, {
-        status: "pending_review",
-        images: photos(2),
-      });
-      await asSeller(t).mutation(api.auctions.updateLot, {
-        lotId,
-        updates: { title: "Renamed", images: { additional: ["p1", "p2"] } },
-      });
-      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
-      expect(lot?.title).toBe("Renamed");
-    });
   });
 
   it("counts a photo reference used twice only once", async () => {
     const t = createTestContext();
     const categoryId = await seed(t, 3);
+    const [a, b] = await storePhotos(t, 2);
     await expect(
       asSeller(t).mutation(
         api.auctions.createLot,
         lotArgs(categoryId, {
-          images: { front: "img-a", additional: ["img-a", "img-b"] },
-          imageAngles: { "img-a": "front" },
+          images: { front: a, additional: [a, b] },
+          imageAngles: { [a as string]: "front" },
         })
       )
     ).rejects.toThrow("At least 3 photos are required (you have 2)");

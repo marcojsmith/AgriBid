@@ -71,6 +71,7 @@ describe("updateLot mutation", () => {
     expect(result.success).toBe(true);
     expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "auction_123", {
       title: "New Title",
+      updatedAt: expect.any(Number) as number,
     });
   });
 
@@ -128,7 +129,7 @@ describe("updateLot mutation", () => {
 
     await expect(
       updateLotHandler(mockCtx as unknown as MutationCtx, args)
-    ).rejects.toThrow("Only draft or pending_review lots can be edited");
+    ).rejects.toThrow("Only draft lots can be edited");
   });
 });
 

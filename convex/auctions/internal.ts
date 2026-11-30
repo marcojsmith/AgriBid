@@ -831,19 +831,31 @@ export const cleanupDraftsHandler = async (
   // Process in batches to avoid hitting Convex limits. A draft is abandoned
   // when its last seller save (`updatedAt`, set by the Sell wizard, withdraw
   // and reopening a rejected lot) is past the cutoff, not just its creation:
-  // a lot created long ago and withdrawn yesterday must survive.
-  const oldDrafts = await ctx.db
+  // a lot created long ago and withdrawn yesterday must survive. Rows from
+  // before `updatedAt` existed fall back to their creation time. Both reads
+  // are index ranges, so recently saved drafts are never scanned.
+  const legacyDrafts = await ctx.db
     .query("lots")
-    .withIndex("by_status", (q) =>
-      q.eq("status", "draft").lte("_creationTime", cutoffTime)
-    )
-    .filter((q) =>
-      q.or(
-        q.eq(q.field("updatedAt"), undefined),
-        q.lte(q.field("updatedAt"), cutoffTime)
-      )
+    .withIndex("by_status_and_updatedAt", (q) =>
+      q
+        .eq("status", "draft")
+        .eq("updatedAt", undefined)
+        .lte("_creationTime", cutoffTime)
     )
     .take(CLEANUP_BATCH_SIZE);
+  const savedDrafts =
+    legacyDrafts.length < CLEANUP_BATCH_SIZE
+      ? await ctx.db
+          .query("lots")
+          .withIndex("by_status_and_updatedAt", (q) =>
+            q
+              .eq("status", "draft")
+              .gte("updatedAt", 0)
+              .lte("updatedAt", cutoffTime)
+          )
+          .take(CLEANUP_BATCH_SIZE - legacyDrafts.length)
+      : [];
+  const oldDrafts = [...legacyDrafts, ...savedDrafts];
 
   let deleted = 0;
   let errors = 0;

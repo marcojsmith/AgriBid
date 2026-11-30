@@ -191,3 +191,56 @@ export function addressFromAccount(
     province,
   };
 }
+
+/** Where a lot's collection address came from. */
+export type CollectionAddressSource = "lot" | "account";
+
+/** A lot's collection address as shown to the buyer (after payment) or an admin. */
+export interface ResolvedCollectionAddress {
+  /** Structured address; null for the free-text Account address. */
+  address: CollectionAddress | null;
+  formatted: string;
+  source: CollectionAddressSource;
+}
+
+/**
+ * A lot's collection address: its own, else (older lots with no
+ * `collectionAddress` field) the seller's Account address. A lot whose own
+ * address cannot be read returns null and logs an error: the Account address
+ * is never sent in its place, because it may not be where this machine is.
+ *
+ * @param lot - The lot (id and encrypted address)
+ * @param lot._id - The lot id, for the error log
+ * @param lot.collectionAddress - The lot's encrypted address, if any
+ * @param encryptedAccountAddress - The seller's encrypted Account address
+ * @returns The address, or null when there is none to show
+ */
+export async function resolveCollectionAddress(
+  lot: { _id: string; collectionAddress?: string },
+  encryptedAccountAddress: string | undefined
+): Promise<ResolvedCollectionAddress | null> {
+  if (lot.collectionAddress !== undefined) {
+    const address = await decryptCollectionAddress(lot.collectionAddress);
+    if (address === null) {
+      console.error("Could not read the collection address of lot", lot._id);
+      return null;
+    }
+    return {
+      address,
+      formatted: formatCollectionAddress(address),
+      source: "lot",
+    };
+  }
+  let account: string | undefined;
+  try {
+    account = (await decryptPII(encryptedAccountAddress))?.trim();
+  } catch {
+    console.error(
+      "Could not read the Account collection address for lot",
+      lot._id
+    );
+    return null;
+  }
+  if (!account) return null;
+  return { address: null, formatted: account, source: "account" };
+}

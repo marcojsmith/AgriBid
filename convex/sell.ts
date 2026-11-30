@@ -120,11 +120,17 @@ export const getMySellerReadiness = query({
   returns: v.union(
     v.null(),
     v.object({
-      /** True when a lot can be sent for approval (seller type and VAT set). */
+      /** True when a lot can be sent for approval (ID verified, type and VAT set). */
       ready: v.boolean(),
+      /** In gate order: "idVerified" first, then "sellerType", "vatRegistered". */
       missing: v.array(
-        v.union(v.literal("sellerType"), v.literal("vatRegistered"))
+        v.union(
+          v.literal("idVerified"),
+          v.literal("sellerType"),
+          v.literal("vatRegistered")
+        )
       ),
+      idVerified: v.boolean(),
       sellerType: v.union(sellerTypeValidator, v.null()),
       vatRegistered: v.union(v.boolean(), v.null()),
       /** Public seller name (business name, else first name + initial). */
@@ -139,6 +145,7 @@ export const getMySellerReadiness = query({
     return {
       ready: missing.length === 0,
       missing,
+      idVerified: profile?.isVerified === true,
       sellerType: profile?.sellerType ?? null,
       vatRegistered: profile?.vatRegistered ?? null,
       sellingAs: profile ? await publicNameForProfile(profile) : null,
@@ -307,6 +314,30 @@ function isPhotoAngle(value: string | undefined): value is PhotoAngle {
 }
 
 /**
+ * Spreads a legacy image array over the named slots first, then `additional`,
+ * so re-saving a legacy draft keeps every photo (none is truncated).
+ *
+ * @param refs - The legacy image refs
+ * @returns The image object
+ */
+function legacyArrayToSlots(
+  refs: string[]
+): typeof SellDraftValidator.type.images {
+  const unique = [...new Set(refs.filter((ref) => ref.length > 0))];
+  const slot = (index: number): string | undefined =>
+    unique.slice(index, index + 1).shift();
+  const [front, engine, cabin, rear] = [slot(0), slot(1), slot(2), slot(3)];
+  const additional = unique.slice(4);
+  return {
+    ...(front !== undefined && { front }),
+    ...(engine !== undefined && { engine }),
+    ...(cabin !== undefined && { cabin }),
+    ...(rear !== undefined && { rear }),
+    additional,
+  };
+}
+
+/**
  * Builds the wizard's view of a draft.
  *
  * @param ctx - Query context
@@ -320,7 +351,7 @@ async function toSellDraft(
   status: "draft" | "rejected"
 ): Promise<typeof SellDraftValidator.type> {
   const images = Array.isArray(lot.images)
-    ? { additional: lot.images.filter((ref) => ref.length > 0) }
+    ? legacyArrayToSlots(lot.images)
     : { ...lot.images, additional: lot.images.additional ?? [] };
   const angles = lot.imageAngles ?? {};
   const angleOf = new Map<string, string>(Object.entries(angles));
