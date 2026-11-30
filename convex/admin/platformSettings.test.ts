@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "../_generated/api";
-import { MAX_ADDITIONAL_IMAGES, MAX_MIN_PHOTOS_PER_LOT } from "../constants";
+import { MAX_MIN_PHOTOS_PER_LOT } from "../constants";
+import { REQUIRED_PHOTO_ANGLES } from "../lib/lotSpecs";
 import schema from "../schema";
 import { getMinPhotosPerLot } from "./platformSettings";
 
@@ -446,8 +447,8 @@ describe("updateMinPhotos / getMinPhotosPerLot", () => {
     expect(await audits(t, "min-photos")).toBe(1);
   });
 
-  it("caps the maximum at 4 angle slots plus the additional images", () => {
-    expect(MAX_MIN_PHOTOS_PER_LOT).toBe(4 + MAX_ADDITIONAL_IMAGES);
+  it("caps the maximum at the eight required shots (the wizard's slots)", () => {
+    expect(MAX_MIN_PHOTOS_PER_LOT).toBe(REQUIRED_PHOTO_ANGLES.length);
   });
 
   it("falls back to the default when the stored value exceeds the maximum", async () => {

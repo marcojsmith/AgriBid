@@ -11,9 +11,10 @@ import {
   groupDigits,
   photoRefs,
   placeOf,
+  priceValue,
   sellerDetailsPath,
   streetOf,
-  toNumber,
+  uploadedPhotoCount,
   type SellForm,
   type SellSettings,
   type SellStep,
@@ -36,25 +37,40 @@ interface ReviewStepProps {
   sending: boolean;
   /** "Send again" for a lot that was not approved. */
   sendLabel: string;
+  /** True while a photo is still uploading: Send waits for it. */
+  uploading: boolean;
 }
 
 /**
- * The review line under the title: "2016 · 4 850 hrs · 4WD · 104 kW".
+ * The review line under the title: "2016 · 4 850 hrs · 4WD · 104 kW". Each
+ * value stays on one line ("104 kW" never splits); the line wraps between
+ * values.
  *
- * @param form - The form
+ * @param props - Component props
+ * @param props.form - The form
  * @returns The line
  */
-function machineLine(form: SellForm): string {
+function MachineLine({ form }: { form: SellForm }) {
   const drive = DRIVE_OPTIONS.find((d) => d.value === form.drive)?.label;
-  return [
+  const parts = [
     form.year,
     form.hours === "" ? "" : `${groupDigits(form.hours)} hrs`,
     drive ?? "",
     form.powerKw === "" ? "" : `${form.powerKw} kW`,
-  ]
-    .filter((part) => part !== "")
-    .map((part) => part.replaceAll(" ", " ")) // "104 kW" never splits
-    .join(" · ");
+  ].filter((part) => part !== "");
+  return (
+    <small
+      data-testid="machine-line"
+      className="num mt-0.5 block text-sm text-muted-foreground"
+    >
+      {parts.map((part, i) => (
+        <span key={part}>
+          {i > 0 ? " · " : null}
+          <span className="whitespace-nowrap">{part}</span>
+        </span>
+      ))}
+    </small>
+  );
 }
 
 /**
@@ -62,7 +78,7 @@ function machineLine(form: SellForm): string {
  * seller details (read only; seller type and VAT change in Account, the
  * collection address on The machine), then Send for approval. Until the ID
  * check, seller type and VAT are done, the seller-details gate replaces the
- * button.
+ * button. Send waits while a photo is still uploading.
  *
  * @param props - Component props
  * @param props.form - The form
@@ -74,6 +90,7 @@ function machineLine(form: SellForm): string {
  * @param props.onSend - Sends it for approval
  * @param props.sending - True while sending
  * @param props.sendLabel - The button text
+ * @param props.uploading - True while a photo is still uploading
  * @returns The step
  */
 export function ReviewStep({
@@ -86,10 +103,11 @@ export function ReviewStep({
   onSend,
   sending,
   sendLabel,
+  uploading,
 }: ReviewStepProps) {
   const cover = form.photos.front ?? photoRefs(form).at(0);
   const coverUrl = cover ? previews[cover] : undefined;
-  const reserve = toNumber(form.reserve) ?? 0;
+  const reserve = priceValue(form.reserve) ?? 0;
   const edit = (step: SellStep, what: string) => (
     <button
       type="button"
@@ -131,9 +149,7 @@ export function ReviewStep({
           <b className="block font-display text-[19px] font-semibold">
             {`${form.make} ${form.model}`.trim()}
           </b>
-          <small className="num mt-0.5 block text-sm text-muted-foreground">
-            {machineLine(form)}
-          </small>
+          <MachineLine form={form} />
           {form.address ? (
             <small className="mt-0.5 block text-sm text-muted-foreground">
               {placeOf(form.address)}
@@ -145,7 +161,7 @@ export function ReviewStep({
       <div className="border-b border-border">
         <ReadOnlyRow
           label="Photos"
-          value={`${String(photoRefs(form).length)} added`}
+          value={`${String(uploadedPhotoCount(form))} added`}
           action={edit(1, "photos")}
         />
         <ReadOnlyRow
@@ -157,7 +173,7 @@ export function ReviewStep({
           label="Opening bid"
           value={
             <span className="num">
-              {formatRand(toNumber(form.openingBid) ?? 0)}
+              {formatRand(priceValue(form.openingBid) ?? 0)}
             </span>
           }
           action={edit(3, "opening bid")}
@@ -183,6 +199,13 @@ export function ReviewStep({
         value={sellingAs === "" ? "Not set" : sellingAs}
       />
       <ReadOnlyRow label="VAT" value={vat} />
+      <Link
+        to={sellerDetailsPath(callbackUrl)}
+        className="inline-flex min-h-11 items-center gap-0.5 text-[15px] font-semibold"
+      >
+        Change in Account
+        <ChevronRight aria-hidden="true" className="size-4" />
+      </Link>
       <ReadOnlyRow
         className="border-b"
         label="Collection address"
@@ -192,13 +215,6 @@ export function ReviewStep({
       <p className="mt-2 mb-0 text-sm text-muted-foreground">
         Buyers see the town only. The street address shows after they pay.
       </p>
-      <Link
-        to={sellerDetailsPath(callbackUrl)}
-        className="inline-flex min-h-11 items-center gap-0.5 text-[15px] font-semibold"
-      >
-        Change in Account
-        <ChevronRight aria-hidden="true" className="size-4" />
-      </Link>
 
       {readiness && !readiness.ready ? (
         <SellerGate readiness={readiness} callbackUrl={callbackUrl} />
@@ -209,11 +225,21 @@ export function ReviewStep({
             then add it to the next sale. You pay{" "}
             {formatPct(settings.commissionPct)} + VAT commission when it sells.
           </p>
+          {uploading ? (
+            <p
+              id="send-waiting"
+              className="mt-0 mb-2 text-sm font-semibold text-warn-fg"
+              aria-live="polite"
+            >
+              Wait for the photos to finish uploading.
+            </p>
+          ) : null}
           <Button
             type="button"
             className="w-full text-[15px] font-semibold"
             onClick={onSend}
-            disabled={sending || readiness === undefined}
+            disabled={sending || uploading || readiness === undefined}
+            aria-describedby={uploading ? "send-waiting" : undefined}
           >
             {sending ? (
               <Loader2 aria-hidden="true" className="animate-spin" />

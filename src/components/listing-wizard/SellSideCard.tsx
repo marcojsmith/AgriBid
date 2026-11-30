@@ -1,5 +1,4 @@
-import { Link } from "react-router-dom";
-import { Check, ChevronRight } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { SELLER_TYPE_LABELS } from "@/lib/lotSpecs";
 import {
@@ -19,13 +18,13 @@ interface SellSideCardProps {
   photoLine: string;
   readiness: SellerReadiness | undefined;
   address: CollectionAddress | null;
-  /** Account → Seller details, coming back to this listing. */
-  accountHref: string;
 }
 
 /**
  * Desktop side card of the Sell wizard: the four steps (done, current, to do)
- * and who is selling ("Selling as") with "Change in Account".
+ * and who is selling ("Selling as") with where the machine stands. Changes
+ * are made on the steps (the address on The machine; seller type and VAT
+ * from Review's "Change in Account").
  *
  * @param props - Component props
  * @param props.step - The current step
@@ -33,7 +32,6 @@ interface SellSideCardProps {
  * @param props.photoLine - The photo count line
  * @param props.readiness - Seller type, VAT and public name
  * @param props.address - The lot's address
- * @param props.accountHref - The Account link
  * @returns The card
  */
 export function SellSideCard({
@@ -42,7 +40,6 @@ export function SellSideCard({
   photoLine,
   readiness,
   address,
-  accountHref,
 }: SellSideCardProps) {
   const details = [
     readiness?.sellerType ? SELLER_TYPE_LABELS[readiness.sellerType] : null,
@@ -113,13 +110,6 @@ export function SellSideCard({
           {details === "" ? "Seller details not set" : details}
           {address ? <span className="block">{placeOf(address)}</span> : null}
         </p>
-        <Link
-          to={accountHref}
-          className="mt-1 inline-flex min-h-11 items-center gap-0.5 text-[15px] font-semibold"
-        >
-          Change in Account
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </Link>
       </div>
     </div>
   );

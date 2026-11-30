@@ -102,3 +102,40 @@ describe("PhotoTile", () => {
     expect(screen.queryByLabelText("Replace Photo 1 photo")).toBeNull();
   });
 });
+
+describe("PhotoTile, PR #453 round 2", () => {
+  it("asks for an older URL-only photo to be uploaded again, and replaces it", () => {
+    const { onPick } = setup({ kind: "stale", src: "https://old/front.jpg" });
+    expect(screen.getByText("Upload again")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Added" })).toBeNull();
+    const file = new File(["x"], "f.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Replace Hour meter photo"), {
+      target: { files: [file] },
+    });
+    expect(onPick).toHaveBeenCalledWith(file);
+    const tile = document.querySelector('[data-slot="photo-tile"]');
+    expect(tile).toHaveAttribute("data-state", "stale");
+  });
+
+  it("draws its overlays with theme tokens, not literal colours", () => {
+    const { container } = render(
+      <>
+        <PhotoTile
+          label="A"
+          state={{ kind: "uploading", progress: 10, src: null }}
+        />
+        <PhotoTile label="B" state={{ kind: "failed", src: null }} />
+        <PhotoTile label="C" state={{ kind: "stale", src: null }} />
+        <PhotoTile
+          label="D"
+          state={{ kind: "done", src: null }}
+          onRemove={vi.fn()}
+        />
+      </>
+    );
+    expect(container.innerHTML).not.toMatch(
+      /bg-black|bg-white|text-white|hsl\(|#[0-9a-f]{3,6}\b/
+    );
+    expect(container.innerHTML).toContain("bg-scrim");
+  });
+});

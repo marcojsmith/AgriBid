@@ -167,6 +167,16 @@ describe.each([":root", ".dark"] as const)("WCAG AA contrast (%s)", (sel) => {
     expect(contrast(fgColor, bgColor)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(["scrim", "scrim-danger"])(
+    "scrim-foreground on %s is at least 4.5:1",
+    (scrim) => {
+      const fg = tokens.get("scrim-foreground");
+      const bg = tokens.get(scrim);
+      if (!fg || !bg) throw new Error(`${scrim} missing in ${sel}`);
+      expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
   it("white text on the lot chip is at least 4.5:1", () => {
     const chip = tokens.get("chip");
     if (!chip) throw new Error(`chip missing in ${sel}`);
@@ -221,6 +231,9 @@ describe("theme token exposure", () => {
       "warn-soft",
       "watch-on",
       "chip",
+      "scrim",
+      "scrim-foreground",
+      "scrim-danger",
       ...STATUSES.flatMap((s) => [`${s}-solid`, `${s}-soft`, `${s}-fg`]),
     ]) {
       expect(INDEX_CSS).toContain(`--color-${name}:`);

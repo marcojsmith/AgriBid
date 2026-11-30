@@ -9,14 +9,18 @@ import {
   formatPct,
   groupDigits,
   imagesFromForm,
+  isLegacyPhoto,
   machineErrors,
+  moneyText,
   payoutEstimate,
   photoProgress,
   placeOf,
   priceErrors,
+  priceValue,
   streetOf,
   toNumber,
   toSaveDraftArgs,
+  uploadedPhotoCount,
   type SellDraft,
   type SellForm,
 } from "./sellForm";
@@ -65,6 +69,7 @@ function makeDraft(overrides: Partial<SellDraft> = {}): SellDraft {
     province: null,
     startingPrice: 0,
     reservePrice: 0,
+    reserveChoice: null,
     conditionChecklist: null,
     powerKw: null,
     drive: null,
@@ -161,7 +166,7 @@ describe("formFromDraft", () => {
       categoryId: "cat1",
       year: "2016",
       hours: "4850",
-      openingBid: "400000",
+      openingBid: "400 000",
       hasReserve: false,
       reserve: "",
       powerKw: "104",
@@ -183,11 +188,11 @@ describe("formFromDraft", () => {
       makeDraft({
         images: { front: "a", engine: "b", additional: ["c", "d", "e"] },
         photos: [
-          { ref: "a", url: null, angle: null },
-          { ref: "b", url: null, angle: null },
-          { ref: "c", url: null, angle: "tyres" },
-          { ref: "d", url: null, angle: null },
-          { ref: "e", url: null, angle: "tyres" },
+          { ref: "a", url: null, angle: null, uploaded: true },
+          { ref: "b", url: null, angle: null, uploaded: true },
+          { ref: "c", url: null, angle: "tyres", uploaded: true },
+          { ref: "d", url: null, angle: null, uploaded: true },
+          { ref: "e", url: null, angle: "tyres", uploaded: true },
         ],
       })
     );
@@ -253,9 +258,11 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
       null
     );
     expect(args.reservePrice).toBe(0);
+    expect(args.reserveChoice).toBe("none");
     expect(args).not.toHaveProperty("lotId");
     expect(args).not.toHaveProperty("categoryId");
-    expect(args).not.toHaveProperty("collectionAddress");
+    // null: no address yet (it also clears one the seller started replacing).
+    expect(args.collectionAddress).toBeNull();
     expect(args.images).toEqual({ additional: [] });
   });
 });
@@ -401,7 +408,124 @@ describe("text helpers", () => {
         serviceHistory: false,
         notes: "",
       })
-    ).toBe("Engine, hydraulics, tyres. Seller says.");
+    ).toBe("Engine runs well · Hydraulics work · Tyres over half left");
     expect(conditionSummary(EMPTY_SELL_FORM.condition)).toBe("Nothing ticked");
+  });
+});
+
+describe("PR #453 round 2", () => {
+  it("P1-1. reads pasted prices as rands and never saves a misread amount", () => {
+    expect(moneyText("R 400 000.00")).toBe("400 000.00");
+    expect(moneyText("R400000")).toBe("400 000");
+    expect(moneyText("4000000000000")).toBe("4 000 000 000");
+
+    const pasted = toSaveDraftArgs(
+      fullForm({ openingBid: "R 400 000.00", reserve: "450,000" }),
+      "lot1"
+    );
+    expect(pasted).toMatchObject({
+      startingPrice: 400_000,
+      reservePrice: 450_000,
+    });
+
+    const cents = fullForm({ openingBid: "400 000.50", reserve: "4x" });
+    // Unreadable amounts are left out, so the lot keeps what it has.
+    const args = toSaveDraftArgs(cents, "lot1");
+    expect(args).not.toHaveProperty("startingPrice");
+    expect(args).not.toHaveProperty("reservePrice");
+    expect(priceErrors(cents)).toEqual({
+      openingBid: "Enter whole rands, without cents.",
+      reserve: "Enter the amount in rands, for example 400 000.",
+    });
+    expect(priceValue("R 400 000.00")).toBe(400_000);
+    expect(priceValue("4x")).toBeUndefined();
+  });
+
+  it("P1-2. keeps 'Set a reserve' apart from the amount, both ways", () => {
+    expect(
+      toSaveDraftArgs(fullForm({ hasReserve: true, reserve: "" }), "lot1")
+    ).toMatchObject({ reserveChoice: "set", reservePrice: 0 });
+    expect(
+      toSaveDraftArgs(fullForm({ hasReserve: false }), "lot1")
+    ).toMatchObject({ reserveChoice: "none", reservePrice: 0 });
+
+    const unfinished = makeDraft({
+      startingPrice: 400_000,
+      reservePrice: 0,
+      reserveChoice: "set",
+    });
+    expect(formFromDraft(unfinished)).toMatchObject({
+      hasReserve: true,
+      reserve: "",
+    });
+    expect(priceErrors(formFromDraft(unfinished)).reserve).toBe(
+      "Enter the reserve, or choose No reserve."
+    );
+    expect(
+      formFromDraft(
+        makeDraft({ startingPrice: 400_000, reserveChoice: "none" })
+      ).hasReserve
+    ).toBe(false);
+    // Saved before the choice existed: an opening bid with reserve 0.
+    expect(
+      formFromDraft(makeDraft({ startingPrice: 400_000 })).hasReserve
+    ).toBe(false);
+  });
+
+  it("P2-6. sends null to clear the address once the seller starts replacing it", () => {
+    expect(
+      toSaveDraftArgs(fullForm({ address: null }), "lot1").collectionAddress
+    ).toBeNull();
+  });
+
+  it("P2-7. counts only uploaded photos, as the server does", () => {
+    const form = formFromDraft(
+      makeDraft({
+        images: { front: "https://old/front.jpg", additional: ["s_rear"] },
+        imageAngles: { "https://old/front.jpg": "front", s_rear: "rear" },
+        photos: [
+          {
+            ref: "https://old/front.jpg",
+            url: "https://old/front.jpg",
+            angle: "front",
+            uploaded: false,
+          },
+          { ref: "s_rear", url: null, angle: "rear", uploaded: true },
+        ],
+      })
+    );
+    expect(form.photos.front).toBe("https://old/front.jpg");
+    expect(form.legacyRefs).toEqual(["https://old/front.jpg"]);
+    expect(isLegacyPhoto(form, form.photos.front)).toBe(true);
+    const progress = photoProgress(form, SETTINGS);
+    expect(progress.have).toBe(1);
+    expect(progress.missing).toContain("front");
+
+    const legacyExtra = fullForm({
+      extraPhotos: ["https://old/x.jpg"],
+      legacyRefs: ["https://old/x.jpg", "s_tyres"],
+    });
+    expect(photoProgress(legacyExtra, SETTINGS)).toMatchObject({
+      have: 7,
+      remaining: 1,
+      missing: ["tyres"],
+    });
+    expect(uploadedPhotoCount(legacyExtra)).toBe(7);
+  });
+
+  it("P3. summarises the condition in plain words with the note", () => {
+    const ticks = {
+      engine: true,
+      hydraulics: true,
+      tires: false,
+      serviceHistory: true,
+      notes: "  Cab aircon needs a regas.  ",
+    };
+    expect(conditionSummary(ticks)).toBe(
+      "Engine runs well · Hydraulics work · Service records · Note: Cab aircon needs a regas."
+    );
+    expect(
+      conditionSummary({ ...EMPTY_SELL_FORM.condition, notes: "Runs rough" })
+    ).toBe("Nothing ticked · Note: Runs rough");
   });
 });

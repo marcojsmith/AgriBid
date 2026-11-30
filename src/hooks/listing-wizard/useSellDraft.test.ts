@@ -33,6 +33,7 @@ function savedDraft(): SellDraft {
     province: null,
     startingPrice: 0,
     reservePrice: 0,
+    reserveChoice: null,
     conditionChecklist: null,
     powerKw: null,
     drive: null,
@@ -170,5 +171,34 @@ describe("useSellDraft", () => {
     });
     unmount();
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useSellDraft, PR #453 round 2", () => {
+  it("P2-5. never reports the new lot once the wizard has closed", async () => {
+    let finish: (id: string) => void = () => undefined;
+    mutationMock(saveDraftRef).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const onCreated = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useSellDraft({ initial: null, onCreated })
+    );
+    act(() => {
+      result.current.update({ make: "Case" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    // The seller leaves while the first save is still running.
+    unmount();
+    await act(async () => {
+      finish("late1");
+      await Promise.resolve();
+    });
+    expect(onCreated).not.toHaveBeenCalled();
   });
 });

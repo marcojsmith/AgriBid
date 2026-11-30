@@ -60,13 +60,14 @@ export const MAX_SELLER_PAYOUT_DAYS = 60;
 export const DEFAULT_PUSH_REMINDERS_ENABLED = false;
 /** Watched-lot alerts (outbid, closing in 1 hour) are opt-in for admins. */
 export const DEFAULT_WATCH_ALERTS_ENABLED = false;
-// Maximum number of additional images allowed for a lot (declared here so the
-// min-photos maximum below can derive from it).
+// Maximum number of additional images allowed for a lot.
 export const MAX_ADDITIONAL_IMAGES = 6;
 // Minimum photos required per lot (integer 1-MAX_MIN_PHOTOS_PER_LOT).
 export const DEFAULT_MIN_PHOTOS_PER_LOT = 8;
-// Four angle slots (front/engine/cabin/rear) plus the additional images.
-export const MAX_MIN_PHOTOS_PER_LOT = 4 + MAX_ADDITIONAL_IMAGES;
+// The eight required shots (`REQUIRED_PHOTO_ANGLES` in lib/lotSpecs; a test
+// keeps them equal). The Sell wizard has one slot per required shot, so a
+// higher minimum could never be met and would block every listing.
+export const MAX_MIN_PHOTOS_PER_LOT = 8;
 // Business days the Sell wizard promises for lot approval (integer 1-30).
 export const DEFAULT_LOT_APPROVAL_BUSINESS_DAYS = 2;
 export const MAX_LOT_APPROVAL_BUSINESS_DAYS = 30;

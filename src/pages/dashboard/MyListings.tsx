@@ -90,7 +90,6 @@ export default function MyListings() {
   );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [deletingId, setDeletingId] = useState<Id<"lots"> | null>(null);
-  const [publishingId, setPublishingId] = useState<Id<"lots"> | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<Id<"lots"> | null>(null);
 
   const {
@@ -103,9 +102,6 @@ export default function MyListings() {
     { initialNumItems: DASHBOARD_PAGINATION_INITIAL_ITEMS }
   );
 
-  const submitForReview = useMutation(
-    api.lots.mutations.lifecycle.submitLotForReview
-  );
   const deleteDraft = useMutation(api.auctions.mutations.delete.deleteDraft);
   const withdrawLot = useMutation(api.lots.mutations.lifecycle.withdrawLot);
   const listingStats = useQuery(api.auctions.getMyListingsStats);
@@ -122,21 +118,6 @@ export default function MyListings() {
     }
     return listings.filter((listing) => listing.status === statusFilter);
   }, [listings, statusFilter]);
-
-  const handleSubmitForReview = async (lotId: Id<"lots">) => {
-    if (publishingId) return;
-    setPublishingId(lotId);
-    try {
-      await submitForReview({ lotId });
-      toast.success("Listing submitted for review!");
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to submit for review"
-      );
-    } finally {
-      setPublishingId(null);
-    }
-  };
 
   const handleDeleteDraft = async (lotId: Id<"lots">) => {
     setDeletingId(lotId);
@@ -175,6 +156,16 @@ export default function MyListings() {
    */
   const handleEdit = (lotId: Id<"lots">) => {
     void navigate(`/sell?edit=${lotId}`);
+  };
+
+  /**
+   * Sends a draft from the Sell wizard's Review step, which shows the
+   * seller-details gate and opens the step that fixes any refusal.
+   *
+   * @param lotId - The lot
+   */
+  const handleSubmit = (lotId: Id<"lots">) => {
+    void navigate(`/sell?edit=${lotId}&step=4`);
   };
 
   const getStatusCount = (s: StatusFilter) => {
@@ -441,7 +432,7 @@ export default function MyListings() {
                       </Button>
                     )}
 
-                    {auction.status === "rejected" && (
+                    {auction.status === "rejected" && auction.canResubmit && (
                       <Button
                         variant="default"
                         size="sm"
@@ -472,16 +463,11 @@ export default function MyListings() {
                           variant="default"
                           size="sm"
                           className="flex-1 md:flex-none font-bold"
-                          disabled={publishingId === auction._id}
                           onClick={() => {
-                            void handleSubmitForReview(auction._id);
+                            handleSubmit(auction._id);
                           }}
                         >
-                          {publishingId === auction._id ? (
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          ) : (
-                            <Send className="h-4 w-4 mr-2" />
-                          )}
+                          <Send className="h-4 w-4 mr-2" />
                           Submit
                         </Button>
                         <AlertDialog>

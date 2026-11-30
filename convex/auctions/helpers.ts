@@ -13,6 +13,7 @@ import {
 import { getBidCount, getWatcherCount } from "../lib/lotCounters";
 import { getPublicSellerLink } from "../lib/sellerLookup";
 import { reserveStateOf } from "../lib/reserve";
+import { isReopenableRejectedLot } from "../lots/mutations/helpers";
 import { provinceValidator } from "../lib/provinces";
 import {
   resolveLotSellerType,
@@ -269,6 +270,11 @@ export const OwnerLotSummaryValidator = v.object({
   rejectedAt: v.optional(v.number()),
   /** When the seller last sent it for approval; admins pass it back on approve or reject. */
   submittedAt: v.optional(v.number()),
+  /**
+   * True for a not-approved lot the seller may edit and send again
+   * (`isReopenableRejectedLot`); My listings shows "Edit and send again".
+   */
+  canResubmit: v.boolean(),
 });
 
 /**
@@ -450,6 +456,7 @@ export async function toOwnerLotSummaries(ctx: QueryCtx, lots: Doc<"lots">[]) {
       }),
       ...(lot.rejectedAt !== undefined && { rejectedAt: lot.rejectedAt }),
       ...(lot.submittedAt !== undefined && { submittedAt: lot.submittedAt }),
+      canResubmit: isReopenableRejectedLot(lot),
     };
   });
 }

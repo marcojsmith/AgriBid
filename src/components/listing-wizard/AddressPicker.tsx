@@ -178,7 +178,10 @@ export function AddressPicker({
       : undefined;
 
   return (
-    <fieldset className="mt-2 mb-3.5 border-0 p-0">
+    <fieldset
+      className="mt-2 mb-3.5 border-0 p-0"
+      data-invalid={error ? "true" : undefined}
+    >
       <legend className="mb-1 text-sm font-semibold">
         Where does the machine stand?
       </legend>

@@ -8,7 +8,9 @@ export type PhotoTileState =
   | { kind: "empty" }
   | { kind: "done"; src: string | null }
   | { kind: "uploading"; progress: number; src: string | null }
-  | { kind: "failed"; src: string | null };
+  | { kind: "failed"; src: string | null }
+  /** An older photo that is not one of our uploads: it must be uploaded again. */
+  | { kind: "stale"; src: string | null };
 
 interface PhotoTileProps {
   /** The shot, e.g. "Hour meter". */
@@ -32,13 +34,15 @@ interface PhotoTileProps {
  * Empty: a dashed "Add" picker plus a short hint. Done: the photo with a
  * check by the name; tapping it replaces the photo. Uploading: the photo
  * dimmed with the percentage and a bar (`role="progressbar"`). Failed:
- * "Not uploaded" with "Try again", the name in the error colour.
+ * "Not uploaded" with "Try again", the name in the error colour. Stale: an
+ * older URL-only photo dimmed with "Upload again"; tapping it replaces it.
+ * Overlays use the `scrim` tokens (the same in both themes).
  *
  * @param props - Component props
  * @param props.label - The shot name
  * @param props.hint - Tip under an empty tile
  * @param props.media - Photo or video
- * @param props.state - Empty, done, uploading or failed
+ * @param props.state - Empty, done, uploading, failed or stale
  * @param props.onPick - Receives the picked file
  * @param props.onRetry - Retries a failed upload
  * @param props.onRemove - Removes a done optional shot
@@ -111,7 +115,13 @@ export function PhotoTile({
         ) : (
           preview
         )}
-        {state.kind === "done" && onPick ? (
+        {state.kind === "stale" ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-scrim/60 p-2.5 text-scrim-foreground">
+            <Camera aria-hidden="true" className="size-[22px]" />
+            <span className="text-sm font-semibold">Upload again</span>
+          </div>
+        ) : null}
+        {(state.kind === "done" || state.kind === "stale") && onPick ? (
           <label
             htmlFor={inputId}
             className="absolute inset-0 cursor-pointer rounded-md focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset"
@@ -120,7 +130,7 @@ export function PhotoTile({
           </label>
         ) : null}
         {state.kind === "uploading" ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 p-2.5 text-white">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-scrim/55 p-2.5 text-scrim-foreground">
             <span className="num text-xl font-bold">{`${String(state.progress)}%`}</span>
             <div
               role="progressbar"
@@ -128,24 +138,24 @@ export function PhotoTile({
               aria-valuenow={state.progress}
               aria-valuemin={0}
               aria-valuemax={100}
-              className="h-1.5 w-[70%] rounded-full bg-white/35"
+              className="h-1.5 w-[70%] rounded-full bg-scrim-foreground/35"
             >
               <i
-                className="block h-full rounded-full bg-white"
+                className="block h-full rounded-full bg-scrim-foreground"
                 style={{ width: `${String(state.progress)}%` }}
               />
             </div>
           </div>
         ) : null}
         {state.kind === "failed" ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[hsl(0_50%_14%/.82)] p-2.5 text-white">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-scrim-danger/80 p-2.5 text-scrim-foreground">
             <AlertTriangle aria-hidden="true" className="size-[22px]" />
             <span className="text-sm font-semibold">Not uploaded</span>
             <button
               type="button"
               onClick={onRetry}
               aria-label={`Try again: ${label}`}
-              className="inline-flex min-h-9 items-center rounded-md bg-white px-3 text-sm font-semibold text-urgent-solid"
+              className="inline-flex min-h-9 items-center rounded-md bg-scrim-foreground px-3 text-sm font-semibold text-urgent-solid"
             >
               Try again
             </button>
@@ -156,7 +166,7 @@ export function PhotoTile({
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${label} ${noun}`}
-            className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-black/60 text-white"
+            className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-scrim/60 text-scrim-foreground"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -166,7 +176,8 @@ export function PhotoTile({
         <b
           className={cn(
             "font-semibold",
-            state.kind === "failed" && "text-destructive"
+            state.kind === "failed" && "text-destructive",
+            state.kind === "stale" && "text-warn-fg"
           )}
         >
           {label}

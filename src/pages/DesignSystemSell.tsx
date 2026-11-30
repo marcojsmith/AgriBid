@@ -192,6 +192,61 @@ const FRAMES: Frame[] = [
     },
   },
   {
+    id: "photos-legacy",
+    label: "Photos, an older URL-only front photo (Upload again)",
+    page: "sell",
+    url: `${EDIT}1`,
+    answers: {
+      ...BASE,
+      [DRAFT]: (() => {
+        const draft = draftWith(8);
+        return {
+          ...draft,
+          photos: draft.photos.map((p) =>
+            p.angle === "front" ? { ...p, uploaded: false } : p
+          ),
+        };
+      })(),
+    },
+  },
+  {
+    id: "reserve-unset",
+    label: "Set a reserve, no amount yet (tap Next)",
+    page: "sell",
+    url: `${EDIT}3`,
+    answers: {
+      ...BASE,
+      [DRAFT]: draftWith(8, { reservePrice: 0, reserveChoice: "set" }),
+    },
+  },
+  {
+    id: "listings-rejected",
+    label: "My listings, not approved: one can be sent again, one can't",
+    page: "listings",
+    url: "/dashboard/listings",
+    answers: {
+      ...BASE,
+      [nameOf(api.auctions.getMyListings)]: listingRows().map((row, i) => ({
+        ...row,
+        status: "rejected",
+        rejectionReason:
+          i === 0
+            ? "The hour meter photo is blurry. Add a clear one."
+            : "This machine was sold elsewhere.",
+        canResubmit: i === 0,
+      })),
+      [nameOf(api.auctions.getMyListingsStats)]: {
+        active: 0,
+        pending_review: 0,
+        draft: 0,
+        under_consideration: 0,
+        sold: 0,
+        unsold: 0,
+        rejected: 2,
+      },
+    },
+  },
+  {
     id: "sent",
     label: "My listings after Send for approval",
     page: "listings",

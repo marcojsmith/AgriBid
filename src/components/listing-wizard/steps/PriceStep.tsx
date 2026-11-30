@@ -5,8 +5,7 @@ import { SegmentedField } from "@/components/ds/SegmentedField";
 import { TextField } from "@/components/ds/TextField";
 import { formatRand } from "@/lib/currency";
 import {
-  digitsOnly,
-  groupDigits,
+  moneyText,
   payoutEstimate,
   type ConditionTicks,
   type PriceField,
@@ -56,8 +55,10 @@ interface PriceStepProps {
 export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
   const estimate = payoutEstimate(form, settings);
   const hours = String(Math.round(CONSIDERATION_WINDOW_MS / 3_600_000));
+  // Kept as typed (tidied), read as whole rands: a pasted "R 400 000.00" is
+  // R 400 000, never 40 000 000.
   const money = (field: "openingBid" | "reserve") => (raw: string) => {
-    update({ [field]: digitsOnly(raw).slice(0, 10) });
+    update({ [field]: moneyText(raw) });
   };
 
   return (
@@ -111,7 +112,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
         <TextField
           id="price-opening"
           label="Opening bid"
-          value={groupDigits(form.openingBid)}
+          value={form.openingBid}
           onChange={money("openingBid")}
           prefix="R"
           inputMode="numeric"
@@ -131,7 +132,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
             <TextField
               id="price-reserve"
               label="Reserve price"
-              value={groupDigits(form.reserve)}
+              value={form.reserve}
               onChange={money("reserve")}
               prefix="R"
               inputMode="numeric"

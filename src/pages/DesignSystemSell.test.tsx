@@ -18,6 +18,9 @@ describe("DesignSystemSell", () => {
       "review",
       "gate",
       "not-approved",
+      "photos-legacy",
+      "reserve-unset",
+      "listings-rejected",
       "sent",
     ]) {
       expect(screen.getByRole("region", { name: id })).toBeInTheDocument();
@@ -30,6 +33,14 @@ describe("DesignSystemSell", () => {
     });
     await waitFor(() => {
       expect(screen.getByText("Sent for approval")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Upload again")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByText("This machine was sold elsewhere.")
+      ).toBeInTheDocument();
     });
   }, 30_000);
 });

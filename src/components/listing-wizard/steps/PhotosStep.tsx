@@ -7,6 +7,7 @@ import type {
 import { PHOTO_ANGLE_LABELS, type PhotoAngle } from "@/lib/lotSpecs";
 import {
   formatPct,
+  isLegacyPhoto,
   type PhotoProgress,
   type SellForm,
   type SellSettings,
@@ -65,6 +66,10 @@ export function PhotosStep({
     }
     if (upload?.status === "failed")
       return { kind: "failed", src: upload.preview };
+    // An older URL-only photo doesn't count: it must be uploaded again.
+    if (ref && isLegacyPhoto(form, ref)) {
+      return { kind: "stale", src: uploads.previews[ref] ?? null };
+    }
     if (ref) return { kind: "done", src: uploads.previews[ref] ?? null };
     return { kind: "empty" };
   };

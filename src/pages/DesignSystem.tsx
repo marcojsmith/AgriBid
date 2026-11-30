@@ -757,6 +757,7 @@ export default function DesignSystem() {
             state={{ kind: "failed", src: null }}
           />
           <PhotoTile label="Front" state={{ kind: "done", src: null }} />
+          <PhotoTile label="Rear" state={{ kind: "stale", src: null }} />
         </div>
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemSell />

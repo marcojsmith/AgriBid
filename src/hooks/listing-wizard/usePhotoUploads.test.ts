@@ -154,3 +154,61 @@ describe("usePhotoUploads", () => {
     expect(m.upload).not.toHaveBeenCalled();
   });
 });
+
+describe("usePhotoUploads, PR #453 round 2", () => {
+  it("P2-4. counts uploads in flight and settles once they are registered", async () => {
+    let finish: (id: string) => void = () => undefined;
+    m.upload.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { result, onUploaded } = setup();
+    expect(result.current.pendingCount).toBe(0);
+    act(() => {
+      void result.current.upload("front", photo);
+    });
+    expect(result.current.pendingCount).toBe(1);
+
+    let settled = false;
+    let settling: Promise<void> = Promise.resolve();
+    act(() => {
+      settling = result.current.settle().then(() => {
+        settled = true;
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(settled).toBe(false);
+
+    await act(async () => {
+      finish("s1");
+      await settling;
+    });
+    expect(settled).toBe(true);
+    // Registered and on the form before `settle` resolves.
+    expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+      storageId: "s1",
+      kind: "lot_photo",
+    });
+    expect(onUploaded).toHaveBeenCalledWith("front", "s1");
+    expect(result.current.pendingCount).toBe(0);
+  });
+
+  it("P2-4. settles at once when nothing is uploading, and after a failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    m.upload.mockRejectedValue(new Error("offline"));
+    const { result } = setup();
+    await act(async () => {
+      await result.current.settle();
+    });
+    await act(async () => {
+      void result.current.upload("rear", photo);
+      await result.current.settle();
+    });
+    expect(result.current.pendingCount).toBe(0);
+    expect(result.current.failedCount).toBe(1);
+  });
+});

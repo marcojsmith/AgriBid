@@ -30,6 +30,13 @@ export interface PhotoUploads {
   retry: (slot: UploadSlot) => void;
   /** How many slots failed. */
   failedCount: number;
+  /** How many uploads are still running (upload or registration). */
+  pendingCount: number;
+  /**
+   * Resolves once every upload in flight has finished (registered and on the
+   * form, or failed). Resolves at once when nothing is uploading.
+   */
+  settle: () => Promise<void>;
 }
 
 interface Options {
@@ -65,6 +72,7 @@ export function usePhotoUploads({
     {}
   );
   const blobs = useRef<string[]>([]);
+  const inFlight = useRef(new Set<Promise<void>>());
 
   useEffect(
     () => () => {
@@ -82,7 +90,7 @@ export function usePhotoUploads({
     });
   }, []);
 
-  const upload = useCallback(
+  const send = useCallback(
     async (slot: UploadSlot, file: File): Promise<void> => {
       const isVideo = slot === "video";
       if (
@@ -126,6 +134,27 @@ export function usePhotoUploads({
     [generateUploadUrl, registerUpload, onUploaded, setSlot]
   );
 
+  // Every upload is tracked until it is registered and on the form, so the
+  // wizard can wait for it before "Save and exit" or Send.
+  const upload = useCallback(
+    (slot: UploadSlot, file: File): Promise<void> => {
+      const running = send(slot, file);
+      inFlight.current.add(running);
+      void running.finally(() => {
+        inFlight.current.delete(running);
+      });
+      return running;
+    },
+    [send]
+  );
+
+  const settle = useCallback(async (): Promise<void> => {
+    // An upload started while waiting is waited for too.
+    while (inFlight.current.size > 0) {
+      await Promise.allSettled([...inFlight.current]);
+    }
+  }, []);
+
   const retry = useCallback(
     (slot: UploadSlot) => {
       const current = uploads[slot];
@@ -137,6 +166,9 @@ export function usePhotoUploads({
   const failedCount = Object.values(uploads).filter(
     (u) => u.status === "failed"
   ).length;
+  const pendingCount = Object.values(uploads).filter(
+    (u) => u.status === "uploading"
+  ).length;
 
   return {
     uploads,
@@ -144,5 +176,7 @@ export function usePhotoUploads({
     upload,
     retry,
     failedCount,
+    pendingCount,
+    settle,
   };
 }

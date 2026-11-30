@@ -392,49 +392,6 @@ describe("MyListings Page", () => {
     expect(screen.queryByText("Pending Baler")).not.toBeInTheDocument();
   });
 
-  it("submits a draft for review", async () => {
-    mockSubmitForReview.mockResolvedValueOnce({});
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /submit/i,
-    });
-
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    expect(mockSubmitForReview).toHaveBeenCalledWith({ lotId: "listing1" });
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Listing submitted for review!"
-      );
-    });
-  });
-
-  it("handles submission error", async () => {
-    mockSubmitForReview.mockRejectedValueOnce(new Error("Submission failed"));
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /submit/i,
-    });
-
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Submission failed");
-    });
-  });
-
   it("deletes a draft", async () => {
     mockDeleteDraft.mockResolvedValueOnce({});
     renderMyListings();
@@ -466,6 +423,41 @@ describe("MyListings Page", () => {
     });
   });
 
+  it("P2-9. sends a draft through the Sell wizard's Review step", () => {
+    renderMyListings();
+    const draftCard = screen
+      .getByText("Draft Tractor")
+      .closest("div[class*='group']");
+    fireEvent.click(
+      within(draftCard as HTMLElement).getByRole("button", { name: /submit/i })
+    );
+    // Review handles the seller-details gate and every refusal.
+    expect(mockNavigate).toHaveBeenCalledWith("/sell?edit=listing1&step=4");
+    expect(mockSubmitForReview).not.toHaveBeenCalled();
+  });
+
+  it("P2-9. offers Edit and send again only when the lot can be sent again", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        {
+          ...mockListings[0],
+          _id: "listing8",
+          title: "Old Rejected Tractor",
+          status: "rejected",
+          rejectionReason: "Sold elsewhere.",
+          canResubmit: false,
+        },
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderMyListings();
+    expect(screen.getByText("Sold elsewhere.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Edit and send again/ })
+    ).toBeNull();
+  });
+
   it("opens a draft in the Sell wizard on edit", () => {
     renderMyListings();
     const draftCard = screen
@@ -486,6 +478,7 @@ describe("MyListings Page", () => {
           title: "Rejected Tractor",
           status: "rejected",
           rejectionReason: "Add a clear photo of the hour meter.",
+          canResubmit: true,
         },
       ],
       status: "Exhausted",
@@ -731,42 +724,6 @@ describe("MyListings Page", () => {
     renderMyListings();
     // Badge should still render with default variant
     expect(screen.getByText(/unknown/i)).toBeInTheDocument();
-  });
-
-  it("handles publishing guard when already publishing", () => {
-    mockSubmitForReview.mockImplementation(
-      () =>
-        new Promise(() => {
-          // Mock hangs indefinitely
-        })
-    );
-    renderMyListings();
-
-    const draftCard = screen
-      .getByText("Draft Tractor")
-      .closest("div[class*='group']");
-    const submitBtn = within(draftCard as HTMLElement).getByRole("button", {
-      name: /Submit/i,
-    });
-
-    fireEvent.click(submitBtn);
-    fireEvent.click(submitBtn); // Second click while publishingId is set
-
-    expect(mockSubmitForReview).toHaveBeenCalledTimes(1);
-  });
-
-  it("handles non-Error objects in submit catch block", async () => {
-    mockSubmitForReview.mockRejectedValueOnce("String error");
-    renderMyListings();
-
-    const submitBtn = screen.getByRole("button", { name: /Submit/i });
-    act(() => {
-      fireEvent.click(submitBtn);
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Failed to submit for review");
-    });
   });
 
   it("handles non-Error objects in delete catch block", async () => {

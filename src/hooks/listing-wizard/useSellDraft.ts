@@ -54,6 +54,7 @@ interface Options {
  * @param options - Hook options
  * @param options.initial - The draft to resume, or null
  * @param options.onCreated - Called with the new lot id after the first save
+ *   (only while the wizard is open)
  * @param options.delayMs - Autosave delay
  * @returns The form, its save state and `flush`
  */
@@ -80,9 +81,18 @@ export function useSellDraft({
   const runningRef = useRef<Promise<string | null> | null>(null);
   const againRef = useRef(false);
   const onCreatedRef = useRef(onCreated);
+  // A first save can finish after the wizard closed (the seller left): its
+  // `onCreated` would then steer a page that is no longer the Sell page.
+  const mountedRef = useRef(true);
   useEffect(() => {
     onCreatedRef.current = onCreated;
   });
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const update = useCallback<SellDraftState["update"]>((change) => {
     const next =
@@ -107,7 +117,7 @@ export function useSellDraft({
       if (lotIdRef.current === null) {
         lotIdRef.current = id;
         setLotId(id);
-        onCreatedRef.current?.(id);
+        if (mountedRef.current) onCreatedRef.current?.(id);
       }
       setSavedAt(Date.now());
     } while (again());

@@ -103,6 +103,7 @@ export function makeSellDraft(
     ref: `photo_${angle}`,
     url: photoUrls[i] ?? null,
     angle,
+    uploaded: true,
   }));
   return {
     lotId: "lot_t6070" as SellDraft["lotId"],
@@ -117,6 +118,7 @@ export function makeSellDraft(
     province: "western_cape",
     startingPrice: 400_000,
     reservePrice: 450_000,
+    reserveChoice: null,
     conditionChecklist: {
       engine: true,
       hydraulics: true,

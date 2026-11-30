@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { formatCurrency, formatNumber, formatRand } from "./currency";
+import {
+  formatCurrency,
+  formatNumber,
+  formatRand,
+  parseRands,
+} from "./currency";
 
 describe("formatCurrency", () => {
   it("formats whole numbers", () => {
@@ -74,5 +79,43 @@ describe("formatRand", () => {
   it("handles negatives and avoids -R 0", () => {
     expect(formatRand(-1500)).toBe(`-R${N}1${N}500`);
     expect(formatRand(-0.2)).toBe(`R${N}0`);
+  });
+});
+
+describe("parseRands", () => {
+  it("reads rands typed or pasted with R, spaces and thousand separators", () => {
+    expect(parseRands("400000")).toEqual({ value: 400_000 });
+    expect(parseRands("R 400 000")).toEqual({ value: 400_000 });
+    expect(parseRands("r400 000")).toEqual({ value: 400_000 });
+    expect(parseRands("400,000")).toEqual({ value: 400_000 });
+    expect(parseRands("1.250.000")).toEqual({ value: 1_250_000 });
+    expect(parseRands("  R1 250 000  ")).toEqual({ value: 1_250_000 });
+  });
+
+  it("reads zero cents as whole rands, never as more digits", () => {
+    expect(parseRands("R 400 000.00")).toEqual({ value: 400_000 });
+    expect(parseRands("400 000,00")).toEqual({ value: 400_000 });
+    expect(parseRands("400.000,0")).toEqual({ value: 400_000 });
+    expect(parseRands("400000.")).toEqual({ value: 400_000 });
+  });
+
+  it("refuses cents and anything that isn't an amount", () => {
+    expect(parseRands("400 000.50")).toEqual({
+      error: "Enter whole rands, without cents.",
+    });
+    expect(parseRands("1,5")).toEqual({
+      error: "Enter whole rands, without cents.",
+    });
+    for (const text of ["abc", "-5", "4e5", "40,00,000", "1,23,456", "R 4x"]) {
+      expect(parseRands(text)).toEqual({
+        error: "Enter the amount in rands, for example 400 000.",
+      });
+    }
+  });
+
+  it("is empty for a blank field", () => {
+    expect(parseRands("")).toEqual({});
+    expect(parseRands("   ")).toEqual({});
+    expect(parseRands("R ")).toEqual({});
   });
 });

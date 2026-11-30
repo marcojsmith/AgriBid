@@ -8,6 +8,7 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
+import { parseRands } from "@/lib/currency";
 import { getLotSpecsError, type Drive, type PhotoAngle } from "@/lib/lotSpecs";
 import { calculateSellerPayout } from "@/lib/vat";
 import { PROVINCE_LABELS, type Province } from "@/lib/provinces";
@@ -52,12 +53,20 @@ export interface ConditionTicks {
   notes: string;
 }
 
-/** Everything the wizard edits. Numbers are kept as the digits typed. */
+/**
+ * Everything the wizard edits. Spec numbers are kept as the digits typed;
+ * the opening bid and reserve as the text typed (read with {@link priceValue}).
+ */
 export interface SellForm {
   /** Storage ref per shot. */
   photos: Partial<Record<PhotoAngle, string>>;
   /** Photos from older drafts that have no shot (kept, never dropped). */
   extraPhotos: string[];
+  /**
+   * Refs from older drafts that are not our uploads (URL-only photos). They
+   * never count; their shots say "Upload again".
+   */
+  legacyRefs: string[];
   coldStartVideo: string | null;
   categoryId: string;
   make: string;
@@ -82,6 +91,7 @@ export interface SellForm {
 export const EMPTY_SELL_FORM: SellForm = {
   photos: {},
   extraPhotos: [],
+  legacyRefs: [],
   coldStartVideo: null,
   categoryId: "",
   make: "",
@@ -142,6 +152,36 @@ export function groupDigits(digits: string): string {
   return groups.join(" ");
 }
 
+/** Longest opening bid or reserve, in digits (R 9 999 999 999). */
+const MAX_PRICE_DIGITS = 10;
+
+/**
+ * Tidies a typed or pasted price for its field: drops a leading "R" (the
+ * field shows one) and groups plain digits in threes. Anything else (a
+ * decimal part, separators) is kept as typed, so the seller sees exactly
+ * what will be read; {@link priceErrors} explains it when it can't be.
+ *
+ * @param raw - What was typed or pasted
+ * @returns The field text
+ */
+export function moneyText(raw: string): string {
+  const text = raw.replace(/^\s*R\s*/i, "");
+  if (/^[\d\s]*$/.test(text)) {
+    return groupDigits(digitsOnly(text).slice(0, MAX_PRICE_DIGITS));
+  }
+  return text.slice(0, 2 * MAX_PRICE_DIGITS);
+}
+
+/**
+ * A price field as whole rands.
+ *
+ * @param text - The field text
+ * @returns The amount, or undefined when blank or unreadable
+ */
+export function priceValue(text: string): number | undefined {
+  return parseRands(text).value;
+}
+
 /**
  * The photos without one shot.
  *
@@ -191,6 +231,28 @@ function fieldText(value: number | null, isSet: boolean): string {
 }
 
 /**
+ * A saved price for its field ("400 000"), "" when not set.
+ *
+ * @param value - The saved amount
+ * @returns The field text
+ */
+function priceText(value: number): string {
+  return value > 0 ? groupDigits(String(value)) : "";
+}
+
+/**
+ * Whether the seller chose "Set a reserve". Lots saved before the choice was
+ * stored read an opening bid with reserve 0 as "No reserve".
+ *
+ * @param draft - The draft
+ * @returns True for "Set a reserve"
+ */
+function reserveChosen(draft: SellDraft): boolean {
+  if (draft.reserveChoice !== null) return draft.reserveChoice === "set";
+  return draft.reservePrice > 0 || draft.startingPrice === 0;
+}
+
+/**
  * Builds the form from a saved draft. Photos go to their shot; photos of
  * older drafts without a shot take the shot of their named slot when it is
  * free, otherwise they are kept as extra photos.
@@ -224,6 +286,7 @@ export function formFromDraft(draft: SellDraft): SellForm {
   return {
     photos,
     extraPhotos,
+    legacyRefs: draft.photos.filter((p) => !p.uploaded).map((p) => p.ref),
     coldStartVideo: draft.coldStartVideo,
     categoryId: draft.categoryId ?? "",
     make: draft.make,
@@ -246,10 +309,9 @@ export function formFromDraft(draft: SellDraft): SellForm {
       serviceHistory: draft.conditionChecklist?.serviceHistory ?? false,
       notes: draft.conditionChecklist?.notes ?? "",
     },
-    openingBid: fieldText(draft.startingPrice, draft.startingPrice > 0),
-    // "No reserve" is a saved opening bid with reserve 0.
-    hasReserve: draft.reservePrice > 0 || draft.startingPrice === 0,
-    reserve: fieldText(draft.reservePrice, draft.reservePrice > 0),
+    openingBid: priceText(draft.startingPrice),
+    hasReserve: reserveChosen(draft),
+    reserve: priceText(draft.reservePrice),
     address: draft.collectionAddress,
   };
 }
@@ -265,6 +327,30 @@ export function photoRefs(form: SellForm): string[] {
     (ref): ref is string => typeof ref === "string" && ref !== ""
   );
   return [...new Set(refs)];
+}
+
+/**
+ * Whether a ref is an older URL-only photo that must be uploaded again.
+ *
+ * @param form - The form
+ * @param ref - The ref (undefined for an empty shot)
+ * @returns True for a legacy photo
+ */
+export function isLegacyPhoto(
+  form: SellForm,
+  ref: string | undefined
+): boolean {
+  return ref !== undefined && form.legacyRefs.includes(ref);
+}
+
+/**
+ * How many photos are our uploads (what the server counts on submit).
+ *
+ * @param form - The form
+ * @returns The count
+ */
+export function uploadedPhotoCount(form: SellForm): number {
+  return photoRefs(form).filter((ref) => !isLegacyPhoto(form, ref)).length;
 }
 
 /**
@@ -319,7 +405,12 @@ function validSpec(text: string, max: number): number | undefined {
 
 /**
  * The `saveDraft` arguments for the form. Blank or invalid optional fields
- * are left out (the lot keeps what it has); photos are refs, never URLs.
+ * are left out (the lot keeps what it has), and so is a price that can't be
+ * read, so a misread amount is never saved. The reserve choice is sent with
+ * the amount ("Set a reserve" with no amount is reserve 0 plus "set"). A null
+ * address is sent as null: it clears an address the seller started
+ * replacing, so the old one is never sent for approval. Photos are refs,
+ * never URLs.
  *
  * @param form - The form
  * @param lotId - The lot, once it exists
@@ -335,7 +426,8 @@ export function toSaveDraftArgs(
   const rearTyrePct = validSpec(form.rearTyrePct, 100);
   const transmission = form.transmission.trim();
   const serialNumber = form.serialNumber.trim();
-  const opening = toNumber(form.openingBid) ?? 0;
+  const opening = parseRands(form.openingBid);
+  const reserve = form.hasReserve ? parseRands(form.reserve) : { value: 0 };
   return {
     ...(lotId !== null && { lotId }),
     ...(form.categoryId !== "" && {
@@ -345,8 +437,9 @@ export function toSaveDraftArgs(
     model: form.model.trim(),
     year: toNumber(form.year) ?? 0,
     operatingHours: toNumber(form.hours) ?? 0,
-    startingPrice: opening,
-    reservePrice: form.hasReserve ? (toNumber(form.reserve) ?? 0) : 0,
+    ...(opening.error === undefined && { startingPrice: opening.value ?? 0 }),
+    ...(reserve.error === undefined && { reservePrice: reserve.value ?? 0 }),
+    reserveChoice: form.hasReserve ? "set" : "none",
     conditionChecklist: {
       engine: form.condition.engine,
       hydraulics: form.condition.hydraulics,
@@ -363,7 +456,7 @@ export function toSaveDraftArgs(
     ...(frontTyrePct !== undefined && { frontTyrePct }),
     ...(rearTyrePct !== undefined && { rearTyrePct }),
     ...(serialNumber !== "" && { serialNumber }),
-    ...(form.address !== null && { collectionAddress: form.address }),
+    collectionAddress: form.address,
   };
 }
 
@@ -392,16 +485,22 @@ export function photoProgress(
   form: SellForm,
   settings: Pick<SellSettings, "minPhotosPerLot" | "requiredPhotoAngles">
 ): PhotoProgress {
+  // As the server checks on submit: only uploads count, every required shot
+  // needs one, and the total must reach the admin minimum (at most the
+  // number of required shots, so it is always the eight).
   const required = settings.requiredPhotoAngles;
-  const missing = required.filter((angle) => !form.photos[angle]);
+  const uploaded = (ref: string | undefined) =>
+    ref !== undefined && ref !== "" && !isLegacyPhoto(form, ref);
+  const missing = required.filter((angle) => !uploaded(form.photos[angle]));
   const total = Math.max(settings.minPhotosPerLot, required.length);
   const requiredHave = required.length - missing.length;
-  const others = photoRefs(form).length - requiredHave;
+  const count = uploadedPhotoCount(form);
+  const others = count - requiredHave;
   const have = requiredHave + Math.min(others, total - required.length);
   return {
     have,
     total,
-    remaining: Math.max(total - have, missing.length),
+    remaining: Math.max(total - count, missing.length),
     missing,
   };
 }
@@ -481,11 +580,19 @@ export function priceErrors(
   form: SellForm
 ): Partial<Record<PriceField, string>> {
   const errors: Partial<Record<PriceField, string>> = {};
-  const opening = toNumber(form.openingBid) ?? 0;
-  if (opening <= 0) errors.openingBid = "Enter an opening bid above zero.";
+  const openingBid = parseRands(form.openingBid);
+  const opening = openingBid.value ?? 0;
+  if (openingBid.error) {
+    errors.openingBid = openingBid.error;
+  } else if (opening <= 0) {
+    errors.openingBid = "Enter an opening bid above zero.";
+  }
   if (form.hasReserve) {
-    const reserve = toNumber(form.reserve) ?? 0;
-    if (reserve <= 0) {
+    const parsed = parseRands(form.reserve);
+    const reserve = parsed.value ?? 0;
+    if (parsed.error) {
+      errors.reserve = parsed.error;
+    } else if (reserve <= 0) {
       errors.reserve = "Enter the reserve, or choose No reserve.";
     } else if (opening > 0 && reserve < opening) {
       errors.reserve = "Reserve can't be lower than the opening bid.";
@@ -527,7 +634,7 @@ export function payoutEstimate(
   settings: Pick<SellSettings, "commissionPct" | "vatRatePct">
 ) {
   if (!form.hasReserve || priceErrors(form).reserve) return null;
-  const reserve = toNumber(form.reserve) ?? 0;
+  const reserve = priceValue(form.reserve) ?? 0;
   return calculateSellerPayout({
     salePrice: reserve,
     commission: (reserve * settings.commissionPct) / 100,
@@ -571,19 +678,23 @@ export function streetOf(address: CollectionAddress): string {
 }
 
 /**
- * The Condition review line: "Engine, hydraulics, tyres. Seller says."
+ * The Condition review line, in plain words: "Engine runs well · Hydraulics
+ * work · Note: Cab aircon needs a regas." ("Nothing ticked" when no box is
+ * ticked).
  *
- * @param condition - The ticks
+ * @param condition - The ticks and note
  * @returns The summary
  */
 export function conditionSummary(condition: ConditionTicks): string {
   const ticked = [
-    condition.engine && "engine",
-    condition.hydraulics && "hydraulics",
-    condition.tires && "tyres",
-    condition.serviceHistory && "service records",
+    condition.engine && "Engine runs well",
+    condition.hydraulics && "Hydraulics work",
+    condition.tires && "Tyres over half left",
+    condition.serviceHistory && "Service records",
   ].filter((part): part is string => typeof part === "string");
-  if (ticked.length === 0) return "Nothing ticked";
-  const text = ticked.join(", ");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. Seller says.`;
+  const note = condition.notes.trim();
+  return [
+    ...(ticked.length > 0 ? ticked : ["Nothing ticked"]),
+    ...(note === "" ? [] : [`Note: ${note}`]),
+  ].join(" · ");
 }

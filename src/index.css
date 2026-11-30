@@ -70,6 +70,9 @@
   --color-passed-solid: hsl(var(--passed-solid));
   --color-passed-soft: hsl(var(--passed-soft));
   --color-passed-fg: hsl(var(--passed-fg));
+  --color-scrim: hsl(var(--scrim));
+  --color-scrim-foreground: hsl(var(--scrim-foreground));
+  --color-scrim-danger: hsl(var(--scrim-danger));
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -147,6 +150,10 @@
     --warn-soft: 38 90% 92%;
     --watch-on: 0 72% 46%; /* filled heart on a watched lot */
     --chip: 24 10% 10%; /* lot chip fill, white text, same in both themes */
+    /* Overlays on a photo (upload progress, remove, failed): same in both themes */
+    --scrim: 24 10% 10%;
+    --scrim-foreground: 0 0% 100%;
+    --scrim-danger: 0 50% 14%;
 
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
@@ -210,6 +217,9 @@
     --warn-soft: 38 40% 16%;
     --watch-on: 0 72% 46%;
     --chip: 24 10% 10%;
+    --scrim: 24 10% 10%;
+    --scrim-foreground: 0 0% 100%;
+    --scrim-danger: 0 50% 14%;
 
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;

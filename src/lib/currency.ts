@@ -70,3 +70,41 @@ export function formatRand(amount: number): string {
   const sign = amount < 0 && rounded !== 0 ? "-" : "";
   return `${sign}R${NBSP}${groupThousands(String(rounded)).replace(/ /g, NBSP)}`;
 }
+
+/** What {@link parseRands} read: a whole-rand amount, nothing, or why not. */
+export interface ParsedRands {
+  /** Whole rands; absent for a blank field or an error. */
+  value?: number;
+  /** Why the text isn't an amount. */
+  error?: string;
+}
+
+/** Shown for text that isn't an amount in rands. */
+export const RANDS_UNREADABLE =
+  "Enter the amount in rands, for example 400 000.";
+/** Shown for an amount with cents. */
+export const RANDS_NO_CENTS = "Enter whole rands, without cents.";
+
+/**
+ * Reads an amount in whole rands as typed or pasted: "400000", "R 400 000",
+ * "400,000", "1.250.000" and "R 400 000.00" are all R 400 000. Thousand
+ * separators ("," or ".") must group by three. A decimal part ("." or ","
+ * then 1 or 2 digits) of zero is dropped; any other cents are refused rather
+ * than rounded, so the amount is never different from what the seller typed.
+ *
+ * @param text - The field text
+ * @returns The amount, `{}` for a blank field, or an error
+ */
+export function parseRands(text: string): ParsedRands {
+  const clean = text.trim().replace(/^R/i, "").replace(/\s/g, ""); // \s includes no-break spaces
+  if (clean === "") return {};
+  // A trailing separator is what is typed before the cents.
+  const decimal = /^(.+?)[.,](\d{1,2})?$/.exec(clean);
+  const whole = decimal ? decimal[1] : clean;
+  const cents = decimal?.[2] ?? "";
+  if (!/^\d{1,3}([.,]\d{3})*$/.test(whole) && !/^\d+$/.test(whole)) {
+    return { error: RANDS_UNREADABLE };
+  }
+  if (/[1-9]/.test(cents)) return { error: RANDS_NO_CENTS };
+  return { value: Number(whole.replace(/[.,]/g, "")) };
+}

@@ -24,7 +24,6 @@ import {
   machineErrors,
   photoProgress,
   priceErrors,
-  sellerDetailsPath,
   type SellDraft,
   type SellSettings,
   type SellStep,
@@ -62,13 +61,21 @@ function parseStep(raw: string | null): SellStep | null {
 }
 
 /**
- * "Draft saved Tue 24 Nov, 16:20", "Saving…" or the save error.
+ * "Draft saved Tue 24 Nov, 16:20", "Saving…", "Uploading 2 photos…" or the
+ * save error. Never says "saved" while a photo is still uploading.
  *
  * @param props - Component props
  * @param props.draft - The draft state
+ * @param props.uploading - Uploads still running
  * @returns The line, or null before the first save
  */
-function SaveLine({ draft }: { draft: SellDraftState }) {
+function SaveLine({
+  draft,
+  uploading,
+}: {
+  draft: SellDraftState;
+  uploading: number;
+}) {
   if (draft.saveState === "error") {
     return (
       <p
@@ -77,6 +84,19 @@ function SaveLine({ draft }: { draft: SellDraftState }) {
       >
         <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
         {draft.saveError}
+      </p>
+    );
+  }
+  if (uploading > 0) {
+    return (
+      <p
+        className="mt-0 mb-1 flex items-center gap-1.5 text-[13px] text-muted-foreground"
+        aria-live="polite"
+      >
+        <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+        {uploading === 1
+          ? "Uploading 1 photo…"
+          : `Uploading ${String(uploading)} photos…`}
       </p>
     );
   }
@@ -117,6 +137,12 @@ interface SellWizardProps {
  * seller tries to go on, and opens the step that fixes a refusal from the
  * server. A desktop side card lists the steps and who is selling.
  *
+ * Uploads live here, not in a step, so they carry on across steps. "Save and
+ * exit" waits for them before it saves and says "saved"; Send waits too.
+ * If the wizard closes mid-upload, the photo is still saved once it is in.
+ * Focus moves to the step heading on every step change, or to the first
+ * invalid field when a step can't go on.
+ *
  * @param props - Component props
  * @param props.initial - The draft to resume
  * @param props.settings - Commission, VAT, approval time and the shot list
@@ -147,7 +173,13 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
     message: string;
   } | null>(null);
   const [sending, setSending] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Where focus goes after the next render (a new object each request).
+  const [focusTo, setFocusTo] = useState<{
+    target: "heading" | "invalid";
+  } | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const onUploaded = useCallback(
     (slot: UploadSlot, storageId: string) => {
@@ -167,6 +199,41 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
     return urls;
   }, [initial]);
   const uploads = usePhotoUploads({ savedPreviews, onUploaded });
+  const { settle } = uploads;
+
+  // Closing mid-upload: save the photo once it is in (the draft hook already
+  // saves other changes on close). Runs on unmount only, with the latest
+  // callbacks.
+  const onClose = useRef({ settle, flush });
+  useEffect(() => {
+    onClose.current = { settle, flush };
+  });
+  useEffect(() => {
+    const latest = onClose;
+    return () => {
+      const { settle: settleAll, flush: save } = latest.current;
+      void settleAll()
+        .then(() => save())
+        .catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (focusTo === null) return;
+    if (focusTo.target === "invalid") {
+      const invalid = top.current?.querySelector<HTMLElement>(
+        '[aria-invalid="true"], [data-invalid="true"]'
+      );
+      const field = invalid?.matches("input, select, textarea")
+        ? invalid
+        : invalid?.querySelector<HTMLElement>("input, select, textarea");
+      if (field) {
+        field.focus();
+        return;
+      }
+    }
+    heading.current?.focus();
+  }, [focusTo]);
 
   const progress = photoProgress(form, settings);
   const machine = machineErrors(form, now);
@@ -194,12 +261,14 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
   const goTo = (next: SellStep) => {
     setStepState(next);
     top.current?.scrollIntoView({ block: "start" });
+    setFocusTo({ target: "heading" });
   };
 
   const next = () => {
     if (!complete[step]) {
       setChecked((c) => ({ ...c, [step]: true }));
       top.current?.scrollIntoView({ block: "start" });
+      setFocusTo({ target: "invalid" });
       return;
     }
     flush().catch(() => undefined);
@@ -207,25 +276,34 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
   };
 
   const saveAndExit = async () => {
+    if (leaving) return;
+    setLeaving(true);
     try {
+      // Never say "saved" while a photo is still on its way.
+      await settle();
       const id = await flush();
       if (id) showToast("Draft saved. Find it in My listings.");
       void navigate("/dashboard/listings");
     } catch (error) {
+      setLeaving(false);
       showToast(getErrorMessage(error, "Couldn't save your draft."), "error");
     }
   };
 
   const send = async () => {
+    if (uploads.pendingCount > 0) return;
     const open = ([1, 2, 3] as const).find((n) => !complete[n]);
     if (open) {
       setChecked((c) => ({ ...c, [open]: true }));
-      goTo(open);
+      setStepState(open);
+      top.current?.scrollIntoView({ block: "start" });
+      setFocusTo({ target: "invalid" });
       return;
     }
     setSending(true);
     setServerError(null);
     try {
+      await settle();
       const id = await flush();
       if (id === null) throw new Error("The draft wasn't saved.");
       await submit({ lotId: id as Id<"lots"> });
@@ -274,8 +352,12 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
           label={SELL_STEPS[step - 1]}
           className="mt-1 mb-2"
         />
-        <SaveLine draft={draft} />
-        <h1 className="mt-1.5 mb-1.5 font-display text-[26px] leading-tight font-semibold lg:text-[32px]">
+        <SaveLine draft={draft} uploading={uploads.pendingCount} />
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-1.5 mb-1.5 font-display text-[26px] leading-tight font-semibold outline-none lg:text-[32px]"
+        >
           {HEADINGS[step]}
         </h1>
         {isResend && initial.rejectionReason ? (
@@ -335,6 +417,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
             }}
             sending={sending}
             sendLabel={isResend ? "Send again" : "Send for approval"}
+            uploading={uploads.pendingCount > 0}
           />
         ) : (
           <Button
@@ -366,17 +449,20 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
           <button
             type="button"
             className={TEXT_LINK}
+            disabled={leaving}
             onClick={() => {
               void saveAndExit();
             }}
           >
-            {draft.saveState === "saving" ? (
+            {draft.saveState === "saving" || leaving ? (
               <Loader2
                 aria-hidden="true"
                 className="mr-1 size-4 animate-spin"
               />
             ) : null}
-            Save and exit
+            {leaving && uploads.pendingCount > 0
+              ? "Finishing uploads…"
+              : "Save and exit"}
           </button>
         </p>
       </div>
@@ -387,7 +473,6 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
           photoLine={`${String(progress.have)} of ${String(progress.total)} photos`}
           readiness={readiness ?? undefined}
           address={form.address}
-          accountHref={sellerDetailsPath(callbackUrl)}
         />
       </aside>
     </div>

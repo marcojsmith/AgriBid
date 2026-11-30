@@ -222,7 +222,12 @@ describe("SellWizard, photos", () => {
         coldStartVideo: "vid" as SellDraft["coldStartVideo"],
         photos: [
           ...makeSellDraft().photos,
-          { ref: "photo_serial", url: null, angle: "serial_plate" },
+          {
+            ref: "photo_serial",
+            url: null,
+            angle: "serial_plate",
+            uploaded: true,
+          },
         ],
       }),
       "/sell?edit=lot_t6070&step=1"
@@ -251,7 +256,9 @@ describe("SellWizard, photos", () => {
   it("keeps photos of older drafts that have no shot, and can remove them", () => {
     renderWizard(
       makeSellDraft({
-        photos: [{ ref: "legacy", url: "https://old", angle: null }],
+        photos: [
+          { ref: "legacy", url: "https://old", angle: null, uploaded: true },
+        ],
       }),
       "/sell?step=1"
     );
@@ -461,12 +468,14 @@ describe("SellWizard, check and send", () => {
   it("summarises the listing and the seller, with Edit links", () => {
     renderWizard(makeSellDraft(), "/sell?step=4");
     expect(screen.getByText("New Holland T6070")).toBeInTheDocument();
-    expect(
-      screen.getByText("2016 · 4 850 hrs · 4WD · 104 kW")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("machine-line")).toHaveTextContent(
+      "2016 · 4 850 hrs · 4WD · 104 kW"
+    );
     expect(screen.getByText("8 added")).toBeInTheDocument();
     expect(
-      screen.getByText("Engine, hydraulics, tyres. Seller says.")
+      screen.getByText(
+        "Engine runs well · Hydraulics work · Tyres over half left · Note: Cab aircon needs a regas. New front tyres in 2025."
+      )
     ).toBeInTheDocument();
     expect(screen.getByText("R 450 000 · only you see it")).toBeInTheDocument();
     expect(
@@ -480,7 +489,7 @@ describe("SellWizard, check and send", () => {
       screen.getByText(/We check it within 2 business days/)
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: /Change in Account/ })[0]
+      screen.getByRole("link", { name: /Change in Account/ })
     ).toHaveAttribute(
       "href",
       "/account/seller?callbackUrl=%2Fsell%3Fedit%3Dlot_t6070%26step%3D4"
@@ -676,5 +685,251 @@ describe("SellWizard, desktop side card", () => {
     expect(
       within(card).getByText(/Seller details not set/)
     ).toBeInTheDocument();
+  });
+});
+
+describe("SellWizard, PR #453 round 2", () => {
+  it("P1-1. reads a pasted price as rands and never saves cents as digits", async () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=3");
+    const opening = screen.getByLabelText("Opening bid");
+    fireEvent.change(opening, { target: { value: "R 400 000.00" } });
+    expect(opening).toHaveValue("400 000.00");
+    fireEvent.change(opening, { target: { value: "R 400 000.50" } });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Service records available" })
+    );
+    await waitFor(
+      () => {
+        expect(mutationMock(saveDraft)).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+    // The unreadable amount is left out, so the lot keeps R 400 000.
+    expect(mutationMock(saveDraft).mock.lastCall?.[0]).not.toHaveProperty(
+      "startingPrice"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next: Review" }));
+    expect(
+      screen.getByText("Enter whole rands, without cents.")
+    ).toBeInTheDocument();
+    fireEvent.change(opening, { target: { value: "400 000.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next: Review" }));
+    expect(screen.getByText("R 400 000")).toBeInTheDocument();
+  });
+
+  it("P1-2. resumes 'Set a reserve' with an empty amount, not No reserve", () => {
+    renderWizard(
+      makeSellDraft({ reservePrice: 0, reserveChoice: "set" }),
+      "/sell?edit=lot_t6070&step=3"
+    );
+    expect(
+      screen.getByRole("radio", { name: "Set a reserve" })
+    ).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByLabelText("Reserve price")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Next: Review" }));
+    expect(
+      screen.getByText("Enter the reserve, or choose No reserve.")
+    ).toBeInTheDocument();
+  });
+
+  it("P2-4. Save and exit waits for a photo still uploading, then saves it", async () => {
+    let finish: (id: string) => void = () => undefined;
+    m.upload.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=1");
+    fireEvent.change(screen.getByLabelText("Replace Front photo"), {
+      target: { files: [new File(["x"], "f.jpg", { type: "image/jpeg" })] },
+    });
+    expect(await screen.findByText("Uploading 1 photo…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save and exit" }));
+    expect(
+      await screen.findByRole("button", { name: "Finishing uploads…" })
+    ).toBeDisabled();
+    expect(screen.queryByText(/^at \/dashboard/)).toBeNull();
+    expect(m.toast).not.toHaveBeenCalled();
+
+    finish("s_new_front");
+    expect(
+      await screen.findByText(/^at \/dashboard\/listings/)
+    ).toBeInTheDocument();
+    expect(mutationMock(saveDraft).mock.lastCall?.[0]).toMatchObject({
+      imageAngles: { s_new_front: "front" },
+    });
+    expect(m.toast).toHaveBeenCalledWith(
+      "Draft saved. Find it in My listings."
+    );
+  });
+
+  it("P2-4. keeps an upload going across steps and holds Send until it is in", async () => {
+    let finish: (id: string) => void = () => undefined;
+    m.upload.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    mutationMock(submit).mockResolvedValue({ success: true });
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=1");
+    fireEvent.change(screen.getByLabelText("Replace Front photo"), {
+      target: { files: [new File(["x"], "f.jpg", { type: "image/jpeg" })] },
+    });
+    await screen.findByText("Uploading 1 photo…");
+    fireEvent.click(screen.getByRole("button", { name: "Next: The machine" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Next: Condition and price" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next: Review" }));
+    expect(
+      screen.getByRole("button", { name: "Send for approval" })
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Wait for the photos to finish uploading.")
+    ).toBeInTheDocument();
+
+    finish("s_new_front");
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Send for approval" })
+      ).toBeEnabled();
+    });
+    await waitFor(
+      () => {
+        expect(mutationMock(saveDraft).mock.lastCall?.[0]).toMatchObject({
+          imageAngles: { s_new_front: "front" },
+        });
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it("P2-4. saves a photo that finishes after the seller has left", async () => {
+    let finish: (id: string) => void = () => undefined;
+    m.upload.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=1");
+    fireEvent.change(screen.getByLabelText("Replace Front photo"), {
+      target: { files: [new File(["x"], "f.jpg", { type: "image/jpeg" })] },
+    });
+    await screen.findByText("Uploading 1 photo…");
+    fireEvent.click(screen.getByRole("link", { name: "My listings" }));
+    expect(
+      await screen.findByText(/^at \/dashboard\/listings/)
+    ).toBeInTheDocument();
+
+    finish("s_late_front");
+    await waitFor(() => {
+      expect(mutationMock(saveDraft).mock.lastCall?.[0]).toMatchObject({
+        imageAngles: { s_late_front: "front" },
+      });
+    });
+  });
+
+  it("P2-6. clears the old address once the seller starts a new one", async () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=2");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change where it stands" })
+    );
+    fireEvent.click(screen.getByLabelText("A new address"));
+    fireEvent.change(screen.getByLabelText("Street or farm"), {
+      target: { value: "Plot 9" },
+    });
+    await waitFor(
+      () => {
+        expect(mutationMock(saveDraft).mock.lastCall?.[0]).toMatchObject({
+          collectionAddress: null,
+        });
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it("P2-7. marks a URL-only photo 'Upload again' and doesn't count it", () => {
+    const draft = makeSellDraft();
+    renderWizard(
+      {
+        ...draft,
+        photos: draft.photos.map((p) =>
+          p.angle === "front"
+            ? { ...p, url: "https://old/front.jpg", uploaded: false }
+            : p
+        ),
+      },
+      "/sell?edit=lot_t6070&step=1"
+    );
+    expect(document.getElementById("photo-count")).toHaveTextContent(
+      "7 of 8 photos · add 1 more to continue"
+    );
+    expect(screen.getByText("Upload again")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Next: The machine" })
+    ).toBeDisabled();
+  });
+
+  it("P3. moves focus to the heading on every step change, Edit included", () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=1");
+    fireEvent.click(screen.getByRole("button", { name: "Next: The machine" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "The machine" })
+    ).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Photos" })
+    ).toHaveFocus();
+  });
+
+  it("P3. Review's Edit focuses the step heading", () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=4");
+    fireEvent.click(screen.getByRole("button", { name: "Edit reserve" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Condition and price" })
+    ).toHaveFocus();
+  });
+
+  it("P3. focuses the first invalid field when a step can't go on", () => {
+    renderWizard(
+      makeSellDraft({ make: "", year: 2036 }),
+      "/sell?edit=lot_t6070&step=2"
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Next: Condition and price" })
+    );
+    expect(screen.getByLabelText("Make")).toHaveFocus();
+  });
+
+  it("P3. Send with an unfinished step focuses its first invalid field", () => {
+    renderWizard(makeSellDraft({ startingPrice: 0 }), "/sell?step=4");
+    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    expect(screen.getByLabelText("Opening bid")).toHaveFocus();
+  });
+
+  it("P3. keeps the Account link by seller type and VAT only", () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=4");
+    const card = screen.getByRole("complementary", { name: "Your listing" });
+    expect(
+      within(card).queryByRole("link", { name: /Change in Account/ })
+    ).toBeNull();
+    const links = screen.getAllByRole("link", { name: /Change in Account/ });
+    expect(links).toHaveLength(1);
+    // It sits before the collection address row, after VAT.
+    const address = screen.getByText("14 Kerk Street, Malmesbury 7300");
+    expect(
+      links[0].compareDocumentPosition(address) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("P3. never splits a spec value over two lines", () => {
+    renderWizard(makeSellDraft(), "/sell?edit=lot_t6070&step=4");
+    for (const part of ["2016", "4 850 hrs", "4WD", "104 kW"]) {
+      expect(screen.getByText(part)).toHaveClass("whitespace-nowrap");
+    }
   });
 });
