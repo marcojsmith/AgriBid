@@ -38,7 +38,7 @@ vi.mock("./pages/Login", () => mockPage("login"));
 vi.mock("./pages/SignUp", () => mockPage("sign-up"));
 vi.mock("./pages/admin/AdminDashboard", () => mockPage("admin-dashboard"));
 vi.mock("./pages/admin/AdminModeration", () => mockPage("admin-moderation"));
-vi.mock("./pages/admin/AdminLots", () => mockPage("admin-lots"));
+vi.mock("./pages/admin/AdminLotReview", () => mockPage("admin-lots"));
 vi.mock("./pages/admin/AdminAuctions", () => mockPage("admin-auctions"));
 vi.mock("./pages/admin/AdminUsers", () => mockPage("admin-users"));
 vi.mock("./pages/admin/AdminFinance", () => mockPage("admin-finance"));
@@ -179,7 +179,7 @@ describe("App Routing", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders AdminLots for /admin/lots", async () => {
+  it("renders the lot review queue for /admin/lots", async () => {
     renderApp("/admin/lots");
     expect(await screen.findByTestId("admin-lots-page")).toBeInTheDocument();
   });

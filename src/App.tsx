@@ -20,7 +20,7 @@ const AuctionDetail = lazy(() => import("./pages/AuctionDetail"));
 const Sell = lazy(() => import("./pages/Sell"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminModeration = lazy(() => import("./pages/admin/AdminModeration"));
-const AdminLots = lazy(() => import("./pages/admin/AdminLots"));
+const AdminLotReview = lazy(() => import("./pages/admin/AdminLotReview"));
 const AdminAuctions = lazy(() => import("./pages/admin/AdminAuctions"));
 const AdminAuctionDetail = lazy(
   () => import("./pages/admin/AdminAuctionDetail")
@@ -259,12 +259,14 @@ function App() {
                 </RoleProtectedRoute>
               )}
             />
+            <Route element={<AdminRoute pageOwnsLayout />}>
+              <Route path="/admin/lots" element={<AdminLotReview />} />
+            </Route>
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/admin/moderation" element={<AdminModeration />} />
               <Route path="/admin/marketplace" element={<AdminMarketplace />} />
-              <Route path="/admin/lots" element={<AdminLots />} />
               <Route path="/admin/auctions" element={<AdminAuctions />} />
               <Route
                 path="/admin/auctions/:id"

@@ -17,6 +17,7 @@ import type * as admin_kyc from "../admin/kyc.js";
 import type * as admin_legal from "../admin/legal.js";
 import type * as admin_lotAddress from "../admin/lotAddress.js";
 import type * as admin_lotPayments from "../admin/lotPayments.js";
+import type * as admin_lots from "../admin/lots.js";
 import type * as admin_mutations from "../admin/mutations.js";
 import type * as admin_platformSettings from "../admin/platformSettings.js";
 import type * as admin_queries from "../admin/queries.js";
@@ -151,6 +152,7 @@ declare const fullApi: ApiFromModules<{
   "admin/legal": typeof admin_legal;
   "admin/lotAddress": typeof admin_lotAddress;
   "admin/lotPayments": typeof admin_lotPayments;
+  "admin/lots": typeof admin_lots;
   "admin/mutations": typeof admin_mutations;
   "admin/platformSettings": typeof admin_platformSettings;
   "admin/queries": typeof admin_queries;

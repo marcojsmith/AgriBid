@@ -56,7 +56,7 @@ const { updateCounter } = vi.hoisted(() => ({
   updateCounter: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../../admin_utils", () => ({ updateCounter }));
+vi.mock("../../admin_utils", () => ({ updateCounter, logAudit: vi.fn() }));
 
 interface MockDb {
   get: ReturnType<typeof vi.fn>;
@@ -146,9 +146,10 @@ describe("Lot lifecycle mutations", () => {
 
   describe("approveLotHandler", () => {
     it("approves a pending_review lot", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue({
         ...validLot,
         status: "pending_review",
@@ -158,12 +159,16 @@ describe("Lot lifecycle mutations", () => {
         mockCtx as unknown as MutationCtx,
         {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         }
       );
 
       expect(result.success).toBe(true);
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         status: "approved",
+        reviewedBy: "admin",
+        reviewedAt: expect.any(Number) as unknown,
+        reviewDecision: "approved",
         hiddenByFlags: false,
       });
       expect(updateCounter).toHaveBeenCalledWith(
@@ -176,22 +181,25 @@ describe("Lot lifecycle mutations", () => {
     });
 
     it("throws when the lot is missing", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue(null);
 
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Lot not found");
     });
 
     it("rejects approving a lot not in pending_review", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue({
         ...validLot,
         status: "approved",
@@ -200,6 +208,7 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Only lots in pending_review can be approved");
     });
@@ -212,6 +221,7 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Admin privileges required");
     });
@@ -219,9 +229,10 @@ describe("Lot lifecycle mutations", () => {
 
   describe("rejectLotHandler", () => {
     it("rejects a pending_review lot", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue({
         ...validLot,
         status: "pending_review",
@@ -229,13 +240,19 @@ describe("Lot lifecycle mutations", () => {
 
       const result = await rejectLotHandler(mockCtx as unknown as MutationCtx, {
         lotId: "l1" as Id<"lots">,
+        submittedAt: null,
+        reason: "Retake the photo.",
       });
 
       expect(result.success).toBe(true);
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         status: "rejected",
+        reviewedBy: "admin",
+        reviewedAt: expect.any(Number) as unknown,
+        reviewDecision: "returned",
+        flaggedPhotoAngles: [],
         hiddenByFlags: false,
-        rejectionReason: undefined,
+        rejectionReason: "Retake the photo.",
         rejectedAt: expect.any(Number) as unknown,
       });
       expect(mockCtx.db.insert).toHaveBeenCalledWith(
@@ -254,9 +271,10 @@ describe("Lot lifecycle mutations", () => {
     });
 
     it("rejects rejecting a lot not in pending_review", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue({
         ...validLot,
         status: "draft",
@@ -265,19 +283,24 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         rejectLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
+          reason: "Retake the photo.",
         })
       ).rejects.toThrow("Only lots in pending_review can be rejected");
     });
 
     it("throws when the lot is missing", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue(
-        {} as unknown as Awaited<ReturnType<typeof auth.requireAdmin>>
-      );
+      vi.mocked(auth.requireAdmin).mockResolvedValue({
+        userId: "admin",
+        _id: "admin",
+      });
       mockCtx.db.get.mockResolvedValue(null);
 
       await expect(
         rejectLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
+          reason: "Retake the photo.",
         })
       ).rejects.toThrow("Lot not found");
     });

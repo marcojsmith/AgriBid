@@ -245,7 +245,16 @@ S2 done as (branch `feature/sell-ui`, 0.50.0):
 3. Sale terms: **platform-wide copy** in code for now, linked to the auction rules.
 4. Missing data: **show watcher count**; make seller response time, province and footer company details **admin-configurable** (WP3b/3c). Interpretation: province is a lot field (seller sets it, admin can edit); response time is set by admin per seller.
 
+## Admin lot review (A1)
+
+- Implemented on `feature/admin-lot-review` (0.52.0). The review queue, detail, return and approval match the round-1 layout with the existing admin sidebar. Moderation opens the same detail. Inventory remains available through All lots and existing lot deep links.
+- Convex deploy adds two indexes and the admin review APIs. Roll out with the frontend because decisions now require the displayed submission token. No backfill. A legacy submission without a timestamp appears after dated submissions and uses an explicit null token.
+
+- PR #457 round 2 groups lots hidden by reports by hide time, records audit entries and reviewer metadata, includes a read-only Approved view, and saves rejected photo angles. One-off holidays are tracked in [#458](https://github.com/marcojsmith/AgriBid/issues/458).
+
 ## Deviations
+
+- A1: Grouped navigation and the Moderation split stay with the dashboard change. The private address is collapsed until staff request the audited read. Photo flags are captured as labels in the seller-visible return reason. Draft sale numbering uses the existing assignment counter pending A2's draft ordering and publish gate. The recurrent holiday calendar is available for buyer payments to adopt separately.
 
 <!-- record any change from spec.md here -->
 

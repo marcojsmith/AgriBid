@@ -1,6 +1,9 @@
 import { v, ConvexError } from "convex/values";
 
+import { logAudit } from "../../admin_utils";
+import { photoAngleValidator, type PhotoAngle } from "../../lib/lotSpecs";
 import { mutation } from "../../_generated/server";
+import { assignLotToAuctionHandler } from "../../auctions/mutations/assignment";
 import { getAuthenticatedUserId, requireAdmin } from "../../lib/auth";
 import { decryptPII } from "../../lib/encryption";
 import {
@@ -120,9 +123,13 @@ export async function sendLotForApproval(
     province: address.province,
     ...(snapshot !== undefined && { collectionAddress: snapshot }),
     rejectionReason: undefined,
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+    reviewDecision: undefined,
+    flaggedPhotoAngles: undefined,
     rejectedAt: undefined,
     updatedAt: now,
-    submittedAt: now,
+    submittedAt: Math.max(now, (lot.submittedAt ?? 0) + 1),
   });
   await adjustLotStatusCounters(ctx, lot.status, "pending_review");
 
@@ -222,17 +229,16 @@ export const withdrawLot = mutation({
 
 /**
  * Refuses an admin decision on a lot that changed after the admin opened it.
- * The check runs only when the admin screen passes the `submittedAt` it
- * showed (optional, so older admin screens keep working).
+ * A null review token represents an older lot with no submission timestamp.
  * @param lot - The lot as stored.
  * @param shownSubmittedAt - The `submittedAt` the admin's screen showed.
  * @throws ConvexError when the lot was sent again since.
  */
 function assertUnchangedSinceShown(
   lot: Doc<"lots">,
-  shownSubmittedAt: number | undefined
+  shownSubmittedAt: number | null
 ): void {
-  if (shownSubmittedAt !== undefined && lot.submittedAt !== shownSubmittedAt) {
+  if ((lot.submittedAt ?? null) !== shownSubmittedAt) {
     throw new ConvexError(
       "This lot changed since you opened it. Reload and review it again."
     );
@@ -242,20 +248,25 @@ function assertUnchangedSinceShown(
 /**
  * Admin approves a lot under review.
  * Transitions `pending_review -> approved` and clears any flag hiding. The lot
- * has no independent time window; the window comes from the auction it is
- * later assigned to.
+ * has no independent time window. An optional assignment to a draft sale
+ * shares the approval transaction.
  *
  * @param ctx - Mutation context.
  * @param args - Arguments including the lot id.
  * @param args.lotId - The lot being approved.
  * @param args.submittedAt - The lot's `submittedAt` as the admin saw it.
+ * @param args.draftAuctionId - Optional draft sale to assign in the same transaction.
  * @returns `{ success: true }` once approved.
  */
 export const approveLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; submittedAt?: number }
+  args: {
+    lotId: Id<"lots">;
+    submittedAt: number | null;
+    draftAuctionId?: Id<"auctions">;
+  }
 ): Promise<{ success: boolean }> => {
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
 
   const lot = await ctx.db.get("lots", args.lotId);
   if (!lot) {
@@ -269,10 +280,28 @@ export const approveLotHandler = async (
 
   await ctx.db.patch("lots", args.lotId, {
     status: "approved",
+    reviewedBy: admin.userId ?? admin._id,
+    reviewedAt: Date.now(),
+    reviewDecision: "approved",
     hiddenByFlags: false,
     hiddenByFlagsAt: undefined,
   });
   await adjustLotStatusCounters(ctx, "pending_review", "approved");
+
+  if (args.draftAuctionId !== undefined) {
+    await assignLotToAuctionHandler(
+      ctx,
+      { lotId: args.lotId, auctionId: args.draftAuctionId },
+      true
+    );
+  }
+
+  await logAudit(ctx, {
+    action: "LOT_APPROVED",
+    targetType: "lot",
+    targetId: args.lotId,
+    details: JSON.stringify({ draftAuctionId: args.draftAuctionId }),
+  });
 
   return { success: true };
 };
@@ -281,14 +310,18 @@ export const approveLotHandler = async (
  * Approve a lot for assignment to an auction (admin only).
  */
 export const approveLot = mutation({
-  args: { lotId: v.id("lots"), submittedAt: v.optional(v.number()) },
+  args: {
+    lotId: v.id("lots"),
+    submittedAt: v.union(v.number(), v.null()),
+    draftAuctionId: v.optional(v.id("auctions")),
+  },
   returns: v.object({ success: v.boolean() }),
   handler: approveLotHandler,
 });
 
 /**
  * Admin rejects a lot under review ("Not approved").
- * Transitions `pending_review -> rejected`, stores the optional reason (shown
+ * Transitions `pending_review -> rejected`, stores the reason (shown
  * to the seller only) and sends the seller an in-app notice. Legacy
  * `startTime`/`endTime` fields are left untouched; lots no longer own a time
  * window.
@@ -298,13 +331,19 @@ export const approveLot = mutation({
  * @param args.lotId - The lot being rejected.
  * @param args.reason - Why it was not approved (trimmed, at most 500 characters).
  * @param args.submittedAt - The lot's `submittedAt` as the admin saw it.
+ * @param args.flaggedPhotoAngles - Angles selected for the seller to replace.
  * @returns `{ success: true }` once rejected.
  */
 export const rejectLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; reason?: string; submittedAt?: number }
+  args: {
+    lotId: Id<"lots">;
+    reason: string;
+    submittedAt: number | null;
+    flaggedPhotoAngles?: PhotoAngle[];
+  }
 ): Promise<{ success: boolean }> => {
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
 
   const lot = await ctx.db.get("lots", args.lotId);
   if (!lot) {
@@ -316,30 +355,47 @@ export const rejectLotHandler = async (
   }
   assertUnchangedSinceShown(lot, args.submittedAt);
 
-  const reason = args.reason?.trim() ?? "";
+  const reason = args.reason.trim();
+  if (reason === "") {
+    throw new ConvexError("Enter a reason for the seller.");
+  }
   if (reason.length > MAX_REJECTION_REASON_LENGTH) {
     throw new ConvexError(
       `The reason can be at most ${String(MAX_REJECTION_REASON_LENGTH)} characters.`
     );
   }
 
+  const flaggedPhotoAngles = [...new Set(args.flaggedPhotoAngles)];
+  const lotPhotoAngles = new Set(Object.values(lot.imageAngles ?? {}));
+  if (flaggedPhotoAngles.some((angle) => !lotPhotoAngles.has(angle))) {
+    throw new ConvexError("A flagged photo angle is no longer on this lot.");
+  }
+
+  const reviewedAt = Date.now();
   await ctx.db.patch("lots", args.lotId, {
     status: "rejected",
+    reviewedBy: admin.userId ?? admin._id,
+    reviewedAt,
+    reviewDecision: "returned",
+    flaggedPhotoAngles,
     hiddenByFlags: false,
     hiddenByFlagsAt: undefined,
-    rejectionReason: reason === "" ? undefined : reason,
-    rejectedAt: Date.now(),
+    rejectionReason: reason,
+    rejectedAt: reviewedAt,
   });
   await adjustLotStatusCounters(ctx, "pending_review", "rejected");
+  await logAudit(ctx, {
+    action: "LOT_RETURNED",
+    targetType: "lot",
+    targetId: args.lotId,
+    details: JSON.stringify({ reason, flaggedPhotoAngles }),
+  });
 
   await notifyUser(ctx, {
     recipientId: lot.sellerId,
     type: "warning",
     title: "Listing not approved",
-    message:
-      reason === ""
-        ? `${lot.title} was not approved. Edit it and send it again.`
-        : `${lot.title} was not approved: ${reason}`,
+    message: `${lot.title} was not approved: ${reason}`,
     link: "/dashboard/listings",
   });
 
@@ -347,13 +403,14 @@ export const rejectLotHandler = async (
 };
 
 /**
- * Reject a lot during review (admin only), with an optional reason.
+ * Return a lot during review (admin only), with a required reason.
  */
 export const rejectLot = mutation({
   args: {
     lotId: v.id("lots"),
-    reason: v.optional(v.string()),
-    submittedAt: v.optional(v.number()),
+    reason: v.string(),
+    flaggedPhotoAngles: v.optional(v.array(photoAngleValidator)),
+    submittedAt: v.union(v.number(), v.null()),
   },
   returns: v.object({ success: v.boolean() }),
   handler: rejectLotHandler,

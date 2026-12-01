@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { addBusinessDays } from "./businessDays";
+import {
+  addBusinessDays,
+  closeOfBusinessDay,
+  countSouthAfricanBusinessDays,
+} from "./businessDays";
 
 /**
  * SAST (UTC+2) wall-clock time as epoch ms.
@@ -63,5 +67,55 @@ describe("addBusinessDays", () => {
 
   it("five business days is one calendar week", () => {
     expect(addBusinessDays(sast(2026, 11, 24), 5)).toBe(sast(2026, 12, 1));
+  });
+});
+
+describe("South African review calendar", () => {
+  it("skips Good Friday and Family Day, with the deadline at SAST midnight minus one millisecond", () => {
+    expect(closeOfBusinessDay(sast(2026, 4, 2), 2)).toBe(
+      sast(2026, 4, 9, 0) - 1
+    );
+  });
+
+  it("observes a Sunday holiday on Monday and starts counting the next business day", () => {
+    expect(closeOfBusinessDay(sast(2026, 8, 9), 1)).toBe(
+      sast(2026, 8, 12, 0) - 1
+    );
+    expect(
+      countSouthAfricanBusinessDays(sast(2026, 8, 7), sast(2026, 8, 11))
+    ).toBe(1);
+  });
+
+  it("does not substitute Saturday holidays or move a Sunday observance beyond Monday", () => {
+    expect(closeOfBusinessDay(sast(2026, 3, 20), 1)).toBe(
+      sast(2026, 3, 24, 0) - 1
+    );
+    expect(closeOfBusinessDay(sast(2033, 12, 23), 1)).toBe(
+      sast(2033, 12, 28, 0) - 1
+    );
+  });
+
+  it("counts the local calendar date at midnight and excludes submission day", () => {
+    expect(
+      countSouthAfricanBusinessDays(
+        sast(2026, 11, 30),
+        sast(2026, 12, 1, 0) - 1
+      )
+    ).toBe(0);
+    expect(
+      countSouthAfricanBusinessDays(sast(2026, 11, 30), sast(2026, 12, 1, 0))
+    ).toBe(1);
+    expect(
+      countSouthAfricanBusinessDays(sast(2026, 12, 1), sast(2026, 11, 30))
+    ).toBe(0);
+  });
+
+  it("crosses years and skips New Year's Day", () => {
+    expect(closeOfBusinessDay(sast(2026, 12, 31), 1)).toBe(
+      sast(2027, 1, 5, 0) - 1
+    );
+    expect(
+      countSouthAfricanBusinessDays(sast(2026, 12, 24), sast(2027, 1, 4))
+    ).toBe(5);
   });
 });

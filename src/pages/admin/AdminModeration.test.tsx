@@ -9,7 +9,6 @@ import {
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 
 import AdminModeration from "./AdminModeration";
@@ -65,14 +64,6 @@ vi.mock("convex/_generated/api", () => ({
       mutations: {
         publish: {
           dismissFlag: "auctions/mutations/publish:dismissFlag",
-        },
-      },
-    },
-    lots: {
-      mutations: {
-        lifecycle: {
-          approveLot: "lots/mutations/lifecycle:approveLot",
-          rejectLot: "lots/mutations/lifecycle:rejectLot",
         },
       },
     },
@@ -152,8 +143,6 @@ const mockPendingProfileFlags = [
 ];
 
 describe("AdminModeration Page", () => {
-  const mockApproveMutation = vi.fn();
-  const mockRejectMutation = vi.fn();
   const mockDismissFlagMutation = vi.fn();
   const mockReviewProfileFlagMutation = vi.fn();
 
@@ -174,10 +163,6 @@ describe("AdminModeration Page", () => {
     });
 
     (useMutation as Mock).mockImplementation((apiPath) => {
-      if (apiPath === "lots/mutations/lifecycle:approveLot")
-        return mockApproveMutation;
-      if (apiPath === "lots/mutations/lifecycle:rejectLot")
-        return mockRejectMutation;
       if (apiPath === "auctions/mutations/publish:dismissFlag")
         return mockDismissFlagMutation;
       if (apiPath === "profileFlags:reviewProfileFlag")
@@ -274,114 +259,6 @@ describe("AdminModeration Page", () => {
     expect(within(pendingHeader).getByText("2+")).toBeVisible();
   });
 
-  it("handles auction approval successfully", async () => {
-    mockApproveMutation.mockResolvedValue({});
-    renderPage();
-
-    const approveButton = screen.getAllByRole("button", {
-      name: /approve/i,
-    })[0];
-    fireEvent.click(approveButton);
-
-    // The row's submittedAt goes along, so a lot changed since is refused.
-    expect(mockApproveMutation).toHaveBeenCalledWith({
-      lotId: "a1",
-      submittedAt: 1_764_000_000_000,
-    });
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Lot approved");
-    });
-  });
-
-  it("handles auction approval failure", async () => {
-    mockApproveMutation.mockRejectedValue(new Error("Approval failed"));
-    renderPage();
-
-    const approveButton = screen.getAllByRole("button", {
-      name: /approve/i,
-    })[0];
-    fireEvent.click(approveButton);
-
-    expect(mockApproveMutation).toHaveBeenCalled();
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Failed to approve lot");
-    });
-  });
-
-  it("shows the server's reason when approval is refused", async () => {
-    mockApproveMutation.mockRejectedValue(
-      new ConvexError(
-        "This lot changed since you opened it. Reload and review it again."
-      )
-    );
-    renderPage();
-    fireEvent.click(screen.getAllByRole("button", { name: /approve/i })[0]);
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        "This lot changed since you opened it. Reload and review it again."
-      );
-    });
-  });
-
-  it("handles auction rejection successfully", async () => {
-    mockRejectMutation.mockResolvedValue({});
-    renderPage();
-
-    const rejectButton = screen.getAllByRole("button", { name: /reject/i })[0];
-    fireEvent.click(rejectButton);
-
-    // A reason is required before the lot can be marked not approved.
-    const confirm = screen.getByRole("button", { name: "Not approved" });
-    expect(confirm).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Reason"), {
-      target: { value: "  The hour meter photo is unreadable.  " },
-    });
-    fireEvent.click(confirm);
-
-    expect(mockRejectMutation).toHaveBeenCalledWith({
-      lotId: "a1",
-      reason: "The hour meter photo is unreadable.",
-      submittedAt: 1_764_000_000_000,
-    });
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Lot not approved. The seller can see why."
-      );
-    });
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("button", { name: "Not approved" })
-      ).not.toBeInTheDocument();
-    });
-  });
-
-  it("handles auction rejection failure", async () => {
-    mockRejectMutation.mockRejectedValue(new Error("Rejection failed"));
-    renderPage();
-
-    const rejectButton = screen.getAllByRole("button", { name: /reject/i })[0];
-    fireEvent.click(rejectButton);
-    fireEvent.change(screen.getByLabelText("Reason"), {
-      target: { value: "Blurry photos" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Not approved" }));
-
-    expect(mockRejectMutation).toHaveBeenCalled();
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Failed to reject lot");
-    });
-  });
-
-  it("closes the not-approved dialog on cancel without rejecting", async () => {
-    renderPage();
-    fireEvent.click(screen.getAllByRole("button", { name: /reject/i })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => {
-      expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
-    });
-    expect(mockRejectMutation).not.toHaveBeenCalled();
-  });
-
   it("handles flag dismissal successfully (with restoration)", async () => {
     mockDismissFlagMutation.mockResolvedValue({ auctionRestored: true });
     renderPage();
@@ -457,7 +334,7 @@ describe("AdminModeration Page", () => {
     });
   });
 
-  it("navigates to auction detail when 'View' or 'Details' is clicked", () => {
+  it("opens reported lots and sends pending lots to the review flow", () => {
     renderPage();
 
     // From flagged auction
@@ -467,12 +344,12 @@ describe("AdminModeration Page", () => {
     fireEvent.click(viewFlaggedButton);
     expect(mockNavigate).toHaveBeenCalledWith("/auction/a2");
 
-    // From pending auction (ModerationCard has 'Details' button)
+    // Pending submissions use the Lots review flow.
     const viewDetailsButton = screen.getAllByRole("button", {
-      name: /details/i,
+      name: /^review$/i,
     })[0];
     fireEvent.click(viewDetailsButton);
-    expect(mockNavigate).toHaveBeenCalledWith("/auction/a1");
+    expect(mockNavigate).toHaveBeenCalledWith("/admin/lots?review=a1");
   });
 
   it("closes dismiss dialog on cancel", async () => {

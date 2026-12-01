@@ -306,6 +306,7 @@ const SellDraftValidator = v.object({
   photoCount: v.number(),
   /** Decrypted; owner only. Null when the lot has none yet. */
   collectionAddress: v.union(collectionAddressValidator, v.null()),
+  flaggedPhotoAngles: v.optional(v.array(photoAngleValidator)),
   rejectionReason: v.union(v.string(), v.null()),
   rejectedAt: v.union(v.number(), v.null()),
   /** "Draft saved <time>". */
@@ -409,6 +410,7 @@ async function toSellDraft(
     photos,
     photoCount: refs.length,
     collectionAddress: await decryptCollectionAddress(lot.collectionAddress),
+    flaggedPhotoAngles: lot.flaggedPhotoAngles,
     rejectionReason: lot.rejectionReason ?? null,
     rejectedAt: lot.rejectedAt ?? null,
     updatedAt: lastSavedAt(lot),

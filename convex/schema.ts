@@ -10,6 +10,7 @@ import {
 import {
   driveValidator,
   imageAnglesValidator,
+  photoAngleValidator,
   sellerTypeValidator,
 } from "./lib/lotSpecs";
 import {
@@ -194,6 +195,12 @@ export default defineSchema({
     // and when. Cleared when the seller sends the lot again.
     rejectionReason: v.optional(v.string()),
     rejectedAt: v.optional(v.number()),
+    reviewedBy: v.optional(v.string()),
+    reviewedAt: v.optional(v.number()),
+    reviewDecision: v.optional(
+      v.union(v.literal("approved"), v.literal("returned"))
+    ),
+    flaggedPhotoAngles: v.optional(v.array(photoAngleValidator)),
     // When the seller last sent the lot for approval. The admin's approve or
     // reject passes the value it showed, so a lot withdrawn and sent again
     // while the admin was reading cannot be approved unseen.
@@ -201,6 +208,14 @@ export default defineSchema({
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])
+    .index("by_status_and_submittedAt", ["status", "submittedAt"])
+    .index("by_status_and_rejectedAt", ["status", "rejectedAt"])
+    .index("by_status_and_hiddenByFlags_and_hiddenByFlagsAt", [
+      "status",
+      "hiddenByFlags",
+      "hiddenByFlagsAt",
+    ])
+    .index("by_reviewDecision_and_reviewedAt", ["reviewDecision", "reviewedAt"])
     .index("by_winner", ["winnerId"])
     .index("by_seller_status", ["sellerId", "status"])
     .index("by_category", ["categoryId"])

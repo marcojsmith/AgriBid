@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
-import { ConvexError } from "convex/values";
 import {
   Check,
   AlertTriangle,
@@ -15,7 +14,6 @@ import { useNavigate } from "react-router-dom";
 import type { Id } from "convex/_generated/dataModel";
 
 import { ModerationCard } from "@/components/admin/ModerationCard";
-import { getErrorMessage } from "@/lib/utils";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -69,28 +67,6 @@ interface PendingProfileFlag {
   createdAt: number;
 }
 
-/** A lot in the review queue, as far as approve and reject need it. */
-interface ReviewedLot {
-  _id: Id<"lots">;
-  title: string;
-  /** When the seller sent it; the server refuses if it changed since. */
-  submittedAt?: number;
-}
-
-/**
- * The server's own message for an expected refusal (e.g. "This lot changed
- * since you opened it"), else the generic fallback.
- * @param err - The caught error.
- * @param fallback - Message for unexpected errors.
- * @returns The message to show.
- */
-function serverMessage(err: unknown, fallback: string): string {
-  return err instanceof ConvexError ? getErrorMessage(err, fallback) : fallback;
-}
-
-/** Longest "not approved" reason the server accepts. */
-const MAX_REJECTION_REASON_LENGTH = 500;
-
 /**
  * Renders the admin moderation queue for pending auctions, flagged listings, and reported profiles.
  *
@@ -106,60 +82,18 @@ export default function AdminModeration() {
   >("reviewed");
   const [dismissReason, setDismissReason] = useState("");
   const [showDismissDialog, setShowDismissDialog] = useState(false);
-  const [rejecting, setRejecting] = useState<ReviewedLot | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-
   const pendingAuctionsResult = useQuery(api.auctions.getPendingLots);
   const pendingFlagsResult = useQuery(api.auctions.getAllPendingFlags);
   const allPendingProfileFlags = useQuery(
     api.profileFlags.getAllPendingProfileFlags
   );
 
-  const approveLotMutation = useMutation(
-    api.lots.mutations.lifecycle.approveLot
-  );
-  const rejectLotMutation = useMutation(api.lots.mutations.lifecycle.rejectLot);
   const dismissFlagMutation = useMutation(
     api.auctions.mutations.publish.dismissFlag
   );
   const reviewProfileFlagMutation = useMutation(
     api.profileFlags.reviewProfileFlag
   );
-
-  const handleApprove = async (lot: ReviewedLot) => {
-    try {
-      await approveLotMutation({
-        lotId: lot._id,
-        submittedAt: lot.submittedAt,
-      });
-      toast.success("Lot approved");
-    } catch (err) {
-      console.error(err);
-      toast.error(serverMessage(err, "Failed to approve lot"));
-    }
-  };
-
-  const closeRejectDialog = () => {
-    setRejecting(null);
-    setRejectReason("");
-  };
-
-  const handleReject = async () => {
-    const reason = rejectReason.trim();
-    if (!rejecting || reason.length === 0) return;
-    try {
-      await rejectLotMutation({
-        lotId: rejecting._id,
-        reason,
-        submittedAt: rejecting.submittedAt,
-      });
-      toast.success("Lot not approved. The seller can see why.");
-      closeRejectDialog();
-    } catch (err) {
-      console.error(err);
-      toast.error(serverMessage(err, "Failed to reject lot"));
-    }
-  };
 
   const handleDismissFlag = async () => {
     if (!selectedFlag) return;
@@ -410,11 +344,7 @@ export default function AdminModeration() {
               <ModerationCard
                 key={auction._id}
                 auction={auction}
-                onApprove={() => void handleApprove(auction)}
-                onReject={() => {
-                  setRejecting(auction);
-                }}
-                onView={() => navigate(`/auction/${auction._id}`)}
+                onReview={() => navigate(`/admin/lots?review=${auction._id}`)}
               />
             ))}
           </div>
@@ -436,57 +366,6 @@ export default function AdminModeration() {
             )}
         </div>
       </div>
-
-      {/* Not approved: the seller sees this reason */}
-      <AlertDialog
-        open={rejecting !== null}
-        onOpenChange={(open) => {
-          if (!open) closeRejectDialog();
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Not approved</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tell the seller what to fix. They see this reason and can send the
-              lot again.
-              {rejecting && (
-                <span className="block mt-2">
-                  Lot: <strong>{rejecting.title}</strong>
-                </span>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-2">
-            <label htmlFor="reject-reason" className="text-sm font-medium">
-              Reason
-            </label>
-            <Textarea
-              id="reject-reason"
-              required
-              maxLength={MAX_REJECTION_REASON_LENGTH}
-              placeholder="For example: the hour meter photo is unreadable."
-              value={rejectReason}
-              onChange={(e) => {
-                setRejectReason(e.target.value);
-              }}
-              rows={3}
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={closeRejectDialog}>
-              Cancel
-            </AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={rejectReason.trim().length === 0}
-              onClick={() => void handleReject()}
-            >
-              Not approved
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {/* Dismiss Flag Dialog */}
       <AlertDialog

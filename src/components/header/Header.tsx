@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Authenticated, Unauthenticated } from "convex/react";
-import { Menu, Phone, X } from "lucide-react";
+import { ArrowRight, Menu, Phone, X } from "lucide-react";
 
 import { useBranding } from "@/hooks/useBranding";
 import { useSignOut } from "@/hooks/useSignOut";
@@ -55,6 +55,35 @@ export const Header = () => {
   const tel = telLink(telephone);
 
   const handleSignOut = useSignOut();
+
+  const params = new URLSearchParams(location.search);
+  if (
+    location.pathname === "/admin/lots" &&
+    !params.has("lotId") &&
+    params.get("view") !== "all"
+  ) {
+    return (
+      <header className="sticky top-0 z-40 flex h-13 items-center gap-3 border-b border-border bg-background px-4 md:h-16 md:px-7">
+        <Link
+          to="/admin"
+          className="rounded-sm font-display text-section font-bold tracking-tight text-primary"
+        >
+          AgriBid
+        </Link>
+        <span className="border-l border-border pl-3 text-sm text-muted-foreground">
+          Admin
+        </span>
+        <Link
+          to="/"
+          aria-label="View marketplace"
+          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary"
+        >
+          <span className="hidden sm:inline">View marketplace</span>
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </header>
+    );
+  }
 
   return (
     <header className="sticky top-0 z-50 border-b bg-background">

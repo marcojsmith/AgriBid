@@ -138,7 +138,7 @@ function AdminDashboardContent() {
             { label: "Active Watch", value: adminStats.activeWatch },
             { label: "Total Created", value: adminStats.totalLots },
           ]}
-          link="/admin/lots"
+          link="/admin/lots?view=all"
           linkLabel="Manage Inventory"
         />
 
@@ -151,9 +151,7 @@ function AdminDashboardContent() {
               label: "Pending Review",
               value: adminStats.pendingReview,
               color:
-                adminStats.pendingReview > 0
-                  ? "text-warning"
-                  : "text-success",
+                adminStats.pendingReview > 0 ? "text-warning" : "text-success",
             },
             { label: "KYC Queue", value: adminStats.kycPending },
           ]}
@@ -188,7 +186,8 @@ function AdminDashboardContent() {
             {
               label: "Open Tickets",
               value: supportStats.open,
-              color: supportStats.open > 0 ? "text-destructive" : "text-success",
+              color:
+                supportStats.open > 0 ? "text-destructive" : "text-success",
             },
             { label: "Resolved", value: supportStats.resolved },
           ]}
