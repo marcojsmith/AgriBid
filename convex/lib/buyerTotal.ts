@@ -14,7 +14,7 @@
  * - Seller: payout = sale price − commission − VAT on the commission.
  */
 
-import { toCents } from "./money";
+import { percentOfCents, toCents } from "./money";
 
 /** The amounts a buyer pays on a lot, each rounded to whole rand. */
 export interface BuyerTotal {
@@ -112,8 +112,16 @@ export interface SellerPayout {
 export interface SellerPayoutInput {
   /** The hammer price in rand. */
   salePrice: number;
-  /** Seller's commission and other seller fees in rand (before VAT). */
-  commission: number;
+  /**
+   * Seller fees already worked out in rand (before VAT): the fee ledger's
+   * rows, or fixed fees. Added to the {@link commissionPct} share.
+   */
+  commission?: number;
+  /**
+   * A commission as a percentage of the sale price (1.5 = 1.5%), worked out
+   * here to the cent ({@link sellerPercentFee}'s rule).
+   */
+  commissionPct?: number;
   /** VAT rate as a percentage from 0 to 100 (15 = 15%). */
   vatRatePct: number;
 }
@@ -135,9 +143,12 @@ export interface SellerPayoutInput {
  */
 export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
   const saleCents = toCents(clean(input.salePrice));
-  const commissionCents = toCents(clean(input.commission));
-  const vatCents = Math.round(
-    (commissionCents * Math.min(100, clean(input.vatRatePct))) / 100
+  const commissionCents =
+    toCents(clean(input.commission ?? 0)) +
+    percentOfCents(saleCents, clean(input.commissionPct ?? 0));
+  const vatCents = percentOfCents(
+    commissionCents,
+    Math.min(100, clean(input.vatRatePct))
   );
   return {
     salePrice: saleCents / 100,
@@ -145,4 +156,20 @@ export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
     vat: vatCents / 100,
     payout: (saleCents - commissionCents - vatCents) / 100,
   };
+}
+
+/**
+ * A seller percentage fee on a sale price, in rand to the cent. Fee rows and
+ * lot snapshots store the rate as a fraction (0.015 = 1.5%). Settlement's
+ * ledger rows, the legacy fee line, the payout's commission fallbacks and
+ * {@link calculateSellerPayout} all round through {@link percentOfCents}, so
+ * the Sell estimate, the fee breakdown, Sale details and the admin list show
+ * the same cents (ADR 0023).
+ *
+ * @param salePrice - The sale price in rand
+ * @param rate - The rate as a fraction
+ * @returns The fee in rand, to the cent
+ */
+export function sellerPercentFee(salePrice: number, rate: number): number {
+  return percentOfCents(toCents(clean(salePrice)), clean(rate) * 100) / 100;
 }

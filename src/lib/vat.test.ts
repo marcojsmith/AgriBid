@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { SELLER_PAYOUT_CASES } from "@/test/sellerPayoutCases";
+
 import {
   DEFAULT_VAT_RATE_PCT,
   calculateBuyerTotal,
@@ -71,6 +73,39 @@ describe("calculateBuyerTotal", () => {
     expect(
       calculateBuyerTotal({ bid: 100, premium: 40, vatRatePct: 500 }).vat
     ).toBe(40);
+  });
+});
+
+describe("calculateSellerPayout from a commission rate", () => {
+  it.each(SELLER_PAYOUT_CASES)("$label", (c) => {
+    expect(
+      calculateSellerPayout({
+        salePrice: c.salePrice,
+        commissionPct: c.commissionPct,
+        vatRatePct: 15,
+      })
+    ).toEqual({
+      salePrice: c.salePrice,
+      commission: c.commission,
+      vat: c.vat,
+      payout: c.payout,
+    });
+  });
+
+  it("adds a percentage commission to fixed seller fees", () => {
+    expect(
+      calculateSellerPayout({
+        salePrice: 1001,
+        commission: 100,
+        commissionPct: 1.5,
+        vatRatePct: 15,
+      })
+    ).toEqual({
+      salePrice: 1001,
+      commission: 115.02,
+      vat: 17.25,
+      payout: 868.73,
+    });
   });
 });
 

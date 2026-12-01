@@ -11,7 +11,7 @@ import { useNow } from "@/hooks/useNow";
 import { formatSastDate } from "@/lib/dates";
 import { formatBoundedCount, type PayoutView } from "@/lib/payouts";
 
-import { MarkPaidDialog } from "./MarkPaidDialog";
+import { MarkPaidDialog, type MarkPaidCloseReason } from "./MarkPaidDialog";
 import { PayoutItem } from "./PayoutItem";
 import { lotLabel, type PayoutRow } from "./payoutRow";
 
@@ -44,7 +44,9 @@ function issueText(reason: IssueReason): string {
 
 /**
  * "Needs attention": confirmed buyer payments that have no payout record, each
- * with why. Read-only: they can't be marked paid until resolved.
+ * with why. Read-only: they can't be marked paid until resolved. When the
+ * bounded scan stopped short without finding any, it says older sales weren't
+ * checked instead (ADR 0023).
  *
  * @param props - Component props
  * @param props.issues - The rows and whether the list stops short
@@ -63,10 +65,34 @@ function NeedsAttention({ issues }: { issues: PayoutIssues }) {
         <AlertTriangle className="size-4 text-warn-fg" aria-hidden="true" />
         Needs attention
       </h3>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Confirmed buyer payments with no payout record. They can&apos;t be
-        marked paid until this is resolved.
-      </p>
+      {issues.issues.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Only the latest confirmed sales were checked for a missing payout
+          record. If a seller&apos;s payout is missing, contact support.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Confirmed buyer payments with no payout record. They can&apos;t be
+            marked paid until this is resolved.
+          </p>
+          <IssueList issues={issues} />
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The Needs attention rows, and a note when the list stops short.
+ *
+ * @param props - Component props
+ * @param props.issues - The rows and whether the list stops short
+ * @returns The list
+ */
+function IssueList({ issues }: { issues: PayoutIssues }) {
+  return (
+    <>
       <ul className="mt-2 divide-y divide-border">
         {issues.issues.map((issue) => (
           <li key={issue.paymentId} className="py-2">
@@ -88,7 +114,7 @@ function NeedsAttention({ issues }: { issues: PayoutIssues }) {
           Showing the first {String(issues.issues.length)}. There may be more.
         </p>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -105,8 +131,9 @@ interface PayoutsPanelProps {
  * Paid newest transfer first) with Show more, and the Mark paid dialog.
  *
  * Focus: cancelling Mark paid returns it to the button that opened it; after
- * a save it moves to the next row's Mark paid, or to the "Seller payouts"
- * heading when there is no next row.
+ * a save, or when another admin pays that payout while the dialog is open
+ * (it closes with "Already marked paid"), it moves to the next row's Mark
+ * paid, or to the "Seller payouts" heading when there is no next row.
  *
  * @param props - Component props
  * @param props.view - The selected view
@@ -125,15 +152,30 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
   // Ticks so a payout tips into "Overdue" while the page stays open.
   const now = useNow(60_000);
 
+  // The open payout as the live list has it now. Another admin may pay it
+  // while the dialog is open: it then leaves the To pay list ("gone").
+  const liveRow =
+    target === null
+      ? null
+      : (list.results.find((row) => row.payoutId === target.payoutId) ?? null);
+  const gone =
+    target !== null &&
+    list.status !== "LoadingFirstPage" &&
+    liveRow?.status !== "pending";
+
   const heading = useRef<HTMLHeadingElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  // The list as it was while the open payout was still in it, so "the next
+  // row" can be found after it has gone.
+  const shownWithTarget = useRef<PayoutRow[]>([]);
   // Where focus goes once the dialog has closed: a row's Mark paid, or the
-  // heading. Applied after the render that removes the dialog (this effect
-  // runs after every render and does nothing unless a target is waiting).
+  // heading. This effect runs after every render; it waits until the dialog
+  // has gone (its focus trap would pull focus back) and a target is set.
   const focusNext = useRef<string | null>(null);
   useEffect(() => {
+    if (liveRow) shownWithTarget.current = list.results;
     const next = focusNext.current;
-    if (next === null) return;
+    if (next === null || target !== null) return;
     focusNext.current = null;
     const el =
       next === "heading"
@@ -142,37 +184,39 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
     el?.focus();
   });
 
-  // Another admin may mark it paid while the dialog is open: it then leaves
-  // the To pay list and there is nothing left to mark.
-  const dialogRow =
-    target === null
-      ? null
-      : (list.results.find((row) => row.payoutId === target.payoutId) ?? null);
-
-  const closeDialog = (row: PayoutRow, saved: boolean) => {
-    if (saved) {
-      const at = list.results.findIndex((r) => r.payoutId === row.payoutId);
-      const next = list.results
-        .slice(at + 1)
-        .find((r) => r.status === "pending");
-      focusNext.current = next ? next.payoutId : "heading";
-    } else {
+  const closeDialog = (row: PayoutRow, reason: MarkPaidCloseReason) => {
+    if (reason === "cancelled") {
       focusNext.current = row.payoutId;
+    } else {
+      const order = shownWithTarget.current;
+      const at = order.findIndex((r) => r.payoutId === row.payoutId);
+      const toPay = new Set(
+        list.results
+          .filter((r) => r.status === "pending" && r.payoutId !== row.payoutId)
+          .map((r) => r.payoutId)
+      );
+      const next = order.slice(at + 1).find((r) => toPay.has(r.payoutId));
+      focusNext.current = next ? next.payoutId : "heading";
     }
     setTarget(null);
   };
 
   const issueCount = issues?.issues.length ?? 0;
-  const showIssues = view === "pending" && issueCount > 0;
+  const showIssues =
+    view === "pending" && (issueCount > 0 || issues?.capped === true);
   const canLoadMore =
     list.status === "CanLoadMore" || list.status === "LoadingMore";
 
   let emptyText = "No payouts paid yet";
   if (view === "pending") {
-    emptyText =
-      issueCount > 0
-        ? `No payout records to pay. ${issues?.capped ? `${String(issueCount)}+` : String(issueCount)} confirmed ${issueCount === 1 ? "sale needs" : "sales need"} attention above.`
-        : "No payouts due";
+    if (issueCount > 0) {
+      emptyText = `No payout records to pay. ${issues?.capped ? `${String(issueCount)}+` : String(issueCount)} confirmed ${issueCount === 1 ? "sale needs" : "sales need"} attention above.`;
+    } else if (issues?.capped) {
+      // The scan stopped short: older sales were not checked.
+      emptyText = "No payout records to pay in the latest confirmed sales.";
+    } else {
+      emptyText = "No payouts due";
+    }
   }
 
   return (
@@ -263,14 +307,15 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
         </>
       )}
 
-      {dialogRow?.status === "pending" ? (
+      {target === null ? null : (
         <MarkPaidDialog
-          row={dialogRow}
-          onClose={(saved) => {
-            closeDialog(dialogRow, saved);
+          row={liveRow ?? target}
+          gone={gone}
+          onClose={(reason) => {
+            closeDialog(target, reason);
           }}
         />
-      ) : null}
+      )}
     </section>
   );
 }

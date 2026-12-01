@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import { SheetDialogContent } from "@/components/ds/SheetDialogContent";
 import { TextField } from "@/components/ds/TextField";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useNow } from "@/hooks/useNow";
 import { formatRandCents } from "@/lib/currency";
 import {
   MAX_PAYOUT_REFERENCE_LENGTH,
@@ -18,15 +19,24 @@ import { getErrorMessage } from "@/lib/utils";
 
 import { lotLabel, type PayoutRow } from "./payoutRow";
 
+/** Why Mark paid closed. */
+export type MarkPaidCloseReason = "saved" | "cancelled" | "gone";
+
 interface MarkPaidDialogProps {
   /** The payout being marked paid. */
   row: PayoutRow;
   /**
-   * Called once the dialog should close: `saved` after a successful save,
-   * otherwise it was cancelled (Escape, the close button, the scrim). The
-   * caller places focus; the dialog does not move it on close.
+   * The payout has left the To pay list (another admin marked it paid). The
+   * dialog then closes with a notice, unless its own save is running.
    */
-  onClose: (saved: boolean) => void;
+  gone: boolean;
+  /**
+   * Called once the dialog should close: `saved` after a successful save,
+   * `gone` when the payout was paid elsewhere, otherwise `cancelled` (Escape,
+   * the close button, the scrim). The caller places focus; the dialog does
+   * not move it on close.
+   */
+  onClose: (reason: MarkPaidCloseReason) => void;
 }
 
 /**
@@ -34,24 +44,39 @@ interface MarkPaidDialogProps {
  * dialog from `sm`. Shows the lot and what the seller receives, then the
  * transfer date (today in SAST by default; no future dates, none before the
  * day of the buyer's payment) and the required reference (with its length
- * limit). Sends the SAST date; the server stores the time (ADR 0023). Saves
- * through `markPayoutPaid`, with a toast either way. Escape and the close
- * button cancel unless it is saving; focus stays inside while open.
+ * limit). Today and the latest allowed date follow a clock that ticks each
+ * minute, so they move on at SAST midnight while it is open; a date the admin
+ * picked stays. Sends the SAST date; the server stores the time (ADR 0023).
+ * Saves through `markPayoutPaid`, with a toast either way. Escape and the
+ * close button cancel unless it is saving; focus stays inside while open.
+ * When another admin pays it first, it closes with "Already marked paid".
  *
  * @param props - Component props
  * @param props.row - The payout
- * @param props.onClose - Called to close it, saying whether it saved
+ * @param props.gone - Whether it has left the To pay list
+ * @param props.onClose - Called to close it, saying why
  * @returns The dialog
  */
-export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
+export function MarkPaidDialog({ row, gone, onClose }: MarkPaidDialogProps) {
   const markPaid = useMutation(api.admin.sellerPayouts.markPayoutPaid);
-  const [now] = useState(() => Date.now());
-  const [date, setDate] = useState(() => sastDateKey(now));
+  const now = useNow(60_000);
+  const today = sastDateKey(now);
+  // Today until the admin picks a date.
+  const [picked, setPicked] = useState<string | null>(null);
+  const date = picked ?? today;
   const [reference, setReference] = useState("");
   const [errors, setErrors] = useState<MarkPaidErrors>({});
   const [busy, setBusy] = useState(false);
   // State lags a render behind a fast double submit; the ref does not.
   const inFlight = useRef(false);
+
+  // Paid elsewhere while open. Its own save also removes the row (the live
+  // list can update before the mutation resolves), so wait while saving.
+  useEffect(() => {
+    if (!gone || busy) return;
+    toast.info(`Already marked paid: ${lotLabel(row)}`);
+    onClose("gone");
+  }, [gone, busy, row, onClose]);
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -74,7 +99,7 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
         reference: reference.trim(),
       });
       toast.success(`Payout to ${row.sellerName} marked paid`);
-      onClose(true);
+      onClose("saved");
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't mark the payout paid"));
     } finally {
@@ -87,7 +112,7 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose(false);
+        if (!open && !busy) onClose("cancelled");
       }}
     >
       <SheetDialogContent
@@ -117,9 +142,9 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
             type="date"
             label="Date paid"
             value={date}
-            onChange={setDate}
+            onChange={setPicked}
             min={sastDateKey(row.confirmedAt)}
-            max={sastDateKey(now)}
+            max={today}
             error={errors.date}
           />
           <TextField

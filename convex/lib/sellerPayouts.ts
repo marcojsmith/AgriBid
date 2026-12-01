@@ -17,14 +17,14 @@ import {
   getSellerPayoutDays,
 } from "../admin/platformSettings";
 import { getVatRateHandler } from "../admin/settings";
-import { calculateSellerPayout } from "./buyerTotal";
+import { calculateSellerPayout, sellerPercentFee } from "./buyerTotal";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Seller fee rows read per lot; settlement writes one per seller fee. */
 const FEE_ROWS_READ = 50;
 
-/** The seller's payout on one lot, every amount in whole rand. */
+/** The seller's payout on one lot, every amount in rand to the cent. */
 export interface PayoutBreakdown {
   salePrice: number;
   commission: number;
@@ -70,7 +70,7 @@ export async function sellerCommissionFor(
     const snapshot = (await ctx.db.get("lots", lot._id))
       ?.resolvedSellerCommissionPct;
     if (snapshot !== undefined) {
-      const commission = fixed + Math.round(salePrice * snapshot * 100) / 100;
+      const commission = fixed + sellerPercentFee(salePrice, snapshot);
       return seller.length === 0
         ? { commission, commissionRate: snapshot }
         : { commission };
@@ -79,7 +79,7 @@ export async function sellerCommissionFor(
   if (seller.length === 0) {
     const pct = await getSellerCommissionPct(ctx);
     return {
-      commission: (salePrice * pct) / 100,
+      commission: sellerPercentFee(salePrice, pct / 100),
       commissionRate: pct / 100,
     };
   }

@@ -7,6 +7,7 @@ import { logActivity } from "../userActivity";
 import { deleteOwnedLotFiles } from "../lib/uploads";
 import { formatNotificationRand, notifyUser } from "../lib/notify";
 import { createLotPayment } from "../lib/lotPayments";
+import { sellerPercentFee } from "../lib/buyerTotal";
 import {
   deleteAuctionEngagementScores,
   removeLotWatchData,
@@ -143,8 +144,7 @@ export function computeResolvedDefaultFees(
       source: "auction",
       feeName: AUCTION_SELLER_FEE_NAME,
       rate: sellerCommission.rate,
-      calculatedAmount:
-        Math.round(salePrice * sellerCommission.rate * 100) / 100,
+      calculatedAmount: sellerPercentFee(salePrice, sellerCommission.rate),
     });
   }
 
@@ -222,6 +222,12 @@ export async function calculateAndRecordFees(
     const rawAmount =
       fee.feeType === "percentage" ? salePrice * fee.value : fee.value;
     const calculatedAmount = Math.round(rawAmount * 100) / 100;
+    // The seller's share uses the payout's exact cents rule (ADR 0023); the
+    // buyer's keeps its rounding, so buyer totals are unchanged.
+    const sellerAmount =
+      fee.feeType === "percentage"
+        ? sellerPercentFee(salePrice, fee.value)
+        : calculatedAmount;
 
     if (
       (fee.appliesTo === "both" || fee.appliesTo === "seller") &&
@@ -244,11 +250,11 @@ export async function calculateAndRecordFees(
           feeType: fee.feeType,
           rate: fee.value,
           salePrice,
-          calculatedAmount,
+          calculatedAmount: sellerAmount,
           createdAt: now,
         });
-        totalFees += calculatedAmount;
-        sellerFeesAdded += calculatedAmount;
+        totalFees += sellerAmount;
+        sellerFeesAdded += sellerAmount;
       }
     }
 

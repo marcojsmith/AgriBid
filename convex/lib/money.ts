@@ -18,6 +18,30 @@ export function toCents(amount: number): number {
 }
 
 /**
+ * A percentage of an amount in cents, rounded half up to the cent, exactly.
+ * The one rounding rule for seller payout money (ADR 0023): the commission on
+ * a sale price and the VAT on that commission both go through it, so every
+ * surface gets the same cents.
+ *
+ * Plain floating point lands a cent low on half cents (1.5% of R 1 001 is
+ * 1 501.5 cents, but `1001 * 0.015 * 100` is 1501.4999…), so this works in
+ * integers: the percentage is taken to four decimal places (float noise such
+ * as `0.07 * 100` disappears) and the product is a `BigInt`, exact at any
+ * size. Negative or non-finite inputs give 0.
+ *
+ * @param cents - The amount in whole cents
+ * @param pct - The percentage (1.5 = 1.5%)
+ * @returns The share in whole cents
+ */
+export function percentOfCents(cents: number, pct: number): number {
+  if (!Number.isFinite(cents) || !Number.isFinite(pct)) return 0;
+  if (cents <= 0 || pct <= 0) return 0;
+  const perMillion = BigInt(Math.round(pct * 10_000));
+  const product = BigInt(Math.round(cents)) * perMillion;
+  return Number((product + BigInt(500_000)) / BigInt(1_000_000));
+}
+
+/**
  * Rounds rand to the cent.
  *
  * @param amount - Rand

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -39,7 +40,9 @@ vi.mock("convex/_generated/api", () => ({
     },
   },
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
 
 /** Wed 2 Dec 2026, 10:00 SAST: the demo date of adminlots-r1. */
 const NOW = Date.parse("2026-12-02T10:00:00+02:00");
@@ -292,6 +295,23 @@ describe("PayoutsPanel", () => {
     ).toBeVisible();
   });
 
+  it("says older sales weren't checked when the scan stops short with none found", () => {
+    issues = { issues: [], capped: true };
+    mockList([]);
+    render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    const section = screen.getByRole("region", { name: "Needs attention" });
+    expect(text(section)).toContain(
+      "Only the latest confirmed sales were checked for a missing payout record. If a seller's payout is missing, contact support."
+    );
+    expect(within(section).queryByRole("listitem")).toBeNull();
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    expect(
+      screen.getByText(
+        "No payout records to pay in the latest confirmed sales."
+      )
+    ).toBeVisible();
+  });
+
   it("shows no Needs attention section when there is nothing, or on Paid", () => {
     render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
     expect(
@@ -378,6 +398,31 @@ describe("Mark paid", () => {
     expect(
       within(dialog).getByText(/Required\. Up to 60 characters \(0\/60\)/)
     ).toBeVisible();
+  });
+
+  it("moves today's date and the latest allowed date on at SAST midnight", () => {
+    vi.setSystemTime(Date.parse("2026-12-02T23:59:30+02:00"));
+    const dialog = open();
+    const date = within(dialog).getByLabelText("Date paid");
+    expect(date).toHaveValue("2026-12-02");
+    expect(date).toHaveAttribute("max", "2026-12-02");
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(date).toHaveValue("2026-12-03");
+    expect(date).toHaveAttribute("max", "2026-12-03");
+  });
+
+  it("keeps a date the admin picked when the day changes", () => {
+    vi.setSystemTime(Date.parse("2026-12-02T23:59:30+02:00"));
+    const dialog = open();
+    const date = within(dialog).getByLabelText("Date paid");
+    fireEvent.change(date, { target: { value: "2026-12-01" } });
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(date).toHaveValue("2026-12-01");
+    expect(date).toHaveAttribute("max", "2026-12-03");
   });
 
   it("requires a reference and refuses a future date", async () => {
@@ -531,7 +576,7 @@ describe("Mark paid", () => {
     expect(text(dialog)).toContain("Seller receivesR 2 835,68");
   });
 
-  it("closes when the payout leaves the list", () => {
+  it("closes with a notice and moves focus on when another admin pays it", async () => {
     const { rerender } = render(
       <PayoutsPanel view="pending" onViewChange={vi.fn()} />
     );
@@ -539,9 +584,84 @@ describe("Mark paid", () => {
       screen.getByRole("button", { name: "Mark paid: Lot 1 · John Deere 1140" })
     );
     expect(screen.getByRole("dialog")).toBeVisible();
-    mockList([later]);
+    mockList([dueToday, later]);
     rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(
+      "Already marked paid: Lot 1 · John Deere 1140"
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 3 · Massey Ferguson 290",
+        })
+      ).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the heading when the paid row was the last", async () => {
+    const { rerender } = render(
+      <PayoutsPanel view="pending" onViewChange={vi.fn()} />
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Mark paid: Lot 2 · Revaro T Rex 915 Loader",
+      })
+    );
+    mockList([overdue, dueToday]);
+    rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Seller payouts" })
+      ).toHaveFocus();
+    });
+    expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open, with no notice, when its own save removes the row", async () => {
+    let finish: (value: null) => void = () => undefined;
+    markPaid.mockReturnValue(
+      new Promise<null>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { rerender } = render(
+      <PayoutsPanel view="pending" onViewChange={vi.fn()} />
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark paid: Lot 1 · John Deere 1140" })
+    );
+    const dialog = screen.getByRole("dialog", { name: "Mark paid" });
+    fireEvent.change(within(dialog).getByLabelText("Transfer reference"), {
+      target: { value: "EFT 1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => {
+      expect(markPaid).toHaveBeenCalled();
+    });
+    // The live list drops the row before the mutation's promise settles.
+    mockList([dueToday, later]);
+    rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Mark paid" })).toBeVisible();
+    await act(async () => {
+      finish(null);
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 3 · Massey Ferguson 290",
+        })
+      ).toHaveFocus();
+    });
   });
 });
 
