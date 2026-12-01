@@ -140,11 +140,17 @@ describe("myListings", () => {
     const t = makeContext();
     const auctionId = await seed(t);
     const now = Date.now();
-    const draftOld = await lot(t, { title: "Old draft", updatedAt: now - HOUR });
+    const draftOld = await lot(t, {
+      title: "Old draft",
+      updatedAt: now - HOUR,
+    });
     const draftNew = await lot(t, {
       title: "New draft",
       updatedAt: now,
-      images: { front: "https://img.test/a.jpg", engine: "https://img.test/b.jpg" },
+      images: {
+        front: "https://img.test/a.jpg",
+        engine: "https://img.test/b.jpg",
+      },
     });
     const rejected = await lot(t, {
       title: "Landini",
@@ -367,10 +373,7 @@ describe("myListings", () => {
       sort: "newest",
       limit: 20,
     });
-    expect(newestFirst.rows.map((r) => r.lotId)).toEqual([
-      lotTwelveOld,
-      deere,
-    ]);
+    expect(newestFirst.rows.map((r) => r.lotId)).toEqual([lotTwelveOld, deere]);
     const oldestFirst = await as(t, SELLER).query(api.myListings.listMyLots, {
       filter: "all",
       search: "12",

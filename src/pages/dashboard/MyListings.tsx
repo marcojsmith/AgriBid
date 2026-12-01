@@ -341,9 +341,7 @@ export default function MyListings() {
                     flat
                     minPhotos={list.minPhotos}
                     whatsapp={branding?.businessInfo?.whatsapp}
-                    emphasis={
-                      sentForApproval && row.status === "draft"
-                    }
+                    emphasis={sentForApproval && row.status === "draft"}
                     onWithdraw={setWithdrawing}
                   />
                 ))}

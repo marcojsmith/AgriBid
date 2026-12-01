@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Wrench, ShieldCheck, Camera, CheckCircle2, Clock, FileText } from "lucide-react";
+import {
+  Wrench,
+  ShieldCheck,
+  Camera,
+  CheckCircle2,
+  Clock,
+  FileText,
+} from "lucide-react";
 
 import indexCss from "@/index.css?raw";
 import { Badge } from "@/components/ui/badge";
@@ -815,8 +822,8 @@ export default function DesignSystem() {
       <section aria-labelledby="ds-my-listings" className="space-y-4">
         <SectionHeader id="ds-my-listings" title="My listings" />
         <p className="text-sm text-muted-foreground">
-          The real My listings, Review top bid and Sale details pages,
-          rendered with fixture data (no backend): one frame per state of{" "}
+          The real My listings, Review top bid and Sale details pages, rendered
+          with fixture data (no backend): one frame per state of{" "}
           <code>mylistings-r1-sol</code>. Switch the theme above for the dark
           frames.
         </p>

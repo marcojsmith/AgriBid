@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  makeListingRow,
-  mockupRows,
-} from "@/components/my-listings/fixtures";
+import { makeListingRow, mockupRows } from "@/components/my-listings/fixtures";
+
 import {
   LISTING_FILTERS,
   LISTING_SORTS,
@@ -66,7 +64,13 @@ describe("myListings rules", () => {
   });
 
   it("shows capped counts with a plus", () => {
-    const counts = { all: 1500, todo: 3, progress: 1000, closed: 497, capped: true };
+    const counts = {
+      all: 1500,
+      todo: 3,
+      progress: 1000,
+      closed: 497,
+      capped: true,
+    };
     expect(filterCount(counts, "all")).toBe("1500+");
     expect(filterCount(counts, "todo")).toBe("3");
     expect(filterCount(counts, "progress")).toBe("1000+");
@@ -185,7 +189,11 @@ describe("myListings rules", () => {
   });
 
   it("prefills the relist message and hides it without a number", () => {
-    const row = { title: "Bell 315 TLB", lotNumber: 4, auctionTitle: "Clearance" };
+    const row = {
+      title: "Bell 315 TLB",
+      lotNumber: 4,
+      auctionTitle: "Clearance",
+    };
     expect(relistMessage(row)).toBe(
       "Hi AgriBid, please relist my Bell 315 TLB (Lot 4 · Clearance) in the next suitable sale."
     );

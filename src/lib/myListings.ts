@@ -307,7 +307,8 @@ export function rowPill(
       return flat ? { kind: "draft", label: "Draft" } : null;
     case "assigned": {
       const state = saleStateOf(row, now);
-      if (state === "scheduled") return { kind: "scheduled", label: "Scheduled" };
+      if (state === "scheduled")
+        return { kind: "scheduled", label: "Scheduled" };
       if (state === "ended") return { kind: "closed", label: "Bidding closed" };
       return { kind: "reserve", label: "" };
     }
@@ -372,7 +373,9 @@ export function priceLine(
   row: Pick<ListingRow, "startingPrice" | "reservePrice">
 ): string {
   const reserve =
-    row.reservePrice > 0 ? `Reserve ${formatRand(row.reservePrice)}` : "No reserve";
+    row.reservePrice > 0
+      ? `Reserve ${formatRand(row.reservePrice)}`
+      : "No reserve";
   return `Opening bid ${formatRand(row.startingPrice)} · ${reserve}`;
 }
 
@@ -419,7 +422,9 @@ export function relistHref(
   row: Pick<ListingRow, "title" | "lotNumber" | "auctionTitle">
 ): string | undefined {
   const base = whatsappLink(whatsapp);
-  return base ? `${base}?text=${encodeURIComponent(relistMessage(row))}` : undefined;
+  return base
+    ? `${base}?text=${encodeURIComponent(relistMessage(row))}`
+    : undefined;
 }
 
 const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;

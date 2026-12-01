@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 /**
- * Seller payouts and sale details end to end (ADR 0019): the live breakdown
+ * Seller payouts and sale details end to end (ADR 0020): the live breakdown
  * before payment, the snapshot and due date at confirmation (admin or
  * deposit), the seller's collection date and the admin "Mark paid".
  */
@@ -249,7 +249,9 @@ describe("seller sale details and payouts", () => {
     const { paymentId } = await seedSale(t);
     await setSetting(t, "seller_payout_days", 3);
     const [first, second] = await t.run(async (ctx) => {
-      const payment = paymentId ? await ctx.db.get("lotPayments", paymentId) : null;
+      const payment = paymentId
+        ? await ctx.db.get("lotPayments", paymentId)
+        : null;
       if (!payment) throw new Error("no payment");
       const a = await createSellerPayout(ctx, payment, 1000);
       const b = await createSellerPayout(ctx, payment, 9999);
@@ -264,7 +266,9 @@ describe("seller sale details and payouts", () => {
     const t = makeContext();
     const { lotId, paymentId } = await seedSale(t);
     const result = await t.run(async (ctx) => {
-      const payment = paymentId ? await ctx.db.get("lotPayments", paymentId) : null;
+      const payment = paymentId
+        ? await ctx.db.get("lotPayments", paymentId)
+        : null;
       if (!payment) throw new Error("no payment");
       await ctx.db.delete("lots", lotId);
       return await createSellerPayout(ctx, payment, 1000);

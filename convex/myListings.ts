@@ -186,11 +186,7 @@ export async function sellerIdsOf(ctx: QueryCtx): Promise<string[] | null> {
  * @param status - The status
  * @returns The count and whether it hit {@link COUNT_CAP}
  */
-async function countStatus(
-  ctx: QueryCtx,
-  sellerId: string,
-  status: LotStatus
-) {
+async function countStatus(ctx: QueryCtx, sellerId: string, status: LotStatus) {
   return await countUpTo(
     ctx.db
       .query("lots")
@@ -335,8 +331,7 @@ async function readAttention(
  * @returns The lots ordered by {@link STATUS_ORDER}
  */
 function byGroup(lots: Doc<"lots">[]): Doc<"lots">[] {
-  const rank = (lot: Doc<"lots">) =>
-    STATUS_ORDER.indexOf(lot.status);
+  const rank = (lot: Doc<"lots">) => STATUS_ORDER.indexOf(lot.status);
   return lots
     .map((lot, index) => ({ lot, index }))
     .sort((a, b) => rank(a.lot) - rank(b.lot) || a.index - b.index)

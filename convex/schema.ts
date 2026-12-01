@@ -571,7 +571,7 @@ export default defineSchema({
       "payBy",
     ]),
 
-  // What AgriBid owes a seller for a sold lot (ADR 0019). One row per lot,
+  // What AgriBid owes a seller for a sold lot (ADR 0020). One row per lot,
   // created when the buyer's payment is confirmed, with the amounts and due
   // date snapshotted then, so later setting changes never move them. An admin
   // marks it paid with the transfer date and reference.

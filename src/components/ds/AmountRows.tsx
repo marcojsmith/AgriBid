@@ -29,7 +29,9 @@ const MINUS = "−";
  * @returns The text
  */
 function amountText(row: AmountRow): string {
-  return row.deduct ? `${MINUS}${formatRand(Math.abs(row.amount))}` : formatRand(row.amount);
+  return row.deduct
+    ? `${MINUS}${formatRand(Math.abs(row.amount))}`
+    : formatRand(row.amount);
 }
 
 /**
@@ -48,7 +50,10 @@ export function AmountRows({ rows, total, className }: AmountRowsProps) {
   return (
     <dl data-slot="amount-rows" className={cn("text-body", className)}>
       {rows.map((row, index) => (
-        <div key={index} className="flex items-baseline justify-between gap-4 py-2">
+        <div
+          key={index}
+          className="flex items-baseline justify-between gap-4 py-2"
+        >
           <dt>{row.label}</dt>
           <dd className="num font-bold whitespace-nowrap">{amountText(row)}</dd>
         </div>

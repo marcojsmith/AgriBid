@@ -13,7 +13,7 @@ vi.mock("@/components/ds/showToast", () => ({ showToast: vi.fn() }));
 
 const NOW = Date.now();
 const GET_LOT = fnName(api.myListings.getMyLot);
-const decision = mockupRows(NOW, null)[0] as ListingRow;
+const decision = mockupRows(NOW, null)[0];
 
 /**
  * Renders the page for the mockup's Case JX 110.

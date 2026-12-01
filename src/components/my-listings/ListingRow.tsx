@@ -306,10 +306,7 @@ function actionOf({
       );
     case "sold":
       return (
-        <Link
-          to={`${LISTINGS_PATH}/${row.lotId}/sale`}
-          className={TEXT_ACTION}
-        >
+        <Link to={`${LISTINGS_PATH}/${row.lotId}/sale`} className={TEXT_ACTION}>
           Sale details
         </Link>
       );

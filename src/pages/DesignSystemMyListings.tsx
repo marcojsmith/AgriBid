@@ -163,10 +163,7 @@ function buildFrames(now: number): Frame[] {
       url: "/dashboard/listings/lot_jd1140/sale",
       answers: {
         ...listing(all),
-        [nameOf(api.sellerSales.getMySaleDetails)]: makeSaleDetails(
-          now,
-          t6070
-        ),
+        [nameOf(api.sellerSales.getMySaleDetails)]: makeSaleDetails(now, t6070),
       },
     },
     {

@@ -11,10 +11,7 @@ import { getSellerPayoutDays } from "./admin/platformSettings";
 import { resolveImageUrls } from "./auctions/helpers";
 import { getAuthWithProfile } from "./lib/auth";
 import { getLotPaymentByLot } from "./lib/lotPayments";
-import {
-  getSellerPayoutByLot,
-  livePayoutBreakdown,
-} from "./lib/sellerPayouts";
+import { getSellerPayoutByLot, livePayoutBreakdown } from "./lib/sellerPayouts";
 import { firstPhoto, sellerIdsOf } from "./myListings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

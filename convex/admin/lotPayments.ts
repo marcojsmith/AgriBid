@@ -128,7 +128,7 @@ export const confirmLotPayment = mutation({
       confirmedBy: admin.userId ?? admin._id,
       updatedAt: now,
     });
-    // The seller's payout falls due a set number of days from now (ADR 0019).
+    // The seller's payout falls due a set number of days from now (ADR 0020).
     await createSellerPayout(ctx, payment, now);
     await notifyPaymentConfirmed(ctx, payment);
     await logAudit(ctx, {

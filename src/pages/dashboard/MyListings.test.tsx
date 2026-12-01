@@ -180,9 +180,9 @@ describe("MyListings", () => {
       [LIST]: { rows: [], hasMore: false, minPhotos: 8 },
     });
     expect(screen.getByText("No lots yet")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Sell equipment" })).toHaveLength(
-      1
-    );
+    expect(
+      screen.getAllByRole("link", { name: "Sell equipment" })
+    ).toHaveLength(1);
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 
@@ -226,11 +226,9 @@ describe("MyListings", () => {
     const articles = screen.getAllByRole("article");
     expect(articles[0]).toHaveAccessibleName("New Holland T6070");
     expect(
-      within(articles[0] as HTMLElement).getByText("Waiting for approval")
+      within(articles[0]).getByText("Waiting for approval")
     ).toBeInTheDocument();
-    expect(
-      within(articles[1] as HTMLElement).getByText("Draft")
-    ).toBeInTheDocument();
+    expect(within(articles[1]).getByText("Draft")).toBeInTheDocument();
     // The just-sent view's draft action is the filled one.
     expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute(
       "data-variant",
@@ -301,15 +299,15 @@ describe("MyListings", () => {
   });
 
   it("says when a search finds nothing", () => {
-    renderPage(
-      { ...board([], 60) },
-      "/dashboard/listings?filter=all&q=zzz"
-    );
+    renderPage({ ...board([], 60) }, "/dashboard/listings?filter=all&q=zzz");
     expect(screen.getByText("No lots match your search.")).toBeInTheDocument();
   });
 
   it("withdraws a lot from review after confirming, back to Drafts", async () => {
-    const { mutation } = renderPage(board(), "/dashboard/listings?filter=progress");
+    const { mutation } = renderPage(
+      board(),
+      "/dashboard/listings?filter=progress"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     const sheet = await screen.findByRole("dialog", {
       name: "Withdraw from review?",
@@ -319,9 +317,13 @@ describe("MyListings", () => {
         "New Holland T6070 moves back to Draft. Your photos and details are saved."
       )
     ).toBeInTheDocument();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Withdraw lot" }));
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Withdraw lot" })
+    );
     await waitFor(() => {
-      expect(screen.getByText("Withdrawn. Saved as a draft.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Withdrawn. Saved as a draft.")
+      ).toBeInTheDocument();
     });
     expect(mutation.mock.calls[0]?.[1]).toEqual({ lotId: "lot_t6070" });
     await waitFor(() => {
@@ -330,10 +332,15 @@ describe("MyListings", () => {
   });
 
   it("keeps the lot in review when the seller changes their mind", async () => {
-    const { mutation } = renderPage(board(), "/dashboard/listings?filter=progress");
+    const { mutation } = renderPage(
+      board(),
+      "/dashboard/listings?filter=progress"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Keep in review" }));
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Keep in review" })
+    );
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
@@ -341,11 +348,16 @@ describe("MyListings", () => {
   });
 
   it("shows the server's words when a withdraw fails", async () => {
-    const { mutation } = renderPage(board(), "/dashboard/listings?filter=progress");
+    const { mutation } = renderPage(
+      board(),
+      "/dashboard/listings?filter=progress"
+    );
     mutation.mockRejectedValueOnce(new Error("It was just approved."));
     fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Withdraw lot" }));
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Withdraw lot" })
+    );
     await waitFor(() => {
       expect(showToast).toHaveBeenCalledWith("It was just approved.", "error");
     });

@@ -135,8 +135,12 @@ describe("SaleDetails", () => {
       makeSaleDetails(NOW, null, { collection: { canRecord: true } })
     );
     expect(screen.getByText("Ready to arrange")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add collection date" }));
-    const sheet = await screen.findByRole("dialog", { name: "Collection date" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add collection date" })
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Collection date",
+    });
     const input = within(sheet).getByLabelText("When the buyer collects");
     expect(input).toHaveAttribute("type", "datetime-local");
 
@@ -181,9 +185,7 @@ describe("SaleDetails", () => {
 
   it("says when the sale is not found", () => {
     renderPage(null);
-    expect(
-      screen.getByText("We couldn't find this sale.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("We couldn't find this sale.")).toBeInTheDocument();
   });
 
   it("shows a placeholder while loading", () => {

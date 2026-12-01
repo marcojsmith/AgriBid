@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { render } from "@testing-library/react";
 import { ConvexProviderWithAuth } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi, type Mock } from "vitest";
 
 import { BrandingProvider } from "@/contexts/BrandingProvider";
@@ -12,26 +12,16 @@ import {
   type Answers,
 } from "@/pages/fixtureClient";
 
+import { Where } from "./Where";
+
 /**
  * Names a Convex function for an answers map.
  *
  * @param ref - The function reference
  * @returns Its name
  */
-export const fnName = (
-  ref: FunctionReference<"query" | "mutation">
-): string => getFunctionName(ref);
-
-/** Shows where the router is, so a test can assert a navigation. */
-function Where() {
-  const location = useLocation();
-  return (
-    <p data-testid="where">
-      {location.pathname}
-      {location.search}
-    </p>
-  );
-}
+export const fnName = (ref: FunctionReference<"query" | "mutation">): string =>
+  getFunctionName(ref);
 
 /**
  * Renders a page with the real Convex hooks answered from fixtures (no
@@ -88,7 +78,6 @@ export function renderWithFixtures(options: {
   );
   return {
     mutation,
-    argsOf: (name) =>
-      watched.filter((w) => w.name === name).map((w) => w.args),
+    argsOf: (name) => watched.filter((w) => w.name === name).map((w) => w.args),
   };
 }

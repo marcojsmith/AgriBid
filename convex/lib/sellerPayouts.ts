@@ -1,5 +1,5 @@
 /**
- * Seller payouts (ADR 0019): what AgriBid owes a seller for a sold lot.
+ * Seller payouts (ADR 0020): what AgriBid owes a seller for a sold lot.
  *
  * Before the buyer's payment is confirmed the breakdown is worked out live
  * (the seller fees settled into `lotFees`, VAT at today's rate). When an admin
