@@ -265,6 +265,7 @@ function App() {
             />
             <Route element={<AdminRoute pageOwnsLayout />}>
               <Route path="/admin/lots" element={<AdminLotReview />} />
+              <Route path="/admin/finance" element={<AdminFinance />} />
             </Route>
             <Route
               path="/dashboard/listings/:lotId/review"
@@ -293,7 +294,6 @@ function App() {
                 element={<AdminAuctionDetail />}
               />
               <Route path="/admin/users" element={<AdminUsers />} />
-              <Route path="/admin/finance" element={<AdminFinance />} />
               <Route
                 path="/admin/announcements"
                 element={<AdminAnnouncements />}

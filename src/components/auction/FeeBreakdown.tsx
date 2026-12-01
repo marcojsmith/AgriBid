@@ -6,7 +6,7 @@ import { Receipt, Users, Building2 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVatRate } from "@/hooks/useVatRate";
-import { formatCurrency, formatRand } from "@/lib/currency";
+import { formatCurrency, formatRand, formatRandCents } from "@/lib/currency";
 import { calculateBuyerTotal, calculateSellerPayout } from "@/lib/vat";
 
 /**
@@ -87,14 +87,15 @@ export function FeeBreakdown({
           vatRatePct,
         })
       : null;
-  const roundedSellerFees = fees.sellerFees.map((f) =>
-    Math.round(f.calculatedAmount)
-  );
+  // The seller's side is in cents, as the payout record is (ADR 0023).
   const payout =
     isSeller && hammerPrice !== undefined && vatRatePct !== undefined
       ? calculateSellerPayout({
           salePrice: hammerPrice,
-          commission: roundedSellerFees.reduce((sum, n) => sum + n, 0),
+          commission: fees.sellerFees.reduce(
+            (sum, f) => sum + f.calculatedAmount,
+            0
+          ),
           vatRatePct,
         })
       : null;
@@ -169,12 +170,12 @@ export function FeeBreakdown({
               Your Fees (as Seller)
             </div>
             <div className="space-y-1">
-              {/* With a payout every row is whole rand so the lines add up. */}
+              {/* With a payout every row is to the cent so the lines add up. */}
               {payout && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Sale price</span>
                   <span className="font-medium">
-                    {formatRand(payout.salePrice)}
+                    {formatRandCents(payout.salePrice)}
                   </span>
                 </div>
               )}
@@ -183,7 +184,7 @@ export function FeeBreakdown({
                   <span className="text-muted-foreground">{fee.feeName}</span>
                   <span className="font-medium">
                     {payout
-                      ? formatRand(Math.round(fee.calculatedAmount))
+                      ? formatRandCents(fee.calculatedAmount)
                       : formatCurrency(fee.calculatedAmount)}
                   </span>
                 </div>
@@ -192,7 +193,7 @@ export function FeeBreakdown({
                 <span>{payout ? "Total fees" : "Total"}</span>
                 <span>
                   {payout
-                    ? formatRand(payout.commission)
+                    ? formatRandCents(payout.commission)
                     : formatCurrency(totalSellerFees)}
                 </span>
               </div>
@@ -203,12 +204,12 @@ export function FeeBreakdown({
                       VAT ({vatRatePct}% on fees)
                     </span>
                     <span className="font-medium">
-                      {formatRand(payout.vat)}
+                      {formatRandCents(payout.vat)}
                     </span>
                   </div>
                   <div className="flex justify-between text-sm font-bold border-t pt-1">
                     <span>Your payout</span>
-                    <span>{formatRand(payout.payout)}</span>
+                    <span>{formatRandCents(payout.payout)}</span>
                   </div>
                 </>
               )}

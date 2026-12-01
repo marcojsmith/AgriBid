@@ -1,39 +1,57 @@
-import { useQuery } from "convex/react";
-import { api } from "convex/_generated/api";
+import { useSearchParams } from "react-router-dom";
 
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { FinanceTab } from "@/components/admin/FinanceTab";
+import { PayoutsPanel } from "@/components/admin/payouts/PayoutsPanel";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import {
+  parseFinanceTab,
+  parsePayoutView,
+  type FinanceTabValue,
+  type PayoutView,
+} from "@/lib/payouts";
+
+const TABS = [
+  { value: "overview", label: "Overview" },
+  { value: "payouts", label: "Payouts" },
+] as const;
 
 /**
- * Render the Financial Oversight admin page with the title "Financial Oversight" and subtitle "Revenue, Commissions & Transaction History".
+ * Admin → Finance (adminlots-r1): Overview (revenue, fees and recent
+ * transactions, `FinanceTab`) and Payouts (seller payouts to pay and paid).
+ * The tab and the payouts view live in the URL (`?tab=payouts&view=paid`) so
+ * the menu and other pages can deep-link to them.
  *
- * Shows a centred loading indicator while admin statistics are being fetched and renders the FinanceTab once statistics are available.
- *
- * @returns The rendered page component as a JSX.Element
+ * @returns The page
  */
 export default function AdminFinance() {
-  const adminStats = useQuery(api.admin.getAdminStats);
+  const [params, setParams] = useSearchParams();
+  const tab = parseFinanceTab(params.get("tab"));
+  const view = parsePayoutView(params.get("view"));
 
-  if (adminStats === undefined) {
-    return (
-      <AdminLayout
-        title="Financial Oversight"
-        subtitle="Revenue, Commissions & Transaction History"
-      >
-        <div className="h-64 flex items-center justify-center">
-          <LoadingIndicator />
-        </div>
-      </AdminLayout>
+  const setTab = (next: FinanceTabValue) => {
+    setParams(next === "payouts" ? { tab: next } : {});
+  };
+  const setView = (next: PayoutView) => {
+    setParams(
+      next === "paid" ? { tab: "payouts", view: next } : { tab: "payouts" }
     );
-  }
+  };
 
   return (
-    <AdminLayout
-      title="Financial Oversight"
-      subtitle="Revenue, Commissions & Transaction History"
-    >
-      <FinanceTab />
+    <AdminLayout title="Finance" compact>
+      <SegmentedControl
+        ariaLabel="Finance section"
+        value={tab}
+        onChange={setTab}
+        options={TABS}
+        className="mb-5"
+      />
+      {tab === "payouts" ? (
+        <PayoutsPanel view={view} onViewChange={setView} />
+      ) : (
+        <FinanceTab />
+      )}
     </AdminLayout>
   );
 }

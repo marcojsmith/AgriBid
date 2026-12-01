@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import * as constants from "../constants";
+import { assertRatePrecision } from "../lib/ratePrecision";
 
 /** `settings` table keys owned by this module. */
 const KEYS = {
@@ -547,6 +548,7 @@ export const updateSellerCosts = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     assertNumber("Seller commission", args.commissionPct, 0, 100, false);
+    assertRatePrecision("Seller commission", args.commissionPct, "percent");
     assertNumber(
       "Seller listing fee",
       args.listingFee,

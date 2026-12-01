@@ -21,8 +21,12 @@ interface TextFieldProps {
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   autoComplete?: string;
   maxLength?: number;
-  /** Input type: text (default), or a native date and time picker. */
-  type?: "text" | "datetime-local";
+  /** Input type: text (default), or a native date (and time) picker. */
+  type?: "text" | "date" | "datetime-local";
+  /** Earliest value of a date input ("2026-11-24"). */
+  min?: string;
+  /** Latest value of a date input ("2026-12-02"). */
+  max?: string;
   className?: string;
 }
 
@@ -46,7 +50,9 @@ interface TextFieldProps {
  * @param props.inputMode - The virtual keyboard to show
  * @param props.autoComplete - The autocomplete token
  * @param props.maxLength - Maximum characters
- * @param props.type - Input type (text or datetime-local)
+ * @param props.type - Input type (text, date or datetime-local)
+ * @param props.min - Earliest value of a date input
+ * @param props.max - Latest value of a date input
  * @param props.className - Extra classes merged onto the root element
  * @returns The field
  */
@@ -64,6 +70,8 @@ export function TextField({
   autoComplete,
   maxLength,
   type = "text",
+  min,
+  max,
   className,
 }: TextFieldProps) {
   const helpId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
@@ -104,6 +112,8 @@ export function TextField({
           inputMode={inputMode}
           autoComplete={autoComplete}
           maxLength={maxLength}
+          min={min}
+          max={max}
           aria-invalid={error ? true : undefined}
           aria-describedby={
             [
@@ -114,7 +124,7 @@ export function TextField({
               .filter(Boolean)
               .join(" ") || undefined
           }
-          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-lead font-medium text-foreground outline-none"
+          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-lead font-medium text-foreground outline-none dark:[color-scheme:dark]"
         />
         {suffix ? (
           <span id={`${id}-suffix`} className="text-body text-muted-foreground">

@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 import { CheckRow } from "@/components/ds/CheckRow";
 import { SegmentedField } from "@/components/ds/SegmentedField";
 import { TextField } from "@/components/ds/TextField";
-import { formatRand } from "@/lib/currency";
+import { formatRandCents } from "@/lib/currency";
 import {
   moneyText,
   payoutEstimate,
@@ -152,7 +152,7 @@ export function PriceStep({ form, update, errors, settings }: PriceStepProps) {
             </div>
             {estimate ? (
               <p className="num mt-0 mb-1 text-sm text-muted-foreground">
-                {`If it sells at ${formatRand(estimate.salePrice)}: commission ${formatRand(estimate.commission)} + VAT ${formatRand(estimate.vat)}. You receive ${formatRand(estimate.payout)}.`}
+                {`If it sells at ${formatRandCents(estimate.salePrice)}: commission ${formatRandCents(estimate.commission)} + VAT ${formatRandCents(estimate.vat)}. You receive ${formatRandCents(estimate.payout)}.`}
               </p>
             ) : null}
           </>

@@ -174,6 +174,53 @@ describe("AdminLayout", () => {
     expect(usersLink).toHaveClass("bg-primary", "text-primary-foreground");
   });
 
+  it("links Payouts to the Finance payouts tab and highlights only it there", () => {
+    mockLocationRef.current = {
+      pathname: "/admin/finance",
+      search: "?tab=payouts&view=paid",
+      hash: "",
+      state: null,
+    };
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    const links = screen.getAllByRole("link");
+    const payouts = links.find(
+      (link) => link.getAttribute("href") === "/admin/finance?tab=payouts"
+    );
+    const finance = links.find(
+      (link) => link.getAttribute("href") === "/admin/finance"
+    );
+    expect(payouts).toHaveTextContent("Payouts");
+    expect(payouts).toHaveAttribute("aria-current", "page");
+    expect(finance).not.toHaveAttribute("aria-current");
+  });
+
+  it("highlights Finance, not Payouts, on the overview", () => {
+    mockLocationRef.current = {
+      pathname: "/admin/finance",
+      search: "",
+      hash: "",
+      state: null,
+    };
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    const links = screen.getAllByRole("link");
+    expect(
+      links.find((link) => link.getAttribute("href") === "/admin/finance")
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      links.find(
+        (link) => link.getAttribute("href") === "/admin/finance?tab=payouts"
+      )
+    ).not.toHaveAttribute("aria-current");
+  });
+
   it("highlights Dashboard when at /admin/dashboard", () => {
     mockLocationRef.current = {
       pathname: "/admin/dashboard",

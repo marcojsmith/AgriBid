@@ -14,6 +14,8 @@
  * - Seller: payout = sale price − commission − VAT on the commission.
  */
 
+import { percentOfCents, rateUnits, toCents, type RateForm } from "./money";
+
 /** The amounts a buyer pays on a lot, each rounded to whole rand. */
 export interface BuyerTotal {
   /** The hammer price / bid. */
@@ -94,7 +96,7 @@ export function calculateBuyerTotal(input: BuyerTotalInput): BuyerTotal {
   return { bid, premium, vat, total: bid + premium + vat };
 }
 
-/** What a seller is paid on a sold lot, each part rounded to whole rand. */
+/** What a seller is paid on a sold lot, each part rounded to the cent. */
 export interface SellerPayout {
   /** The hammer price. */
   salePrice: number;
@@ -110,8 +112,16 @@ export interface SellerPayout {
 export interface SellerPayoutInput {
   /** The hammer price in rand. */
   salePrice: number;
-  /** Seller's commission and other seller fees in rand (before VAT). */
-  commission: number;
+  /**
+   * Seller fees already worked out in rand (before VAT): the fee ledger's
+   * rows, or fixed fees. Added to the {@link commissionPct} share.
+   */
+  commission?: number;
+  /**
+   * A commission as a percentage of the sale price (1.5 = 1.5%), worked out
+   * here to the cent ({@link sellerPercentFee}'s rule).
+   */
+  commissionPct?: number;
   /** VAT rate as a percentage from 0 to 100 (15 = 15%). */
   vatRatePct: number;
 }
@@ -119,15 +129,54 @@ export interface SellerPayoutInput {
 /**
  * Works out a seller's payout: sale price less the commission and VAT on the
  * commission. No VAT line applies to the sale price itself (it includes the
- * seller's own VAT, which is the seller's business). Same rounding rules as
- * {@link calculateBuyerTotal}.
+ * seller's own VAT, which is the seller's business).
+ *
+ * Calculated in cents (adminlots-r1 notes, ADR 0023): the sale price and the
+ * commission are rounded to the cent, VAT is then rounded to the cent on the
+ * commission, and the payout is the difference, so the lines always add up
+ * (R 3 123 − R 249,84 − R 37,48 = R 2 835,68). The buyer's side stays whole
+ * rand ({@link calculateBuyerTotal}). Non-finite or negative inputs are
+ * treated as 0, and the VAT rate is clamped to 0-100.
  *
  * @param input - Sale price, commission and VAT rate
- * @returns The rounded breakdown
+ * @returns The breakdown, each part in rand to the cent
  */
 export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
-  const salePrice = Math.round(clean(input.salePrice));
-  const commission = Math.round(clean(input.commission));
-  const vat = vatOn(commission, input.vatRatePct);
-  return { salePrice, commission, vat, payout: salePrice - commission - vat };
+  const saleCents = toCents(clean(input.salePrice));
+  const commissionCents =
+    toCents(clean(input.commission ?? 0)) +
+    percentOfCents(saleCents, rateUnits(input.commissionPct ?? 0, "percent"));
+  const vatCents = percentOfCents(
+    commissionCents,
+    rateUnits(Math.min(100, clean(input.vatRatePct)), "percent")
+  );
+  return {
+    salePrice: saleCents / 100,
+    commission: commissionCents / 100,
+    vat: vatCents / 100,
+    payout: (saleCents - commissionCents - vatCents) / 100,
+  };
+}
+
+/**
+ * A seller percentage fee on a sale price, in rand to the cent. Fee rows, sale
+ * defaults and lot snapshots store the rate as a fraction (0.015 = 1.5%); the
+ * commission setting stores a percentage (1.5). Either goes through
+ * `rateUnits`, the one rate conversion. Settlement's ledger rows, the legacy
+ * fee line, the payout's commission fallbacks and
+ * {@link calculateSellerPayout} all round through {@link percentOfCents}, so
+ * the Sell estimate, the fee breakdown, Sale details and the admin list show
+ * the same cents (ADR 0023).
+ *
+ * @param salePrice - The sale price in rand
+ * @param rate - The stored rate
+ * @param form - Whether `rate` is a fraction or a percentage
+ * @returns The fee in rand, to the cent
+ */
+export function sellerPercentFee(
+  salePrice: number,
+  rate: number,
+  form: RateForm
+): number {
+  return percentOfCents(toCents(clean(salePrice)), rateUnits(rate, form)) / 100;
 }

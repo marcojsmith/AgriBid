@@ -4,13 +4,9 @@ import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 import { Flag } from "lucide-react";
 
+import { SheetDialogContent } from "@/components/ds/SheetDialogContent";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatSastWeekday } from "@/lib/dates";
@@ -92,17 +88,12 @@ export function LotReviewDecision({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent
-        className="max-h-[90dvh] gap-3 overflow-y-auto rounded-md bg-card p-5 sm:max-w-md max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:px-4 max-sm:pt-3 motion-reduce:animate-none"
+      <SheetDialogContent
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreFocus();
         }}
       >
-        <div
-          aria-hidden="true"
-          className="mx-auto h-1 w-9 rounded-full bg-border sm:hidden"
-        />
         <DialogTitle className="pr-8 font-sans text-xl">
           {kind === "approve" ? "Approve lot" : "Return lot"}
         </DialogTitle>
@@ -251,7 +242,7 @@ export function LotReviewDecision({
             </Button>
           </div>
         </form>
-      </DialogContent>
+      </SheetDialogContent>
     </Dialog>
   );
 }

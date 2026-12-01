@@ -19,7 +19,10 @@ vi.mock("convex/_generated/api", () => ({
   },
 }));
 
+import { SELLER_PAYOUT_CASES } from "@/test/sellerPayoutCases";
+
 import { FeeBreakdown } from "./FeeBreakdown";
+import { formatRandToCent } from "../../../convex/lib/money";
 
 const mockLotId = "lot123" as Id<"lots">;
 
@@ -266,6 +269,76 @@ describe("FeeBreakdown VAT and estimated total", () => {
     );
     expect(screen.queryByText("Your Fees (as Buyer)")).not.toBeInTheDocument();
   });
+
+  it("keeps the cents of the seller's commission, VAT and payout", () => {
+    mockQueries(
+      {
+        buyerFees: [],
+        sellerFees: [
+          {
+            feeName: "Seller Commission",
+            feeType: "percentage" as const,
+            rate: 0.08,
+            calculatedAmount: 249.84,
+          },
+        ],
+      },
+      { vatRatePct: 15 }
+    );
+    render(
+      <FeeBreakdown
+        lotId={mockLotId}
+        isWinner={false}
+        isSeller={true}
+        hammerPrice={3_123}
+      />
+    );
+    expect(screen.getByText("Seller Commission").nextSibling).toHaveTextContent(
+      /^R\s249,84$/
+    );
+    expect(screen.getByText("VAT (15% on fees)").nextSibling).toHaveTextContent(
+      /^R\s37,48$/
+    );
+    expect(screen.getByText("Your payout").nextSibling).toHaveTextContent(
+      /^R\s2\s835,68$/
+    );
+  });
+
+  it.each(SELLER_PAYOUT_CASES)(
+    "shows the payout record's cents for the ledger commission: $label",
+    (c) => {
+      mockQueries(
+        {
+          buyerFees: [],
+          sellerFees: [
+            {
+              feeName: "Seller Commission",
+              feeType: "percentage" as const,
+              rate: c.commissionPct / 100,
+              calculatedAmount: c.commission,
+            },
+          ],
+        },
+        { vatRatePct: 15 }
+      );
+      render(
+        <FeeBreakdown
+          lotId={mockLotId}
+          isWinner={false}
+          isSeller={true}
+          hammerPrice={c.salePrice}
+        />
+      );
+      const amount = (label: string) =>
+        (screen.getByText(label).nextSibling?.textContent ?? "").replace(
+          /\s/g,
+          " "
+        );
+      expect(amount("Seller Commission")).toBe(formatRandToCent(c.commission));
+      expect(amount("VAT (15% on fees)")).toBe(formatRandToCent(c.vat));
+      expect(amount("Your payout")).toBe(formatRandToCent(c.payout));
+    }
+  );
 
   it("works through the 8% commission example on a R 400 000 sale", () => {
     mockQueries(

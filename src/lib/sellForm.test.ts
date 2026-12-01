@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { SELLER_PAYOUT_CASES } from "@/test/sellerPayoutCases";
+
 import {
   EMPTY_SELL_FORM,
   conditionSummary,
@@ -375,6 +377,23 @@ describe("payoutEstimate", () => {
       payout: 408_600,
     });
   });
+
+  it.each(SELLER_PAYOUT_CASES)(
+    "gives the same cents as the payout record: $label",
+    (c) => {
+      expect(
+        payoutEstimate(
+          fullForm({ openingBid: "1000", reserve: String(c.salePrice) }),
+          { ...SETTINGS, commissionPct: c.commissionPct, vatRatePct: 15 }
+        )
+      ).toEqual({
+        salePrice: c.salePrice,
+        commission: c.commission,
+        vat: c.vat,
+        payout: c.payout,
+      });
+    }
+  );
 
   it("is hidden for No reserve or a blank reserve", () => {
     expect(payoutEstimate(fullForm({ hasReserve: false }), SETTINGS)).toBe(

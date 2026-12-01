@@ -20,6 +20,7 @@ import { HelpTopicList } from "@/components/ds/HelpTopicList";
 import { DesignSystemAccount } from "@/pages/DesignSystemAccount";
 import { DesignSystemMyBids } from "@/pages/DesignSystemMyBids";
 import { DesignSystemMyListings } from "@/pages/DesignSystemMyListings";
+import { DesignSystemPayouts } from "@/pages/DesignSystemPayouts";
 import { DesignSystemSell } from "@/pages/DesignSystemSell";
 import { DesignSystemSeller } from "@/pages/DesignSystemSeller";
 import { AmountRows } from "@/components/ds/AmountRows";
@@ -829,6 +830,18 @@ export default function DesignSystem() {
         </p>
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemMyListings />
+        </div>
+      </section>
+
+      <section aria-labelledby="ds-payouts" className="space-y-4">
+        <SectionHeader id="ds-payouts" title="Admin payouts" />
+        <p className="text-sm text-muted-foreground">
+          The real Admin → Finance → Payouts page, rendered with fixture data
+          (no backend): one frame per state of <code>adminlots-r1</code>. Tap
+          Mark paid for the sheet.
+        </p>
+        <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
+          <DesignSystemPayouts />
         </div>
       </section>
 

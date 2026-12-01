@@ -223,6 +223,15 @@ export const MAX_PROFILE_FIELD_LENGTH = 200;
 export const MAX_COLLECTION_ADDRESS_LENGTH = 300;
 /** Longest admin reason for not approving a lot (shown to the seller). */
 export const MAX_REJECTION_REASON_LENGTH = 500;
+/** Longest bank transfer reference an admin records when paying a seller. */
+export const MAX_PAYOUT_REFERENCE_LENGTH = 60;
+
+/**
+ * `markPayoutPaid`'s refusal when the payout is already paid. Mark paid reads
+ * it as "another admin got there first" and closes with one notice.
+ */
+export const PAYOUT_ALREADY_PAID_MESSAGE =
+  "This payout is already marked paid.";
 /** Longest accepted country-of-issue text on a passport registration. */
 export const MAX_COUNTRY_OF_ISSUE_LENGTH = 56;
 export const MAX_ERROR_REPORT_FIELD_LENGTH = 5000;

@@ -637,7 +637,7 @@ export function payoutEstimate(
   const reserve = priceValue(form.reserve) ?? 0;
   return calculateSellerPayout({
     salePrice: reserve,
-    commission: (reserve * settings.commissionPct) / 100,
+    commissionPct: settings.commissionPct,
     vatRatePct: settings.vatRatePct,
   });
 }

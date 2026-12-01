@@ -11,6 +11,8 @@ import {
   computeResolvedDefaultFees,
 } from "../auctions/internal";
 import { resolveBuyerPremium } from "../lib/buyerPremium";
+import { sellerPercentFee } from "../lib/buyerTotal";
+import { assertRatePrecision } from "../lib/ratePrecision";
 import type { Doc, Id } from "../_generated/dataModel";
 
 const MIN_PERCENTAGE = 0.0001;
@@ -25,6 +27,7 @@ function validateFeeValue(feeType: string, value: number): void {
         `Percentage fee must be between ${String(MIN_PERCENTAGE * 100)}% and ${String(MAX_PERCENTAGE * 100)}%`
       );
     }
+    assertRatePrecision("A percentage fee", value, "fraction");
   } else if (feeType === "fixed") {
     if (value <= 0) {
       throw new Error("Fixed fee must be greater than 0");
@@ -562,9 +565,15 @@ function settledLotFeeLines(
     !hasPercentage(sellerFees) &&
     lot.resolvedSellerCommissionPct !== undefined
   ) {
-    sellerFees.push(
-      legacyLine(AUCTION_SELLER_FEE_NAME, lot.resolvedSellerCommissionPct)
-    );
+    // The seller's line in the payout's exact cents (ADR 0023).
+    sellerFees.push({
+      ...legacyLine(AUCTION_SELLER_FEE_NAME, lot.resolvedSellerCommissionPct),
+      calculatedAmount: sellerPercentFee(
+        salePrice,
+        lot.resolvedSellerCommissionPct,
+        "fraction"
+      ),
+    });
   }
   return { buyerFees, sellerFees };
 }

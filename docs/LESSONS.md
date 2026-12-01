@@ -63,6 +63,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-01 - The dark theme is a `.dark` class, not `prefers-color-scheme`, and nothing set `color-scheme`. Native date and time inputs therefore drew a black calendar icon and a light picker on the dark card. `TextField` now sets `dark:[color-scheme:dark]` on its input, and any other native control in dark mode needs the same.
 - 2026-09 - `react-hooks/purity` errors on `Date.now()` in render; `react-hooks/set-state-in-effect` errors on prop-reset effects → lazy `useState(() => Date.now())`, and track failed image URLs (content-addressed) instead of a boolean reset.
 - 2026-09 - `MobileMenu` mounts regardless of auth state, so an authenticated `useQuery` at top level throws for logged-out users → put it in a child rendered inside `<Authenticated>`.
 - 2026-09 - `#bidding-panel` id in `AuctionDetail.tsx` is the scroll target for `MobileBidBar` → keep it when restructuring.
@@ -139,3 +140,5 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-01 - Convex allows one `.paginate()` per query function. A list that spans several status indexes, such as My listings' To do (decisions, not approved, drafts), therefore cannot page with cursors. Instead, read `take(limit + 1)` from each index and let "Show more" re-run the query with a bigger, capped limit, as the event page already does.
 
 - 2026-12-01 · If a later sale close overtakes a lot's anti-sniping extension, clear the extension and re-arm its closing-soon alert. See ADR 0022.
+
+- 2026-12-01 · Floating point cannot round money percentages to the cent reliably. `Math.round(1001 * 0.015 * 100)` is 1501, not 1502, because the product is 1501.4999…, so two formulas for "1.5% of R 1 001" disagreed by a cent. Round every seller percentage through `percentOfCents` (`convex/lib/money.ts`), which works in integers with a `BigInt` product. Check `src/test/sellerPayoutCases.ts` for awkward values.

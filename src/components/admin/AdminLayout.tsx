@@ -24,12 +24,15 @@ import {
   Menu,
   X,
   CalendarClock,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAdminStats } from "@/hooks/useAdminStats";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { PAYOUTS_PATH } from "@/lib/payouts";
 
 import { StatCard } from "./StatCard";
 
@@ -45,7 +48,55 @@ interface AdminLayoutProps {
 
 interface SidebarNavProps {
   currentPath: string;
+  /** The current query string ("?tab=payouts"), for deep-link entries. */
+  currentSearch?: string;
   onNavigate?: () => void;
+}
+
+/** One admin menu entry; `path` may carry a query ("/admin/finance?tab=payouts"). */
+interface SidebarItem {
+  label: string;
+  icon: LucideIcon;
+  path: string;
+}
+
+/**
+ * Whether a menu entry is the current page. An entry with a query matches
+ * only when every one of its parameters is in the URL; a plain entry for the
+ * same path (Finance) then steps aside so only one entry is highlighted.
+ *
+ * @param item - The menu entry
+ * @param pathname - The current pathname
+ * @param search - The current query string
+ * @returns True when the entry should be highlighted
+ */
+function isNavItemActive(
+  item: SidebarItem,
+  pathname: string,
+  search: string
+): boolean {
+  const queryAt = item.path.indexOf("?");
+  const path = queryAt === -1 ? item.path : item.path.slice(0, queryAt);
+  if (queryAt !== -1) {
+    if (pathname !== path) return false;
+    const current = new URLSearchParams(search);
+    return [...new URLSearchParams(item.path.slice(queryAt + 1))].every(
+      ([key, value]) => current.get(key) === value
+    );
+  }
+  const matches =
+    pathname === path ||
+    (path === "/admin/auctions" && pathname.startsWith("/admin/auctions/")) ||
+    (path === "/admin" && pathname === "/admin/dashboard");
+  return (
+    matches &&
+    !SIDEBAR_ITEMS.some(
+      (other) =>
+        other !== item &&
+        other.path.includes("?") &&
+        isNavItemActive(other, pathname, search)
+    )
+  );
 }
 
 /**
@@ -53,22 +104,24 @@ interface SidebarNavProps {
  *
  * @param props - Component props
  * @param props.currentPath - The current route pathname, used to highlight the active link
+ * @param props.currentSearch - The current query string, for entries that deep-link to a tab
  * @param props.onNavigate - Optional callback invoked when a link is clicked (used to close the mobile drawer)
  * @returns The rendered navigation list
  */
-function SidebarNav({ currentPath, onNavigate }: SidebarNavProps) {
+function SidebarNav({
+  currentPath,
+  currentSearch = "",
+  onNavigate,
+}: SidebarNavProps) {
   return (
     <nav className="space-y-1">
       {SIDEBAR_ITEMS.map((item) => {
-        const isActive =
-          currentPath === item.path ||
-          (item.path === "/admin/auctions" &&
-            currentPath.startsWith("/admin/auctions/")) ||
-          (item.path === "/admin" && currentPath === "/admin/dashboard");
+        const isActive = isNavItemActive(item, currentPath, currentSearch);
         return (
           <Link
             key={item.path}
             to={item.path}
+            aria-current={isActive ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
               "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all group focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background outline-none",
@@ -93,7 +146,7 @@ function SidebarNav({ currentPath, onNavigate }: SidebarNavProps) {
   );
 }
 
-const SIDEBAR_ITEMS = [
+const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/admin" },
   { label: "Moderation", icon: ShieldCheck, path: "/admin/moderation" },
   { label: "Lots", icon: Hammer, path: "/admin/lots" },
@@ -101,6 +154,7 @@ const SIDEBAR_ITEMS = [
   { label: "Live Monitor", icon: Gavel, path: "/admin/marketplace" },
   { label: "Users", icon: Users, path: "/admin/users" },
   { label: "Finance", icon: DollarSign, path: "/admin/finance" },
+  { label: "Payouts", icon: Wallet, path: PAYOUTS_PATH },
   { label: "Deposits", icon: Landmark, path: "/admin/deposits" },
   { label: "Payments", icon: Banknote, path: "/admin/payments" },
   { label: "Seller bios", icon: UserPen, path: "/admin/seller-bios" },
@@ -171,7 +225,10 @@ function AdminLayoutContent({
           <h2 className="text-xs font-medium text-muted-foreground mb-6">
             Management
           </h2>
-          <SidebarNav currentPath={location.pathname} />
+          <SidebarNav
+            currentPath={location.pathname}
+            currentSearch={location.search}
+          />
         </div>
       </aside>
 
@@ -214,6 +271,7 @@ function AdminLayoutContent({
               </div>
               <SidebarNav
                 currentPath={location.pathname}
+                currentSearch={location.search}
                 onNavigate={() => {
                   setIsMobileNavOpen(false);
                 }}

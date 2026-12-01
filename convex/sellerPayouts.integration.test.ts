@@ -17,6 +17,7 @@ import {
   livePayoutBreakdown,
   sellerCommissionFor,
 } from "./lib/sellerPayouts";
+import { paidAtForDate, sastDateKey } from "./lib/sastDay";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -562,12 +563,12 @@ describe("seller sale details and payouts", () => {
     const t = makeContext();
     const { lotId, paymentId } = await seedSale(t);
     if (!paymentId) throw new Error("no payment");
-    const paidAt = Date.now();
+    const paidOn = sastDateKey(Date.now());
 
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt,
+        paidOn,
         reference: "EFT 123",
       })
     ).rejects.toThrow(/Confirm the buyer's payment first/);
@@ -578,28 +579,28 @@ describe("seller sale details and payouts", () => {
     await expect(
       as(t, SELLER).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt,
+        paidOn,
         reference: "EFT 123",
       })
     ).rejects.toThrow();
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt,
+        paidOn,
         reference: "   ",
       })
     ).rejects.toThrow(/transfer reference/);
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt: Date.now() + 5 * DAY,
+        paidOn: sastDateKey(Date.now() + 5 * DAY),
         reference: "EFT 123",
       })
     ).rejects.toThrow(/can't be in the future/);
 
     await as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
       lotId,
-      paidAt,
+      paidOn,
       reference: " EFT 123 ",
     });
     const details = await as(t, SELLER).query(
@@ -608,9 +609,11 @@ describe("seller sale details and payouts", () => {
     );
     expect(details?.payoutStatus).toEqual({
       kind: "paid",
-      paidAt,
+      paidAt: expect.any(Number),
       reference: "EFT 123",
     });
+    if (details?.payoutStatus.kind !== "paid") throw new Error("not paid");
+    expect(sastDateKey(details.payoutStatus.paidAt)).toBe(paidOn);
     const [notice, audit] = await t.run(async (ctx) => {
       const notices: Doc<"notifications">[] = await ctx.db
         .query("notifications")
@@ -631,7 +634,7 @@ describe("seller sale details and payouts", () => {
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt,
+        paidOn,
         reference: "EFT 124",
       })
     ).rejects.toThrow(/already marked paid/);
@@ -649,10 +652,10 @@ describe("seller sale details and payouts", () => {
         });
       }
     });
-    const paidAt = Date.now() - DAY;
+    const paidOn = sastDateKey(Date.now() - DAY);
     await as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
       lotId,
-      paidAt,
+      paidOn,
       reference: "EFT 900",
     });
     const [rows, audit] = await t.run(async (ctx) => {
@@ -672,14 +675,14 @@ describe("seller sale details and payouts", () => {
       dueAt: confirmedAt + 7 * DAY,
       payout: 47_216,
       status: "paid",
-      paidAt,
+      paidAt: paidAtForDate(paidOn, confirmedAt, Date.now()),
       paidReference: "EFT 900",
     });
     expect(audit?.details).toContain("record created from the confirmation");
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt,
+        paidOn,
         reference: "EFT 901",
       })
     ).rejects.toThrow(/already marked paid/);
@@ -768,14 +771,14 @@ describe("seller sale details and payouts", () => {
     await expect(
       as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
         lotId,
-        paidAt: confirmedAt - 10 * 60 * 1000,
+        paidOn: sastDateKey(confirmedAt - DAY),
         reference: "EFT 1",
       })
     ).rejects.toThrow(/before the buyer paid/);
-    // A few minutes of clock skew is allowed.
+    // The day of the confirmation itself is fine.
     await as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
       lotId,
-      paidAt: confirmedAt - 2 * 60 * 1000,
+      paidOn: sastDateKey(confirmedAt),
       reference: "EFT 1",
     });
   });

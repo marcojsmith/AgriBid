@@ -6,17 +6,19 @@ import { Check, Clock, Info, Truck, type LucideIcon } from "lucide-react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
-import { AmountRows } from "@/components/ds/AmountRows";
 import { BackLink } from "@/components/ds/LotNav";
 import { BottomSheet } from "@/components/ds/BottomSheet";
+import { PayoutAmountRows } from "@/components/ds/PayoutAmountRows";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { TextField } from "@/components/ds/TextField";
 import { showToast } from "@/components/ds/showToast";
 import { LotHeader } from "@/components/my-listings/LotHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/useNow";
 import { formatSastDate, formatSastWeekday } from "@/lib/dates";
 import { LISTINGS_PATH, msToSastInput, sastInputToMs } from "@/lib/myListings";
+import { dueState } from "@/lib/payouts";
 import { cn, getErrorMessage } from "@/lib/utils";
 
 type Details = NonNullable<
@@ -92,7 +94,8 @@ function StatusRow({
  *
  * @param props - Component props
  * @param props.status - The payout status
- * @param props.now - The clock (ms), to tell pending from overdue
+ * @param props.now - The clock (ms), to tell pending from overdue by SAST
+ *   calendar day (the rule the admin's Payouts uses)
  * @returns The line
  */
 function PayoutStatus({
@@ -111,7 +114,7 @@ function PayoutStatus({
         </p>
       );
     case "pending":
-      return status.dueAt < now ? (
+      return dueState(status.dueAt, now).kind === "overdue" ? (
         <p className="text-sm">
           <span className="font-semibold text-warn-fg">Overdue</span> · Was due
           by {formatSastWeekday(status.dueAt)}
@@ -214,7 +217,8 @@ export default function SaleDetails() {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [now] = useState(() => Date.now());
+  // Ticks so a payout tips into "Overdue" at SAST midnight while open.
+  const now = useNow(60_000);
 
   const back = <BackLink to={LISTINGS_PATH}>My listings</BackLink>;
   const heading = (
@@ -246,10 +250,6 @@ export default function SaleDetails() {
   }
 
   const { payout, collection } = details;
-  const commissionLabel =
-    payout.commissionRate === undefined
-      ? "Commission"
-      : `Commission (${String(Math.round(payout.commissionRate * 1000) / 10)}%)`;
 
   const openEditor = () => {
     setValue(collection.at === undefined ? "" : msToSastInput(collection.at));
@@ -336,18 +336,10 @@ export default function SaleDetails() {
       <h2 className="mt-5 font-display text-xl leading-tight font-semibold">
         Seller payout
       </h2>
-      <AmountRows
+      <PayoutAmountRows
         className="mt-1"
-        rows={[
-          { label: "Sale price", amount: payout.salePrice },
-          { label: commissionLabel, amount: payout.commission, deduct: true },
-          {
-            label: `VAT on commission (${String(payout.vatRatePct)}%)`,
-            amount: payout.vat,
-            deduct: true,
-          },
-        ]}
-        total={{ label: "You receive", amount: payout.payout }}
+        payout={payout}
+        totalLabel="You receive"
       />
       <div className="mt-2 border-b border-border pb-4">
         <PayoutStatus status={details.payoutStatus} now={now} />

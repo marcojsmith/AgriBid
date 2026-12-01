@@ -3,6 +3,7 @@ import { v, ConvexError, type Infer } from "convex/values";
 import { mutation } from "../../_generated/server";
 import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
+import { assertRatePrecision } from "../../lib/ratePrecision";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
@@ -89,17 +90,15 @@ function validateSaleFields(
       "Sale description must be 4 000 characters or fewer."
     );
   }
-  for (const fee of [
-    args.defaultBuyerPremiumPct,
-    args.defaultSellerCommissionPct,
-  ]) {
-    if (
-      fee !== undefined &&
-      fee !== null &&
-      (!Number.isFinite(fee) || fee < 0 || fee > 1)
-    ) {
+  for (const [label, fee] of [
+    ["Buyer premium", args.defaultBuyerPremiumPct],
+    ["Seller commission", args.defaultSellerCommissionPct],
+  ] as const) {
+    if (fee === undefined || fee === null) continue;
+    if (!Number.isFinite(fee) || fee < 0 || fee > 1) {
       throw new ConvexError("Fee defaults must be between 0 and 100 percent.");
     }
+    assertRatePrecision(label, fee, "fraction");
   }
 }
 

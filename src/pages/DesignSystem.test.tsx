@@ -34,6 +34,11 @@ vi.mock("./DesignSystemMyListings", () => ({
   DesignSystemMyListings: () => <div data-testid="my-listings-frames" />,
 }));
 
+// And the admin payouts frames (their own test renders them).
+vi.mock("./DesignSystemPayouts", () => ({
+  DesignSystemPayouts: () => <div data-testid="payouts-frames" />,
+}));
+
 import DesignSystem from "./DesignSystem";
 
 const renderPage = () =>
