@@ -21,6 +21,8 @@ export const THEME_SCALE = {
     "title-xl",
     "title-2xl",
     "price",
+    "wordmark",
+    "wordmark-lg",
   ],
   container: ["page", "main", "form"],
   shadow: ["float", "toast", "chip-ring"],

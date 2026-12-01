@@ -61,7 +61,7 @@ export const Footer = () => {
       <div className="mx-auto max-w-page px-4 py-8 md:py-10">
         <div className="grid gap-6 md:grid-cols-3 md:gap-10">
           <div className="space-y-1">
-            <div className="font-display text-[26px] leading-tight font-bold text-primary">
+            <div className="font-display text-wordmark-lg leading-tight font-bold text-primary">
               {brand}
             </div>
             {entity && entity !== brand ? (

@@ -74,7 +74,7 @@ Image filter: photos get `brightness(.92)` in dark mode.
 
 | Role                            | Size (px)                                           | Class                                           | Weight, font   | Line height | Notes                                                                                          |
 | ------------------------------- | --------------------------------------------------- | ----------------------------------------------- | -------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| Wordmark                        | 23                                                  | none yet (the header draws 21, the footer 26)   | 600 Lora       | 1           | Header and footer, `primary` colour                                                            |
+| Wordmark                        | 21 header; 26 footer                                | `text-wordmark`, `text-wordmark-lg`             | 700 Lora       | 1           | `primary` colour. Was documented as 23/600; doc matched to the live sizes (owner, 2026-12-01)  |
 | Page h1 (hero, sale, lot title) | 26 phone; 38 desktop on the dark band; 32 lot title | `text-title`, `text-title-2xl`, `text-title-xl` | 600 Lora       | 1.15        | Letter spacing -0.01em, balanced wrap. Home hero was 27, lot 27                                |
 | Page h1 (app pages), sign-in    | 28                                                  | `text-title-lg`                                 | 600 Lora       | 1.25        | Account, My bids, register, seller page, legal, lot title on phone; Clerk title                |
 | Section heading (h2)            | 22                                                  | `text-section`                                  | 600 Lora       | 1.2         | Bottom margin 10px                                                                             |
@@ -97,7 +97,7 @@ Nothing below 13px except uppercase eyebrows and badge text.
 
 **One place to change a size.** The named sizes are the `--text-*` entries in the `@theme` block of `src/index.css`; Tailwind's own `text-xs` to `text-xl` cover 12, 14, 16, 18 and 20. They set font size only (no paired line height), so line height stays with the `leading-*` class, exactly as the old arbitrary sizes did. Never write `text-[15px]`: the design guard fails on it. A new name also goes in `THEME_SCALE` in `src/lib/utils.ts` (the guard checks they match), or `cn()` (tailwind-merge) reads it as a text colour and drops the size when a colour class follows it.
 
-Sizes in use that the scale does not define (C1, 2026-12-01; allowlisted in the guard with a reason until the owner decides): the wordmark at 21 (header) and 26 (footer) against the documented 23; 19 (lot card title on desktop, auction event card, Sell review); 27 (Sell resume draft); and 8 to 11 on older screens not yet redesigned (notification and account-menu badges, old auction cards, admin lots, audit and legal editor, and Messages and Support until the Help rewrite).
+Sizes in use that the scale does not define (C1, 2026-12-01; allowlisted in the guard with a reason until the owner decides): 19 (lot card title on desktop, auction event card, Sell review); 27 (Sell resume draft); and 8 to 11 on older screens not yet redesigned (notification and account-menu badges, old auction cards, admin lots, audit and legal editor, and Messages and Support until the Help rewrite).
 
 ## 3. Spacing, radius, elevation
 
