@@ -50,7 +50,9 @@ import type * as auctions_queries_homeLots from "../auctions/queries/homeLots.js
 import type * as auctions_queries_index from "../auctions/queries/index.js";
 import type * as auctions_queries_listings from "../auctions/queries/listings.js";
 import type * as auctions_queries_lotPage from "../auctions/queries/lotPage.js";
+import type * as auctions_queries_saleBuilder from "../auctions/queries/saleBuilder.js";
 import type * as auctions_queries_shared from "../auctions/queries/shared.js";
+import type * as auctions_saleBuilder from "../auctions/saleBuilder.js";
 import type * as config from "../config.js";
 import type * as constants from "../constants.js";
 import type * as cronJobs from "../cronJobs.js";
@@ -190,7 +192,9 @@ declare const fullApi: ApiFromModules<{
   "auctions/queries/index": typeof auctions_queries_index;
   "auctions/queries/listings": typeof auctions_queries_listings;
   "auctions/queries/lotPage": typeof auctions_queries_lotPage;
+  "auctions/queries/saleBuilder": typeof auctions_queries_saleBuilder;
   "auctions/queries/shared": typeof auctions_queries_shared;
+  "auctions/saleBuilder": typeof auctions_saleBuilder;
   config: typeof config;
   constants: typeof constants;
   cronJobs: typeof cronJobs;

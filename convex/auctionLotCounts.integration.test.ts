@@ -181,6 +181,11 @@ describe("per-sale visible lot counter", () => {
       insertLot(t, world, { status: "approved" }),
       insertLot(t, world, { status: "approved" }),
     ]);
+    // The counter also tracks hidden-from-marketplace draft assignments.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", world.auctionA, { status: "draft" });
+      await ctx.db.patch("auctions", world.auctionB, { status: "draft" });
+    });
     const assign = (lotId: Id<"lots">, auctionId: Id<"auctions">) =>
       asAdmin(t).mutation(
         api.auctions.mutations.assignment.assignLotToAuction,

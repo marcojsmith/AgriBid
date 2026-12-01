@@ -289,7 +289,15 @@ L1 done as: see `docs/STATUS.md` and ADR 0021. Deviations from mylistings-r1-sol
 
 - PR #457 round 2 groups lots hidden by reports by hide time, records audit entries and reviewer metadata, includes a read-only Approved view, and saves rejected photo angles. One-off holidays are tracked in [#458](https://github.com/marcojsmith/AgriBid/issues/458).
 
+## Admin sale builder (A2)
+
+- The Auctions index pages through draft, published and closed sales with capped lot counts. New sale creates a draft. The builder keeps sale settings in the page and checks every lot before publication.
+- A1 approval and the builder use the same draft assignment transaction. Keyboard and drag ordering both save the whole draft order. Published additions use a separate action and preserve issued lot numbers.
+- Roll out the Convex schema and functions before the frontend. ADR 0022 describes the transactional limit and safeguards. No data backfill.
+
 ## Deviations
+
+- A2: Adds published Add lot and Remove controls per the locked decisions. The old Close sale action remains available behind a confirmation. The builder links to the existing inventory record for Fix lot. At 375px the form, checklist and lot list stack, with keyboard/touch move controls. The locked board supplied desktop sale-builder frames only.
 
 - A1: Grouped navigation and the Moderation split stay with the dashboard change. The private address is collapsed until staff request the audited read. Photo flags are captured as labels in the seller-visible return reason. Draft sale numbering uses the existing assignment counter pending A2's draft ordering and publish gate. The recurrent holiday calendar is available for buyer payments to adopt separately.
 

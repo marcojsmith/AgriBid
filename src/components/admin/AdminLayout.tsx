@@ -38,6 +38,7 @@ interface AdminLayoutProps {
   title?: string;
   subtitle?: string;
   compact?: boolean;
+  headerAction?: ReactNode;
   // stats prop removed, handled internally by context
   onAnnounce?: () => void;
 }
@@ -61,6 +62,8 @@ function SidebarNav({ currentPath, onNavigate }: SidebarNavProps) {
       {SIDEBAR_ITEMS.map((item) => {
         const isActive =
           currentPath === item.path ||
+          (item.path === "/admin/auctions" &&
+            currentPath.startsWith("/admin/auctions/")) ||
           (item.path === "/admin" && currentPath === "/admin/dashboard");
         return (
           <Link
@@ -132,6 +135,7 @@ export function AdminLayout(props: AdminLayoutProps) {
  * @param props.title - Header title
  * @param props.subtitle - Header subtitle
  * @param props.compact - Hide the dashboard metrics and subtitle for focused admin screens.
+ * @param props.headerAction - Optional page action in the header.
  * @param props.onAnnounce - Announcement callback
  * @returns The layout content element for admin pages
  */
@@ -141,6 +145,7 @@ function AdminLayoutContent({
   subtitle = "Global Marketplace Oversight",
   onAnnounce,
   compact = false,
+  headerAction,
 }: AdminLayoutProps) {
   const location = useLocation();
   const stats = useAdminStats();
@@ -225,14 +230,23 @@ function AdminLayoutContent({
           <div
             className={cn(
               "flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-background px-4 md:px-8 border-b",
-              compact ? "py-2 md:py-3" : "py-4"
+              compact ? "py-2 md:py-3" : "py-4",
+              compact && headerAction && "flex-row items-center gap-2"
             )}
           >
-            <div className="flex items-center gap-3 w-full lg:w-auto">
+            <div
+              className={cn(
+                "flex items-center gap-3 w-full lg:w-auto",
+                headerAction && "min-w-0"
+              )}
+            >
               <Button
                 variant="outline"
                 size="icon"
-                className="h-9 w-9 rounded-md lg:hidden shrink-0"
+                className={cn(
+                  "h-9 w-9 rounded-md lg:hidden shrink-0",
+                  compact && "h-11 w-11 md:h-9 md:w-9"
+                )}
                 onClick={() => {
                   setIsMobileNavOpen(true);
                 }}
@@ -263,9 +277,10 @@ function AdminLayoutContent({
             <div
               className={cn(
                 "flex gap-4 items-center",
-                compact && !onAnnounce && "hidden"
+                compact && !onAnnounce && !headerAction && "hidden"
               )}
             >
+              {headerAction}
               {onAnnounce && (
                 <Button
                   variant="outline"

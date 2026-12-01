@@ -121,6 +121,8 @@ async function insertLot(
       year: 2020,
       operatingHours: 10,
       location: "Pretoria",
+      province: "western_cape",
+      collectionAddress: "encrypted",
       categoryId: world.categoryId,
       reservePrice: 100,
       startingPrice: 100,
@@ -130,7 +132,14 @@ async function insertLot(
       status: overrides.status ?? "approved",
       auctionId: overrides.auctionId,
       lotNumber: overrides.lotNumber,
-      images: { front: overrides.images?.[0], additional: [] },
+      images: {
+        front:
+          overrides.images?.[0] ??
+          (await ctx.storage.store(
+            new Blob(["fixture"], { type: "image/jpeg" })
+          )),
+        additional: [],
+      },
       createdAt: Date.now(),
     })
   );
@@ -166,21 +175,21 @@ describe("lot number assignment", () => {
     ]);
 
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: l1,
         auctionId: world.auctionA,
       }
     );
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: l2,
         auctionId: world.auctionA,
       }
     );
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: l3,
         auctionId: world.auctionA,
@@ -188,7 +197,7 @@ describe("lot number assignment", () => {
     );
     // A different sale has its own sequence.
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: other,
         auctionId: world.auctionB,
@@ -209,7 +218,7 @@ describe("lot number assignment", () => {
 
     // The freed number is not handed out again; re-assigning gets a new one.
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: l2,
         auctionId: world.auctionA,
@@ -228,7 +237,7 @@ describe("lot number assignment", () => {
     await Promise.all(
       lots.map((lotId) =>
         asAdmin(t).mutation(
-          api.auctions.mutations.assignment.assignLotToAuction,
+          api.auctions.mutations.assignment.addLotToPublishedSale,
           {
             lotId,
             auctionId: world.auctionA,
@@ -246,7 +255,7 @@ describe("lot number assignment", () => {
     const world = await seedWorld(t);
     const lot = await insertLot(t, world);
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: lot,
         auctionId: world.auctionA,
@@ -272,16 +281,12 @@ describe("lot number assignment", () => {
     const world = await seedWorld(t);
     const lot = await insertLot(t, world);
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: lot,
         auctionId: world.auctionA,
       }
     );
-    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
-      lotId: lot,
-      updates: { province: "western_cape" },
-    });
     await t
       .withIdentity({ subject: BUYER_A })
       .mutation(api.watchlist.toggleWatchlist, { lotId: lot });
@@ -313,7 +318,7 @@ describe("lot number backfill alongside live assignments", () => {
       t.mutation(internal.migrations.backfillLotNumbers, {}),
       ...fresh.map((lotId) =>
         asAdmin(t).mutation(
-          api.auctions.mutations.assignment.assignLotToAuction,
+          api.auctions.mutations.assignment.addLotToPublishedSale,
           {
             lotId,
             auctionId: world.auctionA,
@@ -373,7 +378,7 @@ describe("lot number backfill", () => {
     expect(new Set(await Promise.all(bNumbers)).size).toBe(2);
     const next = await insertLot(t, world);
     await asAdmin(t).mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId: next,
         auctionId: world.auctionB,
@@ -441,6 +446,9 @@ describe("lot province", () => {
     const world = await seedWorld(t);
     const lot = await insertLot(t, world);
 
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lot, { collectionAddress: undefined })
+    );
     await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
       lotId: lot,
       updates: { province: "gauteng" },

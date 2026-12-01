@@ -4,7 +4,16 @@ import { mutation } from "../../_generated/server";
 import { CLOSING_SOON_WINDOW_MS } from "../../constants";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
-import { findWinningBid, settleLot } from "../internal";
+import { settleLot } from "../internal";
+import { getMinPhotosPerLot } from "../../admin/platformSettings";
+import { logAudit } from "../../admin_utils";
+import {
+  checkSaleDetails,
+  checkSaleLot,
+  MAX_SALE_LOTS,
+  numberDraftLots,
+  readSaleLots,
+} from "../saleBuilder";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
@@ -17,6 +26,7 @@ import type { MutationCtx } from "../../_generated/server";
  */
 const createAuctionArgs = v.object({
   title: v.string(),
+  location: v.optional(v.string()),
   description: v.optional(v.string()),
   bannerImage: v.optional(v.id("_storage")),
   startTime: v.number(),
@@ -30,12 +40,54 @@ const createAuctionArgs = v.object({
  */
 export interface CreateAuctionArgs {
   title: string;
+  location?: string;
   description?: string;
   bannerImage?: Id<"_storage">;
   startTime: number;
   endTime: number;
   defaultBuyerPremiumPct?: number;
   defaultSellerCommissionPct?: number;
+}
+
+function validateSaleFields(
+  args: Partial<CreateAuctionArgs>,
+  startTime: number,
+  endTime: number
+) {
+  if (
+    !Number.isSafeInteger(startTime) ||
+    !Number.isSafeInteger(endTime) ||
+    startTime <= 0 ||
+    endTime <= startTime ||
+    endTime > 8.64e15
+  ) {
+    throw new ConvexError("Closing time must be after a valid opening time.");
+  }
+  if (
+    args.title !== undefined &&
+    (!args.title.trim() || args.title.trim().length > 160)
+  ) {
+    throw new ConvexError("Enter a sale name of up to 160 characters.");
+  }
+  if (
+    args.location !== undefined &&
+    (!args.location.trim() || args.location.trim().length > 160)
+  ) {
+    throw new ConvexError("Enter a sale location of up to 160 characters.");
+  }
+  if (args.description !== undefined && args.description.length > 4000) {
+    throw new ConvexError(
+      "Sale description must be 4 000 characters or fewer."
+    );
+  }
+  for (const fee of [
+    args.defaultBuyerPremiumPct,
+    args.defaultSellerCommissionPct,
+  ]) {
+    if (fee !== undefined && (!Number.isFinite(fee) || fee < 0 || fee > 1)) {
+      throw new ConvexError("Fee defaults must be between 0 and 100 percent.");
+    }
+  }
 }
 
 /**
@@ -52,14 +104,13 @@ export const createAuctionHandler = async (
   const authUser = await requireAdmin(ctx);
   const userId = resolveUserId(authUser) ?? authUser._id;
 
-  if (args.endTime <= args.startTime) {
-    throw new ConvexError("Auction endTime must be after startTime");
-  }
+  validateSaleFields(args, args.startTime, args.endTime);
 
   const now = Date.now();
 
-  return await ctx.db.insert("auctions", {
-    title: args.title,
+  const auctionId = await ctx.db.insert("auctions", {
+    title: args.title.trim(),
+    location: args.location?.trim(),
     description: args.description,
     bannerImage: args.bannerImage,
     startTime: args.startTime,
@@ -71,6 +122,12 @@ export const createAuctionHandler = async (
     createdAt: now,
     updatedAt: now,
   });
+  await logAudit(ctx, {
+    action: "CREATE_SALE",
+    targetType: "auction",
+    targetId: auctionId,
+  });
+  return auctionId;
 };
 
 /**
@@ -83,14 +140,10 @@ export const createAuction = mutation({
 });
 
 /**
- * Admin edits an auction (container). While the auction has `assigned` lots
- * with accepted bids, the window may not be moved to invalidate those bids:
- * `startTime` cannot move later than an accepted bid's timestamp, and `endTime`
- * cannot shorten below an assigned lot's `extendedEndTime`.
- *
+ * Edits sale details while protecting open bidding and pending settlement.
  * @param ctx - Mutation context.
- * @param args - The auction id plus any fields to patch.
- * @returns `{ success: true }` once patched.
+ * @param args - Sale ID and fields to edit.
+ * @returns Success after auditing the edit.
  */
 export const updateAuctionHandler = async (
   ctx: MutationCtx,
@@ -99,66 +152,76 @@ export const updateAuctionHandler = async (
   await requireAdmin(ctx);
 
   const auction = await ctx.db.get("auctions", args.auctionId);
-  if (!auction) {
-    throw new ConvexError("Auction not found");
-  }
+  if (!auction) throw new ConvexError("Auction not found");
 
-  const nextStartTime = args.startTime ?? auction.startTime;
-  const nextEndTime = args.endTime ?? auction.endTime;
-  if (nextEndTime <= nextStartTime) {
-    throw new ConvexError("Auction endTime must be after startTime");
-  }
+  const startTime = args.startTime ?? auction.startTime;
+  const endTime = args.endTime ?? auction.endTime;
+  validateSaleFields(args, startTime, endTime);
+  const now = Date.now();
 
-  const assignedLots = (
-    await ctx.db
-      .query("lots")
-      .withIndex("by_auctionId", (q) => q.eq("auctionId", args.auctionId))
-      .collect()
-  ).filter((lot) => lot.status === "assigned");
-
-  if (args.startTime !== undefined) {
-    for (const lot of assignedLots) {
-      const acceptedBid = await findWinningBid(ctx, lot._id);
-      if (acceptedBid && args.startTime > acceptedBid.timestamp) {
+  if (startTime !== auction.startTime || endTime !== auction.endTime) {
+    if (auction.status === "closed") {
+      throw new ConvexError("Dates cannot change after a sale closes.");
+    }
+    if (auction.status === "published") {
+      if (auction.endTime <= now || endTime <= now) {
         throw new ConvexError(
-          "Auction startTime cannot move later than an accepted bid on an assigned lot"
+          "Dates cannot change once the closing time has passed."
         );
       }
-    }
-  }
-
-  if (args.endTime !== undefined) {
-    for (const lot of assignedLots) {
-      if (
-        lot.extendedEndTime !== undefined &&
-        args.endTime < lot.extendedEndTime
-      ) {
+      if (auction.startTime <= now && startTime !== auction.startTime) {
         throw new ConvexError(
-          "Auction endTime cannot shorten below an assigned lot's extended end time"
+          "Opening time cannot change once bidding has opened."
         );
       }
-    }
-  }
+      if (auction.startTime <= now && endTime < auction.endTime) {
+        throw new ConvexError(
+          "Cannot shorten the closing time while bidding is open."
+        );
+      }
 
-  // A later close makes an alert already sent stale: re-arm it once the sale
-  // is more than an hour from closing again (earlier closes keep it as is).
-  if (
-    args.endTime !== undefined &&
-    args.endTime > auction.endTime &&
-    args.endTime - Date.now() > CLOSING_SOON_WINDOW_MS
-  ) {
-    for (const lot of assignedLots) {
-      if (lot.closingSoonNotifiedAt !== undefined) {
-        await ctx.db.patch("lots", lot._id, {
-          closingSoonNotifiedAt: undefined,
-          closingSoonCursor: undefined,
-        });
+      const assignedLots = await ctx.db
+        .query("lots")
+        .withIndex("by_status_auctionId", (q) =>
+          q.eq("status", "assigned").eq("auctionId", args.auctionId)
+        )
+        .take(MAX_SALE_LOTS + 1);
+      if (assignedLots.length > MAX_SALE_LOTS) {
+        throw new ConvexError(
+          "This sale has too many assigned lots to change its dates safely."
+        );
+      }
+      for (const lot of assignedLots) {
+        // A changed window cannot cut into a lot's anti-sniping extension.
+        if (
+          endTime !== auction.endTime &&
+          lot.extendedEndTime !== undefined &&
+          endTime < lot.extendedEndTime
+        ) {
+          throw new ConvexError(
+            "Closing time cannot be before a lot's extended closing time."
+          );
+        }
+        // A later close makes an alert already sent stale. Re-arm it only
+        // if this lot actually inherits the parent sale's new closing time.
+        if (
+          endTime > auction.endTime &&
+          endTime - now > CLOSING_SOON_WINDOW_MS &&
+          lot.extendedEndTime === undefined &&
+          lot.closingSoonNotifiedAt !== undefined
+        ) {
+          await ctx.db.patch("lots", lot._id, {
+            closingSoonNotifiedAt: undefined,
+            closingSoonCursor: undefined,
+          });
+        }
       }
     }
   }
 
   await ctx.db.patch("auctions", args.auctionId, {
-    ...(args.title !== undefined && { title: args.title }),
+    ...(args.title !== undefined && { title: args.title.trim() }),
+    ...(args.location !== undefined && { location: args.location.trim() }),
     ...(args.description !== undefined && { description: args.description }),
     ...(args.bannerImage !== undefined && { bannerImage: args.bannerImage }),
     ...(args.startTime !== undefined && { startTime: args.startTime }),
@@ -172,6 +235,23 @@ export const updateAuctionHandler = async (
     updatedAt: Date.now(),
   });
 
+  await logAudit(ctx, {
+    action: "EDIT_SALE",
+    targetType: "auction",
+    targetId: args.auctionId,
+    details: JSON.stringify({
+      changedFields: Object.keys(args).filter((key) => key !== "auctionId"),
+      ...(startTime !== auction.startTime && {
+        previousStartTime: auction.startTime,
+        startTime,
+      }),
+      ...(endTime !== auction.endTime && {
+        previousEndTime: auction.endTime,
+        endTime,
+      }),
+    }),
+  });
+
   return { success: true };
 };
 
@@ -182,6 +262,7 @@ export const updateAuction = mutation({
   args: {
     auctionId: v.id("auctions"),
     title: v.optional(v.string()),
+    location: v.optional(v.string()),
     description: v.optional(v.string()),
     bannerImage: v.optional(v.id("_storage")),
     startTime: v.optional(v.number()),
@@ -194,43 +275,49 @@ export const updateAuction = mutation({
 });
 
 /**
- * Admin publishes an auction container.
- * Transitions `draft -> published`. Lot-level validation (images, reserve
- * price) is enforced elsewhere; only the container window and title matter.
- *
+ * Validates the current sale and every member before freezing the numbering.
  * @param ctx - Mutation context.
- * @param args - Arguments including the auction id.
- * @param args.auctionId - The auction being published.
- * @returns `{ success: true }` once published.
+ * @param args - Target sale.
+ * @param args.auctionId - Sale to publish.
+ * @returns Success after freezing the draft order.
  */
 export const publishAuctionContainerHandler = async (
   ctx: MutationCtx,
   args: { auctionId: Id<"auctions"> }
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
-
   const auction = await ctx.db.get("auctions", args.auctionId);
-  if (!auction) {
-    throw new ConvexError("Auction not found");
-  }
-
-  if (auction.status !== "draft") {
+  if (!auction) throw new ConvexError("Auction not found");
+  if (auction.status !== "draft")
     throw new ConvexError("Only draft auctions can be published");
-  }
 
-  if (!auction.title || auction.title.trim().length === 0) {
-    throw new ConvexError("Title is required before publishing");
-  }
+  const now = Date.now();
+  const lots = await readSaleLots(ctx, args.auctionId);
+  const issues = checkSaleDetails(auction, lots.length, now);
+  if (issues.length) throw new ConvexError(issues.join(". "));
 
-  if (auction.startTime >= auction.endTime) {
-    throw new ConvexError("Auction startTime must be before endTime");
+  const minPhotos = await getMinPhotosPerLot(ctx);
+  const checks = await Promise.all(
+    lots.map((lot) => checkSaleLot(ctx, lot, minPhotos))
+  );
+  for (const [index, check] of checks.entries()) {
+    if (check.issues.length) {
+      throw new ConvexError(
+        `Lot ${String(index + 1)}: ${check.issues.join(", ")}`
+      );
+    }
   }
-
+  await numberDraftLots(ctx, args.auctionId, lots);
   await ctx.db.patch("auctions", args.auctionId, {
     status: "published",
-    updatedAt: Date.now(),
+    updatedAt: now,
   });
-
+  await logAudit(ctx, {
+    action: "PUBLISH_SALE",
+    targetType: "auction",
+    targetId: args.auctionId,
+    targetCount: lots.length,
+  });
   return { success: true };
 };
 
@@ -275,7 +362,12 @@ export const closeAuctionContainerHandler = async (
     .withIndex("by_status_auctionId", (q) =>
       q.eq("status", "assigned").eq("auctionId", args.auctionId)
     )
-    .collect();
+    .take(MAX_SALE_LOTS + 1);
+  if (assignedLots.length > MAX_SALE_LOTS) {
+    throw new ConvexError(
+      "This sale has too many assigned lots to close manually."
+    );
+  }
 
   for (const lot of assignedLots) {
     await settleLot(ctx, lot, now);
@@ -286,6 +378,11 @@ export const closeAuctionContainerHandler = async (
     updatedAt: now,
   });
   await deleteAuctionEngagementScores(ctx, args.auctionId);
+  await logAudit(ctx, {
+    action: "CLOSE_SALE",
+    targetType: "auction",
+    targetId: args.auctionId,
+  });
 
   return { success: true };
 };

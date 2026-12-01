@@ -25,12 +25,9 @@ vi.mock("../../lib/auth", () => ({
   resolveUserId: vi.fn(),
 }));
 
-const { settleLot, findWinningBid } = vi.hoisted(() => ({
-  settleLot: vi.fn().mockResolvedValue("unsold"),
-  findWinningBid: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock("../internal", () => ({ settleLot, findWinningBid }));
+const settleLot = vi.hoisted(() => vi.fn().mockResolvedValue("unsold"));
+vi.mock("../internal", () => ({ settleLot }));
+vi.mock("../../admin_utils", () => ({ logAudit: vi.fn() }));
 
 const deleteAuctionEngagementScores = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/lotCounters", () => ({ deleteAuctionEngagementScores }));
@@ -52,7 +49,7 @@ interface MockIndexBuilder {
 /** Query double whose `withIndex` actually runs the supplied index callback. */
 interface MockIndexQuery {
   withIndex: ReturnType<typeof vi.fn>;
-  collect: ReturnType<typeof vi.fn>;
+  take: ReturnType<typeof vi.fn>;
   indexBuilder: MockIndexBuilder;
 }
 
@@ -60,7 +57,7 @@ interface MockIndexQuery {
  * Builds a query double that runs the index callback production code supplies,
  * so the index predicates themselves are exercised.
  *
- * @param rows - Documents `collect` resolves with
+ * @param rows - Documents `take` resolves with
  * @returns The query double plus the recorded index range
  */
 const makeQuery = (rows: unknown[]): MockIndexQuery => {
@@ -74,7 +71,7 @@ const makeQuery = (rows: unknown[]): MockIndexQuery => {
         return chain;
       }
     ),
-    collect: vi.fn().mockResolvedValue(rows),
+    take: vi.fn().mockResolvedValue(rows),
     indexBuilder,
   };
   return chain;
@@ -94,7 +91,6 @@ const baseAuction = {
 describe("Auction container CRUD mutations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    findWinningBid.mockResolvedValue(undefined);
     vi.mocked(auth.requireAdmin).mockResolvedValue({
       _id: "admin1",
       userId: "admin1",
@@ -153,8 +149,33 @@ describe("Auction container CRUD mutations", () => {
           startTime: 2000,
           endTime: 2000,
         })
-      ).rejects.toThrow("Auction endTime must be after startTime");
+      ).rejects.toThrow("Closing time must be after a valid opening time.");
       expect(mockCtx.db.insert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ startTime: Number.NaN }, /opening time/],
+      [{ endTime: Number.POSITIVE_INFINITY }, /opening time/],
+      [{ startTime: 0 }, /opening time/],
+      [{ endTime: 9e15 }, /opening time/],
+      [{ title: " " }, /sale name/],
+      [{ title: "a".repeat(161) }, /sale name/],
+      [{ location: " " }, /sale location/],
+      [{ location: "a".repeat(161) }, /sale location/],
+      [{ description: "a".repeat(4001) }, /description/],
+      [{ defaultBuyerPremiumPct: Number.NaN }, /fee defaults/i],
+      [{ defaultBuyerPremiumPct: -0.2 }, /fee defaults/i],
+      [{ defaultSellerCommissionPct: 1.01 }, /fee defaults/i],
+    ] as const)("rejects invalid sale fields %j", async (fields, message) => {
+      await expect(
+        createAuctionHandler(mockCtx as unknown as MutationCtx, {
+          title: "Sale",
+          location: "Online",
+          startTime: 1000,
+          endTime: 2000,
+          ...fields,
+        })
+      ).rejects.toThrow(message);
     });
 
     it("propagates a non-admin rejection", async () => {
@@ -210,59 +231,7 @@ describe("Auction container CRUD mutations", () => {
           auctionId: "a1" as Id<"auctions">,
           startTime: 3000,
         })
-      ).rejects.toThrow("Auction endTime must be after startTime");
-    });
-
-    it("rejects a startTime later than an accepted bid", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-      };
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots" ? makeQuery([assignedLot]) : makeQuery([])
-      );
-      findWinningBid.mockResolvedValue({
-        _id: "b1",
-        lotId: "l1",
-        bidderId: "u1",
-        amount: 1500,
-        timestamp: 1500,
-        status: "valid",
-      });
-
-      await expect(
-        updateAuctionHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-          startTime: 1600,
-        })
-      ).rejects.toThrow(
-        "Auction startTime cannot move later than an accepted bid on an assigned lot"
-      );
-    });
-
-    it("rejects an endTime below an assigned lot's extendedEndTime", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-        extendedEndTime: 2500,
-      };
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) => {
-        if (table === "lots") return makeQuery([assignedLot]);
-        return makeQuery([]);
-      });
-
-      await expect(
-        updateAuctionHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-          endTime: 2200,
-        })
-      ).rejects.toThrow(
-        "Auction endTime cannot shorten below an assigned lot's extended end time"
-      );
+      ).rejects.toThrow("Closing time must be after a valid opening time.");
     });
 
     it("propagates a non-admin rejection", async () => {
@@ -278,277 +247,90 @@ describe("Auction container CRUD mutations", () => {
       ).rejects.toThrow("Admin privileges required");
     });
 
-    it("scopes assigned lots to the auction being updated", async () => {
+    it("does not read lots for metadata edits", async () => {
       mockCtx.db.get.mockResolvedValue(baseAuction);
-      const lotsQuery = makeQuery([]);
-      mockCtx.db.query.mockReturnValue(lotsQuery);
-
       await updateAuctionHandler(mockCtx as unknown as MutationCtx, {
         auctionId: "a1" as Id<"auctions">,
         title: "Renamed",
       });
-
-      expect(lotsQuery.withIndex).toHaveBeenCalledWith(
-        "by_auctionId",
-        expect.any(Function)
-      );
-      expect(lotsQuery.indexBuilder.eq).toHaveBeenCalledWith("auctionId", "a1");
+      expect(mockCtx.db.query).not.toHaveBeenCalled();
     });
 
-    it("scopes the winning-bid lookup to each assigned lot", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-      };
-      const bidsQuery = makeQuery([]);
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots" ? makeQuery([assignedLot]) : bidsQuery
-      );
+    it.each([
+      ["closed", Date.now() + 1000, /sale closes/],
+      ["published", Date.now() - 1000, /closing time has passed/],
+    ] as const)(
+      "protects the closing window of a %s sale",
+      async (status, endTime, error) => {
+        mockCtx.db.get.mockResolvedValue({ ...baseAuction, status, endTime });
+        await expect(
+          updateAuctionHandler(mockCtx as unknown as MutationCtx, {
+            auctionId: "a1" as Id<"auctions">,
+            endTime: Date.now() + 5000,
+          })
+        ).rejects.toThrow(error);
+      }
+    );
 
-      await updateAuctionHandler(mockCtx as unknown as MutationCtx, {
-        auctionId: "a1" as Id<"auctions">,
-        startTime: 500,
-        title: "Renamed",
-      });
-
-      expect(bidsQuery.withIndex).not.toHaveBeenCalled();
-      expect(findWinningBid).toHaveBeenCalledTimes(1);
-      expect(findWinningBid).toHaveBeenCalledWith(mockCtx, "l1");
-    });
-
-    it("checks every assigned lot's winning bid, not just the first", async () => {
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots"
-          ? makeQuery([
-              { _id: "l1", status: "assigned", auctionId: "a1" },
-              { _id: "l2", status: "assigned", auctionId: "a1" },
-            ])
-          : makeQuery([])
-      );
-      findWinningBid
-        .mockResolvedValueOnce({ timestamp: 1400 })
-        .mockResolvedValueOnce({ timestamp: 1500 });
-
-      // Both lots' winning bids predate nothing above 1350, so the move stays
-      // legal — but only because every assigned lot is checked.
-      const result = await updateAuctionHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions">, startTime: 1350 }
-      );
-
-      expect(result.success).toBe(true);
-      expect(findWinningBid).toHaveBeenCalledTimes(2);
-      expect(findWinningBid).toHaveBeenNthCalledWith(1, mockCtx, "l1");
-      expect(findWinningBid).toHaveBeenNthCalledWith(2, mockCtx, "l2");
-    });
-
-    it("rejects a startTime later than the highest accepted bid", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-      };
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots" ? makeQuery([assignedLot]) : makeQuery([])
-      );
-      findWinningBid.mockResolvedValue({
-        _id: "b1",
-        lotId: "l1",
-        bidderId: "u1",
-        amount: 300,
-        timestamp: 1500,
-        status: "valid",
-      });
-
-      await expect(
-        updateAuctionHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-          startTime: 1600,
-        })
-      ).rejects.toThrow(
-        "Auction startTime cannot move later than an accepted bid on an assigned lot"
-      );
-    });
-
-    it("allows a startTime earlier than every accepted bid", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-      };
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots" ? makeQuery([assignedLot]) : makeQuery([])
-      );
-      findWinningBid.mockResolvedValue({
-        _id: "b1",
-        lotId: "l1",
-        bidderId: "u1",
-        amount: 300,
-        timestamp: 1500,
-        status: "valid",
-      });
-
-      const result = await updateAuctionHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions">, startTime: 1100 }
-      );
-
-      expect(result.success).toBe(true);
-    });
-
-    it("ignores an assigned lot whose bids are all voided", async () => {
-      const assignedLot = {
-        _id: "l1",
-        status: "assigned",
-        auctionId: "a1",
-      };
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots" ? makeQuery([assignedLot]) : makeQuery([])
-      );
-      findWinningBid.mockResolvedValue(undefined);
-
-      const result = await updateAuctionHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions">, startTime: 1950 }
-      );
-
-      expect(result.success).toBe(true);
-    });
-
-    it("ignores assigned lots without an extendedEndTime", async () => {
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-      mockCtx.db.query.mockImplementation((table: string) =>
-        table === "lots"
-          ? makeQuery([{ _id: "l1", status: "assigned", auctionId: "a1" }])
-          : makeQuery([])
-      );
-
-      const result = await updateAuctionHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions">, endTime: 2100 }
-      );
-
-      expect(result.success).toBe(true);
-    });
-  });
-
-  // eslint-disable-next-line no-secrets/no-secrets -- handler function name, not a secret
-  describe("publishAuctionContainerHandler", () => {
-    it("publishes a draft auction", async () => {
-      mockCtx.db.get.mockResolvedValue(baseAuction);
-
-      const result = await publishAuctionContainerHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions"> }
-      );
-
-      expect(result.success).toBe(true);
-      expect(mockCtx.db.patch).toHaveBeenCalledWith(
-        "auctions",
-        "a1",
-        expect.objectContaining({ status: "published" })
-      );
-    });
-
-    it("throws when the auction is missing", async () => {
-      mockCtx.db.get.mockResolvedValue(null);
-
-      await expect(
-        publishAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-        })
-      ).rejects.toThrow("Auction not found");
-    });
-
-    it("rejects publishing a non-draft auction", async () => {
+    it("refuses a date change requiring an oversized legacy transaction", async () => {
+      const now = Date.now();
       mockCtx.db.get.mockResolvedValue({
         ...baseAuction,
         status: "published",
+        startTime: now + 1000,
+        endTime: now + 5000,
       });
-
-      await expect(
-        publishAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-        })
-      ).rejects.toThrow("Only draft auctions can be published");
-    });
-
-    it("rejects publishing with an empty title", async () => {
-      mockCtx.db.get.mockResolvedValue({
-        ...baseAuction,
-        title: "   ",
-      });
-
-      await expect(
-        publishAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-        })
-      ).rejects.toThrow("Title is required before publishing");
-    });
-
-    it("rejects publishing with an invalid window", async () => {
-      mockCtx.db.get.mockResolvedValue({
-        ...baseAuction,
-        startTime: 2000,
-        endTime: 1000,
-      });
-
-      await expect(
-        publishAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
-          auctionId: "a1" as Id<"auctions">,
-        })
-      ).rejects.toThrow("Auction startTime must be before endTime");
-    });
-
-    it("preserves a future scheduled startTime on publish (#296)", async () => {
-      const futureStart = Date.now() + 86_400_000;
-      mockCtx.db.get.mockResolvedValue({
-        ...baseAuction,
-        startTime: futureStart,
-        endTime: futureStart + 3600_000,
-      });
-
-      const result = await publishAuctionContainerHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions"> }
+      mockCtx.db.query.mockReturnValue(
+        makeQuery(Array.from({ length: 101 }, () => ({})))
       );
-
-      expect(result.success).toBe(true);
-      expect(mockCtx.db.patch).toHaveBeenCalledWith(
-        "auctions",
-        "a1",
-        expect.objectContaining({
-          status: "published",
+      await expect(
+        updateAuctionHandler(mockCtx as unknown as MutationCtx, {
+          auctionId: "a1" as Id<"auctions">,
+          endTime: now + 10_000,
         })
-      );
-      const patchCall = mockCtx.db.patch.mock.calls[0];
-      const patchPayload = patchCall[2] as Record<string, unknown>;
-      expect(patchPayload.startTime).toBeUndefined();
+      ).rejects.toThrow(/too many/);
     });
 
-    it("preserves a past startTime on publish (no clamping) (#296)", async () => {
-      const pastStart = Date.now() - 3600_000;
+    it("rejects an upcoming date change that cuts into a lot extension", async () => {
+      const now = Date.now();
       mockCtx.db.get.mockResolvedValue({
         ...baseAuction,
-        startTime: pastStart,
-        endTime: Date.now() + 3600_000,
+        status: "published",
+        startTime: now + 1_000,
+        endTime: now + 20_000,
       });
-
-      const result = await publishAuctionContainerHandler(
-        mockCtx as unknown as MutationCtx,
-        { auctionId: "a1" as Id<"auctions"> }
+      mockCtx.db.query.mockReturnValue(
+        makeQuery([{ extendedEndTime: now + 30_000 }])
       );
+      await expect(
+        updateAuctionHandler(mockCtx as unknown as MutationCtx, {
+          auctionId: "a1" as Id<"auctions">,
+          endTime: now + 25_000,
+        })
+      ).rejects.toThrow("extended closing time");
+    });
+  });
 
-      expect(result.success).toBe(true);
-      const patchCall = mockCtx.db.patch.mock.calls[0];
-      const patchPayload = patchCall[2] as Record<string, unknown>;
-      expect(patchPayload.startTime).toBeUndefined();
+  describe("sale publication", () => {
+    const publish = () =>
+      publishAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
+        auctionId: "a1" as Id<"auctions">,
+      });
+    it("rejects a missing auction", async () => {
+      mockCtx.db.get.mockResolvedValue(null);
+      await expect(publish()).rejects.toThrow("Auction not found");
+    });
+    it("rejects a published sale", async () => {
+      mockCtx.db.get.mockResolvedValue({ ...baseAuction, status: "published" });
+      await expect(publish()).rejects.toThrow(
+        "Only draft auctions can be published"
+      );
+    });
+    it("reports missing sale fields and lot membership", async () => {
+      mockCtx.db.get.mockResolvedValue({ ...baseAuction, title: " " });
+      await expect(publish()).rejects.toThrow(
+        /sale name.*sale location.*dates.*at least one lot/
+      );
     });
   });
 
@@ -603,6 +385,19 @@ describe("Auction container CRUD mutations", () => {
         "a1",
         expect.objectContaining({ status: "closed" })
       );
+    });
+
+    it("lets automatic settlement handle an oversized legacy sale", async () => {
+      mockCtx.db.get.mockResolvedValue({ ...baseAuction, status: "published" });
+      mockCtx.db.query.mockReturnValue(
+        makeQuery(Array.from({ length: 101 }, () => ({})))
+      );
+      await expect(
+        closeAuctionContainerHandler(mockCtx as unknown as MutationCtx, {
+          auctionId: "a1" as Id<"auctions">,
+        })
+      ).rejects.toThrow(/too many/);
+      expect(settleLot).not.toHaveBeenCalled();
     });
 
     it("rejects closing a non-published auction", async () => {

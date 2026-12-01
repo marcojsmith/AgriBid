@@ -1,191 +1,274 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { useQuery, useMutation } from "convex/react";
-import { toast } from "sonner";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { getFunctionName } from "convex/server";
 
 import AdminAuctionDetail from "./AdminAuctionDetail";
 
+const { readSale, mutate, candidates } = vi.hoisted(() => ({
+  readSale: vi.fn(),
+  mutate: vi.fn().mockResolvedValue({ success: true }),
+  candidates: vi.fn(),
+}));
+
 vi.mock("convex/react", () => ({
-  useQuery: vi.fn(),
-  useMutation: vi.fn(),
+  useQuery: readSale,
+  useMutation:
+    (ref: Parameters<typeof getFunctionName>[0]) =>
+    (args: unknown): Promise<unknown> =>
+      mutate(getFunctionName(ref), args) as Promise<unknown>,
+  usePaginatedQuery: candidates,
 }));
-
-vi.mock("sonner", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-const { mockApi } = vi.hoisted(() => ({
-  mockApi: {
-    auctions: {
-      getAuctionById: { name: "auctions:getAuctionById" },
-      getAssignmentCandidates: { name: "auctions:getAssignmentCandidates" },
-      mutations: {
-        assignment: {
-          assignLotToAuction: {
-            name: "auctions/mutations/assignment:assignLotToAuction",
-          },
-          unassignLot: { name: "auctions/mutations/assignment:unassignLot" },
-        },
-      },
-    },
-  },
-}));
-
-vi.mock("convex/_generated/api", () => ({
-  api: mockApi,
-}));
-
 vi.mock("@/components/admin/AdminLayout", () => ({
   AdminLayout: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+    <main>{children}</main>
   ),
 }));
 
-describe("AdminAuctionDetail Page", () => {
-  const mockEvent = {
-    _id: "auc1",
-    title: "Spring Sale",
-    startTime: Date.now(),
-    endTime: Date.now() + 10000,
-    status: "draft",
-  };
+function renderPage(path = "/admin/auctions/sale") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/admin/auctions/:id" element={<AdminAuctionDetail />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
 
-  const mockCandidates = {
-    assigned: [
-      {
-        _id: "l1",
-        title: "Assigned Tractor",
-        currentPrice: 1000,
-        status: "assigned",
-      },
-    ],
-    unassigned: [
-      {
-        _id: "l2",
-        title: "Approved Plow",
-        currentPrice: 500,
-        status: "approved",
-      },
-    ],
-  };
+const first = {
+  _id: "first",
+  title: "Trailer",
+  location: "Pretoria",
+  image: null,
+  lotNumber: 1,
+  reservePrice: 0,
+  province: "gauteng",
+  photoCount: 8,
+  assigned: true,
+  issues: [],
+};
+const second = { ...first, _id: "second", title: "Tractor", lotNumber: 2 };
+const draft = {
+  _id: "sale",
+  title: "Equipment sale",
+  location: "Online",
+  status: "draft",
+  startTime: Date.UTC(2030, 11, 10, 7),
+  endTime: Date.UTC(2030, 11, 12, 9),
+  bannerImageUrl: null,
+  issues: [],
+  capped: false,
+  minPhotos: 8,
+  lots: [first, second],
+};
 
-  const mockAssign = vi.fn();
-  const mockUnassign = vi.fn();
-
+describe("sale builder page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (useQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.auctions.getAuctionById) return mockEvent;
-      if (apiPath === mockApi.auctions.getAssignmentCandidates)
-        return mockCandidates;
-      return undefined;
-    });
-    (useMutation as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.auctions.mutations.assignment.assignLotToAuction)
-        return mockAssign;
-      if (apiPath === mockApi.auctions.mutations.assignment.unassignLot)
-        return mockUnassign;
-      return vi.fn();
+    readSale.mockReturnValue(draft);
+    candidates.mockReturnValue({
+      results: [{ ...first, _id: "candidate", title: "Disc harrow" }],
+      status: "Exhausted",
     });
   });
 
-  const renderPage = () =>
-    render(
-      <MemoryRouter initialEntries={["/admin/auctions/auc1"]}>
-        <Routes>
-          <Route path="/admin/auctions/:id" element={<AdminAuctionDetail />} />
-        </Routes>
-      </MemoryRouter>
+  it("lists a blocked lot and disables publishing", () => {
+    readSale.mockReturnValue({
+      ...draft,
+      lots: [{ ...first, issues: ["6 of 8 photos"] }],
+    });
+    renderPage();
+    expect(screen.getByText("6 of 8 photos")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Publish sale" })).toBeDisabled();
+  });
+
+  it("sends keyboard ordering and publishes a ready draft", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Move Tractor up" }));
+    await waitFor(() => {
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/assignment:reorderDraftLots",
+        { auctionId: "sale", lotIds: ["second", "first"] }
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Publish sale" })).toBeEnabled()
     );
-
-  it("renders assigned and unassigned lots", () => {
-    renderPage();
-    expect(screen.getByText("Assigned Tractor")).toBeInTheDocument();
-    expect(screen.getByText("Approved Plow")).toBeInTheDocument();
-    expect(screen.getByText("Assigned Lots (1)")).toBeInTheDocument();
-  });
-
-  it("assigns a lot to the auction", async () => {
-    mockAssign.mockResolvedValue({ success: true });
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /^assign$/i }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Publish sale" }));
     await waitFor(() => {
-      expect(mockAssign).toHaveBeenCalledWith({
-        lotId: "l2",
-        auctionId: "auc1",
-      });
-      expect(toast.success).toHaveBeenCalledWith("Lot assigned");
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/adminCrud:publishAuctionContainer",
+        { auctionId: "sale" }
+      );
     });
   });
 
-  it("unassigns a lot from the auction", async () => {
-    mockUnassign.mockResolvedValue({ success: true });
+  it("uses a separate published add action with fixed numbering", async () => {
+    readSale.mockReturnValue({ ...draft, status: "published", lots: [second] });
     renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /unassign/i }));
-
+    expect(screen.getByText("Lot 2")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Move Tractor/ })).toBeNull();
+    expect(screen.queryByText("Disc harrow")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add lot" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Disc harrow to sale" })
+    );
     await waitFor(() => {
-      expect(mockUnassign).toHaveBeenCalledWith({ lotId: "l1" });
-      expect(toast.success).toHaveBeenCalledWith("Lot unassigned");
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/assignment:addLotToPublishedSale",
+        { auctionId: "sale", lotId: "candidate" }
+      );
     });
   });
 
-  it("shows an error toast when assignment fails", async () => {
-    mockAssign.mockRejectedValue(new Error("Already assigned"));
+  it("displays SAST, blocks publish on unsaved changes, and saves the SAST timestamp", async () => {
     renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /^assign$/i }));
-
+    const opens = screen.getByLabelText("Opens (SAST)");
+    expect(opens).toHaveValue("2030-12-10T09:00");
+    fireEvent.change(opens, { target: { value: "2030-12-10T10:30" } });
+    expect(screen.getByRole("button", { name: "Publish sale" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Already assigned");
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/adminCrud:updateAuction",
+        expect.objectContaining({ startTime: Date.UTC(2030, 11, 10, 8, 30) })
+      );
     });
   });
-
-  it("shows an error toast when unassignment fails", async () => {
-    mockUnassign.mockRejectedValue(new Error("Unassign failed"));
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /unassign/i }));
-
+  it("creates a draft from the new-sale form", async () => {
+    mutate.mockResolvedValueOnce("sale");
+    renderPage("/admin/auctions/new");
+    for (const [label, value] of [
+      ["Sale name", "Autumn sale"],
+      ["Sale location", "Online"],
+      ["Opens (SAST)", "2030-01-03T10:00"],
+      ["Closes (SAST)", "2030-01-04T12:00"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Unassign failed");
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/adminCrud:createAuction",
+        expect.objectContaining({
+          title: "Autumn sale",
+          location: "Online",
+          startTime: Date.UTC(2030, 0, 3, 8),
+          endTime: Date.UTC(2030, 0, 4, 10),
+        })
+      );
     });
-  });
-
-  it("renders a loading state while the queries resolve", () => {
-    (useQuery as Mock).mockReturnValue(undefined);
-    renderPage();
-    expect(screen.getByLabelText("Loading")).toBeInTheDocument();
-  });
-
-  it("renders a not-found state when the auction doesn't exist", () => {
-    (useQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.auctions.getAuctionById) return null;
-      if (apiPath === mockApi.auctions.getAssignmentCandidates)
-        return { assigned: [], unassigned: [] };
-      return undefined;
-    });
-    renderPage();
-    expect(screen.getByText("Auction Not Found")).toBeInTheDocument();
-  });
-
-  it("renders empty states when there are no lots in either list", () => {
-    (useQuery as Mock).mockImplementation((apiPath) => {
-      if (apiPath === mockApi.auctions.getAuctionById) return mockEvent;
-      if (apiPath === mockApi.auctions.getAssignmentCandidates)
-        return { assigned: [], unassigned: [] };
-      return undefined;
-    });
-    renderPage();
-    expect(screen.getByText("No lots assigned yet.")).toBeInTheDocument();
     expect(
-      screen.getByText("No approved lots waiting for assignment.")
-    ).toBeInTheDocument();
+      await screen.findByRole("button", { name: "Save draft" })
+    ).toBeVisible();
+  });
+
+  it("shows invalid date and server errors without leaving the form", async () => {
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Closes (SAST)"), {
+      target: { value: "2030-12-09T10:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("closing time after");
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Closes (SAST)"), {
+      target: { value: "2030-12-13T10:00" },
+    });
+    mutate.mockRejectedValueOnce(new Error("The dates changed."));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The dates changed."
+    );
+  });
+
+  it("confirms lot removal against the current sale", async () => {
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Trailer from sale" })
+    );
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "draft numbers update"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove lot" }));
+    await waitFor(() => {
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/assignment:unassignLot",
+        { auctionId: "sale", lotId: "first" }
+      );
+    });
+  });
+
+  it("moves a lot dropped on another row", async () => {
+    renderPage();
+    const handles = document.querySelectorAll("[draggable=true]");
+    const [firstHandle] = handles;
+    const tractorRow = screen.getByText("Tractor").closest("li");
+    expect(firstHandle).toBeDefined();
+    expect(tractorRow).not.toBeNull();
+    if (!firstHandle || !tractorRow) throw new Error("Missing draggable rows");
+    fireEvent.dragStart(firstHandle, { dataTransfer: { setData: vi.fn() } });
+    fireEvent.dragOver(tractorRow);
+    fireEvent.drop(tractorRow);
+    fireEvent.dragEnd(firstHandle);
+    await waitFor(() => {
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/assignment:reorderDraftLots",
+        { auctionId: "sale", lotIds: ["second", "first"] }
+      );
+    });
+  });
+
+  it("shows a closed sale with read-only dates and no membership controls", () => {
+    readSale.mockReturnValue({
+      ...draft,
+      status: "closed",
+      lots: [
+        {
+          ...first,
+          lotNumber: undefined,
+          province: undefined,
+          reservePrice: 50,
+        },
+      ],
+      description: "Closed sale",
+      bannerImageUrl: "https://example.test/banner.jpg",
+      defaultBuyerPremiumPct: 0.07,
+      defaultSellerCommissionPct: 0.08,
+    });
+    renderPage();
+    expect(screen.getByLabelText("Opens (SAST)")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Closes (SAST)")).toHaveAttribute("readonly");
+    expect(screen.getByText("Unnumbered")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Remove Trailer from sale" })
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add lot" })).toBeNull();
+  });
+
+  it("shows an empty sale and pages through approved lots", () => {
+    const loadMore = vi.fn();
+    readSale.mockReturnValue({
+      ...draft,
+      lots: [],
+      issues: ["Add at least one lot"],
+    });
+    candidates.mockReturnValue({
+      results: [],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    renderPage();
+    expect(screen.getByText("No lots in this sale.")).toBeVisible();
+    expect(screen.getByText("Add at least one lot")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "More approved lots" }));
+    expect(loadMore).toHaveBeenCalledWith(20);
+  });
+
+  it("reports a missing sale", () => {
+    readSale.mockReturnValue(null);
+    renderPage();
+    expect(
+      screen.getByRole("link", { name: "Back to Auctions" })
+    ).toBeVisible();
   });
 });
