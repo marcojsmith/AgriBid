@@ -111,18 +111,6 @@ const ALLOWLIST: AllowEntry[] = [
   })),
   // Font sizes the type scale does not define (listed, not tokenised).
   {
-    match: "text-[21px]",
-    files: ["src/components/header/Header.tsx"],
-    reason:
-      "Header wordmark. design-system.md says 23px; the header draws 21px. Owner to pick one size, then add a wordmark token.",
-  },
-  {
-    match: "text-[26px]",
-    files: ["src/components/Footer.tsx"],
-    reason:
-      "Footer wordmark. design-system.md says 23px; the footer draws 26px. Same decision as the header wordmark.",
-  },
-  {
     match: "text-[19px]",
     files: [
       "src/components/ds/LotCard.tsx",

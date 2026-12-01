@@ -90,7 +90,7 @@ export const Header = () => {
       <div className="mx-auto max-w-page px-4 h-14 md:h-16 flex items-center gap-2 md:gap-6">
         <Link
           to="/"
-          className="inline-flex min-h-11 shrink-0 items-center rounded-sm font-display text-[21px] font-bold tracking-tight text-primary"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-sm font-display text-wordmark font-bold tracking-tight text-primary"
         >
           AgriBid
         </Link>

@@ -7,6 +7,8 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
+- Wordmark sizes settled (0.53.1): the design doc now matches what ships, 21px in the header and 26px in the footer (700 Lora), as the tokens `text-wordmark` and `text-wordmark-lg`. Removed from the design-guard allowlist. No visual change.
+
 - Admin lot review (A1, v0.52.0) opens on the oldest submissions, with South African business-day deadlines. Staff can inspect and flag photos, open the audited collection address, approve into a draft sale or return a lot with a seller-visible reason. Lots also links to the returned and draft lists and the existing inventory.
 
 - Help (H1, v0.51.0) gives customers searchable FAQs, a contact form with an optional private photo, and a ticket history with AgriBid replies. The admin inbox shows open tickets oldest first and a closed tab, with the full thread, private photos, replies and Close ticket. Customer replies are rate-limited, staff replies notify the customer, and the FAQ migration retires the old seeded answers (unpublished, not deleted). Buyer–seller Messages links now open My tickets (ADR 0019).

@@ -27,6 +27,8 @@
   --text-title-xl: 32px; /* lot title on desktop */
   --text-title-2xl: 38px; /* h1 on the dark band, desktop */
   --text-price: 34px; /* price in the bid panel */
+  --text-wordmark: 21px; /* "AgriBid" wordmark in the header */
+  --text-wordmark-lg: 26px; /* wordmark in the footer */
 
   /* Widths (`max-w-page`, `max-w-main`, `max-w-form`). */
   --container-page: 1200px; /* desktop page container */
