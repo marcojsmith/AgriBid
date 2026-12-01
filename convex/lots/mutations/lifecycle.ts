@@ -289,11 +289,10 @@ export const approveLotHandler = async (
   await adjustLotStatusCounters(ctx, "pending_review", "approved");
 
   if (args.draftAuctionId !== undefined) {
-    await assignLotToAuctionHandler(
-      ctx,
-      { lotId: args.lotId, auctionId: args.draftAuctionId },
-      true
-    );
+    await assignLotToAuctionHandler(ctx, {
+      lotId: args.lotId,
+      auctionId: args.draftAuctionId,
+    });
   }
 
   await logAudit(ctx, {

@@ -77,3 +77,23 @@ export function formatSastMonthYear(timestamp: number): string {
   const month = MONTHS[d.getUTCMonth()] ?? "";
   return `${month} ${String(d.getUTCFullYear())}`;
 }
+
+/**
+ * Formats an instant for a datetime-local input whose label specifies SAST.
+ * @param timestamp - Milliseconds since the Unix epoch.
+ * @returns The South African wall time, or an empty string for an invalid date.
+ */
+export function formatSastInput(timestamp: number): string {
+  const date = new Date(timestamp + SAST_OFFSET_MS);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16) : "";
+}
+
+/**
+ * Parses a SAST wall time from a datetime-local input.
+ * @param value - The South African wall time.
+ * @returns Milliseconds since the Unix epoch, or NaN for invalid input.
+ */
+export function parseSastInput(value: string): number {
+  const timestamp = Date.parse(`${value}+02:00`);
+  return formatSastInput(timestamp) === value ? timestamp : Number.NaN;
+}

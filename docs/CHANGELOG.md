@@ -7,6 +7,8 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
+- Admin sale builder (A2, v0.54.0) lists draft, published and closed sales and lets staff set SAST dates, assign approved lots and order a draft by drag or keyboard. The publish checklist checks every lot and freezes its number. Staff can add to a published sale, with issued numbers preserved and removals restricted to lots without bids.
+
 - Wordmark sizes settled (0.53.1): the design doc now matches what ships, 21px in the header and 26px in the footer (700 Lora), as the tokens `text-wordmark` and `text-wordmark-lg`. Removed from the design-guard allowlist. No visual change.
 
 - Admin lot review (A1, v0.52.0) opens on the oldest submissions, with South African business-day deadlines. Staff can inspect and flag photos, open the audited collection address, approve into a draft sale or return a lot with a seller-visible reason. Lots also links to the returned and draft lists and the existing inventory.

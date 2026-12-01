@@ -655,11 +655,25 @@ describe("closing-soon alerts", () => {
         updatedAt: Date.now(),
       })
     );
-    await t.run((ctx) =>
-      ctx.db.patch("lots", lotId, { closingSoonNotifiedAt: 1 })
-    );
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("settings", {
+        key: "min_photos_per_lot",
+        value: 1,
+        updatedAt: now,
+      });
+      const photo = await ctx.storage.store(
+        new Blob(["fixture"], { type: "image/jpeg" })
+      );
+      await ctx.db.patch("lots", lotId, {
+        closingSoonNotifiedAt: 1,
+        images: [photo],
+        collectionAddress: "encrypted",
+        province: "gauteng",
+      });
+    });
     await asAdmin.mutation(
-      api.auctions.mutations.assignment.assignLotToAuction,
+      api.auctions.mutations.assignment.addLotToPublishedSale,
       {
         lotId,
         auctionId: other,

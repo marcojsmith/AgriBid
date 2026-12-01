@@ -40,6 +40,7 @@ export default defineSchema({
     .index("by_isActive", ["isActive"]),
 
   auctions: defineTable({
+    location: v.optional(v.string()),
     title: v.string(),
     description: v.optional(v.string()),
     bannerImage: v.optional(v.id("_storage")),

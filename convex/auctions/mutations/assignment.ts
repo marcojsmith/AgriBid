@@ -1,13 +1,34 @@
 import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
-import { getBuyerPremiumPct } from "../../admin/platformSettings";
+import {
+  getBuyerPremiumPct,
+  getMinPhotosPerLot,
+} from "../../admin/platformSettings";
+import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
 import { percentToFraction } from "../../lib/buyerPremium";
-import { issueNextLotNumber, syncAuctionLotCount } from "../../lib/lotCounters";
+import {
+  issueNextLotNumber,
+  lotNumberCounterName,
+  syncAuctionLotCount,
+} from "../../lib/lotCounters";
 import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { getCounter, logAudit, updateCounter } from "../../admin_utils";
+import { checkSaleLot, numberDraftLots, readSaleLots } from "../saleBuilder";
+
+async function preserveIssuedNumber(
+  ctx: MutationCtx,
+  auctionId: Id<"auctions">,
+  lotNumber: number
+) {
+  const name = lotNumberCounterName(auctionId);
+  const counter = await getCounter(ctx, name);
+  if (lotNumber > (counter?.total ?? 0))
+    await updateCounter(ctx, name, "total", lotNumber, true);
+}
 
 /**
  * Admin assigns an approved lot to an auction container.
@@ -33,13 +54,13 @@ import type { MutationCtx } from "../../_generated/server";
  * @param args - The lot and target auction ids.
  * @param args.lotId - The approved lot to assign.
  * @param args.auctionId - The auction container to assign it to.
- * @param draftOnly - Restrict assignment to an existing draft, as in lot review.
+ * @param mode - Draft assignment or deliberate addition to a published sale.
  * @returns `{ success: true }` once assigned.
  */
 export const assignLotToAuctionHandler = async (
   ctx: MutationCtx,
   args: { lotId: Id<"lots">; auctionId: Id<"auctions"> },
-  draftOnly = false
+  mode: "draft" | "published" = "draft"
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -48,6 +69,12 @@ export const assignLotToAuctionHandler = async (
     throw new ConvexError("Lot not found");
   }
 
+  if (lot.auctionId || lot.status === "assigned") {
+    throw new ConvexError("This lot is already in a sale.");
+  }
+  if (lot.hiddenByFlags) {
+    throw new ConvexError("This lot is hidden by reports.");
+  }
   if (lot.status !== "approved") {
     throw new ConvexError("Only approved lots can be assigned to an auction");
   }
@@ -57,12 +84,42 @@ export const assignLotToAuctionHandler = async (
     throw new ConvexError("Auction not found");
   }
 
-  if (draftOnly && auction.status !== "draft") {
-    throw new ConvexError("Choose an existing draft sale.");
-  }
-
   if (auction.status === "closed") {
     throw new ConvexError("Cannot assign lots to a closed auction");
+  }
+  if (auction.status !== mode) {
+    throw new ConvexError(
+      mode === "draft"
+        ? "Choose an existing draft sale."
+        : "Choose a published sale."
+    );
+  }
+  if (mode === "published") {
+    if (auction.endTime <= Date.now())
+      throw new ConvexError("This sale has reached its closing time.");
+    const { issues } = await checkSaleLot(
+      ctx,
+      lot,
+      await getMinPhotosPerLot(ctx)
+    );
+    if (issues.length) throw new ConvexError(issues.join(". "));
+  }
+
+  const members = await readSaleLots(ctx, args.auctionId);
+  if (members.length >= MAX_SALE_LOTS)
+    throw new ConvexError(
+      `This sale already has ${String(MAX_SALE_LOTS)} lots.`
+    );
+  if (mode === "draft") {
+    await numberDraftLots(ctx, args.auctionId, members);
+  } else {
+    // Older imported sales may predate the issuance counter. Honour both
+    // the highest number in the sale and the highest number ever issued.
+    const highestNumber = Math.max(
+      ...members.map((member) => member.lotNumber ?? 0),
+      0
+    );
+    await preserveIssuedNumber(ctx, args.auctionId, highestNumber);
   }
 
   const premiumSource =
@@ -82,6 +139,7 @@ export const assignLotToAuctionHandler = async (
   await ctx.db.patch("lots", args.lotId, {
     auctionId: args.auctionId,
     lotNumber,
+    extendedEndTime: undefined,
     status: "assigned",
     closingSoonNotifiedAt: undefined,
     closingSoonCursor: undefined,
@@ -102,6 +160,12 @@ export const assignLotToAuctionHandler = async (
     hiddenByFlags: lot.hiddenByFlags,
   });
 
+  await logAudit(ctx, {
+    action: "ADD_SALE_LOT",
+    targetType: "auction",
+    targetId: args.auctionId,
+    details: JSON.stringify({ lotId: args.lotId, lotNumber }),
+  });
   return { success: true };
 };
 
@@ -114,6 +178,48 @@ export const assignLotToAuction = mutation({
   handler: assignLotToAuctionHandler,
 });
 
+/** Adds a ready lot to a published sale with the next unused number. */
+export const addLotToPublishedSale = mutation({
+  args: { lotId: v.id("lots"), auctionId: v.id("auctions") },
+  returns: v.object({ success: v.boolean() }),
+  handler: (ctx, args) => assignLotToAuctionHandler(ctx, args, "published"),
+});
+
+/** Saves the exact draft order supplied by the drag or keyboard controls. */
+export const reorderDraftLots = mutation({
+  args: { auctionId: v.id("auctions"), lotIds: v.array(v.id("lots")) },
+  returns: v.null(),
+  handler: async (ctx, { auctionId, lotIds }) => {
+    await requireAdmin(ctx);
+    const auction = await ctx.db.get("auctions", auctionId);
+    if (auction?.status !== "draft")
+      throw new ConvexError("Only draft lots can be reordered.");
+    const lots = await readSaleLots(ctx, auctionId);
+    const ordered = new Map(lotIds.map((id, index) => [id, index]));
+    if (
+      lotIds.length !== lots.length ||
+      ordered.size !== lots.length ||
+      lots.some((lot) => !ordered.has(lot._id))
+    ) {
+      throw new ConvexError(
+        "The sale's lots changed. Refresh the order and try again."
+      );
+    }
+    await numberDraftLots(
+      ctx,
+      auctionId,
+      lots.sort((a, b) => (ordered.get(a._id) ?? 0) - (ordered.get(b._id) ?? 0))
+    );
+    await logAudit(ctx, {
+      action: "REORDER_SALE_LOTS",
+      targetType: "auction",
+      targetId: auctionId,
+      targetCount: lots.length,
+    });
+    return null;
+  },
+});
+
 /**
  * Admin removes a lot from its auction, returning it to the approved pool.
  * `assigned -> approved`. This is the manual "unsold lot returns for
@@ -122,11 +228,12 @@ export const assignLotToAuction = mutation({
  * @param ctx - Mutation context.
  * @param args - The lot to unassign.
  * @param args.lotId - The assigned lot to return to the approved pool.
+ * @param args.auctionId - Sale the admin is editing (optional for older callers).
  * @returns `{ success: true }` once unassigned.
  */
 export const unassignLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots"> }
+  args: { lotId: Id<"lots">; auctionId?: Id<"auctions"> }
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -135,9 +242,30 @@ export const unassignLotHandler = async (
     throw new ConvexError("Lot not found");
   }
 
-  if (lot.status !== "assigned") {
+  if (lot.status !== "assigned" || !lot.auctionId) {
     throw new ConvexError("Only assigned lots can be unassigned");
   }
+  const auctionId = lot.auctionId;
+  if (args.auctionId && args.auctionId !== auctionId) {
+    throw new ConvexError("This lot is no longer in this sale.");
+  }
+  const auction = await ctx.db.get("auctions", auctionId);
+  if (
+    !auction ||
+    auction.status === "closed" ||
+    (auction.status === "published" &&
+      (lot.extendedEndTime ?? auction.endTime) <= Date.now())
+  ) {
+    throw new ConvexError(
+      "This lot has reached closing and cannot be removed."
+    );
+  }
+
+  const bid = await ctx.db
+    .query("bids")
+    .withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
+    .first();
+  if (bid) throw new ConvexError("A lot with bids cannot be removed.");
 
   await ctx.db.patch("lots", args.lotId, {
     auctionId: undefined,
@@ -153,6 +281,19 @@ export const unassignLotHandler = async (
     hiddenByFlags: lot.hiddenByFlags,
   });
 
+  if (auction.status === "draft") {
+    const remaining = await readSaleLots(ctx, auctionId);
+    if (remaining.length <= MAX_SALE_LOTS)
+      await numberDraftLots(ctx, auctionId, remaining);
+  } else if (lot.lotNumber !== undefined) {
+    await preserveIssuedNumber(ctx, auctionId, lot.lotNumber);
+  }
+  await logAudit(ctx, {
+    action: "REMOVE_SALE_LOT",
+    targetType: "auction",
+    targetId: auctionId,
+    details: JSON.stringify({ lotId: args.lotId, lotNumber: lot.lotNumber }),
+  });
   return { success: true };
 };
 
@@ -160,7 +301,7 @@ export const unassignLotHandler = async (
  * Unassign a lot from its auction (admin only).
  */
 export const unassignLot = mutation({
-  args: { lotId: v.id("lots") },
+  args: { lotId: v.id("lots"), auctionId: v.optional(v.id("auctions")) },
   returns: v.object({ success: v.boolean() }),
   handler: unassignLotHandler,
 });

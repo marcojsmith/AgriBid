@@ -326,3 +326,6 @@ export const MAX_REG_DOC_BYTES = 10_485_760;
 
 /** Prefix of every buyer's unique EFT deposit reference (e.g. AB-7K3F2). */
 export const REG_REFERENCE_PREFIX = "AB-";
+
+/** Upper bound for checking and editing a complete sale in one transaction. */
+export const MAX_SALE_LOTS = 100;

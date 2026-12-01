@@ -5,6 +5,8 @@ import {
   formatSastDay,
   formatSastMonthYear,
   formatSastWeekday,
+  formatSastInput,
+  parseSastInput,
 } from "./dates";
 
 describe("formatSastDate", () => {
@@ -72,5 +74,19 @@ describe("formatSastMonthYear", () => {
 
   it("returns an empty string for non-finite input", () => {
     expect(formatSastMonthYear(Number.NaN)).toBe("");
+  });
+});
+
+describe("SAST date inputs", () => {
+  it("round trips the South African wall time independently of the browser timezone", () => {
+    const utc = Date.UTC(2030, 11, 9, 23, 30);
+    expect(formatSastInput(utc)).toBe("2030-12-10T01:30");
+    expect(parseSastInput("2030-12-10T01:30")).toBe(utc);
+  });
+
+  it("rejects missing and out-of-range input", () => {
+    expect(parseSastInput("")).toBeNaN();
+    expect(parseSastInput("2030-02-30T09:00")).toBeNaN();
+    expect(formatSastInput(Number.NaN)).toBe("");
   });
 });

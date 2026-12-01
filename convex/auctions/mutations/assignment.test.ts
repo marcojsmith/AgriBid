@@ -24,7 +24,12 @@ const { updateCounter } = vi.hoisted(() => ({
   updateCounter: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../../admin_utils", () => ({ updateCounter }));
+vi.mock("../../admin_utils", () => ({ updateCounter, logAudit: vi.fn() }));
+vi.mock("../saleBuilder", () => ({
+  MAX_SALE_LOTS: 100,
+  readSaleLots: vi.fn().mockResolvedValue([]),
+  numberDraftLots: vi.fn(),
+}));
 
 const { issueNextLotNumber } = vi.hoisted(() => ({
   issueNextLotNumber: vi.fn().mockResolvedValue(7),
@@ -340,10 +345,17 @@ describe("Lot assignment mutations", () => {
 
   describe("unassignLotHandler", () => {
     it("unassigns an assigned lot back to approved", async () => {
-      mockCtx.db.get.mockResolvedValue({
-        ...approvedLot,
-        status: "assigned",
-        auctionId: "a1",
+      mockCtx.db.get
+        .mockResolvedValueOnce({
+          ...approvedLot,
+          status: "assigned",
+          auctionId: "a1",
+        })
+        .mockResolvedValueOnce(auctionDoc);
+      mockCtx.db.query.mockReturnValue({
+        withIndex: vi
+          .fn()
+          .mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
       });
 
       const result = await unassignLotHandler(
