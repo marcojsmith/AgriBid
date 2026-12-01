@@ -395,6 +395,7 @@ describe("getMyDraft", () => {
     await submit(t, lotId);
     await as(t, ADMIN).mutation(api.lots.mutations.lifecycle.approveLot, {
       lotId,
+      submittedAt: Date.now(),
     });
 
     expect(
@@ -763,6 +764,7 @@ describe("not approved", () => {
     await as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
       lotId,
       reason: "  The hour meter photo is blurred.  ",
+      submittedAt: Date.now(),
     });
     return lotId;
   }
@@ -795,6 +797,7 @@ describe("not approved", () => {
       as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
         lotId,
         reason: "x".repeat(501),
+        submittedAt: Date.now(),
       })
     ).rejects.toThrow("500");
   });
@@ -1086,6 +1089,7 @@ describe("coordinator review fixes", () => {
     await expect(
       as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
         lotId,
+        reason: "Please retake the front photo.",
         submittedAt: seen ?? 0,
       })
     ).rejects.toThrow("changed since you opened it");
@@ -1095,6 +1099,144 @@ describe("coordinator review fixes", () => {
       submittedAt: Date.now(),
     });
     expect((await getLot(t, lotId))?.status).toBe("approved");
+  });
+
+  it("lists current submissions oldest first, leaving old submissions without dates in their own page", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const first = await completeDraft(t, categoryId);
+    await submit(t, first);
+    tick();
+    const second = await completeDraft(t, categoryId);
+    await submit(t, second);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", second, { submittedAt: NOW - 1 });
+    });
+    const args = {
+      view: "pending" as const,
+      paginationOpts: { cursor: null, numItems: 1 },
+    };
+    const admin = as(t, ADMIN);
+    const page = await admin.query(api.admin.lots.listReviewLots, args);
+    expect(page.page.map((lot) => lot._id)).toEqual([second]);
+    const next = await admin.query(api.admin.lots.listReviewLots, {
+      ...args,
+      paginationOpts: { cursor: page.continueCursor, numItems: 1 },
+    });
+    expect(next.page.map((lot) => lot._id)).toEqual([first]);
+    expect(
+      await admin.query(api.admin.lots.getReviewLot, { lotId: second })
+    ).toMatchObject({
+      startingPrice: expect.any(Number),
+      submittedAt: NOW - 1,
+      seller: { name: "Naidoo Landbou", vatRegistered: true, earlierLots: 1 },
+    });
+    await expect(
+      as(t, SELLER).query(api.admin.lots.getReviewLot, { lotId: first })
+    ).rejects.toThrow();
+    await expect(
+      as(t, SELLER).query(api.admin.lots.listReviewLots, args)
+    ).rejects.toThrow();
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", second, { submittedAt: undefined });
+    });
+    const legacy = await admin.query(api.admin.lots.listReviewLots, {
+      ...args,
+      view: "legacy",
+    });
+    expect(legacy.page).toMatchObject([{ _id: second, date: null }]);
+  });
+
+  it("approves and assigns atomically to a draft sale, excluding published sales", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await submit(t, lotId);
+    const sale = {
+      title: "December sale",
+      startTime: NOW + 100_000,
+      endTime: NOW + 200_000,
+      createdAt: NOW,
+      updatedAt: NOW,
+      createdBy: ADMIN,
+    };
+    const [draft, published] = await t.run(async (ctx) => [
+      await ctx.db.insert("auctions", { ...sale, status: "draft" }),
+      await ctx.db.insert("auctions", { ...sale, status: "published" }),
+    ]);
+    const admin = as(t, ADMIN);
+    const args = { lotId, submittedAt: Date.now() };
+    const sales = await admin.query(api.admin.lots.listDraftSales, {
+      paginationOpts: { cursor: null, numItems: 10 },
+    });
+    expect(sales.page.map((item) => item._id)).toEqual([draft]);
+    await expect(
+      admin.mutation(api.lots.mutations.lifecycle.approveLot, {
+        ...args,
+        draftAuctionId: published,
+      })
+    ).rejects.toThrow("draft sale");
+    expect(await getLot(t, lotId)).toMatchObject({ status: "pending_review" });
+    await expect(
+      admin.mutation(api.lots.mutations.lifecycle.rejectLot, {
+        ...args,
+        reason: "   ",
+      })
+    ).rejects.toThrow("reason");
+    await admin.mutation(api.lots.mutations.lifecycle.approveLot, {
+      ...args,
+      draftAuctionId: draft,
+    });
+    expect(await getLot(t, lotId)).toMatchObject({
+      status: "assigned",
+      auctionId: draft,
+      lotNumber: 1,
+    });
+    expect(
+      await admin.query(api.admin.lots.getReviewLot, { lotId })
+    ).toBeNull();
+  });
+
+  it("lists returned reasons and draft progress only for admins", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const returned = await completeDraft(t, categoryId);
+    await submit(t, returned);
+    const submittedAt = Date.now();
+    tick();
+    const draft = await completeDraft(t, categoryId);
+    const admin = as(t, ADMIN);
+    await admin.mutation(api.lots.mutations.lifecycle.rejectLot, {
+      lotId: returned,
+      submittedAt,
+      reason: "Retake the front photo.",
+    });
+    const paginationOpts = { cursor: null, numItems: 10 };
+    const returnedPage = await admin.query(api.admin.lots.listReviewLots, {
+      view: "returned",
+      paginationOpts,
+    });
+    expect(returnedPage.page).toMatchObject([
+      { _id: returned, date: Date.now(), reason: "Retake the front photo." },
+    ]);
+    const draftPage = await admin.query(api.admin.lots.listReviewLots, {
+      view: "drafts",
+      paginationOpts,
+    });
+    expect(draftPage.page).toMatchObject([{ _id: draft, photoCount: 8 }]);
+    expect(draftPage.page[0]).not.toHaveProperty("collectionAddress");
+    expect(
+      await admin.query(api.admin.lots.getReviewSettings, {})
+    ).toMatchObject({
+      pending: 0,
+      returned: 1,
+      drafts: 1,
+      approvalBusinessDays: 2,
+      minPhotos: 8,
+    });
+    await expect(
+      as(t, SELLER).query(api.admin.lots.getReviewSettings, {})
+    ).rejects.toThrow();
   });
 
   it("5. accepts only uploaded photos, keeping refs already on the lot", async () => {
@@ -2044,6 +2186,7 @@ describe("PR #453 round 2", () => {
     await as(t, ADMIN).mutation(api.lots.mutations.lifecycle.rejectLot, {
       lotId,
       reason: "Blurred photo.",
+      submittedAt: Date.now(),
     });
 
     const list = async () =>

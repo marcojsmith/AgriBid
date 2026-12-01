@@ -16,16 +16,26 @@ import { AdminStatsProvider } from "@/contexts/AdminStatsContext";
  * and remain mounted across navigations between child admin routes, preventing
  * unnecessary remounting of AdminStatsProvider and state loss.
  *
+ * @param props - Route wrapper options.
+ * @param props.pageOwnsLayout - Let the page supply its own AdminLayout.
  * @returns A React element wrapping the child route outlet
  */
-export function AdminRoute() {
+export function AdminRoute({
+  pageOwnsLayout = false,
+}: {
+  pageOwnsLayout?: boolean;
+}) {
   return (
     <RoleProtectedRoute allowedRole="admin">
       <RouteErrorBoundary>
         <AdminStatsProvider>
-          <AdminLayout>
+          {pageOwnsLayout ? (
             <Outlet />
-          </AdminLayout>
+          ) : (
+            <AdminLayout>
+              <Outlet />
+            </AdminLayout>
+          )}
         </AdminStatsProvider>
       </RouteErrorBoundary>
     </RoleProtectedRoute>

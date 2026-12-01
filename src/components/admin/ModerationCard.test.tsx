@@ -78,9 +78,7 @@ describe("ModerationCard", () => {
 
   const defaultProps = {
     auction: mockAuction,
-    onApprove: vi.fn(),
-    onReject: vi.fn(),
-    onView: vi.fn(),
+    onReview: vi.fn(),
   };
 
   beforeEach(() => {
@@ -117,28 +115,12 @@ describe("ModerationCard", () => {
     expect(screen.getByText("Tractors")).toBeInTheDocument();
   });
 
-  it("renders Approve button and calls onApprove", () => {
+  it("renders Review button and calls onReview", () => {
     render(<ModerationCard {...defaultProps} />);
-    const approveBtn = screen.getByRole("button", { name: /approve/i });
-    expect(approveBtn).toBeInTheDocument();
-    fireEvent.click(approveBtn);
-    expect(defaultProps.onApprove).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders Reject button and calls onReject", () => {
-    render(<ModerationCard {...defaultProps} />);
-    const rejectBtn = screen.getByRole("button", { name: /reject/i });
-    expect(rejectBtn).toBeInTheDocument();
-    fireEvent.click(rejectBtn);
-    expect(defaultProps.onReject).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders Details button and calls onView", () => {
-    render(<ModerationCard {...defaultProps} />);
-    const viewBtn = screen.getByRole("button", { name: /details/i });
+    const viewBtn = screen.getByRole("button", { name: /review/i });
     expect(viewBtn).toBeInTheDocument();
     fireEvent.click(viewBtn);
-    expect(defaultProps.onView).toHaveBeenCalledTimes(1);
+    expect(defaultProps.onReview).toHaveBeenCalledTimes(1);
   });
 
   it("renders condition items", () => {
@@ -165,12 +147,7 @@ describe("ModerationCard", () => {
       conditionChecklist: undefined,
     };
     render(
-      <ModerationCard
-        auction={auctionWithoutCondition}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-        onView={vi.fn()}
-      />
+      <ModerationCard auction={auctionWithoutCondition} onReview={vi.fn()} />
     );
     // Without conditionChecklist, all conditions show N/A
     expect(screen.getAllByText("N/A")).toHaveLength(4);
@@ -187,27 +164,13 @@ describe("ModerationCard", () => {
         additional: [],
       },
     };
-    render(
-      <ModerationCard
-        auction={noImageAuction}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-        onView={vi.fn()}
-      />
-    );
+    render(<ModerationCard auction={noImageAuction} onReview={vi.fn()} />);
     expect(screen.getByText("John Deere 8R")).toBeInTheDocument();
   });
 
   it("renders with unknown category", () => {
     const noCategoryAuction = { ...mockAuction, categoryName: "" };
-    render(
-      <ModerationCard
-        auction={noCategoryAuction}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-        onView={vi.fn()}
-      />
-    );
+    render(<ModerationCard auction={noCategoryAuction} onReview={vi.fn()} />);
     expect(screen.getByText("Unknown")).toBeInTheDocument();
   });
 });

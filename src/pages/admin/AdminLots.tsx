@@ -321,7 +321,7 @@ export default function AdminLots() {
   if (auctionsStatus === "LoadingFirstPage") {
     return (
       <AdminLayout
-        title="Lot Marketplace"
+        title="All lots"
         subtitle="Comprehensive Listing & Inventory Management"
       >
         <div className="h-64 flex items-center justify-center">
@@ -333,7 +333,7 @@ export default function AdminLots() {
 
   return (
     <AdminLayout
-      title="Lot Marketplace"
+      title="All lots"
       subtitle="Comprehensive Listing & Inventory Management"
     >
       <div className="space-y-6">
@@ -351,7 +351,10 @@ export default function AdminLots() {
           </div>
           <Badge variant="secondary" className="font-bold">
             {lotId && (
-              <Link to="/admin/lots" className="mr-3 text-primary underline">
+              <Link
+                to="/admin/lots?view=all"
+                className="mr-3 text-primary underline"
+              >
                 Show all lots
               </Link>
             )}
@@ -359,6 +362,12 @@ export default function AdminLots() {
             {adminStats ? adminStats.totalLots : "—"} Lots
           </Badge>
         </div>
+        <Link
+          to="/admin/lots"
+          className="inline-flex text-sm font-medium text-primary hover:underline"
+        >
+          To review
+        </Link>
         <Card className="border overflow-hidden bg-card/50 backdrop-blur-sm">
           {selectedAuctions.length > 0 && (
             <div className="bg-primary/10 border-b p-4 flex items-center justify-between animate-in slide-in-from-top-4">

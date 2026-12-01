@@ -33,11 +33,13 @@ import type { MutationCtx } from "../../_generated/server";
  * @param args - The lot and target auction ids.
  * @param args.lotId - The approved lot to assign.
  * @param args.auctionId - The auction container to assign it to.
+ * @param draftOnly - Restrict assignment to an existing draft, as in lot review.
  * @returns `{ success: true }` once assigned.
  */
 export const assignLotToAuctionHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; auctionId: Id<"auctions"> }
+  args: { lotId: Id<"lots">; auctionId: Id<"auctions"> },
+  draftOnly = false
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -53,6 +55,10 @@ export const assignLotToAuctionHandler = async (
   const auction = await ctx.db.get("auctions", args.auctionId);
   if (!auction) {
     throw new ConvexError("Auction not found");
+  }
+
+  if (draftOnly && auction.status !== "draft") {
+    throw new ConvexError("Choose an existing draft sale.");
   }
 
   if (auction.status === "closed") {

@@ -29,3 +29,122 @@ export function addBusinessDays(fromMs: number, days: number): number {
   }
   return local - SAST_OFFSET_MS;
 }
+
+const FIXED_HOLIDAYS = [
+  [0, 1],
+  [2, 21],
+  [3, 27],
+  [4, 1],
+  [5, 16],
+  [7, 9],
+  [8, 24],
+  [11, 16],
+  [11, 25],
+  [11, 26],
+] as const;
+
+/**
+ * Gregorian Easter Sunday using the Meeus/Jones/Butcher computus.
+ * @param year - Calendar year.
+ * @returns Easter Sunday in UTC calendar-date coordinates.
+ */
+function easterSunday(year: number): number {
+  const goldenYear = year % 19;
+  const century = Math.floor(year / 100);
+  const yearOfCentury = year % 100;
+  const solarCorrection = Math.floor(century / 4);
+  const lunarCorrection = Math.floor(
+    (century - Math.floor((century + 8) / 25) + 1) / 3
+  );
+  const epact =
+    (19 * goldenYear + century - solarCorrection - lunarCorrection + 15) % 30;
+  const weekdayOffset =
+    (32 +
+      2 * (century % 4) +
+      2 * Math.floor(yearOfCentury / 4) -
+      epact -
+      (yearOfCentury % 4)) %
+    7;
+  const correction = Math.floor(
+    (goldenYear + 11 * epact + 22 * weekdayOffset) / 451
+  );
+  const day = epact + weekdayOffset - 7 * correction + 114;
+  return Date.UTC(year, Math.floor(day / 31) - 1, (day % 31) + 1);
+}
+
+/**
+ * Recurring holidays from Schedule 1 and the section 2 Sunday observance.
+ * @param year - Calendar year.
+ * @returns Public holiday dates in UTC calendar-date coordinates.
+ */
+function holidays(year: number): Set<number> {
+  const easter = easterSunday(year);
+  const dates = [
+    ...FIXED_HOLIDAYS.map(([month, day]) => Date.UTC(year, month, day)),
+    easter - 2 * DAY_MS,
+    easter + DAY_MS,
+  ];
+  const result = new Set(dates);
+  for (const date of dates) {
+    if (new Date(date).getUTCDay() === 0) result.add(date + DAY_MS);
+  }
+  return result;
+}
+
+function localDay(timestamp: number): number {
+  return Math.floor((timestamp + SAST_OFFSET_MS) / DAY_MS) * DAY_MS;
+}
+
+function isWeekday(day: number): boolean {
+  const weekday = new Date(day).getUTCDay();
+  return weekday > 0 && weekday < 6;
+}
+
+/**
+ * Closes the Nth South African business day after submission at 23:59:59.999 SAST.
+ * @param fromMs - Submission instant.
+ * @param days - Number of business days, beginning on the next business day.
+ * @returns The deadline in epoch milliseconds.
+ */
+export function closeOfBusinessDay(fromMs: number, days: number): number {
+  let day = localDay(fromMs);
+  let year = new Date(day).getUTCFullYear();
+  let publicHolidays = holidays(year);
+  for (let remaining = Math.floor(days); remaining > 0;) {
+    day += DAY_MS;
+    const dayYear = new Date(day).getUTCFullYear();
+    if (dayYear !== year) {
+      year = dayYear;
+      publicHolidays = holidays(year);
+    }
+    if (isWeekday(day) && !publicHolidays.has(day)) remaining--;
+  }
+  return day + DAY_MS - SAST_OFFSET_MS - 1;
+}
+
+/**
+ * Counts SA business dates after the start through the current SAST date.
+ * @param fromMs - Submission instant, whose date is excluded.
+ * @param throughMs - Instant whose date is included.
+ * @returns The business day number in the queue, or zero before day one.
+ */
+export function countSouthAfricanBusinessDays(
+  fromMs: number,
+  throughMs: number
+): number {
+  const first = localDay(fromMs) + DAY_MS;
+  const last = localDay(throughMs);
+  if (first > last) return 0;
+  const weeks = Math.floor(((last - first) / DAY_MS + 1) / 7);
+  let count = weeks * 5;
+  for (let day = first + weeks * 7 * DAY_MS; day <= last; day += DAY_MS) {
+    if (isWeekday(day)) count++;
+  }
+  const lastYear = new Date(last).getUTCFullYear();
+  for (let year = new Date(first).getUTCFullYear(); year <= lastYear; year++) {
+    for (const day of holidays(year)) {
+      if (day >= first && day <= last && isWeekday(day)) count--;
+    }
+  }
+  return count;
+}

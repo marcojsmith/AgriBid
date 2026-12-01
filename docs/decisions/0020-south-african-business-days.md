@@ -1,0 +1,18 @@
+# ADR 0020 · South African business days for lot review
+
+- **Status** Accepted
+- **Date** 2026-12-01
+
+## Context
+
+AgriBid promises to review a lot within the platform's configured number of business days. A deadline must use South African dates regardless of the administrator's time zone. The existing buyer payment helper skips weekends and retains the time of day. The locked review design counts from the next business day and closes the target day at midnight SAST.
+
+## Decision
+
+Compute South African calendar dates at UTC+2. Generate the recurring holidays in Schedule 1 of the Public Holidays Act for each year, using Gregorian Easter to find Good Friday and Family Day. Add the following Monday when a listed holiday falls on Sunday. Count each local business date once. A review is due through 23:59:59.999 SAST on its target date. [Public Holidays Act, section 2 and Schedule 1](https://www.gov.za/sites/default/files/gcis_document/201409/act36of1994.pdf)
+
+Use the latest `submittedAt` as the start. Dated submissions use the current configured target and sort oldest first, which also puts overdue items first. Legacy lots with no timestamp appear after dated submissions with an unknown date. An explicit null submission token lets staff review those lots while preserving the stale-submission check.
+
+## Consequences
+
+The recurring calendar needs no annual data refresh. One-off holidays proclaimed separately need a follow-up policy or data source. Buyer payment deadlines can adopt the calendar when their rule changes. Existing payment deadlines and the buyer's current time-of-day helper continue to follow the payment implementation.

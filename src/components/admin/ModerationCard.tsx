@@ -1,5 +1,5 @@
 // app/src/components/admin/ModerationCard.tsx
-import { Check, X, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,25 +11,19 @@ import type { AdminLotSummary } from "@/types/auction";
 import { ConditionItem } from "./ConditionItem";
 
 /**
- * Renders a moderation card for a single auction with actions to approve, reject, or view details.
+ * Renders a moderation card for a single auction with a link to the lot review flow.
  *
  * @param root0 - Component props
  * @param root0.auction - Auction document providing images, year, title, make, location, startingPrice, and conditionChecklist
- * @param root0.onApprove - Callback invoked when the Approve button is clicked
- * @param root0.onReject - Callback invoked when the Reject button is clicked
- * @param root0.onView - Callback invoked when the Details button is clicked
+ * @param root0.onReview - Opens the lot review screen.
  * @returns The moderation card React element
  */
 export function ModerationCard({
   auction,
-  onApprove,
-  onReject,
-  onView,
+  onReview,
 }: {
   auction: AdminLotSummary;
-  onApprove: () => void;
-  onReject: () => void;
-  onView: () => void;
+  onReview: () => void;
 }) {
   const images = normalizeAuctionImages(auction.images);
   return (
@@ -111,24 +105,11 @@ export function ModerationCard({
 
         <div className="flex flex-col gap-2 justify-center shrink-0 w-full md:w-auto">
           <Button
-            onClick={onApprove}
-            className="h-10 px-6 rounded-md font-semibold text-xs bg-success hover:bg-success/90 text-success-foreground shadow-lg shadow-success/10"
-          >
-            <Check className="h-4 w-4 mr-2" /> Approve
-          </Button>
-          <Button
-            onClick={onReject}
-            variant="outline"
-            className="h-10 px-6 rounded-md font-semibold text-xs border hover:bg-destructive/10 hover:text-destructive"
-          >
-            <X className="h-4 w-4 mr-2" /> Reject
-          </Button>
-          <Button
-            onClick={onView}
+            onClick={onReview}
             variant="ghost"
             className="h-10 px-6 rounded-md font-medium text-xs opacity-60 hover:opacity-100"
           >
-            Details
+            Review
           </Button>
         </div>
       </div>

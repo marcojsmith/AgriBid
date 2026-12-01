@@ -158,6 +158,7 @@ describe("Lot lifecycle mutations", () => {
         mockCtx as unknown as MutationCtx,
         {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         }
       );
 
@@ -184,6 +185,7 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Lot not found");
     });
@@ -200,6 +202,7 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Only lots in pending_review can be approved");
     });
@@ -212,6 +215,7 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         approveLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
         })
       ).rejects.toThrow("Admin privileges required");
     });
@@ -229,13 +233,15 @@ describe("Lot lifecycle mutations", () => {
 
       const result = await rejectLotHandler(mockCtx as unknown as MutationCtx, {
         lotId: "l1" as Id<"lots">,
+        submittedAt: null,
+        reason: "Retake the photo.",
       });
 
       expect(result.success).toBe(true);
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         status: "rejected",
         hiddenByFlags: false,
-        rejectionReason: undefined,
+        rejectionReason: "Retake the photo.",
         rejectedAt: expect.any(Number) as unknown,
       });
       expect(mockCtx.db.insert).toHaveBeenCalledWith(
@@ -265,6 +271,8 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         rejectLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
+          reason: "Retake the photo.",
         })
       ).rejects.toThrow("Only lots in pending_review can be rejected");
     });
@@ -278,6 +286,8 @@ describe("Lot lifecycle mutations", () => {
       await expect(
         rejectLotHandler(mockCtx as unknown as MutationCtx, {
           lotId: "l1" as Id<"lots">,
+          submittedAt: null,
+          reason: "Retake the photo.",
         })
       ).rejects.toThrow("Lot not found");
     });

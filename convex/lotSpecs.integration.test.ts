@@ -674,7 +674,7 @@ describe("min photos gate", () => {
     const lotId = await insertLot(t, categoryId, { status: "pending_review" });
     const result = await asAdmin(t).mutation(
       api.lots.mutations.lifecycle.approveLot,
-      { lotId }
+      { lotId, submittedAt: null }
     );
     expect(result.success).toBe(true);
   });

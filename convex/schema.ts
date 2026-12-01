@@ -201,6 +201,8 @@ export default defineSchema({
   })
     .index("by_status", ["status"])
     .index("by_seller", ["sellerId"])
+    .index("by_status_submittedAt", ["status", "submittedAt"])
+    .index("by_status_rejectedAt", ["status", "rejectedAt"])
     .index("by_winner", ["winnerId"])
     .index("by_seller_status", ["sellerId", "status"])
     .index("by_category", ["categoryId"])

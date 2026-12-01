@@ -127,6 +127,17 @@ describe("Header", () => {
     expect(within(nav).queryByText("About")).toBeNull();
   });
 
+  it("shows the compact admin header on the Lots route", () => {
+    renderHeader("/admin/lots?review=lot");
+    expect(screen.getByText("Admin")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /View marketplace/ })
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.queryByRole("navigation", { name: "Main navigation" })
+    ).toBeNull();
+  });
+
   it("handles successful sign out", async () => {
     mockSignOut.mockResolvedValue(undefined);
     renderHeader();
