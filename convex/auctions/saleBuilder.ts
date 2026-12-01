@@ -1,14 +1,12 @@
-﻿import { ConvexError } from "convex/values";
+import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { MAX_SALE_LOTS } from "../constants";
 import { updateCounter } from "../admin_utils";
 import { lotNumberCounterName } from "../lib/lotCounters";
 import { isProvince } from "../lib/provinces";
 import { uploadedImageRefs } from "../lots/mutations/helpers";
-
-/** Upper bound for editing and checking a complete sale in one transaction. */
-export const MAX_SALE_LOTS = 100;
 
 /**
  * Loads sale members by lot number, including a sentinel for older oversized sales.

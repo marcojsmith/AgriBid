@@ -41,6 +41,16 @@ export function SaleFields(props: SaleFieldsProps) {
       maxFiles: 1,
       allowedTypes: ["image/png", "image/jpeg"],
     });
+  const [buyerFeeEdit, setBuyerFeeEdit] = useState<string>();
+  const [sellerFeeEdit, setSellerFeeEdit] = useState<string>();
+  const buyerFee =
+    sale?.defaultBuyerPremiumPct === undefined
+      ? ""
+      : (sale.defaultBuyerPremiumPct * 100).toFixed(2);
+  const sellerFee =
+    sale?.defaultSellerCommissionPct === undefined
+      ? ""
+      : (sale.defaultSellerCommissionPct * 100).toFixed(2);
   const [error, setError] = useState("");
   const now = useNow();
   const startLocked =
@@ -91,27 +101,46 @@ export function SaleFields(props: SaleFieldsProps) {
         uploaded = (await uploadFiles(files)) ?? [];
         if (uploaded.length === 0) return;
       }
-      const pct = (name: string) =>
-        read(name) === "" ? undefined : Number(read(name)) / 100;
       const payload = {
         title,
         location,
         startTime,
         endTime,
         description: read("description"),
-        defaultBuyerPremiumPct: pct("buyerPct"),
-        defaultSellerCommissionPct: pct("sellerPct"),
         bannerImage: uploaded[0] as Id<"_storage"> | undefined,
       };
       if (sale) {
-        await update({ auctionId: sale._id, ...payload });
+        await update({
+          auctionId: sale._id,
+          ...payload,
+          ...(buyerFeeEdit !== undefined &&
+            buyerFeeEdit !== buyerFee && {
+              defaultBuyerPremiumPct:
+                buyerFeeEdit === "" ? null : Number(buyerFeeEdit) / 100,
+            }),
+          ...(sellerFeeEdit !== undefined &&
+            sellerFeeEdit !== sellerFee && {
+              defaultSellerCommissionPct:
+                sellerFeeEdit === "" ? null : Number(sellerFeeEdit) / 100,
+            }),
+        });
+        setBuyerFeeEdit(undefined);
+        setSellerFeeEdit(undefined);
         setFiles([]);
         onDirtyChange(false);
         toast.success(
           sale.status === "draft" ? "Draft saved" : "Sale changes saved"
         );
       } else {
-        const id = await create(payload);
+        const id = await create({
+          ...payload,
+          ...(buyerFeeEdit && {
+            defaultBuyerPremiumPct: Number(buyerFeeEdit) / 100,
+          }),
+          ...(sellerFeeEdit && {
+            defaultSellerCommissionPct: Number(sellerFeeEdit) / 100,
+          }),
+        });
         toast.success("Draft created");
         void navigate(`/admin/auctions/${id}`, { replace: true });
       }
@@ -237,11 +266,11 @@ export function SaleFields(props: SaleFieldsProps) {
                 min="0"
                 max="100"
                 step="0.01"
-                defaultValue={
-                  sale?.defaultBuyerPremiumPct === undefined
-                    ? ""
-                    : (sale.defaultBuyerPremiumPct * 100).toFixed(2)
-                }
+                value={buyerFeeEdit ?? buyerFee}
+                onChange={(event) => {
+                  setBuyerFeeEdit(event.target.value);
+                }}
+                placeholder="Platform default"
               />
             </div>
             <div className="min-w-0 space-y-1.5">
@@ -253,11 +282,11 @@ export function SaleFields(props: SaleFieldsProps) {
                 min="0"
                 max="100"
                 step="0.01"
-                defaultValue={
-                  sale?.defaultSellerCommissionPct === undefined
-                    ? ""
-                    : (sale.defaultSellerCommissionPct * 100).toFixed(2)
-                }
+                value={sellerFeeEdit ?? sellerFee}
+                onChange={(event) => {
+                  setSellerFeeEdit(event.target.value);
+                }}
+                placeholder="Platform default"
               />
             </div>
           </div>

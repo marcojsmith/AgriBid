@@ -67,7 +67,9 @@ describe("sale builder page", () => {
     vi.clearAllMocks();
     readSale.mockReturnValue(draft);
     candidates.mockReturnValue({
-      results: [{ ...first, _id: "candidate", title: "Disc harrow" }],
+      results: [
+        { ...first, _id: "candidate", title: "Disc harrow", issues: [] },
+      ],
       status: "Exhausted",
     });
   });
@@ -270,5 +272,69 @@ describe("sale builder page", () => {
     expect(
       screen.getByRole("link", { name: "Back to Auctions" })
     ).toBeVisible();
+  });
+
+  it("hides Close sale before a published sale opens", () => {
+    readSale.mockReturnValue({ ...draft, status: "published" });
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Close sale" })).toBeNull();
+  });
+
+  it("shows unready candidates before adding and hides Remove for lots with bids", () => {
+    readSale.mockReturnValue({
+      ...draft,
+      status: "published",
+      lots: [{ ...first, hasBids: true }],
+    });
+    candidates.mockReturnValue({
+      status: "Exhausted",
+      results: [
+        {
+          ...first,
+          _id: "candidate",
+          title: "Disc harrow",
+          issues: ["Missing photos"],
+        },
+      ],
+    });
+    renderPage();
+    expect(
+      screen.queryByRole("button", { name: "Remove Trailer from sale" })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add lot" }));
+    expect(screen.getByText("Missing photos")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Add Disc harrow to sale" })
+    ).toBeDisabled();
+  });
+
+  it("clears an edited fee and leaves the other fee at its stored precision", async () => {
+    readSale.mockReturnValue({
+      ...draft,
+      defaultBuyerPremiumPct: 0.123456,
+      defaultSellerCommissionPct: 0.076543,
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Buyer premium (%)"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => {
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/adminCrud:updateAuction",
+        expect.objectContaining({ defaultBuyerPremiumPct: null })
+      );
+    });
+    expect(mutate.mock.calls[0]?.[1]).not.toHaveProperty(
+      "defaultSellerCommissionPct"
+    );
+  });
+
+  it("uses an ellipsis while loading more candidates", () => {
+    candidates.mockReturnValue({ status: "LoadingMore", results: [] });
+    renderPage();
+    expect(
+      screen.getByRole("button", { name: "Loading\u2026" })
+    ).toBeDisabled();
   });
 });

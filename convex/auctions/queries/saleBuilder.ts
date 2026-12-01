@@ -1,20 +1,16 @@
-﻿import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { query } from "../../_generated/server";
 import type { Doc } from "../../_generated/dataModel";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
 import { countUpTo } from "../../admin_utils";
+import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
 import { collectImageRefs } from "../../lib/lotSpecs";
 import { countLotPhotos } from "../../lots/mutations/helpers";
 import type { QueryCtx } from "../../_generated/server";
-import {
-  checkSaleDetails,
-  checkSaleLot,
-  MAX_SALE_LOTS,
-  readSaleLots,
-} from "../saleBuilder";
+import { checkSaleDetails, checkSaleLot, readSaleLots } from "../saleBuilder";
 
 const saleStatus = v.union(
   v.literal("draft"),
@@ -43,6 +39,7 @@ const saleLot = v.object({
   photoCount: v.number(),
   issues: v.array(v.string()),
   assigned: v.boolean(),
+  hasBids: v.boolean(),
 });
 
 function saleSummary(auction: Doc<"auctions">) {
@@ -154,6 +151,12 @@ export const getSaleBuilder = query({
           reservePrice: lot.reservePrice,
           province: lot.province,
           assigned: lot.status === "assigned",
+          hasBids:
+            auction.status === "published" &&
+            (await ctx.db
+              .query("bids")
+              .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+              .first()) !== null,
         }))
       ),
     };
@@ -163,9 +166,13 @@ export const getSaleBuilder = query({
 /** Lists approved lots awaiting assignment using the same status pool as lot review. */
 export const listSaleCandidates = query({
   args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({ ...pageFields, page: v.array(v.object(lotFields)) }),
+  returns: v.object({
+    ...pageFields,
+    page: v.array(v.object({ ...lotFields, issues: v.array(v.string()) })),
+  }),
   handler: async (ctx, { paginationOpts }) => {
     await requireAdmin(ctx);
+    const minPhotos = await getMinPhotosPerLot(ctx);
     const lots = await ctx.db
       .query("lots")
       .withIndex("by_status_auctionId", (q) =>
@@ -179,7 +186,12 @@ export const listSaleCandidates = query({
       });
     return {
       ...lots,
-      page: await Promise.all(lots.page.map((lot) => lotSummary(ctx, lot))),
+      page: await Promise.all(
+        lots.page.map(async (lot) => ({
+          ...(await lotSummary(ctx, lot)),
+          issues: (await checkSaleLot(ctx, lot, minPhotos)).issues,
+        }))
+      ),
     };
   },
 });

@@ -138,4 +138,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-01 - Convex allows one `.paginate()` per query function. A list that spans several status indexes, such as My listings' To do (decisions, not approved, drafts), therefore cannot page with cursors. Instead, read `take(limit + 1)` from each index and let "Show more" re-run the query with a bigger, capped limit, as the event page already does.
 
-- 2026-12-01 ? A lot's anti-sniping end time overrides its parent sale's closing time. Extending the sale only rearms watched-lot alerts for assigned lots that inherit its close. See ADR 0022.
+- 2026-12-01 · If a later sale close overtakes a lot's anti-sniping extension, clear the extension and re-arm its closing-soon alert. See ADR 0022.

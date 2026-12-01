@@ -1,7 +1,7 @@
 import { v, ConvexError, type Infer } from "convex/values";
 
 import { mutation } from "../../_generated/server";
-import { CLOSING_SOON_WINDOW_MS } from "../../constants";
+import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
@@ -10,7 +10,6 @@ import { logAudit } from "../../admin_utils";
 import {
   checkSaleDetails,
   checkSaleLot,
-  MAX_SALE_LOTS,
   numberDraftLots,
   readSaleLots,
 } from "../saleBuilder";
@@ -49,8 +48,18 @@ export interface CreateAuctionArgs {
   defaultSellerCommissionPct?: number;
 }
 
+type UpdateAuctionFields = Partial<
+  Omit<
+    CreateAuctionArgs,
+    "defaultBuyerPremiumPct" | "defaultSellerCommissionPct"
+  >
+> & {
+  defaultBuyerPremiumPct?: number | null;
+  defaultSellerCommissionPct?: number | null;
+};
+
 function validateSaleFields(
-  args: Partial<CreateAuctionArgs>,
+  args: UpdateAuctionFields,
   startTime: number,
   endTime: number
 ) {
@@ -84,7 +93,11 @@ function validateSaleFields(
     args.defaultBuyerPremiumPct,
     args.defaultSellerCommissionPct,
   ]) {
-    if (fee !== undefined && (!Number.isFinite(fee) || fee < 0 || fee > 1)) {
+    if (
+      fee !== undefined &&
+      fee !== null &&
+      (!Number.isFinite(fee) || fee < 0 || fee > 1)
+    ) {
       throw new ConvexError("Fee defaults must be between 0 and 100 percent.");
     }
   }
@@ -147,7 +160,7 @@ export const createAuction = mutation({
  */
 export const updateAuctionHandler = async (
   ctx: MutationCtx,
-  args: { auctionId: Id<"auctions"> } & Partial<CreateAuctionArgs>
+  args: { auctionId: Id<"auctions"> } & UpdateAuctionFields
 ): Promise<{ success: boolean }> => {
   await requireAdmin(ctx);
 
@@ -202,15 +215,19 @@ export const updateAuctionHandler = async (
             "Closing time cannot be before a lot's extended closing time."
           );
         }
-        // A later close makes an alert already sent stale. Re-arm it only
-        // if this lot actually inherits the parent sale's new closing time.
-        if (
+        const clearExtension =
           endTime > auction.endTime &&
-          endTime - now > CLOSING_SOON_WINDOW_MS &&
+          lot.extendedEndTime !== undefined &&
+          lot.extendedEndTime < endTime;
+        // A lot that now inherits the later sale deadline gets a fresh alert.
+        const rearmAlert =
+          endTime > auction.endTime &&
           lot.extendedEndTime === undefined &&
-          lot.closingSoonNotifiedAt !== undefined
-        ) {
+          endTime - now > CLOSING_SOON_WINDOW_MS &&
+          lot.closingSoonNotifiedAt !== undefined;
+        if (clearExtension || rearmAlert) {
           await ctx.db.patch("lots", lot._id, {
+            ...(clearExtension && { extendedEndTime: undefined }),
             closingSoonNotifiedAt: undefined,
             closingSoonCursor: undefined,
           });
@@ -227,10 +244,10 @@ export const updateAuctionHandler = async (
     ...(args.startTime !== undefined && { startTime: args.startTime }),
     ...(args.endTime !== undefined && { endTime: args.endTime }),
     ...(args.defaultBuyerPremiumPct !== undefined && {
-      defaultBuyerPremiumPct: args.defaultBuyerPremiumPct,
+      defaultBuyerPremiumPct: args.defaultBuyerPremiumPct ?? undefined,
     }),
     ...(args.defaultSellerCommissionPct !== undefined && {
-      defaultSellerCommissionPct: args.defaultSellerCommissionPct,
+      defaultSellerCommissionPct: args.defaultSellerCommissionPct ?? undefined,
     }),
     updatedAt: Date.now(),
   });
@@ -267,8 +284,8 @@ export const updateAuction = mutation({
     bannerImage: v.optional(v.id("_storage")),
     startTime: v.optional(v.number()),
     endTime: v.optional(v.number()),
-    defaultBuyerPremiumPct: v.optional(v.number()),
-    defaultSellerCommissionPct: v.optional(v.number()),
+    defaultBuyerPremiumPct: v.optional(v.union(v.number(), v.null())),
+    defaultSellerCommissionPct: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.object({ success: v.boolean() }),
   handler: updateAuctionHandler,
@@ -357,6 +374,11 @@ export const closeAuctionContainerHandler = async (
   }
 
   const now = Date.now();
+  if (auction.startTime > now) {
+    throw new ConvexError(
+      "A sale cannot be closed before it opens. Edit its dates to reschedule it."
+    );
+  }
   const assignedLots = await ctx.db
     .query("lots")
     .withIndex("by_status_auctionId", (q) =>

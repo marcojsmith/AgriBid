@@ -117,7 +117,7 @@ export default function AdminAuctions() {
             sales.loadMore(12);
           }}
         >
-          {sales.status === "LoadingMore" ? "Loading�" : "More sales"}
+          {sales.status === "LoadingMore" ? "Loading…" : "More sales"}
         </Button>
       )}
     </AdminLayout>

@@ -5,6 +5,7 @@ import {
   getBuyerPremiumPct,
   getMinPhotosPerLot,
 } from "../../admin/platformSettings";
+import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
@@ -16,12 +17,7 @@ import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { getCounter, logAudit, updateCounter } from "../../admin_utils";
-import {
-  checkSaleLot,
-  MAX_SALE_LOTS,
-  numberDraftLots,
-  readSaleLots,
-} from "../saleBuilder";
+import { checkSaleLot, numberDraftLots, readSaleLots } from "../saleBuilder";
 
 async function preserveIssuedNumber(
   ctx: MutationCtx,
@@ -73,7 +69,13 @@ export const assignLotToAuctionHandler = async (
     throw new ConvexError("Lot not found");
   }
 
-  if (lot.status !== "approved" || lot.auctionId || lot.hiddenByFlags) {
+  if (lot.auctionId || lot.status === "assigned") {
+    throw new ConvexError("This lot is already in a sale.");
+  }
+  if (lot.hiddenByFlags) {
+    throw new ConvexError("This lot is hidden by reports.");
+  }
+  if (lot.status !== "approved") {
     throw new ConvexError("Only approved lots can be assigned to an auction");
   }
 

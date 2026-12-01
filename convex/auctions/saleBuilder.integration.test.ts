@@ -251,4 +251,217 @@ describe("sale builder", () => {
       endTime: now + 7_200_000,
     });
   });
+
+  it("makes extended lots inherit a later sale close and rearms their alerts", async () => {
+    const { t, admin, auctionId, createLot, now } = await setup();
+    const lotId = await createLot();
+    await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        extendedEndTime: now + 3_660_000,
+        closingSoonNotifiedAt: now,
+        closingSoonCursor: 11,
+      });
+    });
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      endTime: now + 7_200_000,
+    });
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot?.extendedEndTime).toBeUndefined();
+    expect(lot?.closingSoonNotifiedAt).toBeUndefined();
+    expect(lot?.closingSoonCursor).toBeUndefined();
+  });
+
+  it("refuses to close an upcoming sale while preserving assigned lots", async () => {
+    const { t, admin, auctionId, createLot, now } = await setup();
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      startTime: now + 60_000,
+    });
+    const lotId = await createLot();
+    await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+    await expect(
+      admin.mutation(sales.closeAuctionContainer, { auctionId })
+    ).rejects.toThrow(/before it opens/i);
+    expect((await t.run((ctx) => ctx.db.get("lots", lotId)))?.status).toBe(
+      "assigned"
+    );
+  });
+
+  it("clears fee overrides explicitly and preserves omitted fees", async () => {
+    const { t, admin, auctionId } = await setup();
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      defaultBuyerPremiumPct: 0.123456,
+      defaultSellerCommissionPct: 0.076543,
+    });
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      defaultBuyerPremiumPct: null,
+    });
+    const sale = await t.run((ctx) => ctx.db.get("auctions", auctionId));
+    expect(sale?.defaultBuyerPremiumPct).toBeUndefined();
+    expect(sale?.defaultSellerCommissionPct).toBe(0.076543);
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      defaultSellerCommissionPct: null,
+    });
+    expect(
+      (await t.run((ctx) => ctx.db.get("auctions", auctionId)))
+        ?.defaultSellerCommissionPct
+    ).toBeUndefined();
+  });
+
+  it("returns candidate issues and reports even voided bids on published lots", async () => {
+    const { t, admin, auctionId, createLot, now } = await setup();
+    const lotId = await createLot();
+    const candidate = await createLot(false);
+    await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: "buyer",
+        amount: 1000,
+        timestamp: now,
+        status: "voided",
+      });
+    });
+    const queries = api.auctions.queries.saleBuilder;
+    const candidates = await admin.query(queries.listSaleCandidates, {
+      paginationOpts: { cursor: null, numItems: 12 },
+    });
+    expect(candidates.page.map((lot) => lot._id)).toEqual([candidate]);
+    expect(candidates.page[0]?.issues).toContain("0 of 8 photos");
+    const details = await admin.query(queries.getSaleBuilder, { auctionId });
+    expect(details?.lots[0]).toMatchObject({ hasBids: true });
+  });
+
+  it.each(["draft", "published"] as const)(
+    "refuses a 101st lot in a %s sale",
+    async (status) => {
+      const { t, admin, auctionId, createLot } = await setup();
+      const lotId = await createLot();
+      await t.run(async (ctx) => {
+        const original = await ctx.db.get("lots", lotId);
+        if (!original) throw new Error("Missing lot fixture");
+        const { _id, _creationTime, ...fields } = original;
+        expect(_id).toBe(lotId);
+        expect(_creationTime).toBeTypeOf("number");
+        await ctx.db.patch("auctions", auctionId, { status });
+        for (let number = 1; number <= 100; number++) {
+          await ctx.db.insert("lots", {
+            ...fields,
+            status: "assigned",
+            auctionId,
+            lotNumber: number,
+          });
+        }
+      });
+      const add =
+        status === "draft"
+          ? assignment.assignLotToAuction
+          : assignment.addLotToPublishedSale;
+      await expect(admin.mutation(add, { auctionId, lotId })).rejects.toThrow(
+        /already has 100 lots/
+      );
+      expect((await t.run((ctx) => ctx.db.get("lots", lotId)))?.status).toBe(
+        "approved"
+      );
+    }
+  );
+
+  it("refuses builder access to a signed-in non-admin", async () => {
+    const { t, auctionId, createLot, now } = await setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: "seller",
+        name: "Seller",
+        role: "seller",
+        isVerified: true,
+        kycStatus: "verified",
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    const seller = t.withIdentity({ subject: "seller" });
+    const lotId = await createLot();
+    const opts = { paginationOpts: { cursor: null, numItems: 12 } };
+    const queries = api.auctions.queries.saleBuilder;
+    await expect(
+      seller.query(queries.listSales, { ...opts, status: "draft" })
+    ).rejects.toThrow(/admin/i);
+    await expect(
+      seller.query(queries.getSaleBuilder, { auctionId })
+    ).rejects.toThrow(/admin/i);
+    await expect(
+      seller.query(queries.listSaleCandidates, opts)
+    ).rejects.toThrow(/admin/i);
+    await expect(
+      seller.mutation(assignment.reorderDraftLots, { auctionId, lotIds: [] })
+    ).rejects.toThrow(/admin/i);
+    await expect(
+      seller.mutation(assignment.addLotToPublishedSale, { auctionId, lotId })
+    ).rejects.toThrow(/admin/i);
+  });
+
+  it("refuses partial and stale draft orders without changing the lot numbers", async () => {
+    const { t, admin, auctionId, createLot } = await setup();
+    const first = await createLot();
+    const second = await createLot();
+    const stale = await createLot();
+    for (const lotId of [first, second]) {
+      await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    }
+    for (const lotIds of [[first], [first, stale], [second, second]]) {
+      await expect(
+        admin.mutation(assignment.reorderDraftLots, { auctionId, lotIds })
+      ).rejects.toThrow(/lots changed/i);
+    }
+    expect((await t.run((ctx) => ctx.db.get("lots", second)))?.lotNumber).toBe(
+      2
+    );
+  });
+
+  it("refuses removal after the lot's own close even while the sale is open", async () => {
+    const { t, admin, auctionId, createLot, now } = await setup();
+    const lotId = await createLot();
+    await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lotId, { extendedEndTime: now - 1 })
+    );
+    await expect(
+      admin.mutation(assignment.unassignLot, { auctionId, lotId })
+    ).rejects.toThrow(/reached closing/i);
+    expect((await t.run((ctx) => ctx.db.get("lots", lotId)))?.auctionId).toBe(
+      auctionId
+    );
+  });
+
+  it("explains why assigned and report-hidden lots cannot be assigned", async () => {
+    const { t, admin, auctionId, createLot } = await setup();
+    const assigned = await createLot();
+    const hidden = await createLot();
+    await admin.mutation(assignment.assignLotToAuction, {
+      auctionId,
+      lotId: assigned,
+    });
+    await t.run((ctx) => ctx.db.patch("lots", hidden, { hiddenByFlags: true }));
+    await expect(
+      admin.mutation(assignment.assignLotToAuction, {
+        auctionId,
+        lotId: assigned,
+      })
+    ).rejects.toThrow(/already in a sale/i);
+    await expect(
+      admin.mutation(assignment.assignLotToAuction, {
+        auctionId,
+        lotId: hidden,
+      })
+    ).rejects.toThrow(/hidden by reports/i);
+  });
 });

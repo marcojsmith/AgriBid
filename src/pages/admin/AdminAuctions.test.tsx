@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -59,5 +59,17 @@ describe("admin sales list", () => {
       "href",
       "/admin/auctions/new"
     );
+  });
+
+  it("uses an ellipsis while loading more sales", () => {
+    readPage.mockReturnValue({ status: "LoadingMore", results: [] });
+    render(
+      <MemoryRouter>
+        <AdminAuctions />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole("button", { name: "Loading\u2026" })
+    ).toBeDisabled();
   });
 });

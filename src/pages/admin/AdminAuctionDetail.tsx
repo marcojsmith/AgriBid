@@ -36,6 +36,7 @@ import { useNow } from "@/hooks/useNow";
 import { formatSastDate } from "@/lib/dates";
 import { cn, getErrorMessage } from "@/lib/utils";
 
+import { MAX_SALE_LOTS } from "../../../convex/constants";
 import { PROVINCE_LABELS, isProvince } from "../../../convex/lib/provinces";
 import { SaleFields, type SaleBuilderData } from "./auctions/SaleFields";
 
@@ -168,7 +169,10 @@ function SaleBuilder({ sale }: { sale?: SaleBuilderData }) {
   const published = sale?.status === "published";
   const open = published && sale.endTime > now;
   const canAssign =
-    !!sale && (draft || open) && !sale.capped && sale.lots.length < 100;
+    !!sale &&
+    (draft || open) &&
+    !sale.capped &&
+    sale.lots.length < MAX_SALE_LOTS;
   const showCandidates = canAssign && (draft || showPublishedCandidates);
   const candidates = usePaginatedQuery(
     api.auctions.queries.saleBuilder.listSaleCandidates,
@@ -320,7 +324,7 @@ function SaleBuilder({ sale }: { sale?: SaleBuilderData }) {
             </div>
             {sale.capped && (
               <p className="py-2 text-sm text-muted-foreground">
-                Showing the first 100 lots.
+                Showing the first {MAX_SALE_LOTS} lots.
               </p>
             )}
             {lots.length === 0 ? (
@@ -441,7 +445,7 @@ function SaleBuilder({ sale }: { sale?: SaleBuilderData }) {
                             </Button>
                           </>
                         )}
-                        {(draft || open) && lot.assigned && (
+                        {(draft || open) && lot.assigned && !lot.hasBids && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -509,11 +513,18 @@ function SaleBuilder({ sale }: { sale?: SaleBuilderData }) {
                     key={lot._id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <Machine lot={lot} />
+                    <div className="min-w-0">
+                      <Machine lot={lot} />
+                      {published && lot.issues.length > 0 && (
+                        <p className="mt-1 text-sm text-warn-fg">
+                          {lot.issues.join(", ")}
+                        </p>
+                      )}
+                    </div>
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || (published && lot.issues.length > 0)}
                       aria-label={`Add ${lot.title} to sale`}
                       onClick={() => {
                         void run(
@@ -543,13 +554,13 @@ function SaleBuilder({ sale }: { sale?: SaleBuilderData }) {
                   }}
                 >
                   {candidates.status === "LoadingMore"
-                    ? "Loading�"
+                    ? "Loading…"
                     : "More approved lots"}
                 </Button>
               )}
             </section>
           )}
-          {published && (
+          {published && sale.startTime <= now && (
             <div className="mt-6 border-t pt-4">
               <Button
                 variant="outline"
