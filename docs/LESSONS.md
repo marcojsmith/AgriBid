@@ -63,6 +63,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-01 - The dark theme is a `.dark` class, not `prefers-color-scheme`, and nothing set `color-scheme`. Native date and time inputs therefore drew a black calendar icon and a light picker on the dark card. `TextField` now sets `dark:[color-scheme:dark]` on its input, and any other native control in dark mode needs the same.
 - 2026-09 - `react-hooks/purity` errors on `Date.now()` in render; `react-hooks/set-state-in-effect` errors on prop-reset effects → lazy `useState(() => Date.now())`, and track failed image URLs (content-addressed) instead of a boolean reset.
 - 2026-09 - `MobileMenu` mounts regardless of auth state, so an authenticated `useQuery` at top level throws for logged-out users → put it in a child rendered inside `<Authenticated>`.
 - 2026-09 - `#bidding-panel` id in `AuctionDetail.tsx` is the scroll target for `MobileBidBar` → keep it when restructuring.

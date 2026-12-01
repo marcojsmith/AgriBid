@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
-  /** Optional count shown after the label. */
-  count?: number;
+  /** Optional count shown after the label: a number, or text such as "100+". */
+  count?: number | string;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -99,7 +99,7 @@ export function SegmentedControl<T extends string>({
             )}
           >
             {option.label}
-            {typeof option.count === "number" ? (
+            {option.count !== undefined ? (
               <span className="num ml-1.5 text-meta text-muted-foreground">
                 {option.count}
               </span>

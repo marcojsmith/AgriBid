@@ -6,9 +6,9 @@ import { Check, Clock, Info, Truck, type LucideIcon } from "lucide-react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
-import { AmountRows } from "@/components/ds/AmountRows";
 import { BackLink } from "@/components/ds/LotNav";
 import { BottomSheet } from "@/components/ds/BottomSheet";
+import { PayoutAmountRows } from "@/components/ds/PayoutAmountRows";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { TextField } from "@/components/ds/TextField";
 import { showToast } from "@/components/ds/showToast";
@@ -246,10 +246,6 @@ export default function SaleDetails() {
   }
 
   const { payout, collection } = details;
-  const commissionLabel =
-    payout.commissionRate === undefined
-      ? "Commission"
-      : `Commission (${String(Math.round(payout.commissionRate * 1000) / 10)}%)`;
 
   const openEditor = () => {
     setValue(collection.at === undefined ? "" : msToSastInput(collection.at));
@@ -336,18 +332,10 @@ export default function SaleDetails() {
       <h2 className="mt-5 font-display text-xl leading-tight font-semibold">
         Seller payout
       </h2>
-      <AmountRows
+      <PayoutAmountRows
         className="mt-1"
-        rows={[
-          { label: "Sale price", amount: payout.salePrice },
-          { label: commissionLabel, amount: payout.commission, deduct: true },
-          {
-            label: `VAT on commission (${String(payout.vatRatePct)}%)`,
-            amount: payout.vat,
-            deduct: true,
-          },
-        ]}
-        total={{ label: "You receive", amount: payout.payout }}
+        payout={payout}
+        totalLabel="You receive"
       />
       <div className="mt-2 border-b border-border pb-4">
         <PayoutStatus status={details.payoutStatus} now={now} />

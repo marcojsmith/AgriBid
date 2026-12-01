@@ -28,6 +28,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0020 | [South African business days for lot review](0020-south-african-business-days.md) | 2026-12-01 |
 | 0021 | [Seller payout records](0021-seller-payout-records.md)                            | 2026-12-01 |
 | 0022 | [Draft ordering and published sale safeguards](0022-sale-builder-publication.md)  | 2026-12-01 |
+| 0023 | [Admin payout queue order](0023-admin-payout-queue-order.md)                      | 2026-12-01 |
 
 ## Template
 

@@ -7,6 +7,8 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
+- Admin payouts (A3, v0.55.0) add Finance → Payouts (`/admin/finance?tab=payouts`, plus a Payouts menu entry). To pay lists seller payouts oldest due first, with Overdue, Due today and Due in N days pills, and the snapshot amounts: Sale price, − Commission, − VAT on commission, and Seller receives, the same rows as the seller's Sale details. Mark paid records the transfer date (SAST, never in the future) and a required reference of up to 60 characters. Paid shows the transfer date, the reference and the admin who marked it paid. New admin queries are `listPayouts` and `getPayoutSummary`, and Paid uses the new index `by_status_and_paidAt` (ADR 0023).
+
 - Admin sale builder (A2, v0.54.0) lists draft, published and closed sales and lets staff set SAST dates, assign approved lots and order a draft by drag or keyboard. The publish checklist checks every lot and freezes its number. Staff can add to a published sale, with issued numbers preserved and removals restricted to lots without bids.
 
 - Wordmark sizes settled (0.53.1): the design doc now matches what ships, 21px in the header and 26px in the footer (700 Lora), as the tokens `text-wordmark` and `text-wordmark-lg`. Removed from the design-guard allowlist. No visual change.

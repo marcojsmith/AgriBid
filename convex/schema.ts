@@ -608,6 +608,8 @@ export default defineSchema({
   })
     .index("by_lotId", ["lotId"])
     .index("by_status_and_dueAt", ["status", "dueAt"])
+    /** Paid history, newest transfer first (ADR 0023). */
+    .index("by_status_and_paidAt", ["status", "paidAt"])
     .index("by_sellerId_and_status", ["sellerId", "status"]),
 
   // New Admin Features
