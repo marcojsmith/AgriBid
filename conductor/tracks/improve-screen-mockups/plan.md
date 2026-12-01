@@ -158,9 +158,9 @@ Spec: `decisions.md` "My listings", "VAT basis" and "Admin payouts"; mockup `rou
 
 | WP  | Title                                                                                           | Risk                           | Depends | Status    | PR  |
 | --- | ----------------------------------------------------------------------------------------------- | ------------------------------ | ------- | --------- | --- |
-| L1  | My listings, Review top bid, Sale details; seller payout records and collection date (ADR 0020) | medium (schema, money display) | S2      | in review |     |
+| L1  | My listings, Review top bid, Sale details; seller payout records and collection date (ADR 0021) | medium (schema, money display) | S2      | in review |     |
 
-L1 done as: see `docs/STATUS.md` and ADR 0020. Deviations from mylistings-r1-sol:
+L1 done as: see `docs/STATUS.md` and ADR 0021. Deviations from mylistings-r1-sol:
 
 - Review top bid is its own page (`/dashboard/listings/:lotId/review`) with the two confirm sheets, as in the mockup frames. Sale details is at `/dashboard/listings/:lotId/sale`.
 - After Send for approval, the list shows the All tab flat: every pill shown, the sent lot first, under the banner. The draft's Continue is the filled button.

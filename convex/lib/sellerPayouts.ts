@@ -1,5 +1,5 @@
 /**
- * Seller payouts (ADR 0020): what AgriBid owes a seller for a sold lot.
+ * Seller payouts (ADR 0021): what AgriBid owes a seller for a sold lot.
  *
  * Before the buyer's payment is confirmed the breakdown is worked out live
  * (the seller fees settled into `lotFees`, VAT at today's rate). When an admin
@@ -45,7 +45,7 @@ export interface PayoutBreakdown {
  *    fee breakdown (`admin/fees.ts`) shows it.
  * 3. Only when neither exists (older lots), the admin's commission setting,
  *    which is what the Sell wizard promised. This last step is the one figure
- *    the ledger never recorded (ADR 0020).
+ *    the ledger never recorded (ADR 0021).
  *
  * @param ctx - Query or mutation context
  * @param lot - The lot (its `_id`; the snapshot is read from the document)

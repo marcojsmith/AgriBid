@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 /**
- * Seller payouts and sale details end to end (ADR 0020): the live breakdown
+ * Seller payouts and sale details end to end (ADR 0021): the live breakdown
  * before payment, the snapshot and due date at confirmation (admin or
  * deposit), the seller's collection date and the admin "Mark paid".
  */

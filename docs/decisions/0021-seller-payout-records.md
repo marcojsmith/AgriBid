@@ -1,4 +1,4 @@
-# 0020 - Seller payout records, snapshotted at payment confirmation
+# 0021 - Seller payout records, snapshotted at payment confirmation
 
 Date: 2026-12-01 | Status: Accepted
 

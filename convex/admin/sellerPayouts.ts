@@ -1,5 +1,5 @@
 /**
- * Admin side of seller payouts (ADR 0020). The payouts page that calls it is a
+ * Admin side of seller payouts (ADR 0021). The payouts page that calls it is a
  * later PR; for now this is the one write: "Mark paid" with the transfer date
  * and reference.
  */

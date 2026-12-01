@@ -182,8 +182,9 @@ function activityOf(row: Row, now: number): ReactNode {
         </>
       );
     case "rejected":
+      // The reviewer's reason keeps its line breaks (Sell does the same).
       return (
-        <p className="text-body">
+        <p className="text-body break-words whitespace-pre-wrap">
           {row.rejectionReason ??
             "AgriBid didn't approve this lot. Edit it and send it again."}
         </p>

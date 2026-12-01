@@ -1,5 +1,5 @@
 /**
- * One-off maintenance for seller payouts (ADR 0020).
+ * One-off maintenance for seller payouts (ADR 0021).
  *
  * Run once after deploying payout records:
  * `bunx convex run sellerPayouts:backfillLegacyPayouts '{}'`, then again with

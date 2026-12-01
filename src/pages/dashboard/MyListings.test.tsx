@@ -131,6 +131,25 @@ describe("MyListings", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
+  it("keeps the line breaks in a Not approved reason", () => {
+    const reason =
+      "Replace the blurred hour-meter photo.\nAdd the cab interior.";
+    const rows = [
+      makeListingRow({
+        lotId: "lot_returned" as never,
+        title: "Landini Landpower 135",
+        status: "rejected",
+        rejectionReason: reason,
+        canResubmit: true,
+      }),
+    ];
+    renderPage({ ...board(rows), [COUNTS]: countsFor(rows) });
+    const text = screen.getByText((_, el) => el?.textContent === reason, {
+      selector: "p",
+    });
+    expect(text).toHaveClass("whitespace-pre-wrap");
+  });
+
   it("follows ?filter= and puts a new filter in the URL", () => {
     const { argsOf } = renderPage(board(), "/dashboard/listings?filter=closed");
     expect(argsOf(LIST).at(-1)).toMatchObject({ filter: "closed" });
