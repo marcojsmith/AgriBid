@@ -379,7 +379,8 @@ export { formatNotificationRand, notifyUser };
  * @param ctx - The mutation context.
  * @param lot - The lot being closed (pre-patch snapshot).
  * @param winningBid - The highest valid bid.
- * @param now - The closing timestamp.
+ * @param now - When settlement runs (the window starts at the lot's close,
+ *   or now if that is later).
  */
 export async function enterConsideration(
   ctx: MutationCtx,
@@ -387,7 +388,15 @@ export async function enterConsideration(
   winningBid: Doc<"bids">,
   now: number
 ): Promise<void> {
-  const deadline = now + CONSIDERATION_WINDOW_MS;
+  // "48 hours from close": count from when bidding on the lot ended (its
+  // soft-close extension, else the sale's end), not from when settlement ran.
+  // An admin early close ends it now, so the window starts now.
+  const auction = lot.auctionId
+    ? await ctx.db.get("auctions", lot.auctionId)
+    : null;
+  const closesAt = lot.extendedEndTime ?? auction?.endTime;
+  const closedAt = closesAt === undefined ? now : Math.min(closesAt, now);
+  const deadline = closedAt + CONSIDERATION_WINDOW_MS;
   await ctx.db.patch("lots", lot._id, {
     status: "under_consideration",
     winnerId: winningBid.bidderId,

@@ -147,7 +147,7 @@ export function encodeCursor(timestamp: number, id?: string): string {
 
 /**
  * Returns paginated bids for a lot with bidder names.
- * Hides real bidder names unless user is admin or seller. `totalCount` stops
+ * Hides real bidder names and ids from everyone but admins (the seller too). `totalCount` stops
  * at `MAX_RESULTS_CAP`.
  *
  * @param ctx - Convex Query context
@@ -184,21 +184,14 @@ export const getLotBidsHandler = async (
     new Set(bids.map((b: Doc<"bids">) => b.bidderId))
   );
 
-  const lot = await ctx.db.get("lots", args.lotId);
+  // Only admins learn who bid. The seller is treated like everyone else: a
+  // seller must not identify bidders or the winner before the buyer's payment
+  // is confirmed (and then only through the collection details).
   const auth = await getAuthenticatedProfile(ctx);
   const isAdmin = auth?.profile?.role === "admin";
-  // Guard against undefined === undefined: a missing lot doc combined
-  // with an unauthenticated caller must never mark the caller as the seller.
-  const isSeller = Boolean(
-    lot &&
-    auth &&
-    (lot.sellerId === auth.userId || lot.sellerId === auth.authUser._id)
-  );
 
-  // Only admins and the seller may see who bid; everyone else gets a single
-  // shared placeholder, so no profile is read for them at all.
   const bidderNames = new Map<string, string>();
-  if (isAdmin || isSeller) {
+  if (isAdmin) {
     const resolved = await resolveDisplayNames(ctx, uniqueBidderIds, {
       fallback: "Anonymous",
     });
@@ -211,12 +204,12 @@ export const getLotBidsHandler = async (
     }
   }
 
-  // Bidder ids identify accounts: only the seller and admins receive them.
+  // Bidder ids identify accounts: only admins receive them.
   const page = bids.map((bid: Doc<"bids">) => {
     const { bidderId, ...rest } = bid;
     return {
       ...rest,
-      ...(isAdmin || isSeller ? { bidderId } : {}),
+      ...(isAdmin ? { bidderId } : {}),
       bidderName: bidderNames.get(bidderId) ?? "Anonymous",
     };
   });

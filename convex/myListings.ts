@@ -5,7 +5,7 @@
  * Every read is scoped to the caller's lots through an index and bounded: a
  * list reads at most `limit + 1` lots per status, counts stop at
  * {@link COUNT_CAP} per status, and search reads at most {@link SEARCH_CAP}
- * hits. No query collects a growing table or scans with `.filter`.
+ * hits per status. No query collects a growing table or scans with `.filter`.
  *
  * Rows never carry the buyer's identity or the collection address; the
  * sold-lot detail lives in `sellerSales.ts`.
@@ -394,37 +394,66 @@ async function readFiltered(
 }
 
 /**
- * Search hits among the seller's lots: a whole number also matches lot
- * numbers (numbers repeat across sales, so every match is kept), and any text
- * matches titles. At most {@link SEARCH_CAP} hits, relevance order.
+ * Search hits among the seller's lots in the filter's statuses: a whole number
+ * also matches lot numbers (numbers repeat across sales, so every match is
+ * kept), and any text matches titles. The status is part of each index read,
+ * so lots outside the tab never use up the cap: at most {@link SEARCH_CAP}
+ * hits per status (one read for All), relevance order within a status.
  *
  * @param ctx - Query context
  * @param sellerId - The seller
  * @param text - The trimmed search text
+ * @param statuses - The filter's statuses
  * @returns The matching lots, de-duplicated
  */
 async function readSearch(
   ctx: QueryCtx,
   sellerId: string,
-  text: string
+  text: string,
+  statuses: readonly LotStatus[]
 ): Promise<Doc<"lots">[]> {
   const digits = /^#?\s*(\d{1,6})$/.exec(text)?.[1];
-  const [byNumber, byTitle] = await Promise.all([
+  const everyStatus = statuses.length === STATUS_ORDER.length;
+  const byNumber =
     digits === undefined
-      ? Promise.resolve([])
-      : ctx.db
-          .query("lots")
-          .withIndex("by_sellerId_and_lotNumber", (q) =>
-            q.eq("sellerId", sellerId).eq("lotNumber", Number(digits))
+      ? []
+      : (
+          await Promise.all(
+            statuses.map((status) =>
+              ctx.db
+                .query("lots")
+                .withIndex("by_sellerId_and_lotNumber_and_status", (q) =>
+                  q
+                    .eq("sellerId", sellerId)
+                    .eq("lotNumber", Number(digits))
+                    .eq("status", status)
+                )
+                .take(SEARCH_CAP)
+            )
           )
-          .take(SEARCH_CAP),
-    ctx.db
-      .query("lots")
-      .withSearchIndex("search_title_by_seller", (q) =>
-        q.search("title", text).eq("sellerId", sellerId)
-      )
-      .take(SEARCH_CAP),
-  ]);
+        ).flat();
+  const byTitle = everyStatus
+    ? await ctx.db
+        .query("lots")
+        .withSearchIndex("search_title_by_seller", (q) =>
+          q.search("title", text).eq("sellerId", sellerId)
+        )
+        .take(SEARCH_CAP)
+    : (
+        await Promise.all(
+          statuses.map((status) =>
+            ctx.db
+              .query("lots")
+              .withSearchIndex("search_title_by_seller", (q) =>
+                q
+                  .search("title", text)
+                  .eq("sellerId", sellerId)
+                  .eq("status", status)
+              )
+              .take(SEARCH_CAP)
+          )
+        )
+      ).flat();
   const seen = new Set<string>();
   return [...byNumber, ...byTitle].filter((lot) => {
     if (seen.has(lot._id)) return false;
@@ -449,13 +478,20 @@ export const listMyLots = query({
     rows: v.array(MyLotRowValidator),
     /** True when more rows exist past `limit`. */
     hasMore: v.boolean(),
+    /**
+     * True when there are more rows but `limit` is already {@link MAX_LIMIT}:
+     * "Show more" can't help, so the page asks for a search or filter.
+     */
+    limitReached: v.boolean(),
     /** The admin's photo minimum ("2 of 8 photos"). */
     minPhotos: v.number(),
   }),
   handler: async (ctx, args) => {
     const minPhotos = await getMinPhotosPerLot(ctx);
     const ids = await sellerIdsOf(ctx);
-    if (!ids) return { rows: [], hasMore: false, minPhotos };
+    if (!ids) {
+      return { rows: [], hasMore: false, limitReached: false, minPhotos };
+    }
     const sellerId = ids[0];
     const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(args.limit)));
     const statuses = statusesFor(args.filter);
@@ -464,10 +500,7 @@ export const listMyLots = query({
 
     let lots: Doc<"lots">[];
     if (text !== "") {
-      const allowed = new Set<string>(statuses);
-      const hits = (await readSearch(ctx, sellerId, text)).filter((lot) =>
-        allowed.has(lot.status)
-      );
+      const hits = await readSearch(ctx, sellerId, text, statuses);
       lots =
         sort === "attention"
           ? byGroup(hits)
@@ -480,7 +513,13 @@ export const listMyLots = query({
       lots = await readFiltered(ctx, sellerId, statuses, sort, limit);
     }
     const rows = await toMyLotRows(ctx, lots.slice(0, limit));
-    return { rows, hasMore: lots.length > limit, minPhotos };
+    const hasMore = lots.length > limit;
+    return {
+      rows,
+      hasMore,
+      limitReached: hasMore && limit >= MAX_LIMIT,
+      minPhotos,
+    };
   },
 });
 

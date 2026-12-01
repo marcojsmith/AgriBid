@@ -21,7 +21,7 @@ import { calculateSellerPayout } from "./buyerTotal";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Seller fee rows read per lot; a lot has a handful at most. */
+/** Seller fee rows read per lot; settlement writes one per seller fee. */
 const FEE_ROWS_READ = 50;
 
 /** The seller's payout on one lot, every amount in whole rand. */
@@ -57,11 +57,13 @@ export async function sellerCommissionFor(
   lot: Pick<Doc<"lots">, "_id">,
   salePrice: number
 ): Promise<{ commission: number; commissionRate?: number }> {
-  const rows = await ctx.db
+  // Seller-side rows only, so buyer rows can never crowd them out.
+  const seller = await ctx.db
     .query("lotFees")
-    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+    .withIndex("by_lot_and_appliedTo", (q) =>
+      q.eq("lotId", lot._id).eq("appliedTo", "seller")
+    )
     .take(FEE_ROWS_READ);
-  const seller = rows.filter((row) => row.appliedTo === "seller");
   const fixed = seller.reduce((sum, row) => sum + row.calculatedAmount, 0);
 
   if (!seller.some((row) => row.feeType === "percentage")) {

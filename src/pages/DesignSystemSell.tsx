@@ -107,7 +107,12 @@ function listingRows(): ListingRow[] {
  */
 function listingAnswers(rows: ListingRow[]): Answers {
   return {
-    [nameOf(api.myListings.listMyLots)]: { rows, hasMore: false, minPhotos: 8 },
+    [nameOf(api.myListings.listMyLots)]: {
+      rows,
+      hasMore: false,
+      limitReached: false,
+      minPhotos: 8,
+    },
     [nameOf(api.myListings.getMyListingCounts)]: countsFor(rows),
   };
 }

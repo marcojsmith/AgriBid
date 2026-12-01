@@ -434,6 +434,39 @@ describe("seller sale details and payouts", () => {
     expect(result).toEqual({ commission: 3620 });
   });
 
+  it("finds the seller rows however many buyer rows the lot has", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    const result = await t.run(async (ctx) => {
+      for (let i = 0; i < 60; i += 1) {
+        await ctx.db.insert("lotFees", {
+          lotId,
+          source: "auction",
+          feeName: `Buyer fee ${String(i)}`,
+          appliedTo: "buyer",
+          feeType: "fixed",
+          rate: 10,
+          salePrice: 52_000,
+          calculatedAmount: 10,
+          createdAt: i,
+        });
+      }
+      await ctx.db.insert("lotFees", {
+        lotId,
+        source: "auction",
+        feeName: "Seller commission",
+        appliedTo: "seller",
+        feeType: "percentage",
+        rate: 0.07,
+        salePrice: 52_000,
+        calculatedAmount: 3640,
+        createdAt: 100,
+      });
+      return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
+    });
+    expect(result).toEqual({ commission: 3640, commissionRate: 0.07 });
+  });
+
   it("prefers the ledger's seller rows over the snapshot and the setting", async () => {
     const t = makeContext();
     const { lotId } = await seedSale(t);
@@ -715,5 +748,35 @@ describe("seller sale details and payouts", () => {
       [first.lotId, second.lotId].sort()
     );
     expect(payouts.every((p) => p.dueAt === confirmedAt + 7 * DAY)).toBe(true);
+  });
+
+  it("refuses a paid date before the buyer's payment was confirmed", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t);
+    if (!paymentId) throw new Error("no payment");
+    await as(t, ADMIN).mutation(api.admin.lotPayments.confirmLotPayment, {
+      paymentId,
+    });
+    const confirmedAt = await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("sellerPayouts")
+        .withIndex("by_lotId", (q) => q.eq("lotId", lotId))
+        .first();
+      if (!row) throw new Error("no payout");
+      return row.confirmedAt;
+    });
+    await expect(
+      as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
+        lotId,
+        paidAt: confirmedAt - 10 * 60 * 1000,
+        reference: "EFT 1",
+      })
+    ).rejects.toThrow(/before the buyer paid/);
+    // A few minutes of clock skew is allowed.
+    await as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
+      lotId,
+      paidAt: confirmedAt - 2 * 60 * 1000,
+      reference: "EFT 1",
+    });
   });
 });

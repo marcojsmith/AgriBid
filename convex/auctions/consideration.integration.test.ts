@@ -269,6 +269,39 @@ describe("settlement routing", () => {
     );
   });
 
+  it("starts the 48 hours at the lot's close, not when settlement runs", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await createLot(t, world);
+    await placeBid(t, BIDDER_A, lotId, TOP_BID);
+    const closedAt = Date.now() - 6 * 60 * MINUTE;
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", world.auctionId, { endTime: closedAt });
+    });
+    await t.mutation(internal.auctions.internal.settleExpiredLots, {});
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("under_consideration");
+    expect(lot.considerationDeadline).toBe(closedAt + CONSIDERATION_WINDOW_MS);
+  });
+
+  it("counts from a soft-close extension when the lot ran late", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await createLot(t, world);
+    await placeBid(t, BIDDER_A, lotId, TOP_BID);
+    const endTime = Date.now() - 6 * 60 * MINUTE;
+    const extendedEndTime = endTime + 4 * MINUTE;
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", world.auctionId, { endTime });
+      await ctx.db.patch("lots", lotId, { extendedEndTime });
+    });
+    await t.mutation(internal.auctions.internal.settleExpiredLots, {});
+    const lot = await readLot(t, lotId);
+    expect(lot.considerationDeadline).toBe(
+      extendedEndTime + CONSIDERATION_WINDOW_MS
+    );
+  });
+
   it("charges no fees and counts nothing as sold yet", async () => {
     const t = createTestContext();
     const { lotId } = await seedConsideration(t);
@@ -318,6 +351,10 @@ describe("settlement routing", () => {
     expect(lot.status).toBe("under_consideration");
     expect(lot.winnerId).toBe(BIDDER_A);
     expect(await readFees(t, lotId)).toHaveLength(0);
+    // Closed early by the admin: the 48 hours start now, not at the sale's end.
+    expect(lot.considerationDeadline).toBeLessThanOrEqual(
+      Date.now() + CONSIDERATION_WINDOW_MS
+    );
   });
 
   it("routes an admin container close the same way", async () => {
@@ -523,6 +560,12 @@ describe("declineTopBid", () => {
     const { lotId } = await seedConsideration(t);
     await decline(t, ADMIN, lotId);
     expect((await readLot(t, lotId)).status).toBe("unsold");
+    const audit = await t.run(async (ctx) =>
+      ctx.db.query("auditLogs").collect()
+    );
+    const row = audit.find((a) => a.action === "CONSIDERATION_DECLINED");
+    expect(row?.adminId).toBe(ADMIN);
+    expect(row?.details).toContain('"actor":"admin"');
   });
 
   it("lets an admin clear a lot stuck past its deadline", async () => {

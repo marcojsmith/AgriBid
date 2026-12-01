@@ -384,6 +384,92 @@ describe("myListings", () => {
     expect(oldestFirst.hasMore).toBe(true);
   });
 
+  it("applies the filter before the search cap, so a busy dealer still finds To do lots", async () => {
+    const t = makeContext();
+    await seed(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 60; i += 1) {
+        await ctx.db.insert("lots", {
+          title: `John Deere ${String(i)}`,
+          make: "John Deere",
+          model: String(i),
+          year: 2010,
+          operatingHours: 1000,
+          location: "Bethal",
+          reservePrice: 0,
+          startingPrice: 1000,
+          currentPrice: 1000,
+          minIncrement: 100,
+          sellerId: SELLER,
+          status: "sold",
+          lotNumber: 7,
+          images: { front: "https://img.test/x.jpg" },
+          createdAt: i,
+        });
+      }
+    });
+    const draft = await lot(t, {
+      title: "John Deere draft",
+      status: "draft",
+      lotNumber: 7,
+    });
+    const byTitle = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "todo",
+      search: "John Deere",
+      limit: 20,
+    });
+    expect(byTitle.rows.map((r) => r.lotId)).toEqual([draft]);
+    const byNumber = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "todo",
+      search: "7",
+      limit: 20,
+    });
+    expect(byNumber.rows.map((r) => r.lotId)).toEqual([draft]);
+  });
+
+  it("says when the list has reached the most it will show", async () => {
+    const t = makeContext();
+    await seed(t);
+    await lot(t, { status: "approved" });
+    await lot(t, { status: "approved" });
+    const under = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "all",
+      limit: 1,
+    });
+    expect(under).toMatchObject({ hasMore: true, limitReached: false });
+    const short = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "all",
+      limit: 500,
+    });
+    expect(short).toMatchObject({ hasMore: false, limitReached: false });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 200; i += 1) {
+        await ctx.db.insert("lots", {
+          title: `Lot ${String(i)}`,
+          make: "Case",
+          model: "JX",
+          year: 2015,
+          operatingHours: 100,
+          location: "Bethal",
+          reservePrice: 0,
+          startingPrice: 1000,
+          currentPrice: 1000,
+          minIncrement: 100,
+          sellerId: SELLER,
+          status: "approved",
+          images: { front: "https://img.test/x.jpg" },
+          createdAt: i,
+        });
+      }
+    });
+    const capped = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "all",
+      limit: 500,
+    });
+    expect(capped.rows).toHaveLength(200);
+    expect(capped).toMatchObject({ hasMore: true, limitReached: true });
+  });
+
   it("returns one lot only to its seller", async () => {
     const t = makeContext();
     await seed(t);

@@ -402,10 +402,12 @@ export function saleLine(
  * @returns The message
  */
 export function relistMessage(
-  row: Pick<ListingRow, "title" | "lotNumber" | "auctionTitle">
+  row: Pick<ListingRow, "lotId" | "title" | "lotNumber" | "auctionTitle">
 ): string {
   const where = saleLine(row);
-  return `Hi AgriBid, please relist my ${row.title}${where ? ` (${where})` : ""} in the next suitable sale.`;
+  // Unsold settlement clears the sale and lot number, so the lot id is the one
+  // reference that tells two machines with the same title apart.
+  return `Hi AgriBid, please relist my ${row.title}${where ? ` (${where})` : ""} in the next suitable sale. Ref ${row.lotId}`;
 }
 
 /**
@@ -419,7 +421,7 @@ export function relistMessage(
  */
 export function relistHref(
   whatsapp: string | null | undefined,
-  row: Pick<ListingRow, "title" | "lotNumber" | "auctionTitle">
+  row: Pick<ListingRow, "lotId" | "title" | "lotNumber" | "auctionTitle">
 ): string | undefined {
   const base = whatsappLink(whatsapp);
   return base

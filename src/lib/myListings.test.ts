@@ -188,21 +188,30 @@ describe("myListings rules", () => {
     );
   });
 
-  it("prefills the relist message and hides it without a number", () => {
+  it("prefills the relist message with a stable reference and hides it without a number", () => {
     const row = {
+      lotId: "lot_bell1" as never,
       title: "Bell 315 TLB",
       lotNumber: 4,
       auctionTitle: "Clearance",
     };
     expect(relistMessage(row)).toBe(
-      "Hi AgriBid, please relist my Bell 315 TLB (Lot 4 · Clearance) in the next suitable sale."
+      "Hi AgriBid, please relist my Bell 315 TLB (Lot 4 · Clearance) in the next suitable sale. Ref lot_bell1"
     );
-    expect(relistMessage({ title: "Bell 315 TLB" })).toBe(
-      "Hi AgriBid, please relist my Bell 315 TLB in the next suitable sale."
+    // Unsold settlement clears the sale; two lots with one title still differ.
+    expect(
+      relistMessage({ lotId: "lot_a" as never, title: "Bell 315 TLB" })
+    ).toBe(
+      "Hi AgriBid, please relist my Bell 315 TLB in the next suitable sale. Ref lot_a"
     );
-    expect(relistHref("+27 83 700 0000", { title: "Bell" })).toBe(
+    expect(relistMessage({ lotId: "lot_a" as never, title: "Bell" })).not.toBe(
+      relistMessage({ lotId: "lot_b" as never, title: "Bell" })
+    );
+    expect(
+      relistHref("+27 83 700 0000", { lotId: "lot_a" as never, title: "Bell" })
+    ).toBe(
       `https://wa.me/27837000000?text=${encodeURIComponent(
-        "Hi AgriBid, please relist my Bell in the next suitable sale."
+        "Hi AgriBid, please relist my Bell in the next suitable sale. Ref lot_a"
       )}`
     );
     expect(relistHref(null, row)).toBeUndefined();

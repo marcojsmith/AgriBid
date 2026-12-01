@@ -17,6 +17,7 @@ vi.mock("@/components/ds/showToast", () => ({ showToast: vi.fn() }));
 
 const NOW = Date.now();
 const LIST = fnName(api.myListings.listMyLots);
+const GET_LOT = fnName(api.myListings.getMyLot);
 const COUNTS = fnName(api.myListings.getMyListingCounts);
 const BUSINESS = fnName(api.admin.getBusinessInfo);
 const SETTINGS = fnName(api.sell.getSellSettings);
@@ -83,7 +84,7 @@ function board(
 ): Answers {
   return {
     [COUNTS]: countsFor(mockupRows(NOW, null), totalAll),
-    [LIST]: { rows, hasMore, minPhotos: 8 },
+    [LIST]: { rows, hasMore, limitReached: false, minPhotos: 8 },
   };
 }
 
@@ -177,7 +178,7 @@ describe("MyListings", () => {
   it("welcomes a first-time seller with one Sell equipment action", () => {
     renderPage({
       [COUNTS]: { all: 0, todo: 0, progress: 0, closed: 0, capped: false },
-      [LIST]: { rows: [], hasMore: false, minPhotos: 8 },
+      [LIST]: { rows: [], hasMore: false, limitReached: false, minPhotos: 8 },
     });
     expect(screen.getByText("No lots yet")).toBeInTheDocument();
     expect(
@@ -190,7 +191,7 @@ describe("MyListings", () => {
     renderPage(
       {
         [COUNTS]: { all: 1, todo: 1, progress: 0, closed: 0, capped: false },
-        [LIST]: { rows: [], hasMore: false, minPhotos: 8 },
+        [LIST]: { rows: [], hasMore: false, limitReached: false, minPhotos: 8 },
       },
       "/dashboard/listings?filter=closed"
     );
@@ -296,6 +297,46 @@ describe("MyListings", () => {
     await waitFor(() => {
       expect(screen.getByTestId("where")).not.toHaveTextContent("q=");
     });
+  });
+
+  it("stops offering Show more once the list is at its limit", () => {
+    const rows = mockupRows(NOW, null).slice(0, 6);
+    renderPage(
+      {
+        ...board(rows, 260, true),
+        [LIST]: { rows, hasMore: true, limitReached: true, minPhotos: 8 },
+      },
+      "/dashboard/listings?filter=all"
+    );
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(
+      screen.getByText("Search or pick a filter to find the rest.")
+    ).toBeInTheDocument();
+  });
+
+  it("shows the lot just sent even when it is not among the loaded rows", () => {
+    const rows = [
+      makeListingRow({ lotId: "lot_draft" as never, title: "Case JX45T" }),
+    ];
+    const sentRow = makeListingRow({
+      lotId: "lot_sent" as never,
+      title: "New Holland T6070",
+      status: "pending_review",
+    });
+    const { argsOf } = renderPage(
+      {
+        ...board(rows),
+        [COUNTS]: countsFor([...rows, sentRow]),
+        [SETTINGS]: { approvalBusinessDays: 2 },
+        [GET_LOT]: sentRow,
+      },
+      "/dashboard/listings",
+      { sentForApproval: true, lotId: "lot_sent" }
+    );
+    expect(argsOf(GET_LOT).at(-1)).toEqual({ lotId: "lot_sent" });
+    const articles = screen.getAllByRole("article");
+    expect(articles).toHaveLength(2);
+    expect(articles[0]).toHaveAccessibleName("New Holland T6070");
   });
 
   it("says when a search finds nothing", () => {

@@ -179,6 +179,15 @@ L1 done as: see `docs/STATUS.md` and ADR 0020. Deviations from mylistings-r1-sol
   - New one-off `internal.sellerPayouts.backfillLegacyPayouts`.
   - Sale details derives the due date from `confirmedAt` until the backfill runs, and shows "Overdue · Was due by" once the date has passed.
   - Commission order: ledger rows, then `resolvedSellerCommissionPct`, then the setting.
+- Round 3 (PR #456, Sol review):
+  - `getLotBids` gives bidder names and ids to admins only. The seller sees "Bidder", like everyone else.
+  - Deleted the unused `getMyListings` / `getMyListingsCount`, so the winner id is no longer seller-facing; `toOwnerLotSummaries` is admin-only.
+  - Seller fee rows are read through `lotFees.by_lot_and_appliedTo`.
+  - Search applies the tab inside the index reads. "Show more" stops at 200 with "Search or pick a filter to find the rest." (`limitReached`).
+  - The 48-hour window starts at the lot's close; admin decisions were already audited and are now pinned by tests.
+  - The paid date must be no earlier than confirmation (five minutes of skew allowed).
+  - The lot just sent is read with `getMyLot`.
+  - The relist message ends with "Ref <lot id>".
 
 ## Work packages
 

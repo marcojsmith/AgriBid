@@ -60,7 +60,7 @@ function listing(
   hasMore = false
 ): Answers {
   return {
-    [LIST]: { rows, hasMore, minPhotos: 8 },
+    [LIST]: { rows, hasMore, limitReached: false, minPhotos: 8 },
     [COUNTS]: countsFor(counted, totalAll),
     [nameOf(api.sell.getSellSettings)]: {
       approvalBusinessDays: 2,

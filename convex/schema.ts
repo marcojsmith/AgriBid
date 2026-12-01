@@ -240,11 +240,15 @@ export default defineSchema({
       "updatedAt",
     ])
     // My listings search by lot number (numbers repeat across sales).
-    .index("by_sellerId_and_lotNumber", ["sellerId", "lotNumber"])
-    // My listings search by title, scoped to the seller.
+    .index("by_sellerId_and_lotNumber_and_status", [
+      "sellerId",
+      "lotNumber",
+      "status",
+    ])
+    // My listings search by title, scoped to the seller and (per tab) status.
     .searchIndex("search_title_by_seller", {
       searchField: "title",
-      filterFields: ["sellerId"],
+      filterFields: ["sellerId", "status"],
     })
     .searchIndex("search_title", {
       searchField: "title",
@@ -951,6 +955,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_lot", ["lotId"])
+    .index("by_lot_and_appliedTo", ["lotId", "appliedTo"])
     .index("by_appliedTo", ["appliedTo"])
     .index("by_feeId", ["feeId"])
     .index("by_lot_fee_applied", ["lotId", "feeId", "appliedTo"]),

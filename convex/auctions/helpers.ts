@@ -252,9 +252,9 @@ export const LotSummaryValidator = v.object({
 });
 
 /**
- * Validator for the lot summary returned on seller-only and admin-only paths
- * (`getMyListings`, admin queues): the public summary plus the raw reserve,
- * seller id and winner id. Never use it on a public query.
+ * Validator for the lot summary returned on admin-only paths (admin queues):
+ * the public summary plus the raw reserve, seller id and winner id. Never use
+ * it on a public or seller-facing query (the winner id identifies the buyer).
  */
 export const OwnerLotSummaryValidator = v.object({
   ...LotSummaryValidator.fields,
@@ -433,8 +433,8 @@ export async function toLotSummaries(
 
 /**
  * Like {@link toLotSummaries} but adds the raw reserve, seller id and winner id.
- * ONLY for seller-only and admin-only queries (callers must have checked
- * ownership or admin role); public queries must use {@link toLotSummaries}.
+ * ONLY for admin-only queries (callers must have checked the admin role). The
+ * winner id identifies the buyer, so sellers never get it either.
  *
  * @param ctx - Query context
  * @param lots - Lot documents to convert

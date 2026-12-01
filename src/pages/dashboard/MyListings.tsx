@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { Search, Truck } from "lucide-react";
 import { api } from "convex/_generated/api";
+import type { Id } from "convex/_generated/dataModel";
 
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { Banner } from "@/components/ds/Banner";
@@ -39,7 +40,7 @@ const ID_PREFIX = "my-listings";
 interface SentState {
   sentForApproval?: boolean;
   /** The lot just sent, shown first. */
-  lotId?: string;
+  lotId?: Id<"lots">;
 }
 
 /**
@@ -159,14 +160,17 @@ export default function MyListings() {
 
   const listed = list?.rows ?? [];
   const sentLotId = sentForApproval ? sent.lotId : undefined;
-  // The lot just sent goes first.
-  const rows =
-    sentLotId === undefined
-      ? listed
-      : [
-          ...listed.filter((row) => row.lotId === sentLotId),
-          ...listed.filter((row) => row.lotId !== sentLotId),
-        ];
+  // The lot just sent is read on its own, so it shows even when it isn't
+  // among the rows loaded (a dealer's new lot can sit past the first page).
+  const sentLot = useQuery(
+    api.myListings.getMyLot,
+    sentLotId === undefined ? "skip" : { lotId: sentLotId }
+  );
+  const sentRow =
+    sentLot ?? listed.find((row) => row.lotId === sentLotId) ?? null;
+  const rows = sentRow
+    ? [sentRow, ...listed.filter((row) => row.lotId !== sentRow.lotId)]
+    : listed;
 
   const flat = dealer || search !== "" || sentForApproval;
 
@@ -379,7 +383,11 @@ export default function MyListings() {
                   ? `Showing ${String(shown)} lots`
                   : `Showing ${String(shown)} of ${total} lots`}
               </p>
-              {list.hasMore ? (
+              {list.limitReached ? (
+                <p className="text-body text-muted-foreground">
+                  Search or pick a filter to find the rest.
+                </p>
+              ) : list.hasMore ? (
                 <Button
                   variant="outline"
                   onClick={() => {

@@ -19,7 +19,7 @@ Until now nothing stored what AgriBid owes a seller or whether it had been paid.
   - `createSellerPayout` is idempotent per lot.
   - `dueAt = confirmedAt + seller_payout_days`. This platform setting defaults to 7 and accepts 1 to 60.
 - **Commission source**, in this order:
-  1. The lot's seller fee rows in `lotFees` (what settlement charged).
+  1. The lot's seller fee rows in `lotFees` (what settlement charged), read through the index `by_lot_and_appliedTo`, so buyer rows can never crowd them out.
   2. The lot's own commission snapshot `resolvedSellerCommissionPct` (set from the sale at assignment; settlement charges it without a percentage row), added to any fixed seller rows, as `admin/fees.ts` shows it.
   3. Only when neither exists, the current `seller_commission_pct` setting. This is the one figure the ledger never recorded: it is what the Sell wizard promised, and it applies only to older lots settled without fee rows or a snapshot.
 
@@ -28,7 +28,7 @@ Until now nothing stored what AgriBid owes a seller or whether it had been paid.
 - **Before confirmation.** The seller sees a live breakdown with the same formula (`livePayoutBreakdown`), labelled "Waiting for payment · Payout within N days of confirmation".
 - **Marking paid.**
   - Done through `admin/sellerPayouts.markPayoutPaid({ lotId, paidAt, reference })`.
-  - Rules: admins only; a payout can be marked paid only once; the reference must be 1 to 60 characters; `paidAt` can be at most an hour in the future and no earlier than confirmation.
+  - Rules: admins only; a payout can be marked paid only once; the reference must be 1 to 60 characters; `paidAt` can be at most an hour in the future and no earlier than confirmation, allowing five minutes of clock skew.
   - For a sale confirmed before payout records existed, it first creates the row from the payment's `confirmedAt` (due date = `confirmedAt` + payout days), in the same transaction, then marks it paid. The audit entry notes that the record was created.
   - It sends the seller an in-app notice and writes the audit entry `SELLER_PAYOUT_PAID`.
   - There is no admin UI yet.
