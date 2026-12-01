@@ -274,6 +274,41 @@ describe("sale builder", () => {
     expect(lot?.closingSoonCursor).toBeUndefined();
   });
 
+  it("keeps a sent closing-soon alert when the later close is still inside the window", async () => {
+    const { t, admin, auctionId, createLot, now } = await setup();
+    const lotId = await createLot();
+    const otherLotId = await createLot();
+    await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    await admin.mutation(assignment.assignLotToAuction, {
+      auctionId,
+      lotId: otherLotId,
+    });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", auctionId, { endTime: now + 1_800_000 });
+      await ctx.db.patch("lots", lotId, {
+        extendedEndTime: now + 1_900_000,
+        closingSoonNotifiedAt: now,
+        closingSoonCursor: 11,
+      });
+      // Extended to exactly the new close: it simply inherits the sale close.
+      await ctx.db.patch("lots", otherLotId, {
+        extendedEndTime: now + 2_400_000,
+      });
+    });
+    await admin.mutation(sales.updateAuction, {
+      auctionId,
+      endTime: now + 2_400_000,
+    });
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot?.extendedEndTime).toBeUndefined();
+    // Still closing within the hour: watchers must not get a second alert.
+    expect(lot?.closingSoonNotifiedAt).toBe(now);
+    expect(lot?.closingSoonCursor).toBe(11);
+    const other = await t.run((ctx) => ctx.db.get("lots", otherLotId));
+    expect(other?.extendedEndTime).toBeUndefined();
+  });
+
   it("refuses to close an upcoming sale while preserving assigned lots", async () => {
     const { t, admin, auctionId, createLot, now } = await setup();
     await admin.mutation(sales.updateAuction, {

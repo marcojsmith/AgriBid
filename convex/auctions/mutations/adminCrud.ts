@@ -215,21 +215,28 @@ export const updateAuctionHandler = async (
             "Closing time cannot be before a lot's extended closing time."
           );
         }
+        const extendsClose = endTime > auction.endTime;
+        // An extension the later close overtakes (or meets) is dropped, so
+        // the lot inherits the sale deadline.
         const clearExtension =
-          endTime > auction.endTime &&
+          extendsClose &&
           lot.extendedEndTime !== undefined &&
-          lot.extendedEndTime < endTime;
-        // A lot that now inherits the later sale deadline gets a fresh alert.
+          lot.extendedEndTime <= endTime;
+        // A lot that now follows the later sale deadline gets a fresh alert,
+        // but only when that deadline is outside the closing-soon window;
+        // otherwise watchers would get a second "closing soon" alert.
         const rearmAlert =
-          endTime > auction.endTime &&
-          lot.extendedEndTime === undefined &&
+          extendsClose &&
+          (lot.extendedEndTime === undefined || clearExtension) &&
           endTime - now > CLOSING_SOON_WINDOW_MS &&
           lot.closingSoonNotifiedAt !== undefined;
         if (clearExtension || rearmAlert) {
           await ctx.db.patch("lots", lot._id, {
             ...(clearExtension && { extendedEndTime: undefined }),
-            closingSoonNotifiedAt: undefined,
-            closingSoonCursor: undefined,
+            ...(rearmAlert && {
+              closingSoonNotifiedAt: undefined,
+              closingSoonCursor: undefined,
+            }),
           });
         }
       }

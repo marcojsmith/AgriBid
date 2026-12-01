@@ -107,7 +107,9 @@ export const assignLotToAuctionHandler = async (
 
   const members = await readSaleLots(ctx, args.auctionId);
   if (members.length >= MAX_SALE_LOTS)
-    throw new ConvexError("This sale already has 100 lots.");
+    throw new ConvexError(
+      `This sale already has ${String(MAX_SALE_LOTS)} lots.`
+    );
   if (mode === "draft") {
     await numberDraftLots(ctx, args.auctionId, members);
   } else {
