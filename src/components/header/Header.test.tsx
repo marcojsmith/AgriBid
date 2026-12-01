@@ -138,6 +138,16 @@ describe("Header", () => {
     ).toBeNull();
   });
 
+  it.each(["?view=all", "?lotId=lot"])(
+    "keeps the marketplace header for inventory %s",
+    (search) => {
+      renderHeader(`/admin/lots${search}`);
+      expect(
+        screen.getByRole("navigation", { name: "Main navigation" })
+      ).toBeInTheDocument();
+    }
+  );
+
   it("handles successful sign out", async () => {
     mockSignOut.mockResolvedValue(undefined);
     renderHeader();

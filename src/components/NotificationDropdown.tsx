@@ -160,7 +160,7 @@ export function NotificationDropdown() {
                   {new Date(n.createdAt).toLocaleDateString()}
                 </span>
               </div>
-              <p className="text-xs font-medium leading-relaxed text-muted-foreground">
+              <p className="text-xs font-medium leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {n.message}
               </p>
             </DropdownMenuItem>

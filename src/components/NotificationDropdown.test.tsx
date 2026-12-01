@@ -130,6 +130,26 @@ describe("NotificationDropdown", () => {
     expect(screen.getByText("You got a bid")).toBeInTheDocument();
   });
 
+  it("preserves line breaks in a lot return notice", () => {
+    vi.mocked(useQuery).mockReturnValue({
+      page: [
+        {
+          _id: "return",
+          type: "warning",
+          title: "Listing not approved",
+          message: "Please retake the photo.\n\nFlagged photos: Front.",
+          createdAt: 1,
+          isRead: false,
+        },
+      ],
+      totalCount: 1,
+    });
+    renderDropdown();
+    expect(screen.getByText(/Flagged photos: Front/)).toHaveClass(
+      "whitespace-pre-wrap"
+    );
+  });
+
   it("keeps support replies in the general bell and opens the ticket", async () => {
     const reply = {
       _id: "reply",

@@ -26,6 +26,10 @@ const row = {
   date: submittedAt,
   photoCount: 1,
 };
+const hiddenAt = Date.UTC(2026, 11, 2, 8);
+const reports = { count: 2, reasons: ["misleading", "suspicious"] };
+let showHidden = false;
+
 const lot = {
   ...row,
   submittedAt,
@@ -51,18 +55,23 @@ vi.mock("@/components/admin/AdminLayout", () => ({
   ),
 }));
 
+vi.mock("@/hooks/useNow", () => ({ useNow: () => Date.UTC(2026, 11, 3, 10) }));
+
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("convex/react", () => ({
   useQuery: (query: Parameters<typeof getFunctionName>[0]) =>
     getFunctionName(query).endsWith(":getReviewLot")
-      ? lot
+      ? showHidden
+        ? { ...lot, reports, hiddenAt }
+        : lot
       : {
           approvalBusinessDays: 2,
           minPhotos: 8,
           pending: 1,
           returned: 1,
           drafts: 1,
+          approved: 1,
         },
   usePaginatedQuery: (
     query: Parameters<typeof getFunctionName>[0],
@@ -79,7 +88,13 @@ vi.mock("convex/react", () => ({
                 startTime: submittedAt,
               },
             ]
-          : [{ ...row, reason: "Retake the photo." }];
+          : args.view === "hidden"
+            ? showHidden
+              ? [{ ...row, date: hiddenAt, reports }]
+              : []
+            : args.view === "approved"
+              ? [{ ...row, reviewer: "Alex" }]
+              : [{ ...row, reason: "Retake the photo." }];
     return { results, status: "Exhausted", loadMore: vi.fn() };
   },
   useMutation: (mutation: Parameters<typeof getFunctionName>[0]) => {
@@ -101,6 +116,7 @@ function renderReview(url = "/admin/lots") {
 describe("admin lot review", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    showHidden = false;
   });
 
   it("switches to read-only returned and draft lists", () => {
@@ -115,6 +131,34 @@ describe("admin lot review", () => {
     ).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Drafts/ }));
     expect(screen.getByText("1 of 8 photos")).toBeInTheDocument();
+  });
+
+  it("shows the hidden-by-reports group and uses the hide time in review", () => {
+    showHidden = true;
+    const queue = renderReview();
+    const group = screen.getByRole("region", { name: "Hidden by reports" });
+    expect(
+      within(group).getByText(/2 reports.*Misleading.*Suspicious/)
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByText("1 business day in queue")
+    ).toBeInTheDocument();
+    queue.unmount();
+
+    renderReview("/admin/lots?review=test-lot");
+    expect(
+      screen.getByText(/2 reports.*Misleading.*Suspicious/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 business day")).toBeInTheDocument();
+    expect(screen.queryByText("Overdue")).toBeNull();
+  });
+
+  it("labels an approval with the reviewer and date", () => {
+    renderReview();
+    fireEvent.click(screen.getByRole("radio", { name: /Approved/ }));
+    expect(
+      screen.getByText(/Approved by Alex on Fri 27 Nov/)
+    ).toBeInTheDocument();
   });
 
   it("opens the collection address only on request and approves into a draft sale", async () => {
@@ -152,6 +196,7 @@ describe("admin lot review", () => {
       expect(reject).toHaveBeenCalledWith({
         lotId: "test-lot",
         submittedAt,
+        flaggedPhotoAngles: ["front"],
         reason:
           "Replace the blurred photo with a sharp, readable one.\n\nFlagged photos: Front.",
       });
@@ -193,6 +238,7 @@ describe("admin lot review", () => {
     expect(reject).toHaveBeenCalledWith({
       lotId: "test-lot",
       submittedAt,
+      flaggedPhotoAngles: [],
       reason: "Retake the front photo.",
     });
     expect(reason).toHaveValue("  Retake the front photo.  ");

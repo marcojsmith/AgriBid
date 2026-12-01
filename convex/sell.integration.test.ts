@@ -1191,7 +1191,27 @@ describe("coordinator review fixes", () => {
       status: "assigned",
       auctionId: draft,
       lotNumber: 1,
+      reviewedBy: ADMIN,
+      reviewedAt: Date.now(),
     });
+    const entries = await t.run((ctx) =>
+      ctx.db
+        .query("auditLogs")
+        .withIndex("by_adminId", (q) => q.eq("adminId", ADMIN))
+        .collect()
+    );
+    const approval = entries.find((entry) => entry.action === "LOT_APPROVED");
+    expect(approval).toMatchObject({
+      targetId: lotId,
+      details: JSON.stringify({ draftAuctionId: draft }),
+    });
+    const history = await admin.query(api.admin.lots.listReviewLots, {
+      view: "approved",
+      paginationOpts: { cursor: null, numItems: 10 },
+    });
+    expect(history.page).toMatchObject([
+      { _id: lotId, date: Date.now(), reviewer: "Unknown User" },
+    ]);
     expect(
       await admin.query(api.admin.lots.getReviewLot, { lotId })
     ).toBeNull();
@@ -1206,10 +1226,42 @@ describe("coordinator review fixes", () => {
     tick();
     const draft = await completeDraft(t, categoryId);
     const admin = as(t, ADMIN);
+    await expect(
+      admin.mutation(api.lots.mutations.lifecycle.rejectLot, {
+        lotId: returned,
+        submittedAt,
+        reason: "Retake the serial plate photo.",
+        flaggedPhotoAngles: ["serial_plate"],
+      })
+    ).rejects.toThrow("no longer on this lot");
     await admin.mutation(api.lots.mutations.lifecycle.rejectLot, {
       lotId: returned,
       submittedAt,
       reason: "Retake the front photo.",
+      flaggedPhotoAngles: ["front", "front"],
+    });
+    expect(await getLot(t, returned)).toMatchObject({
+      reviewedBy: ADMIN,
+      reviewedAt: Date.now(),
+      flaggedPhotoAngles: ["front"],
+    });
+    expect(
+      await as(t, SELLER).query(api.sell.getMyDraft, { lotId: returned })
+    ).toMatchObject({ flaggedPhotoAngles: ["front"] });
+    const entries = await t.run((ctx) =>
+      ctx.db
+        .query("auditLogs")
+        .withIndex("by_adminId", (q) => q.eq("adminId", ADMIN))
+        .collect()
+    );
+    expect(
+      entries.find((entry) => entry.action === "LOT_RETURNED")
+    ).toMatchObject({
+      targetId: returned,
+      details: JSON.stringify({
+        reason: "Retake the front photo.",
+        flaggedPhotoAngles: ["front"],
+      }),
     });
     const paginationOpts = { cursor: null, numItems: 10 };
     const returnedPage = await admin.query(api.admin.lots.listReviewLots, {
@@ -1237,6 +1289,68 @@ describe("coordinator review fixes", () => {
     await expect(
       as(t, SELLER).query(api.admin.lots.getReviewSettings, {})
     ).rejects.toThrow();
+  });
+
+  it("separates report-hidden lots and dates them from the hide", async () => {
+    const t = makeContext();
+    const categoryId = await seedWorld(t);
+    const lotId = await completeDraft(t, categoryId);
+    await submit(t, lotId);
+    const submittedAt = Date.now();
+    tick(21 * 86_400_000);
+    const hiddenAt = Date.now();
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        hiddenByFlags: true,
+        hiddenByFlagsAt: hiddenAt,
+      });
+      for (const reason of ["misleading", "suspicious"] as const) {
+        await ctx.db.insert("lotFlags", {
+          lotId,
+          reason,
+          reporterId: reason,
+          status: "pending",
+          createdAt: hiddenAt,
+        });
+      }
+    });
+    const admin = as(t, ADMIN);
+    const paginationOpts = { cursor: null, numItems: 10 };
+    const reports = { count: 2, reasons: ["misleading", "suspicious"] };
+    expect(
+      await admin.query(api.admin.lots.getReviewLot, { lotId })
+    ).toMatchObject({ submittedAt, hiddenAt, reports });
+    expect(
+      (
+        await admin.query(api.admin.lots.listReviewLots, {
+          view: "hidden",
+          paginationOpts,
+        })
+      ).page
+    ).toMatchObject([{ _id: lotId, date: hiddenAt, reports }]);
+    expect(
+      (
+        await admin.query(api.admin.lots.listReviewLots, {
+          view: "pending",
+          paginationOpts,
+        })
+      ).page
+    ).toEqual([]);
+  });
+
+  it("indexes submission and return timestamps with the agreed names", async () => {
+    const t = makeContext();
+    await t.run(async (ctx) => {
+      expect(
+        await ctx.db
+          .query("lots")
+          .withIndex("by_status_and_submittedAt")
+          .first()
+      ).toBeNull();
+      expect(
+        await ctx.db.query("lots").withIndex("by_status_and_rejectedAt").first()
+      ).toBeNull();
+    });
   });
 
   it("5. accepts only uploaded photos, keeping refs already on the lot", async () => {

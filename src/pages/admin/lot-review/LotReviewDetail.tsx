@@ -21,6 +21,7 @@ import { placeLine } from "@/lib/sellerPage";
 import { getErrorMessage } from "@/lib/utils";
 
 import { LotReviewDecision } from "./LotReviewDecision";
+import { ReportSummary } from "./ReportSummary";
 import { ReviewDeadline } from "./ReviewDeadline";
 
 type LotEvidence = NonNullable<
@@ -460,12 +461,14 @@ export function LotReviewDetail({
   const approve = useMutation(api.lots.mutations.lifecycle.approveLot);
   const reject = useMutation(api.lots.mutations.lifecycle.rejectLot);
   const [submittedAt] = useState(lot.submittedAt);
+  const [hiddenAt] = useState(lot.hiddenAt);
+  const reviewSince = hiddenAt === undefined ? submittedAt : hiddenAt;
   const [flagged, setFlagged] = useState<number[]>([]);
   const [decision, setDecision] = useState<Decision["kind"] | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const stale = lot.submittedAt !== submittedAt;
+  const stale = lot.submittedAt !== submittedAt || lot.hiddenAt !== hiddenAt;
   const flags = flagged.map((index) => photoLabel(lot.photos, index));
 
   const decide = async (action: Decision) => {
@@ -487,7 +490,11 @@ export function LotReviewDetail({
             : "Lot approved"
         );
       } else {
-        await reject({ ...args, reason: action.reason });
+        const flaggedPhotoAngles = flagged.flatMap((index) => {
+          const angle = lot.photos.at(index)?.angle;
+          return angle ? [angle] : [];
+        });
+        await reject({ ...args, reason: action.reason, flaggedPhotoAngles });
         toast.success("Lot returned to the seller");
       }
       void navigate("/admin/lots", { replace: true });
@@ -509,21 +516,32 @@ export function LotReviewDetail({
           <p className="text-sm text-muted-foreground">
             {placeLine(lot.location, lot.province ?? null)}
           </p>
+          {lot.reports && (
+            <p className="text-sm font-semibold text-warning">
+              Hidden by reports
+            </p>
+          )}
+          {lot.reports && <ReportSummary reports={lot.reports} />}
           <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground md:text-sm">
             <ReviewDeadline
-              submittedAt={submittedAt}
+              submittedAt={reviewSince}
               target={settings.approvalBusinessDays}
               now={now}
               inline
             />
-            {submittedAt === null ? (
-              "Submission date unknown"
+            {reviewSince === null ? (
+              hiddenAt === null ? (
+                "Hide date unknown"
+              ) : (
+                "Submission date unknown"
+              )
             ) : (
               <span>
                 <span aria-hidden="true" className="mr-1">
                   ·
                 </span>
-                Sent {formatSastDate(submittedAt)}
+                {hiddenAt === undefined ? "Sent" : "Hidden"}{" "}
+                {formatSastDate(reviewSince)}
               </span>
             )}
           </div>
@@ -552,8 +570,8 @@ export function LotReviewDetail({
       </header>
       {stale ? (
         <p role="alert" className="py-4 text-sm text-destructive">
-          This lot was sent again. Go back to the queue and reopen it to review
-          the new submission.
+          This lot changed. Go back to the queue and reopen it to review the
+          current version.
         </p>
       ) : (
         <div

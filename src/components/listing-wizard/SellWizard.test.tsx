@@ -600,8 +600,10 @@ describe("SellWizard, check and send", () => {
       "/sell?step=4"
     );
     expect(
-      screen.getByText("Not approved: The hour meter photo is blurry.")
-    ).toBeInTheDocument();
+      screen
+        .getByText("Not approved: The hour meter photo is blurry.")
+        .closest('[data-slot="banner"]')
+    ).toHaveClass("whitespace-pre-wrap");
     expect(
       screen.getByRole("button", { name: "Send again" })
     ).toBeInTheDocument();

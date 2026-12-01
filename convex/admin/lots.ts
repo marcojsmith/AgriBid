@@ -1,7 +1,8 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
-import { query } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { query, type QueryCtx } from "../_generated/server";
 import {
   ConditionChecklistValidator,
   LotPhotoValidator,
@@ -16,6 +17,7 @@ import {
 } from "../lib/lotSpecs";
 import { provinceValidator } from "../lib/provinces";
 import { sellerLabelFor, sellerLabelValidator } from "../lib/sellerLabel";
+import { resolveDisplayNames } from "../lib/userNames";
 import { resolveUrlCached } from "../image_cache";
 import {
   getLotApprovalBusinessDays,
@@ -24,6 +26,31 @@ import {
 
 const PAGE_LIMIT = 50;
 const COUNT_LIMIT = 100;
+const reportSummaryValidator = v.object({
+  count: v.number(),
+  reasons: v.array(
+    v.union(
+      v.literal("misleading"),
+      v.literal("inappropriate"),
+      v.literal("suspicious"),
+      v.literal("other")
+    )
+  ),
+});
+
+async function pendingReports(ctx: QueryCtx, lotId: Id<"lots">) {
+  const reports = await ctx.db
+    .query("lotFlags")
+    .withIndex("by_lot_status", (q) =>
+      q.eq("lotId", lotId).eq("status", "pending")
+    )
+    .take(COUNT_LIMIT + 1);
+  return {
+    count: reports.length,
+    reasons: [...new Set(reports.map((report) => report.reason))],
+  };
+}
+
 const lotPlace = {
   _id: v.id("lots"),
   title: v.string(),
@@ -47,35 +74,49 @@ export const getReviewSettings = query({
     minPhotos: v.number(),
     pending: v.number(),
     returned: v.number(),
+    approved: v.number(),
     drafts: v.number(),
   }),
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const [approvalBusinessDays, minPhotos, pending, returned, drafts] =
-      await Promise.all([
-        getLotApprovalBusinessDays(ctx),
-        getMinPhotosPerLot(ctx),
-        ctx.db
-          .query("lots")
-          .withIndex("by_status", (q) => q.eq("status", "pending_review"))
-          .take(COUNT_LIMIT + 1),
-        ctx.db
-          .query("lots")
-          .withIndex("by_status_rejectedAt", (q) =>
-            q.eq("status", "rejected").gt("rejectedAt", undefined)
-          )
-          .take(COUNT_LIMIT + 1),
-        ctx.db
-          .query("lots")
-          .withIndex("by_status", (q) => q.eq("status", "draft"))
-          .take(COUNT_LIMIT + 1),
-      ]);
+    const [
+      approvalBusinessDays,
+      minPhotos,
+      pending,
+      returned,
+      drafts,
+      approved,
+    ] = await Promise.all([
+      getLotApprovalBusinessDays(ctx),
+      getMinPhotosPerLot(ctx),
+      ctx.db
+        .query("lots")
+        .withIndex("by_status", (q) => q.eq("status", "pending_review"))
+        .take(COUNT_LIMIT + 1),
+      ctx.db
+        .query("lots")
+        .withIndex("by_status_and_rejectedAt", (q) =>
+          q.eq("status", "rejected").gt("rejectedAt", undefined)
+        )
+        .take(COUNT_LIMIT + 1),
+      ctx.db
+        .query("lots")
+        .withIndex("by_status", (q) => q.eq("status", "draft"))
+        .take(COUNT_LIMIT + 1),
+      ctx.db
+        .query("lots")
+        .withIndex("by_reviewDecision_and_reviewedAt", (q) =>
+          q.eq("reviewDecision", "approved")
+        )
+        .take(COUNT_LIMIT + 1),
+    ]);
     return {
       approvalBusinessDays,
       minPhotos: Math.max(REQUIRED_PHOTO_ANGLES.length, minPhotos),
       pending: pending.length,
       returned: returned.length,
       drafts: drafts.length,
+      approved: approved.length,
     };
   },
 });
@@ -86,6 +127,8 @@ export const listReviewLots = query({
     view: v.union(
       v.literal("pending"),
       v.literal("legacy"),
+      v.literal("hidden"),
+      v.literal("approved"),
       v.literal("returned"),
       v.literal("drafts")
     ),
@@ -99,6 +142,8 @@ export const listReviewLots = query({
         date: v.union(v.number(), v.null()),
         thumbnail: v.optional(v.string()),
         reason: v.optional(v.string()),
+        reviewer: v.optional(v.string()),
+        reports: v.optional(reportSummaryValidator),
         photoCount: v.number(),
       })
     ),
@@ -106,31 +151,58 @@ export const listReviewLots = query({
   handler: async (ctx, { view, paginationOpts }) => {
     await requireAdmin(ctx);
     const lots = ctx.db.query("lots");
-    const ordered =
-      view === "pending"
-        ? lots.withIndex("by_status_submittedAt", (q) =>
-            q.eq("status", "pending_review").gt("submittedAt", undefined)
-          )
-        : view === "legacy"
-          ? lots.withIndex("by_status_submittedAt", (q) =>
+    const ordered = (() => {
+      switch (view) {
+        case "pending":
+          return lots
+            .withIndex("by_status_and_submittedAt", (q) =>
+              q.eq("status", "pending_review").gt("submittedAt", undefined)
+            )
+            .filter((q) => q.neq(q.field("hiddenByFlags"), true));
+        case "legacy":
+          return lots
+            .withIndex("by_status_and_submittedAt", (q) =>
               q.eq("status", "pending_review").eq("submittedAt", undefined)
             )
-          : view === "returned"
-            ? lots
-                .withIndex("by_status_rejectedAt", (q) =>
-                  q.eq("status", "rejected").gt("rejectedAt", undefined)
-                )
-                .order("desc")
-            : lots
-                .withIndex("by_status_and_updatedAt", (q) =>
-                  q.eq("status", "draft")
-                )
-                .order("desc");
+            .filter((q) => q.neq(q.field("hiddenByFlags"), true));
+        case "hidden":
+          return lots.withIndex(
+            "by_status_and_hiddenByFlags_and_hiddenByFlagsAt",
+            (q) => q.eq("status", "pending_review").eq("hiddenByFlags", true)
+          );
+        case "returned":
+          return lots
+            .withIndex("by_status_and_rejectedAt", (q) =>
+              q.eq("status", "rejected").gt("rejectedAt", undefined)
+            )
+            .order("desc");
+        case "approved":
+          return lots
+            .withIndex("by_reviewDecision_and_reviewedAt", (q) =>
+              q.eq("reviewDecision", "approved")
+            )
+            .order("desc");
+        case "drafts":
+          return lots
+            .withIndex("by_status_and_updatedAt", (q) =>
+              q.eq("status", "draft")
+            )
+            .order("desc");
+      }
+    })();
     const results = await ordered.paginate({
       ...paginationOpts,
       numItems: Math.min(PAGE_LIMIT, paginationOpts.numItems),
       maximumRowsRead: PAGE_LIMIT,
     });
+    const reviewers = await resolveDisplayNames(
+      ctx,
+      view === "approved" || view === "returned"
+        ? results.page.flatMap((lot) =>
+            lot.reviewedBy ? [lot.reviewedBy] : []
+          )
+        : []
+    );
     const page = await Promise.all(
       results.page.map(async (lot) => {
         const refs = collectImageRefs(lot.images);
@@ -140,11 +212,17 @@ export const listReviewLots = query({
           location: lot.location,
           province: lot.province,
           date:
-            (view === "returned"
-              ? lot.rejectedAt
-              : view === "drafts"
-                ? lot.updatedAt
-                : lot.submittedAt) ?? null,
+            {
+              pending: lot.submittedAt,
+              legacy: lot.submittedAt,
+              hidden: lot.hiddenByFlagsAt,
+              returned: lot.rejectedAt,
+              approved: lot.reviewedAt,
+              drafts: lot.updatedAt,
+            }[view] ?? null,
+          reviewer: lot.reviewedBy ? reviewers.get(lot.reviewedBy) : undefined,
+          reports:
+            view === "hidden" ? await pendingReports(ctx, lot._id) : undefined,
           thumbnail: await resolveUrlCached(ctx.storage, refs[0]),
           reason: view === "returned" ? lot.rejectionReason : undefined,
           photoCount: refs.length,
@@ -163,6 +241,8 @@ export const getReviewLot = query({
     v.object({
       ...lotPlace,
       submittedAt: v.union(v.number(), v.null()),
+      hiddenAt: v.optional(v.union(v.number(), v.null())),
+      reports: v.optional(reportSummaryValidator),
       photos: v.array(LotPhotoValidator),
       category: v.optional(v.string()),
       make: v.string(),
@@ -194,7 +274,7 @@ export const getReviewLot = query({
     const id = ctx.db.normalizeId("lots", lotId);
     const lot = id ? await ctx.db.get("lots", id) : null;
     if (lot?.status !== "pending_review") return null;
-    const [profile, earlier, category, photos] = await Promise.all([
+    const [profile, earlier, category, photos, reports] = await Promise.all([
       ctx.db
         .query("profiles")
         .withIndex("by_userId", (q) => q.eq("userId", lot.sellerId))
@@ -207,6 +287,7 @@ export const getReviewLot = query({
         .take(COUNT_LIMIT + 1),
       lot.categoryId ? ctx.db.get("equipmentCategories", lot.categoryId) : null,
       resolveLotPhotos(ctx.storage, lot.images, lot.imageAngles),
+      lot.hiddenByFlags === true ? pendingReports(ctx, lot._id) : undefined,
     ]);
     return {
       _id: lot._id,
@@ -214,6 +295,9 @@ export const getReviewLot = query({
       location: lot.location,
       province: lot.province,
       submittedAt: lot.submittedAt ?? null,
+      hiddenAt:
+        lot.hiddenByFlags === true ? (lot.hiddenByFlagsAt ?? null) : undefined,
+      reports,
       photos,
       category: category?.name,
       make: lot.make,

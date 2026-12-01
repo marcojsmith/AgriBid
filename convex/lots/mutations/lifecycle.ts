@@ -1,5 +1,7 @@
 import { v, ConvexError } from "convex/values";
 
+import { logAudit } from "../../admin_utils";
+import { photoAngleValidator, type PhotoAngle } from "../../lib/lotSpecs";
 import { mutation } from "../../_generated/server";
 import { assignLotToAuctionHandler } from "../../auctions/mutations/assignment";
 import { getAuthenticatedUserId, requireAdmin } from "../../lib/auth";
@@ -121,6 +123,10 @@ export async function sendLotForApproval(
     province: address.province,
     ...(snapshot !== undefined && { collectionAddress: snapshot }),
     rejectionReason: undefined,
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+    reviewDecision: undefined,
+    flaggedPhotoAngles: undefined,
     rejectedAt: undefined,
     updatedAt: now,
     submittedAt: Math.max(now, (lot.submittedAt ?? 0) + 1),
@@ -260,7 +266,7 @@ export const approveLotHandler = async (
     draftAuctionId?: Id<"auctions">;
   }
 ): Promise<{ success: boolean }> => {
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
 
   const lot = await ctx.db.get("lots", args.lotId);
   if (!lot) {
@@ -274,6 +280,9 @@ export const approveLotHandler = async (
 
   await ctx.db.patch("lots", args.lotId, {
     status: "approved",
+    reviewedBy: admin.userId ?? admin._id,
+    reviewedAt: Date.now(),
+    reviewDecision: "approved",
     hiddenByFlags: false,
     hiddenByFlagsAt: undefined,
   });
@@ -286,6 +295,13 @@ export const approveLotHandler = async (
       true
     );
   }
+
+  await logAudit(ctx, {
+    action: "LOT_APPROVED",
+    targetType: "lot",
+    targetId: args.lotId,
+    details: JSON.stringify({ draftAuctionId: args.draftAuctionId }),
+  });
 
   return { success: true };
 };
@@ -315,13 +331,19 @@ export const approveLot = mutation({
  * @param args.lotId - The lot being rejected.
  * @param args.reason - Why it was not approved (trimmed, at most 500 characters).
  * @param args.submittedAt - The lot's `submittedAt` as the admin saw it.
+ * @param args.flaggedPhotoAngles - Angles selected for the seller to replace.
  * @returns `{ success: true }` once rejected.
  */
 export const rejectLotHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; reason: string; submittedAt: number | null }
+  args: {
+    lotId: Id<"lots">;
+    reason: string;
+    submittedAt: number | null;
+    flaggedPhotoAngles?: PhotoAngle[];
+  }
 ): Promise<{ success: boolean }> => {
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
 
   const lot = await ctx.db.get("lots", args.lotId);
   if (!lot) {
@@ -343,14 +365,31 @@ export const rejectLotHandler = async (
     );
   }
 
+  const flaggedPhotoAngles = [...new Set(args.flaggedPhotoAngles)];
+  const lotPhotoAngles = new Set(Object.values(lot.imageAngles ?? {}));
+  if (flaggedPhotoAngles.some((angle) => !lotPhotoAngles.has(angle))) {
+    throw new ConvexError("A flagged photo angle is no longer on this lot.");
+  }
+
+  const reviewedAt = Date.now();
   await ctx.db.patch("lots", args.lotId, {
     status: "rejected",
+    reviewedBy: admin.userId ?? admin._id,
+    reviewedAt,
+    reviewDecision: "returned",
+    flaggedPhotoAngles,
     hiddenByFlags: false,
     hiddenByFlagsAt: undefined,
     rejectionReason: reason,
-    rejectedAt: Date.now(),
+    rejectedAt: reviewedAt,
   });
   await adjustLotStatusCounters(ctx, "pending_review", "rejected");
+  await logAudit(ctx, {
+    action: "LOT_RETURNED",
+    targetType: "lot",
+    targetId: args.lotId,
+    details: JSON.stringify({ reason, flaggedPhotoAngles }),
+  });
 
   await notifyUser(ctx, {
     recipientId: lot.sellerId,
@@ -370,6 +409,7 @@ export const rejectLot = mutation({
   args: {
     lotId: v.id("lots"),
     reason: v.string(),
+    flaggedPhotoAngles: v.optional(v.array(photoAngleValidator)),
     submittedAt: v.union(v.number(), v.null()),
   },
   returns: v.object({ success: v.boolean() }),

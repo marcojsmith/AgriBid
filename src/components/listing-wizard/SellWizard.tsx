@@ -361,7 +361,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
           {HEADINGS[step]}
         </h1>
         {isResend && initial.rejectionReason ? (
-          <Banner kind="warn" className="mb-3">
+          <Banner kind="warn" className="mb-3 whitespace-pre-wrap">
             {`Not approved: ${initial.rejectionReason}`}
           </Banner>
         ) : null}

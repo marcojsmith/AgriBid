@@ -56,7 +56,12 @@ export const Header = () => {
 
   const handleSignOut = useSignOut();
 
-  if (location.pathname === "/admin/lots") {
+  const params = new URLSearchParams(location.search);
+  if (
+    location.pathname === "/admin/lots" &&
+    !params.has("lotId") &&
+    params.get("view") !== "all"
+  ) {
     return (
       <header className="sticky top-0 z-40 flex h-13 items-center gap-3 border-b border-border bg-background px-4 md:h-16 md:px-7">
         <Link

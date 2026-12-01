@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import AdminLots from "./AdminLots";
 import { LotReviewDetail } from "./lot-review/LotReviewDetail";
+import { ReportSummary } from "./lot-review/ReportSummary";
 import { ReviewDeadline } from "./lot-review/ReviewDeadline";
 
 type ReviewSettings = FunctionReturnType<
@@ -25,7 +26,7 @@ type ReviewSettings = FunctionReturnType<
 type ReviewRow = FunctionReturnType<
   typeof api.admin.lots.listReviewLots
 >["page"][number];
-type ReviewView = "pending" | "returned" | "drafts";
+type ReviewView = "pending" | "returned" | "drafts" | "approved";
 const PAGE_SIZE = 25;
 const rowLayout =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-4";
@@ -73,6 +74,8 @@ function QueueRow({
         {row.date === null ? (
           view === "drafts" ? (
             "Save date unknown"
+          ) : row.reports ? (
+            "Hide date unknown"
           ) : (
             "Submission date unknown"
           )
@@ -80,10 +83,14 @@ function QueueRow({
           <>
             <span className="md:sr-only">
               {view === "pending"
-                ? "Sent "
+                ? row.reports
+                  ? "Hidden "
+                  : "Sent "
                 : view === "returned"
                   ? "Returned "
-                  : "Last saved "}
+                  : view === "approved"
+                    ? "Approved "
+                    : "Last saved "}
             </span>
             {formatSastDate(row.date)}
           </>
@@ -95,6 +102,7 @@ function QueueRow({
           view !== "pending" && "col-span-2 md:col-span-1"
         )}
       >
+        {row.reports && <ReportSummary reports={row.reports} />}
         {view === "pending" && (
           <ReviewDeadline
             submittedAt={row.date}
@@ -107,6 +115,14 @@ function QueueRow({
             {row.reason ?? "No reason recorded"}
           </p>
         )}
+        {(view === "approved" || view === "returned") &&
+          row.reviewer &&
+          row.date !== null && (
+            <p className="text-sm text-muted-foreground">
+              {view === "approved" ? "Approved" : "Returned"} by {row.reviewer}{" "}
+              on {formatSastDate(row.date)}
+            </p>
+          )}
         {view === "drafts" && (
           <p>
             {row.photoCount} of {settings.minPhotos} photos
@@ -154,6 +170,11 @@ function ReviewQueue({
       : "skip",
     { initialNumItems: PAGE_SIZE }
   );
+  const hidden = usePaginatedQuery(
+    api.admin.lots.listReviewLots,
+    view === "pending" ? { view: "hidden" } : "skip",
+    { initialNumItems: PAGE_SIZE }
+  );
   const showLegacy = view === "pending" && list.status === "Exhausted";
   const activePage = showLegacy ? legacy : list;
   const rows = showLegacy ? [...list.results, ...legacy.results] : list.results;
@@ -165,6 +186,7 @@ function ReviewQueue({
       ["pending", "To review", settings.pending],
       ["returned", "Returned", settings.returned],
       ["drafts", "Drafts", settings.drafts],
+      ["approved", "Approved", settings.approved],
     ] as const
   ).map(([value, label, count]) => ({
     value,
@@ -178,6 +200,7 @@ function ReviewQueue({
         value={view}
         onChange={setView}
         ariaLabel="Lot status"
+        className="max-w-full max-sm:[&>button]:px-1.5"
       />
       {view === "pending" && (
         <div className="mt-3 mb-2 flex justify-between gap-2 text-xs text-muted-foreground md:mt-4 md:text-sm">
@@ -190,6 +213,38 @@ function ReviewQueue({
           </p>
           <p>Oldest first</p>
         </div>
+      )}
+      {view === "pending" && hidden.results.length > 0 && (
+        <section aria-labelledby="report-hidden-heading" className="mb-4">
+          <h2
+            id="report-hidden-heading"
+            className="border-y border-border py-2 font-sans text-sm font-semibold"
+          >
+            Hidden by reports
+          </h2>
+          <ul className="divide-y divide-border border-b border-border">
+            {hidden.results.map((row) => (
+              <QueueRow
+                key={row._id}
+                row={row}
+                view="pending"
+                settings={settings}
+                now={now}
+              />
+            ))}
+          </ul>
+          {hidden.status === "CanLoadMore" && (
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => {
+                hidden.loadMore(PAGE_SIZE);
+              }}
+            >
+              Load more hidden lots
+            </Button>
+          )}
+        </section>
       )}
       {rows.length > 0 && (
         <>
@@ -208,14 +263,18 @@ function ReviewQueue({
                 ? "Submitted"
                 : view === "returned"
                   ? "Returned"
-                  : "Last saved"}
+                  : view === "approved"
+                    ? "Reviewed"
+                    : "Last saved"}
             </span>
             <span>
               {view === "pending"
                 ? "Review deadline"
                 : view === "returned"
                   ? "Reason sent to seller"
-                  : "Progress"}
+                  : view === "approved"
+                    ? "Decision"
+                    : "Progress"}
             </span>
             {view === "pending" && (
               <span className="invisible px-3">Review</span>
@@ -234,23 +293,31 @@ function ReviewQueue({
           </ul>
         </>
       )}
-      {loading && (
+      {(loading ||
+        (view === "pending" &&
+          (hidden.status === "LoadingFirstPage" ||
+            hidden.status === "LoadingMore"))) && (
         <div className="flex justify-center py-8">
           <LoadingIndicator />
         </div>
       )}
-      {!loading && rows.length === 0 && (
-        <div className="mt-4 grid h-40 place-content-center justify-items-center gap-3 border-y border-border text-sm text-muted-foreground">
-          <Check className="size-5" aria-hidden="true" />
-          <p>
-            {view === "pending"
-              ? "Nothing to review"
-              : view === "returned"
-                ? "No returned lots"
-                : "No drafts"}
-          </p>
-        </div>
-      )}
+      {!loading &&
+        rows.length === 0 &&
+        (view !== "pending" ||
+          (hidden.status === "Exhausted" && hidden.results.length === 0)) && (
+          <div className="mt-4 grid h-40 place-content-center justify-items-center gap-3 border-y border-border text-sm text-muted-foreground">
+            <Check className="size-5" aria-hidden="true" />
+            <p>
+              {view === "pending"
+                ? "Nothing to review"
+                : view === "returned"
+                  ? "No returned lots"
+                  : view === "approved"
+                    ? "No approved lots"
+                    : "No drafts"}
+            </p>
+          </div>
+        )}
       {activePage.status === "CanLoadMore" && (
         <div className="mt-4 flex justify-center">
           <Button

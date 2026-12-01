@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-01 - Report moderation can put an approved lot back into `pending_review` without changing its seller submission. Use `hiddenByFlagsAt` for its moderation wait and keep `submittedAt` for the submission guard.
 - 2026-12-01 - Ascending Convex indexes place missing optional timestamps before numbers. For queues with a promised deadline, paginate dated submissions first with an indexed range and fetch the undated legacy group after that range is exhausted.
 
 - 2026-11-29 - Public seller page (M6): the lot summary has no watcher or bid counts, so a card built from it cannot show "n watching" (needs a backend field). `getSellerPageLots` caps current lots at 24 and sold at 50, so a count shown in a button ("View all N", "Show all N") must come from the rows returned, not from `soldTotal`. While `useConvexAuth` is loading, `isAuthenticated` is false: a heart or report tap would send a signed-in user to /login, so guard on `isLoading`. A dev server for visual review needs `VITE_CONVEX_URL` (any placeholder) and `VITE_CLERK_PUBLISHABLE_KEY` set in the process environment, and on Windows `pkill` from Git Bash does not stop the old Vite: kill it by PID with `Stop-Process`.
