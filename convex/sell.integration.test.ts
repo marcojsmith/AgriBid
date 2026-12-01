@@ -806,10 +806,11 @@ describe("not approved", () => {
     const t = makeContext();
     const lotId = await rejected(t);
 
-    const listings = await as(t, SELLER).query(api.auctions.getMyListings, {
-      paginationOpts: { numItems: 10, cursor: null },
+    const listings = await as(t, SELLER).query(api.myListings.listMyLots, {
+      filter: "all",
+      limit: 10,
     });
-    expect(listings.page[0]).toMatchObject({
+    expect(listings.rows[0]).toMatchObject({
       rejectionReason: "The hour meter photo is blurred.",
       photoCount: 8,
     });
@@ -2305,12 +2306,13 @@ describe("PR #453 round 2", () => {
 
     const list = async () =>
       (
-        await as(t, SELLER).query(api.auctions.getMyListings, {
-          paginationOpts: { numItems: 10, cursor: null },
+        await as(t, SELLER).query(api.myListings.listMyLots, {
+          filter: "all",
+          limit: 10,
         })
-      ).page;
+      ).rows;
     const flag = (page: Awaited<ReturnType<typeof list>>, id: string) =>
-      page.find((lot) => lot._id === id)?.canResubmit;
+      page.find((lot) => lot.lotId === id)?.canResubmit;
     let page = await list();
     expect(flag(page, lotId)).toBe(true);
     expect(flag(page, draftId)).toBe(false);

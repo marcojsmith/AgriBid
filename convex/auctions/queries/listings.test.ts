@@ -1,15 +1,9 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
-import {
-  getMyListingsHandler,
-  getMyListingsCountHandler,
-  getMyListingsStatsHandler,
-} from "./listings";
+import { getMyListingsStatsHandler } from "./listings";
 import { getAuthenticatedUserId } from "./shared";
 import type * as sharedModule from "./shared";
-import { countQuery } from "../../admin_utils";
-import { toOwnerLotSummaries } from "../helpers";
-import type * as helpersModule from "../helpers";
+import { countUpTo } from "../../admin_utils";
 import type { QueryCtx } from "../../_generated/server";
 
 vi.mock("../../_generated/server", () => ({
@@ -26,17 +20,8 @@ vi.mock("./shared", async (importOriginal) => {
   };
 });
 
-vi.mock("../helpers", async (importOriginal) => {
-  const actual = await importOriginal<typeof helpersModule>();
-  return {
-    ...actual,
-    toLotSummary: vi.fn(),
-    toOwnerLotSummaries: vi.fn(),
-  };
-});
-
 vi.mock("../../admin_utils", () => ({
-  countQuery: vi.fn(),
+  countUpTo: vi.fn(),
 }));
 
 /** Chainable stand-in for the index range Convex hands to `withIndex`. */
@@ -114,179 +99,32 @@ function makeCtx(chain: QueryChain): QueryCtx {
   } as unknown as QueryCtx;
 }
 
-const paginationOpts = { numItems: 10, cursor: null };
-
 describe("listings queries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe("getMyListingsHandler", () => {
-    it("maps the page through toOwnerLotSummaries and returns the count", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(1);
-      vi.mocked(toOwnerLotSummaries).mockResolvedValue([
-        {
-          _id: "l1",
-          title: "Mapped lot",
-        },
-      ] as never);
-
-      const chain = makeQueryChain([], {
-        page: [{ _id: "l1" }],
-        isDone: false,
-        continueCursor: "cursor-1",
-      });
-      const result = await getMyListingsHandler(makeCtx(chain), {
-        paginationOpts,
-      });
-
-      expect(result.totalCount).toBe(1);
-      expect(result.page).toHaveLength(1);
-      expect(result.page[0]).toMatchObject({ _id: "l1", title: "Mapped lot" });
-      expect(toOwnerLotSummaries).toHaveBeenCalledWith(expect.anything(), [
-        { _id: "l1" },
-      ]);
-    });
-
-    it("returns an empty page when unauthenticated", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue(null);
-      const chain = makeQueryChain();
-
-      const result = await getMyListingsHandler(makeCtx(chain), {
-        paginationOpts,
-      });
-
-      expect(result.page).toEqual([]);
-      expect(result.totalCount).toBe(0);
-      expect(countQuery).not.toHaveBeenCalled();
-    });
-
-    it("scopes the page and the total count to the seller index", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(1);
-      vi.mocked(toOwnerLotSummaries).mockResolvedValue([] as never);
-      const chain = makeQueryChain();
-
-      await getMyListingsHandler(makeCtx(chain), { paginationOpts });
-
-      expect(chain.withIndex).toHaveBeenCalledWith(
-        "by_seller",
-        expect.any(Function)
-      );
-      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("sellerId", "seller1");
-      expect(chain.paginate).toHaveBeenCalledWith(paginationOpts);
-    });
-  });
-
-  describe("getMyListingsCountHandler", () => {
-    it("maps the UI 'active' filter to the assigned status", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(2);
-      const chain = makeQueryChain();
-
-      const result = await getMyListingsCountHandler(makeCtx(chain), {
-        status: "active",
-      });
-
-      expect(result).toBe(2);
-      expect(countQuery).toHaveBeenCalled();
-    });
-
-    it("passes through an explicit status", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(5);
-      const chain = makeQueryChain();
-
-      const result = await getMyListingsCountHandler(makeCtx(chain), {
-        status: "sold",
-      });
-
-      expect(result).toBe(5);
-    });
-
-    it("counts all listings when status is 'all'", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(7);
-      const chain = makeQueryChain();
-
-      const result = await getMyListingsCountHandler(makeCtx(chain), {
-        status: "all",
-      });
-
-      expect(result).toBe(7);
-    });
-
-    it("queries the seller+status index for an explicit status", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(4);
-      const chain = makeQueryChain();
-
-      await getMyListingsCountHandler(makeCtx(chain), { status: "sold" });
-
-      expect(chain.withIndex).toHaveBeenCalledWith(
-        "by_seller_status",
-        expect.any(Function)
-      );
-      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("sellerId", "seller1");
-      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("status", "sold");
-    });
-
-    it("queries the plain seller index when no status is given", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      vi.mocked(countQuery).mockResolvedValue(4);
-      const chain = makeQueryChain();
-
-      await getMyListingsCountHandler(makeCtx(chain), {});
-
-      expect(chain.withIndex).toHaveBeenCalledWith(
-        "by_seller",
-        expect.any(Function)
-      );
-      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("sellerId", "seller1");
-      expect(chain.indexBuilder.eq).not.toHaveBeenCalledWith(
-        "status",
-        expect.anything()
-      );
-    });
-
-    it("returns 0 when unauthenticated", async () => {
-      vi.mocked(getAuthenticatedUserId).mockResolvedValue(null);
-      const chain = makeQueryChain();
-
-      const result = await getMyListingsCountHandler(makeCtx(chain), {});
-
-      expect(result).toBe(0);
-      expect(countQuery).not.toHaveBeenCalled();
-    });
-  });
-
   describe("getMyListingsStatsHandler", () => {
     it("buckets listings by status, combining approved+assigned as active", async () => {
       vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      const chain = makeQueryChain([
-        { status: "draft" },
-        { status: "pending_review" },
-        { status: "approved" },
-        { status: "assigned" },
-        { status: "under_consideration" },
-        { status: "sold" },
-        { status: "unsold" },
-        { status: "rejected" },
-        { status: "something_else" },
-      ]);
+      // One count per status, in the handler's order: draft, pending_review,
+      // approved, assigned, under_consideration, sold, unsold, rejected.
+      for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        vi.mocked(countUpTo).mockResolvedValueOnce({ count, capped: false });
+      }
+      const chain = makeQueryChain();
 
       const result = await getMyListingsStatsHandler(makeCtx(chain));
 
       expect(result).toEqual({
-        all: 9,
+        all: 36,
         draft: 1,
-        pending_review: 1,
-        active: 2,
-        under_consideration: 1,
-        sold: 1,
-        unsold: 1,
-        rejected: 1,
+        pending_review: 2,
+        active: 7,
+        under_consideration: 5,
+        sold: 6,
+        unsold: 7,
+        rejected: 8,
       });
     });
 
@@ -309,18 +147,22 @@ describe("listings queries", () => {
       expect(chain.collect).not.toHaveBeenCalled();
     });
 
-    it("collects every lot belonging to the seller", async () => {
+    it("counts each status through the seller-status index, bounded", async () => {
       vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      const chain = makeQueryChain([{ status: "draft" }]);
+      vi.mocked(countUpTo).mockResolvedValue({ count: 0, capped: false });
+      const chain = makeQueryChain();
 
       await getMyListingsStatsHandler(makeCtx(chain));
 
+      expect(chain.withIndex).toHaveBeenCalledTimes(8);
       expect(chain.withIndex).toHaveBeenCalledWith(
-        "by_seller",
+        "by_seller_status",
         expect.any(Function)
       );
       expect(chain.indexBuilder.eq).toHaveBeenCalledWith("sellerId", "seller1");
-      expect(chain.collect).toHaveBeenCalled();
+      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("status", "assigned");
+      expect(vi.mocked(countUpTo).mock.calls[0]?.[1]).toBe(1000);
+      expect(chain.collect).not.toHaveBeenCalled();
     });
   });
 });

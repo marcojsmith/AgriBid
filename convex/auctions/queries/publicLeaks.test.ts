@@ -193,13 +193,10 @@ describe("public lot queries never leak reserve or account ids", () => {
         paginationOpts: PAGE,
       });
       expect(result.page.length).toBe(1);
-      // The seller may see who bid; guests and other users may not.
-      const json = JSON.stringify(result);
-      if (_name === "the seller") {
-        expect(json).toContain(BIDDER);
-      } else {
-        expectNoLeaks(result);
-      }
+      // Nobody but an admin learns who bid, the seller included.
+      expect(JSON.stringify(result)).not.toContain(BIDDER);
+      expect(result.page[0]?.bidderName).toBe("Bidder");
+      expectNoLeaks(result);
     });
 
     it("getLotById", async () => {
@@ -283,24 +280,6 @@ describe("public lot queries never leak reserve or account ids", () => {
   });
 
   describe("owner and admin paths keep the raw values", () => {
-    it("getMyListings gives the seller their reserve and refuses to leak to others", async () => {
-      const own = await t
-        .withIdentity({ subject: SELLER })
-        .query(api.auctions.getMyListings, { paginationOpts: PAGE });
-      expect(own.page.length).toBe(3);
-      expect(own.page.every((lot) => lot.reservePrice === 1000)).toBe(true);
-      expect(own.page.every((lot) => lot.sellerId === SELLER)).toBe(true);
-
-      const other = await t
-        .withIdentity({ subject: OTHER })
-        .query(api.auctions.getMyListings, { paginationOpts: PAGE });
-      expect(other.page).toEqual([]);
-      const guest = await t.query(api.auctions.getMyListings, {
-        paginationOpts: PAGE,
-      });
-      expect(guest.page).toEqual([]);
-    });
-
     it("admin queues reject guests and non-admins", async () => {
       await expect(
         t.query(api.auctions.getAllLots, { paginationOpts: PAGE })

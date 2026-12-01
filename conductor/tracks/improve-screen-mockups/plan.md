@@ -152,6 +152,43 @@ S2 done as (branch `feature/sell-ui`, 0.50.0):
 - **Round 2 (PR #453 cross-provider review):** prices are read as whole rands (`parseRands` in `src/lib/currency.ts`): "R 400 000.00", "400,000" and "1.250.000" are R 400 000; cents other than zero are refused with "Enter whole rands, without cents." (not rounded), and an unreadable price is left out of `saveDraft` so the lot keeps its amount. The reserve choice is stored apart from the amount (new optional `lots.reserveChoice` "set" | "none", sent by `saveDraft`, returned by `getMyDraft`); "Set a reserve" with no amount resumes as that, and submit refuses it ("Enter the reserve, or choose No reserve."). `reservePrice` 0 still means no reserve for bidding; older lots without the choice keep the old reading. The admin photo minimum is capped at 8, the required shots (`MAX_MIN_PHOTOS_PER_LOT`; stored 9 or 10 falls back to the default 8), so the wizard's count and the server's agree. Uploads are tracked until registered: "Save and exit" waits ("Finishing uploads…") before it saves and says "saved", Send is held with "Wait for the photos to finish uploading.", the save line says "Uploading n photos…", uploads carry on across steps, and a photo still uploading when the wizard closes is saved once it is in. `onCreated` never fires after the wizard closed, so the first save can't pull the seller back to `/sell`. Address: once the seller starts a new address the form sends `collectionAddress: null`, which on a lot that had an address also clears its town and province, so neither Review nor a direct submit can send the old farm or fall back to the Account address with the old town (simplest safe option: the half-typed address is not kept; the picker opens empty on resume). `getMyDraft` marks each photo `uploaded`; URL-only legacy photos don't count and their shot shows "Upload again" (`PhotoTile` state `stale`). `saveDraft` deletes the seller's own files a save replaces or removes, in the same transaction (`deleteOwnedLotFile`; legacy and other people's files are kept; the condition report isn't touched by `saveDraft`). My listings: Submit opens `/sell?edit=<id>&step=4` (Review handles the gate and every refusal) and "Edit and send again" shows only when `getMyListings` says `canResubmit` (`isReopenableRejectedLot`). P3: focus moves to the step heading on every step change (Review's Edit too) and to the first invalid field when a step can't go on; "Change in Account" sits by seller type and VAT only (gone from the address row and the side card); Condition reads "Engine runs well · Hydraulics work · Note: …"; each spec value on Review stays on one line; `PhotoTile` overlays use the new `scrim`, `scrim-foreground` and `scrim-danger` tokens. Known edge: two tabs editing one draft can now delete a photo the other tab just added (the second save then asks for it to be uploaded again).
 - **Not done (follow-up):** optional spec fields can't be cleared once saved (`saveDraft` ignores `undefined`; needs explicit nulls on the server); the cold-start video's 30-second limit is a hint only (size limit 50 MB is checked); the admin reason-box restyle, the admin address button and making `submittedAt` required stay open.
 
+## My listings build (from 2026-12-01)
+
+Spec: `decisions.md` "My listings", "VAT basis" and "Admin payouts"; mockup `rounds/mylistings-r1-sol.html` plus Astra's one-line 48-hour text (coordinator worktree).
+
+| WP  | Title                                                                                           | Risk                           | Depends | Status    | PR  |
+| --- | ----------------------------------------------------------------------------------------------- | ------------------------------ | ------- | --------- | --- |
+| L1  | My listings, Review top bid, Sale details; seller payout records and collection date (ADR 0021) | medium (schema, money display) | S2      | in review |     |
+
+L1 done as: see `docs/STATUS.md` and ADR 0021. Deviations from mylistings-r1-sol:
+
+- Review top bid is its own page (`/dashboard/listings/:lotId/review`) with the two confirm sheets, as in the mockup frames. Sale details is at `/dashboard/listings/:lotId/sale`.
+- After Send for approval, the list shows the All tab flat: every pill shown, the sent lot first, under the banner. The draft's Continue is the filled button.
+- Withdraw shows a banner, "Withdrawn. Saved as a draft.", and opens To do with that draft's Continue filled (the mockup's withdrawn frame).
+- A lot whose sale has ended but is not yet settled reads "Bidding closed". The mockup has no such state.
+- Collection status words were chosen in the build:
+  - "Arranged" with "Change date"
+  - "Ready to arrange" with "Add collection date"
+  - "Pending" (details after payment)
+- Buyer payment status words: Confirmed, Checking, Awaiting, and Unknown (older sales).
+- Older sales without a payout record say so instead of inventing a due date. The "Payout paid" notice is in-app only.
+- Commission comes from the lot's seller fee rows; when there are none, the commission setting is used.
+- The page keeps the app's own header; the header in the mockup is illustrative.
+- Round 2 (PR #456 review):
+  - `markPayoutPaid` creates the missing payout row for a sale confirmed before payout records existed.
+  - New one-off `internal.sellerPayouts.backfillLegacyPayouts`.
+  - Sale details derives the due date from `confirmedAt` until the backfill runs, and shows "Overdue · Was due by" once the date has passed.
+  - Commission order: ledger rows, then `resolvedSellerCommissionPct`, then the setting.
+- Round 3 (PR #456, Sol review):
+  - `getLotBids` gives bidder names and ids to admins only. The seller sees "Bidder", like everyone else.
+  - Deleted the unused `getMyListings` / `getMyListingsCount`, so the winner id is no longer seller-facing; `toOwnerLotSummaries` is admin-only.
+  - Seller fee rows are read through `lotFees.by_lot_and_appliedTo`.
+  - Search applies the tab inside the index reads. "Show more" stops at 200 with "Search or pick a filter to find the rest." (`limitReached`).
+  - The 48-hour window starts at the lot's close; admin decisions were already audited and are now pinned by tests.
+  - The paid date must be no earlier than confirmation (five minutes of skew allowed).
+  - The lot just sent is read with `getMyLot`.
+  - The relist message ends with "Ref <lot id>".
+
 ## Work packages
 
 ### WP0 · Track docs (Haiku thread, docs-only)

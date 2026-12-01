@@ -7,7 +7,6 @@ import {
   getMyBidsHandler,
   getLotFlagsHandler,
   getAllPendingFlagsHandler,
-  getMyListingsCountHandler,
 } from "./queries";
 import type { StatusFilter } from "./queries/shared";
 import type { Id, Doc } from "../_generated/dataModel";
@@ -658,7 +657,7 @@ describe("Queries Branch Coverage Expansion", () => {
   });
 
   describe("getLotBidsHandler additional branches", () => {
-    it("should reveal bidder name to seller", async () => {
+    it("hides bidder names and ids from the seller", async () => {
       const longBidderId = "user_1234567890";
       vi.mocked(queryMock.paginate).mockResolvedValue({
         page: [{ _id: "b1", bidderId: longBidderId, lotId: "a1" }],
@@ -692,7 +691,46 @@ describe("Queries Branch Coverage Expansion", () => {
         lotId: "a1" as Id<"lots">,
         paginationOpts: { numItems: 10, cursor: null },
       });
+      expect(result.page[0].bidderName).toBe("Bidder");
+      expect(result.page[0]).not.toHaveProperty("bidderId");
+    });
+
+    it("reveals bidder names and ids to an admin", async () => {
+      const longBidderId = "user_1234567890";
+      vi.mocked(queryMock.paginate).mockResolvedValue({
+        page: [{ _id: "b1", bidderId: longBidderId, lotId: "a1" }],
+        isDone: true,
+        continueCursor: "",
+      });
+      vi.mocked(dbGetMock).mockResolvedValue({
+        _id: "a1" as Id<"lots">,
+        sellerId: "seller1",
+      });
+      vi.mocked(auth.getAuthenticatedProfile).mockResolvedValue({
+        userId: "admin1",
+        profile: { role: "admin" } as unknown as Doc<"profiles">,
+        authUser: {
+          _id: "seller1",
+          userId: "seller1",
+          name: "Seller One",
+          _creationTime: Date.now(),
+          emailVerified: true,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        } as AuthUser,
+      });
+      vi.mocked(queryMock.unique).mockResolvedValue({
+        _id: longBidderId,
+        userId: longBidderId,
+        name: "Real Name",
+      });
+
+      const result = await getLotBidsHandler(mockCtx, {
+        lotId: "a1" as Id<"lots">,
+        paginationOpts: { numItems: 10, cursor: null },
+      });
       expect(result.page[0].bidderName).toBe("Real Name");
+      expect(result.page[0]).toHaveProperty("bidderId", longBidderId);
     });
 
     it("should handle user not found in getLotBidsHandler", async () => {
@@ -900,30 +938,6 @@ describe("Queries Branch Coverage Expansion", () => {
     });
   });
 
-  describe("listings queries branches", () => {
-    it("getMyListingsCountHandler should handle undefined status", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-
-      const result = await getMyListingsCountHandler(mockCtx, {
-        status: undefined,
-      });
-      expect(queryMock.withIndex).toHaveBeenCalledWith(
-        "by_seller",
-        expect.any(Function)
-      );
-      expect(result).toBe(0);
-    });
-  });
-
   describe("Unauthenticated catch blocks", () => {
     it("getMyListingsStatsHandler handles Unauthenticated", async () => {
       const { getMyListingsStatsHandler } = await import("./queries");
@@ -959,55 +973,6 @@ describe("Queries Branch Coverage Expansion", () => {
       });
       const result = await getMyBidsCountHandler(mockCtx);
       expect(result).toBe(0);
-    });
-
-    it("getMyListingsCountHandler handles Unauthenticated", async () => {
-      const { getMyListingsCountHandler: dynGetMyListingsCountHandler } =
-        await import("./queries");
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockImplementation(() => {
-        return null;
-      });
-      const result = await dynGetMyListingsCountHandler(mockCtx, {});
-      expect(result).toBe(0);
-    });
-
-    it("getMyListingsHandler handles null userId", async () => {
-      const { getMyListingsHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockResolvedValue(null);
-      const result = await getMyListingsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.page).toEqual([]);
-      expect(result.totalCount).toBe(0);
-    });
-
-    it("getMyListingsHandler handles Unauthenticated", async () => {
-      const { getMyListingsHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockImplementation(() => {
-        return null;
-      });
-      const result = await getMyListingsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.totalCount).toBe(0);
     });
 
     it("getMyBidsStatsHandler handles Unauthenticated", async () => {
@@ -1228,29 +1193,6 @@ describe("Queries Branch Coverage Expansion", () => {
       await expect(getMyBidsCountHandler(mockCtx)).rejects.toThrow(
         "Database error"
       );
-    });
-
-    it("getMyListingsCountHandler rethrows non-Unauthenticated error", async () => {
-      const { getMyListingsCountHandler: dynGetMyListingsCountHandler } =
-        await import("./queries");
-      vi.mocked(auth.getAuthUser).mockRejectedValue(
-        new Error("Database error")
-      );
-      await expect(dynGetMyListingsCountHandler(mockCtx, {})).rejects.toThrow(
-        "Database error"
-      );
-    });
-
-    it("getMyListingsHandler rethrows non-Unauthenticated error", async () => {
-      const { getMyListingsHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockRejectedValue(
-        new Error("Database error")
-      );
-      await expect(
-        getMyListingsHandler(mockCtx, {
-          paginationOpts: { numItems: 10, cursor: null },
-        })
-      ).rejects.toThrow("Database error");
     });
 
     it("getMyBidsStatsHandler rethrows non-Unauthenticated error", async () => {

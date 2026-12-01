@@ -62,6 +62,8 @@ const SellerPage = lazy(() => import("./pages/SellerPage"));
 const SellerRedirect = lazy(() => import("./pages/SellerRedirect"));
 const MyBids = lazy(() => import("./pages/dashboard/MyBids"));
 const MyListings = lazy(() => import("./pages/dashboard/MyListings"));
+const ReviewTopBid = lazy(() => import("./pages/dashboard/ReviewTopBid"));
+const SaleDetails = lazy(() => import("./pages/dashboard/SaleDetails"));
 const RegisterIndex = lazy(() => import("./pages/register/RegisterIndex"));
 const DetailsStep = lazy(() => import("./pages/register/DetailsStep"));
 const IdStep = lazy(() => import("./pages/register/IdStep"));
@@ -171,6 +173,8 @@ function registerRoute(page: ReactElement): ReactElement {
  * - "/watchlist" → redirect to "/dashboard/bids?tab=watching"
  * - "/dashboard/bids" → MyBids (protected, allowedRole="any")
  * - "/dashboard/listings" → MyListings (protected, allowedRole="any")
+ * - "/dashboard/listings/:lotId/review" → ReviewTopBid (seller's 48-hour decision)
+ * - "/dashboard/listings/:lotId/sale" → SaleDetails (seller payout and collection)
  * - "/admin/*" → Admin sub-routes (protected, allowedRole="admin")
  *   - /admin, /admin/dashboard, /admin/moderation
  *   - /admin/marketplace, /admin/lots, /admin/auctions, /admin/auctions/:id, /admin/users
@@ -262,6 +266,22 @@ function App() {
             <Route element={<AdminRoute pageOwnsLayout />}>
               <Route path="/admin/lots" element={<AdminLotReview />} />
             </Route>
+            <Route
+              path="/dashboard/listings/:lotId/review"
+              element={withBoundary(
+                <RoleProtectedRoute allowedRole="any">
+                  <ReviewTopBid />
+                </RoleProtectedRoute>
+              )}
+            />
+            <Route
+              path="/dashboard/listings/:lotId/sale"
+              element={withBoundary(
+                <RoleProtectedRoute allowedRole="any">
+                  <SaleDetails />
+                </RoleProtectedRoute>
+              )}
+            />
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/dashboard" element={<AdminDashboard />} />

@@ -133,3 +133,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-11-30 - Use the Vitest Node environment for Convex HTTP multipart integration tests. jsdom constructs a different `FormData` implementation and the request cannot round-trip through `convex-test`'s `Request` constructor.
 
 - 2026-11-30 - The pre-commit hook also type-checks `convex/tsconfig.json` directly with ES2021 libraries. A passing root build check can still miss an unsupported `Array.at` in backend code or tests.
+
+- 2026-12-01 - Tailwind v4 moves elements with the standalone CSS `translate` property, not `transform`. Resetting `transform: none` (for example, to isolate a design-system frame for a screenshot) leaves `-translate-x-1/2` in force. Reset `translate: none` as well.
+
+- 2026-12-01 - Convex allows one `.paginate()` per query function. A list that spans several status indexes, such as My listings' To do (decisions, not approved, drafts), therefore cannot page with cursors. Instead, read `take(limit + 1)` from each index and let "Show more" re-run the query with a bigger, capped limit, as the event page already does.

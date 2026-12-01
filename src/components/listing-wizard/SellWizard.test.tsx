@@ -517,7 +517,9 @@ describe("SellWizard, check and send", () => {
     renderWizard(makeSellDraft(), "/sell?step=4");
     fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
     expect(
-      await screen.findByText('at /dashboard/listings {"sentForApproval":true}')
+      await screen.findByText(
+        'at /dashboard/listings {"sentForApproval":true,"lotId":"lot_t6070"}'
+      )
     ).toBeInTheDocument();
     expect(mutationMock(submit)).toHaveBeenCalledWith({ lotId: "lot_t6070" });
   });

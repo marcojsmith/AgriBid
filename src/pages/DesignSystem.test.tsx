@@ -29,6 +29,11 @@ vi.mock("./DesignSystemSell", () => ({
   DesignSystemSell: () => <div data-testid="sell-frames" />,
 }));
 
+// And the My listings frames.
+vi.mock("./DesignSystemMyListings", () => ({
+  DesignSystemMyListings: () => <div data-testid="my-listings-frames" />,
+}));
+
 import DesignSystem from "./DesignSystem";
 
 const renderPage = () =>

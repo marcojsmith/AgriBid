@@ -204,6 +204,23 @@ export async function getSellerCommissionPct(ctx: QueryCtx): Promise<number> {
 }
 
 /**
+ * Calendar days from the buyer's confirmed payment to the seller's payout.
+ *
+ * @param ctx - Query context
+ * @returns The configured days (1-60), default 7
+ */
+export async function getSellerPayoutDays(ctx: QueryCtx): Promise<number> {
+  return await readNumber(
+    ctx,
+    KEYS.sellerPayoutDays,
+    constants.DEFAULT_SELLER_PAYOUT_DAYS,
+    1,
+    constants.MAX_SELLER_PAYOUT_DAYS,
+    true
+  );
+}
+
+/**
  * Buyer's premium as a percent (0-100).
  *
  * @param ctx - Query context
@@ -341,14 +358,7 @@ export const getPlatformSettings = query({
         Number.MAX_SAFE_INTEGER,
         false
       ),
-      readNumber(
-        ctx,
-        KEYS.sellerPayoutDays,
-        constants.DEFAULT_SELLER_PAYOUT_DAYS,
-        1,
-        constants.MAX_SELLER_PAYOUT_DAYS,
-        true
-      ),
+      getSellerPayoutDays(ctx),
       readText(ctx, KEYS.financeContactName),
       readText(ctx, KEYS.financeContactCompany),
       readText(ctx, KEYS.financeContactPhone),

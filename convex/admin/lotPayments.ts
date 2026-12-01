@@ -11,6 +11,7 @@ import { mutation, query } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin } from "../lib/auth";
 import { DEPOSIT_CONFIRMER, notifyPaymentConfirmed } from "../lib/lotPayments";
+import { createSellerPayout } from "../lib/sellerPayouts";
 
 const statusValidator = v.union(
   v.literal("awaiting"),
@@ -106,7 +107,8 @@ export const listLotPayments = query({
 
 /**
  * Admin: the EFT arrived. Allowed from awaiting or paid_claimed; the buyer is
- * told their collection details are ready.
+ * told their collection details are ready, and the seller's payout is created
+ * with its due date.
  */
 export const confirmLotPayment = mutation({
   args: { paymentId: v.id("lotPayments") },
@@ -126,6 +128,8 @@ export const confirmLotPayment = mutation({
       confirmedBy: admin.userId ?? admin._id,
       updatedAt: now,
     });
+    // The seller's payout falls due a set number of days from now (ADR 0021).
+    await createSellerPayout(ctx, payment, now);
     await notifyPaymentConfirmed(ctx, payment);
     await logAudit(ctx, {
       action: "LOT_PAYMENT_CONFIRMED",

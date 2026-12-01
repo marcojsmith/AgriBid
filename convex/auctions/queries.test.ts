@@ -10,7 +10,7 @@ describe("Auctions Queries Re-exports", () => {
     expect(queries.getLotById).toBeDefined();
     expect(queries.getMyBids).toBeDefined();
     expect(queries.getPendingLots).toBeDefined();
-    expect(queries.getMyListings).toBeDefined();
+    expect(queries.getMyListingsStats).toBeDefined();
     expect(queries.getActiveLots).toBeDefined();
     expect(queries.getAllLots).toBeDefined();
     expect(queries.getCategories).toBeDefined();
@@ -62,5 +62,5 @@ describe("Auctions Queries Re-exports", () => {
  * - convex/auctions/queries/admin.test.ts (getPendingLots, getAllLots, getCategories, and other admin queries)
  * - convex/auctions/queries/browse.test.ts (getLotById, getActiveLots)
  * - convex/auctions/queries/bids.test.ts (getMyBids)
- * - convex/auctions/queries/listings.test.ts (getMyListings)
+ * - convex/auctions/queries/listings.test.ts (getMyListingsStats)
  */

@@ -29,8 +29,6 @@ export {
   getMyBids,
   getMyBidsCount,
   getMyBidsOverview,
-  getMyListings,
-  getMyListingsCount,
   getMyListingsStats,
   getLotFlags,
   getAllPendingFlags,
