@@ -108,9 +108,19 @@ export const getMySaleDetails = query({
       };
     } else if (payoutRow) {
       payoutStatus = { kind: "pending" as const, dueAt: payoutRow.dueAt };
-    } else if (payment && payment.status !== "confirmed") {
-      // A confirmed payment with no payout row was confirmed before payouts
-      // were recorded: untracked, never "waiting for payment".
+    } else if (payment?.status === "confirmed") {
+      // Confirmed before payouts were recorded (the backfill writes the row):
+      // due the usual number of days after the confirmation. Without a
+      // confirmation date there is nothing to count from: untracked.
+      payoutStatus =
+        payment.confirmedAt === undefined
+          ? { kind: "untracked" as const }
+          : {
+              kind: "pending" as const,
+              dueAt:
+                payment.confirmedAt + (await getSellerPayoutDays(ctx)) * DAY_MS,
+            };
+    } else if (payment) {
       payoutStatus = {
         kind: "waiting_payment" as const,
         payoutDays: await getSellerPayoutDays(ctx),

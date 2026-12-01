@@ -36,13 +36,19 @@ export interface PayoutBreakdown {
 }
 
 /**
- * The seller's commission on a sold lot: the seller rows settlement wrote to
- * the fee ledger, or, when there are none (older lots, or no commission was
- * configured on the sale), the admin's commission setting, which is what the
- * Sell wizard promised.
+ * The seller's commission on a sold lot, in this order:
+ *
+ * 1. The seller rows settlement wrote to the fee ledger (`lotFees`).
+ * 2. The lot's own commission snapshot (`resolvedSellerCommissionPct`, set
+ *    from the sale at assignment). Settlement charges it without writing a
+ *    percentage row, so it is added to any fixed seller rows, exactly as the
+ *    fee breakdown (`admin/fees.ts`) shows it.
+ * 3. Only when neither exists (older lots), the admin's commission setting,
+ *    which is what the Sell wizard promised. This last step is the one figure
+ *    the ledger never recorded (ADR 0020).
  *
  * @param ctx - Query or mutation context
- * @param lot - The lot (only `_id` is read)
+ * @param lot - The lot (its `_id`; the snapshot is read from the document)
  * @param salePrice - The hammer price
  * @returns The commission in rand and, for one percentage, its rate
  */
@@ -56,6 +62,18 @@ export async function sellerCommissionFor(
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .take(FEE_ROWS_READ);
   const seller = rows.filter((row) => row.appliedTo === "seller");
+  const fixed = seller.reduce((sum, row) => sum + row.calculatedAmount, 0);
+
+  if (!seller.some((row) => row.feeType === "percentage")) {
+    const snapshot = (await ctx.db.get("lots", lot._id))
+      ?.resolvedSellerCommissionPct;
+    if (snapshot !== undefined) {
+      const commission = fixed + Math.round(salePrice * snapshot * 100) / 100;
+      return seller.length === 0
+        ? { commission, commissionRate: snapshot }
+        : { commission };
+    }
+  }
   if (seller.length === 0) {
     const pct = await getSellerCommissionPct(ctx);
     return {
@@ -63,11 +81,10 @@ export async function sellerCommissionFor(
       commissionRate: pct / 100,
     };
   }
-  const commission = seller.reduce((sum, row) => sum + row.calculatedAmount, 0);
   const only = seller.length === 1 ? seller[0] : undefined;
   return only?.feeType === "percentage"
-    ? { commission, commissionRate: only.rate }
-    : { commission };
+    ? { commission: fixed, commissionRate: only.rate }
+    : { commission: fixed };
 }
 
 /**

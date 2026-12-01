@@ -92,9 +92,16 @@ function StatusRow({
  *
  * @param props - Component props
  * @param props.status - The payout status
+ * @param props.now - The clock (ms), to tell pending from overdue
  * @returns The line
  */
-function PayoutStatus({ status }: { status: Details["payoutStatus"] }) {
+function PayoutStatus({
+  status,
+  now,
+}: {
+  status: Details["payoutStatus"];
+  now: number;
+}) {
   switch (status.kind) {
     case "waiting_payment":
       return (
@@ -104,7 +111,12 @@ function PayoutStatus({ status }: { status: Details["payoutStatus"] }) {
         </p>
       );
     case "pending":
-      return (
+      return status.dueAt < now ? (
+        <p className="text-sm">
+          <span className="font-semibold text-warn-fg">Overdue</span> · Was due
+          by {formatSastWeekday(status.dueAt)}
+        </p>
+      ) : (
         <p className="text-sm">
           <span className="font-semibold">Pending</span> · Due by{" "}
           {formatSastWeekday(status.dueAt)}
@@ -202,6 +214,7 @@ export default function SaleDetails() {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [now] = useState(() => Date.now());
 
   const back = <BackLink to={LISTINGS_PATH}>My listings</BackLink>;
   const heading = (
@@ -337,7 +350,7 @@ export default function SaleDetails() {
         total={{ label: "You receive", amount: payout.payout }}
       />
       <div className="mt-2 border-b border-border pb-4">
-        <PayoutStatus status={details.payoutStatus} />
+        <PayoutStatus status={details.payoutStatus} now={now} />
       </div>
 
       <h2 className="mt-5 font-display text-xl leading-tight font-semibold">

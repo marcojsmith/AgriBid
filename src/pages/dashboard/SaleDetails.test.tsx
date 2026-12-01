@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { api } from "convex/_generated/api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   makeSaleDetails,
@@ -36,6 +36,12 @@ function renderPage(details: SaleDetailsFixture | null | undefined) {
 describe("SaleDetails", () => {
   beforeEach(() => {
     vi.mocked(showToast).mockClear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("itemises the payout with no VAT line on the sale price", () => {
@@ -82,6 +88,17 @@ describe("SaleDetails", () => {
     expect(
       screen.queryByRole("button", { name: "Add collection date" })
     ).toBeNull();
+  });
+
+  it("says when a pending payout is past its due date", () => {
+    renderPage(
+      makeSaleDetails(NOW, null, {
+        payoutStatus: { kind: "pending", dueAt: NOW - 2 * DAY },
+      })
+    );
+    expect(screen.getByText("Overdue")).toBeInTheDocument();
+    expect(screen.getByText(/Was due by Mon 23 Nov/)).toBeInTheDocument();
+    expect(screen.queryByText("Pending")).toBeNull();
   });
 
   it("shows a paid payout with its date and reference", () => {

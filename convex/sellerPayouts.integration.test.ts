@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { applyDepositCredit } from "./lib/lotPayments";
 import {
@@ -139,6 +139,21 @@ async function setSetting(t: Ctx, key: string, value: number): Promise<void> {
   });
 }
 
+/**
+ * A document's own fields, without `_id` and `_creationTime`, to insert a copy.
+ *
+ * @param doc - The document
+ * @returns Its fields
+ */
+function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
+  doc: T
+): Omit<T, "_id" | "_creationTime"> {
+  const copy: Partial<T> = { ...doc };
+  delete copy._id;
+  delete copy._creationTime;
+  return copy as Omit<T, "_id" | "_creationTime">;
+}
+
 describe("seller sale details and payouts", () => {
   it("shows the live breakdown while the buyer has not paid", async () => {
     const t = makeContext();
@@ -205,14 +220,15 @@ describe("seller sale details and payouts", () => {
     });
   });
 
-  it("treats a payment confirmed before payouts existed as untracked, not waiting", async () => {
+  it("derives the due date for a payment confirmed before payouts were recorded", async () => {
     const t = makeContext();
     const { lotId, paymentId } = await seedSale(t);
+    const confirmedAt = Date.now() - 10 * DAY;
     await t.run(async (ctx) => {
       if (paymentId) {
         await ctx.db.patch("lotPayments", paymentId, {
           status: "confirmed",
-          confirmedAt: Date.now() - DAY,
+          confirmedAt,
         });
       }
     });
@@ -220,9 +236,27 @@ describe("seller sale details and payouts", () => {
       api.sellerSales.getMySaleDetails,
       { lotId }
     );
-    expect(details?.payoutStatus).toEqual({ kind: "untracked" });
+    expect(details?.payoutStatus).toEqual({
+      kind: "pending",
+      dueAt: confirmedAt + 7 * DAY,
+    });
     expect(details?.buyerPayment.status).toBe("confirmed");
     expect(details?.collection.canRecord).toBe(true);
+  });
+
+  it("keeps a confirmed payment with no confirmation date untracked", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t);
+    await t.run(async (ctx) => {
+      if (paymentId) {
+        await ctx.db.patch("lotPayments", paymentId, { status: "confirmed" });
+      }
+    });
+    const details = await as(t, SELLER).query(
+      api.sellerSales.getMySaleDetails,
+      { lotId }
+    );
+    expect(details?.payoutStatus).toEqual({ kind: "untracked" });
   });
 
   it("creates the payout with its due date when an admin confirms the payment", async () => {
@@ -366,6 +400,59 @@ describe("seller sale details and payouts", () => {
       vat: 699,
       payout: 46_641,
     });
+  });
+
+  it("uses the lot's commission snapshot when the ledger has no seller rows", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 10);
+    const result = await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
+      return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
+    });
+    expect(result).toEqual({ commission: 3120, commissionRate: 0.06 });
+  });
+
+  it("adds the snapshot to fixed seller fees, as the fee breakdown does", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    const result = await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
+      await ctx.db.insert("lotFees", {
+        lotId,
+        source: "auction",
+        feeName: "Listing fee",
+        appliedTo: "seller",
+        feeType: "fixed",
+        rate: 500,
+        salePrice: 52_000,
+        calculatedAmount: 500,
+        createdAt: 1,
+      });
+      return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
+    });
+    expect(result).toEqual({ commission: 3620 });
+  });
+
+  it("prefers the ledger's seller rows over the snapshot and the setting", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t);
+    await setSetting(t, "seller_commission_pct", 10);
+    const result = await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
+      return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
+    });
+    expect(result).toEqual({ commission: 4160, commissionRate: 0.08 });
+  });
+
+  it("falls back to the commission setting with no ledger rows and no snapshot", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 10);
+    const result = await t.run(
+      async (ctx) => await sellerCommissionFor(ctx, { _id: lotId }, 52_000)
+    );
+    expect(result).toEqual({ commission: 5200, commissionRate: 0.1 });
   });
 
   it("lets the seller record the collection date only after confirmation", async () => {
@@ -515,5 +602,118 @@ describe("seller sale details and payouts", () => {
         reference: "EFT 124",
       })
     ).rejects.toThrow(/already marked paid/);
+  });
+
+  it("marks a sale confirmed before payouts existed paid, creating its record", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t);
+    const confirmedAt = Date.now() - 10 * DAY;
+    await t.run(async (ctx) => {
+      if (paymentId) {
+        await ctx.db.patch("lotPayments", paymentId, {
+          status: "confirmed",
+          confirmedAt,
+        });
+      }
+    });
+    const paidAt = Date.now() - DAY;
+    await as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
+      lotId,
+      paidAt,
+      reference: "EFT 900",
+    });
+    const [rows, audit] = await t.run(async (ctx) => {
+      const payouts: Doc<"sellerPayouts">[] = await ctx.db
+        .query("sellerPayouts")
+        .withIndex("by_lotId", (q) => q.eq("lotId", lotId))
+        .collect();
+      const audits: Doc<"auditLogs">[] = await ctx.db
+        .query("auditLogs")
+        .collect();
+      return [payouts, audits.find((a) => a.action === "SELLER_PAYOUT_PAID")];
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      paymentId,
+      confirmedAt,
+      dueAt: confirmedAt + 7 * DAY,
+      payout: 47_216,
+      status: "paid",
+      paidAt,
+      paidReference: "EFT 900",
+    });
+    expect(audit?.details).toContain("record created from the confirmation");
+    await expect(
+      as(t, ADMIN).mutation(api.admin.sellerPayouts.markPayoutPaid, {
+        lotId,
+        paidAt,
+        reference: "EFT 901",
+      })
+    ).rejects.toThrow(/already marked paid/);
+  });
+
+  it("backfills payouts for confirmed payments in batches, once", async () => {
+    const t = makeContext();
+    const first = await seedSale(t);
+    const confirmedAt = Date.now() - 10 * DAY;
+    const second = await t.run(async (ctx) => {
+      const lot = await ctx.db.get("lots", first.lotId);
+      if (!lot || !first.paymentId) throw new Error("no seed");
+      const lotFields = withoutSystemFields(lot);
+      const lotId = await ctx.db.insert("lots", { ...lotFields, lotNumber: 5 });
+      const payment = await ctx.db.get("lotPayments", first.paymentId);
+      if (!payment) throw new Error("no payment");
+      const paymentFields = withoutSystemFields(payment);
+      const paymentId = await ctx.db.insert("lotPayments", {
+        ...paymentFields,
+        lotId,
+        reference: "AB-1043",
+      });
+      for (const id of [first.paymentId, paymentId]) {
+        await ctx.db.patch("lotPayments", id, {
+          status: "confirmed",
+          confirmedAt,
+        });
+      }
+      // A confirmed payment with no date stays untracked.
+      const thirdLot = await ctx.db.insert("lots", {
+        ...lotFields,
+        lotNumber: 6,
+      });
+      await ctx.db.insert("lotPayments", {
+        ...paymentFields,
+        lotId: thirdLot,
+        reference: "AB-1044",
+        status: "confirmed",
+      });
+      return { lotId, paymentId };
+    });
+
+    const page1 = await t.mutation(
+      internal.sellerPayouts.backfillLegacyPayouts,
+      { batchSize: 2 }
+    );
+    expect(page1.done).toBe(false);
+    const page2 = await t.mutation(
+      internal.sellerPayouts.backfillLegacyPayouts,
+      { cursor: page1.cursor, batchSize: 2 }
+    );
+    expect(page2.done).toBe(true);
+    expect(page1.created + page2.created).toBe(2);
+    expect(page1.skipped + page2.skipped).toBe(1);
+
+    const again = await t.mutation(
+      internal.sellerPayouts.backfillLegacyPayouts,
+      {}
+    );
+    expect(again).toMatchObject({ created: 0, done: true });
+
+    const payouts = await t.run(
+      async (ctx) => await ctx.db.query("sellerPayouts").collect()
+    );
+    expect(payouts.map((p) => p.lotId).sort()).toEqual(
+      [first.lotId, second.lotId].sort()
+    );
+    expect(payouts.every((p) => p.dueAt === confirmedAt + 7 * DAY)).toBe(true);
   });
 });

@@ -124,6 +124,7 @@ import type * as registration from "../registration.js";
 import type * as reviews from "../reviews.js";
 import type * as seed from "../seed.js";
 import type * as sell from "../sell.js";
+import type * as sellerPayouts from "../sellerPayouts.js";
 import type * as sellerSales from "../sellerSales.js";
 import type * as sellers from "../sellers.js";
 import type * as share from "../share.js";
@@ -263,6 +264,7 @@ declare const fullApi: ApiFromModules<{
   reviews: typeof reviews;
   seed: typeof seed;
   sell: typeof sell;
+  sellerPayouts: typeof sellerPayouts;
   sellerSales: typeof sellerSales;
   sellers: typeof sellers;
   share: typeof share;

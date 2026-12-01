@@ -174,6 +174,11 @@ L1 done as: see `docs/STATUS.md` and ADR 0020. Deviations from mylistings-r1-sol
 - Older sales without a payout record say so instead of inventing a due date. The "Payout paid" notice is in-app only.
 - Commission comes from the lot's seller fee rows; when there are none, the commission setting is used.
 - The page keeps the app's own header; the header in the mockup is illustrative.
+- Round 2 (PR #456 review):
+  - `markPayoutPaid` creates the missing payout row for a sale confirmed before payout records existed.
+  - New one-off `internal.sellerPayouts.backfillLegacyPayouts`.
+  - Sale details derives the due date from `confirmedAt` until the backfill runs, and shows "Overdue · Was due by" once the date has passed.
+  - Commission order: ledger rows, then `resolvedSellerCommissionPct`, then the setting.
 
 ## Work packages
 

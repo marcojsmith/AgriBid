@@ -10,7 +10,8 @@ import { mutation } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin } from "../lib/auth";
 import { formatNotificationRand, notifyUser } from "../lib/notify";
-import { getSellerPayoutByLot } from "../lib/sellerPayouts";
+import { getLotPaymentByLot } from "../lib/lotPayments";
+import { createSellerPayout, getSellerPayoutByLot } from "../lib/sellerPayouts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Longest transfer reference accepted. */
@@ -20,7 +21,9 @@ const FUTURE_SLACK_MS = 60 * 60 * 1000;
 
 /**
  * Admin: the seller has been paid. Needs the payout (it exists once the
- * buyer's payment is confirmed), the transfer date (not in the future, not
+ * buyer's payment is confirmed; for a sale confirmed before payouts were
+ * recorded it is created here from that confirmation, in the same
+ * transaction), the transfer date (not in the future, not
  * before the day before confirmation) and the bank reference. Refused when it
  * is already paid. Audited, and the seller gets an in-app notice.
  */
@@ -33,7 +36,18 @@ export const markPayoutPaid = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
-    const payout = await getSellerPayoutByLot(ctx, args.lotId);
+    let payout = await getSellerPayoutByLot(ctx, args.lotId);
+    let created = false;
+    if (!payout) {
+      const payment = await getLotPaymentByLot(ctx, args.lotId);
+      if (
+        payment?.status === "confirmed" &&
+        payment.confirmedAt !== undefined
+      ) {
+        payout = await createSellerPayout(ctx, payment, payment.confirmedAt);
+        created = payout !== null;
+      }
+    }
     if (!payout) {
       throw new ConvexError(
         "There is no payout for this lot yet. Confirm the buyer's payment first."
@@ -79,7 +93,7 @@ export const markPayoutPaid = mutation({
       action: "SELLER_PAYOUT_PAID",
       targetId: payout.lotId,
       targetType: "lot",
-      details: `${String(payout.payout)} paid, reference ${reference}`,
+      details: `${String(payout.payout)} paid, reference ${reference}${created ? " (payout record created from the confirmation)" : ""}`,
     });
     return null;
   },
