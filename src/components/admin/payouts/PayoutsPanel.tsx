@@ -206,6 +206,8 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
     view === "pending" && (issueCount > 0 || issues?.capped === true);
   const canLoadMore =
     list.status === "CanLoadMore" || list.status === "LoadingMore";
+  // To pay's empty state depends on the issue scan, so wait for it too.
+  const waitingForIssues = view === "pending" && issues === undefined;
 
   let emptyText = "No payouts paid yet";
   if (view === "pending") {
@@ -284,8 +286,17 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
               ))}
             </ul>
           ) : null}
-          {/* Empty only once nothing more can load. */}
-          {list.results.length === 0 && list.status === "Exhausted" ? (
+          {/* Empty only once nothing more can load and the scan is in. */}
+          {list.results.length === 0 &&
+          list.status === "Exhausted" &&
+          waitingForIssues ? (
+            <div className="flex justify-center p-8">
+              <LoadingIndicator />
+            </div>
+          ) : null}
+          {list.results.length === 0 &&
+          list.status === "Exhausted" &&
+          !waitingForIssues ? (
             <div className="flex flex-col items-center justify-center gap-2 border-b border-border px-4 py-12 text-center text-muted-foreground">
               <CircleDollarSign className="size-6" aria-hidden="true" />
               <p className="text-body text-foreground">{emptyText}</p>

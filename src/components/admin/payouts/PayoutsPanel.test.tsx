@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 import {
   afterEach,
@@ -22,6 +23,7 @@ import { PayoutAmountRows } from "@/components/ds/PayoutAmountRows";
 
 import { PAYOUT_PAGE_SIZE, PayoutsPanel } from "./PayoutsPanel";
 import type { PayoutRow } from "./payoutRow";
+import { PAYOUT_ALREADY_PAID_MESSAGE } from "../../../../convex/constants";
 
 vi.mock("convex/react", () => ({
   useQuery: vi.fn(),
@@ -345,6 +347,34 @@ describe("PayoutsPanel", () => {
     ).toBeVisible();
   });
 
+  it("shows no empty state until the issue scan has loaded", () => {
+    issues = undefined;
+    mockList([]);
+    const { rerender } = render(
+      <PayoutsPanel view="pending" onViewChange={vi.fn()} />
+    );
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    expect(screen.queryByText(/No payout records to pay/)).toBeNull();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeVisible();
+    // The scan arrives capped with nothing found: never "No payouts due".
+    issues = { issues: [], capped: true };
+    rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    expect(
+      screen.getByText(
+        "No payout records to pay in the latest confirmed sales."
+      )
+    ).toBeVisible();
+    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
+  });
+
+  it("does not wait for the issue scan on Paid", () => {
+    issues = undefined;
+    mockList([]);
+    render(<PayoutsPanel view="paid" onViewChange={vi.fn()} />);
+    expect(screen.getByText("No payouts paid yet")).toBeVisible();
+  });
+
   it("is empty only when nothing more can load, keeping Show more for an empty page", () => {
     mockList([], "CanLoadMore");
     const { rerender } = render(
@@ -484,11 +514,9 @@ describe("Mark paid", () => {
     // Escape does nothing while saving.
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.getByRole("dialog")).toBeVisible();
-    reject(new Error("This payout is already marked paid."));
+    reject(new Error("Couldn't reach the server."));
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        "This payout is already marked paid."
-      );
+      expect(toast.error).toHaveBeenCalledWith("Couldn't reach the server.");
     });
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(
@@ -620,6 +648,64 @@ describe("Mark paid", () => {
     });
     expect(toast.info).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])(
+    "shows one notice when another admin wins the race (row leaves %s the error)",
+    async (_when, removeFirst) => {
+      let fail: (error: Error) => void = () => undefined;
+      markPaid.mockReturnValue(
+        new Promise<null>((_resolve, reject) => {
+          fail = reject;
+        })
+      );
+      const { rerender } = render(
+        <PayoutsPanel view="pending" onViewChange={vi.fn()} />
+      );
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 1 · John Deere 1140",
+        })
+      );
+      const dialog = screen.getByRole("dialog", { name: "Mark paid" });
+      fireEvent.change(within(dialog).getByLabelText("Transfer reference"), {
+        target: { value: "EFT 1" },
+      });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Mark paid" })
+      );
+      await waitFor(() => {
+        expect(markPaid).toHaveBeenCalled();
+      });
+      const removeRow = () => {
+        mockList([dueToday, later]);
+        rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+      };
+      if (removeFirst) removeRow();
+      await act(async () => {
+        fail(new ConvexError(PAYOUT_ALREADY_PAID_MESSAGE));
+        await Promise.resolve();
+      });
+      if (!removeFirst) removeRow();
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledTimes(1);
+      expect(toast.info).toHaveBeenCalledWith(
+        "Already marked paid: Lot 1 · John Deere 1140"
+      );
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", {
+            name: "Mark paid: Lot 3 · Massey Ferguson 290",
+          })
+        ).toHaveFocus();
+      });
+    }
+  );
 
   it("stays open, with no notice, when its own save removes the row", async () => {
     let finish: (value: null) => void = () => undefined;

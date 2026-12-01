@@ -14,7 +14,7 @@
  * - Seller: payout = sale price − commission − VAT on the commission.
  */
 
-import { percentOfCents, toCents } from "./money";
+import { percentOfCents, rateUnits, toCents, type RateForm } from "./money";
 
 /** The amounts a buyer pays on a lot, each rounded to whole rand. */
 export interface BuyerTotal {
@@ -145,10 +145,10 @@ export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
   const saleCents = toCents(clean(input.salePrice));
   const commissionCents =
     toCents(clean(input.commission ?? 0)) +
-    percentOfCents(saleCents, clean(input.commissionPct ?? 0));
+    percentOfCents(saleCents, rateUnits(input.commissionPct ?? 0, "percent"));
   const vatCents = percentOfCents(
     commissionCents,
-    Math.min(100, clean(input.vatRatePct))
+    rateUnits(Math.min(100, clean(input.vatRatePct)), "percent")
   );
   return {
     salePrice: saleCents / 100,
@@ -159,17 +159,24 @@ export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
 }
 
 /**
- * A seller percentage fee on a sale price, in rand to the cent. Fee rows and
- * lot snapshots store the rate as a fraction (0.015 = 1.5%). Settlement's
- * ledger rows, the legacy fee line, the payout's commission fallbacks and
+ * A seller percentage fee on a sale price, in rand to the cent. Fee rows, sale
+ * defaults and lot snapshots store the rate as a fraction (0.015 = 1.5%); the
+ * commission setting stores a percentage (1.5). Either goes through
+ * `rateUnits`, the one rate conversion. Settlement's ledger rows, the legacy
+ * fee line, the payout's commission fallbacks and
  * {@link calculateSellerPayout} all round through {@link percentOfCents}, so
  * the Sell estimate, the fee breakdown, Sale details and the admin list show
  * the same cents (ADR 0023).
  *
  * @param salePrice - The sale price in rand
- * @param rate - The rate as a fraction
+ * @param rate - The stored rate
+ * @param form - Whether `rate` is a fraction or a percentage
  * @returns The fee in rand, to the cent
  */
-export function sellerPercentFee(salePrice: number, rate: number): number {
-  return percentOfCents(toCents(clean(salePrice)), clean(rate) * 100) / 100;
+export function sellerPercentFee(
+  salePrice: number,
+  rate: number,
+  form: RateForm
+): number {
+  return percentOfCents(toCents(clean(salePrice)), rateUnits(rate, form)) / 100;
 }

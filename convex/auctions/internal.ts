@@ -144,7 +144,11 @@ export function computeResolvedDefaultFees(
       source: "auction",
       feeName: AUCTION_SELLER_FEE_NAME,
       rate: sellerCommission.rate,
-      calculatedAmount: sellerPercentFee(salePrice, sellerCommission.rate),
+      calculatedAmount: sellerPercentFee(
+        salePrice,
+        sellerCommission.rate,
+        "fraction"
+      ),
     });
   }
 
@@ -226,7 +230,7 @@ export async function calculateAndRecordFees(
     // buyer's keeps its rounding, so buyer totals are unchanged.
     const sellerAmount =
       fee.feeType === "percentage"
-        ? sellerPercentFee(salePrice, fee.value)
+        ? sellerPercentFee(salePrice, fee.value, "fraction")
         : calculatedAmount;
 
     if (

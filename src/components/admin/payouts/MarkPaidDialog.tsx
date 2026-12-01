@@ -17,6 +17,7 @@ import {
 } from "@/lib/payouts";
 import { getErrorMessage } from "@/lib/utils";
 
+import { PAYOUT_ALREADY_PAID_MESSAGE } from "../../../../convex/constants";
 import { lotLabel, type PayoutRow } from "./payoutRow";
 
 /** Why Mark paid closed. */
@@ -69,11 +70,24 @@ export function MarkPaidDialog({ row, gone, onClose }: MarkPaidDialogProps) {
   const [busy, setBusy] = useState(false);
   // State lags a render behind a fast double submit; the ref does not.
   const inFlight = useRef(false);
+  // Set once the dialog has asked to close as "gone", so the notice shows once.
+  const closedAsGone = useRef(false);
+
+  /** Paid elsewhere: one notice, then close so the panel moves focus on. */
+  const closeAsGone = () => {
+    if (closedAsGone.current) return;
+    closedAsGone.current = true;
+    toast.info(`Already marked paid: ${lotLabel(row)}`);
+    onClose("gone");
+  };
 
   // Paid elsewhere while open. Its own save also removes the row (the live
-  // list can update before the mutation resolves), so wait while saving.
+  // list can update before the mutation resolves), so wait while saving: a
+  // save that loses the race fails with "already marked paid" and closes the
+  // same way from there.
   useEffect(() => {
-    if (!gone || busy) return;
+    if (!gone || busy || closedAsGone.current) return;
+    closedAsGone.current = true;
     toast.info(`Already marked paid: ${lotLabel(row)}`);
     onClose("gone");
   }, [gone, busy, row, onClose]);
@@ -101,7 +115,11 @@ export function MarkPaidDialog({ row, gone, onClose }: MarkPaidDialogProps) {
       toast.success(`Payout to ${row.sellerName} marked paid`);
       onClose("saved");
     } catch (err) {
-      toast.error(getErrorMessage(err, "Couldn't mark the payout paid"));
+      const message = getErrorMessage(err, "Couldn't mark the payout paid");
+      // Another admin got there first: the same single notice as when the row
+      // leaves the list, never an error as well.
+      if (message === PAYOUT_ALREADY_PAID_MESSAGE) closeAsGone();
+      else toast.error(message);
     } finally {
       inFlight.current = false;
       setBusy(false);

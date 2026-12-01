@@ -7,6 +7,7 @@ import {
 } from "../../admin/platformSettings";
 import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
+import { assertRatePrecision } from "../../lib/ratePrecision";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
   issueNextLotNumber,
@@ -86,6 +87,15 @@ export const assignLotToAuctionHandler = async (
 
   if (auction.status === "closed") {
     throw new ConvexError("Cannot assign lots to a closed auction");
+  }
+  // The lot snapshots the sale's commission: a finer rate stored on an older
+  // sale is not copied (ADR 0023).
+  if (auction.defaultSellerCommissionPct !== undefined) {
+    assertRatePrecision(
+      "This sale's seller commission",
+      auction.defaultSellerCommissionPct,
+      "fraction"
+    );
   }
   if (auction.status !== mode) {
     throw new ConvexError(

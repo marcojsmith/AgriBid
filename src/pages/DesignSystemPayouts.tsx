@@ -15,6 +15,7 @@ import { fixtureClient, useFixtureAuth, type Answers } from "./fixtureClient";
 const DAY = 86_400_000;
 const LIST = getFunctionName(api.admin.sellerPayouts.listPayouts);
 const SUMMARY = getFunctionName(api.admin.sellerPayouts.getPayoutSummary);
+const ISSUES = getFunctionName(api.admin.sellerPayouts.listPayoutIssues);
 
 /** One frame of the adminlots-r1 payout boards. */
 interface Frame {
@@ -71,7 +72,8 @@ function mockupPayouts(now: number): PayoutRow[] {
 }
 
 /**
- * Answers for a pending and a paid list.
+ * Answers for a pending and a paid list, with no confirmed sale missing
+ * its payout record.
  *
  * @param pending - Rows still to pay
  * @param paid - Paid rows
@@ -86,6 +88,8 @@ function payouts(pending: PayoutRow[], paid: PayoutRow[]): Answers {
       paid: { count: paid.length, capped: false },
       payoutDays: 7,
     },
+    // Every confirmed sale has its payout record.
+    [ISSUES]: { issues: [], capped: false },
   };
 }
 

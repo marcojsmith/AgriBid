@@ -14,7 +14,10 @@ import type { Doc } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
 import { countUpTo, logAudit } from "../admin_utils";
 import { resolveImageUrls } from "../auctions/helpers";
-import { MAX_PAYOUT_REFERENCE_LENGTH } from "../constants";
+import {
+  MAX_PAYOUT_REFERENCE_LENGTH,
+  PAYOUT_ALREADY_PAID_MESSAGE,
+} from "../constants";
 import { requireAdmin } from "../lib/auth";
 import { formatRandToCent } from "../lib/money";
 import { notifyUser } from "../lib/notify";
@@ -323,7 +326,7 @@ export const markPayoutPaid = mutation({
       );
     }
     if (payout.status === "paid") {
-      throw new ConvexError("This payout is already marked paid.");
+      throw new ConvexError(PAYOUT_ALREADY_PAID_MESSAGE);
     }
     const reference = args.reference.trim();
     if (reference === "" || reference.length > MAX_PAYOUT_REFERENCE_LENGTH) {

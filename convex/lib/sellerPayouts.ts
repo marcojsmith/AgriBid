@@ -70,7 +70,8 @@ export async function sellerCommissionFor(
     const snapshot = (await ctx.db.get("lots", lot._id))
       ?.resolvedSellerCommissionPct;
     if (snapshot !== undefined) {
-      const commission = fixed + sellerPercentFee(salePrice, snapshot);
+      const commission =
+        fixed + sellerPercentFee(salePrice, snapshot, "fraction");
       return seller.length === 0
         ? { commission, commissionRate: snapshot }
         : { commission };
@@ -79,7 +80,7 @@ export async function sellerCommissionFor(
   if (seller.length === 0) {
     const pct = await getSellerCommissionPct(ctx);
     return {
-      commission: sellerPercentFee(salePrice, pct / 100),
+      commission: sellerPercentFee(salePrice, pct, "percent"),
       commissionRate: pct / 100,
     };
   }
