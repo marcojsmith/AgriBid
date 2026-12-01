@@ -7,7 +7,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { SoftPill, type PillTone } from "@/components/ds/SoftPill";
 
 /** Which badge a My bids row wears. */
 export type RowBadgeKind =
@@ -20,29 +20,25 @@ export type RowBadgeKind =
   | "not-sold";
 
 /**
- * The colour classes and icon of a badge kind.
+ * The tone and icon of a badge kind.
  *
  * @param kind - The badge kind
- * @returns Classes and icon
+ * @returns Tone and icon
  */
-function configOf(kind: RowBadgeKind): { classes: string; Icon: LucideIcon } {
+function configOf(kind: RowBadgeKind): { tone: PillTone; Icon: LucideIcon } {
   switch (kind) {
     case "outbid":
-      return { classes: "bg-warn-soft text-warn-fg", Icon: AlertTriangle };
+      return { tone: "warn", Icon: AlertTriangle };
     case "leading":
     case "won":
-      return { classes: "bg-ok-soft text-ok-fg", Icon: CheckCircle2 };
+      return { tone: "ok", Icon: CheckCircle2 };
     case "extended":
-      return { classes: "bg-urgent-soft text-urgent-fg", Icon: Clock };
+      return { tone: "urgent", Icon: Clock };
     case "consideration":
-      return {
-        classes:
-          "bg-transparent text-muted-foreground ring-1 ring-inset ring-border",
-        Icon: Clock,
-      };
+      return { tone: "outline", Icon: Clock };
     case "lost":
     case "not-sold":
-      return { classes: "bg-passed-soft text-passed-fg", Icon: Info };
+      return { tone: "passed", Icon: Info };
   }
 }
 
@@ -54,8 +50,8 @@ interface RowBadgeProps {
 /**
  * The soft pill at the top of a My bids row: the buyer's position on a lot
  * (Outbid, Leading, Extended), what is happening to it (Under consideration)
- * or how it ended (Won, Paid, Lost, Not sold). Icon and text, never colour
- * alone, and it never wraps.
+ * or how it ended (Won, Paid, Lost, Not sold). A `SoftPill` with the My bids
+ * kinds mapped to tones and icons.
  *
  * @param props - Component props
  * @param props.kind - Chooses the colour and icon
@@ -63,18 +59,10 @@ interface RowBadgeProps {
  * @returns The pill
  */
 export function RowBadge({ kind, children }: RowBadgeProps) {
-  const { classes, Icon } = configOf(kind);
+  const { tone, Icon } = configOf(kind);
   return (
-    <span
-      data-slot="row-badge"
-      data-kind={kind}
-      className={cn(
-        "inline-flex w-fit items-center gap-1 rounded-sm px-2 py-0.5 text-sm leading-snug font-semibold whitespace-nowrap [&>svg]:size-3.5",
-        classes
-      )}
-    >
-      <Icon aria-hidden="true" />
+    <SoftPill tone={tone} icon={Icon} data-slot="row-badge" data-kind={kind}>
       {children}
-    </span>
+    </SoftPill>
   );
 }

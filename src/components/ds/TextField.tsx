@@ -21,6 +21,8 @@ interface TextFieldProps {
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   autoComplete?: string;
   maxLength?: number;
+  /** Input type: text (default), or a native date and time picker. */
+  type?: "text" | "datetime-local";
   className?: string;
 }
 
@@ -44,6 +46,7 @@ interface TextFieldProps {
  * @param props.inputMode - The virtual keyboard to show
  * @param props.autoComplete - The autocomplete token
  * @param props.maxLength - Maximum characters
+ * @param props.type - Input type (text or datetime-local)
  * @param props.className - Extra classes merged onto the root element
  * @returns The field
  */
@@ -60,6 +63,7 @@ export function TextField({
   inputMode,
   autoComplete,
   maxLength,
+  type = "text",
   className,
 }: TextFieldProps) {
   const helpId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
@@ -92,6 +96,7 @@ export function TextField({
         ) : null}
         <input
           id={id}
+          type={type}
           value={value}
           onChange={(e) => {
             onChange(e.target.value);

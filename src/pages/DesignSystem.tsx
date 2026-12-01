@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Wrench, ShieldCheck, Camera } from "lucide-react";
+import { Wrench, ShieldCheck, Camera, CheckCircle2, Clock, FileText } from "lucide-react";
 
 import indexCss from "@/index.css?raw";
 import { Badge } from "@/components/ui/badge";
@@ -12,9 +12,12 @@ import { DesignSystemHelp } from "@/pages/DesignSystemHelp";
 import { HelpTopicList } from "@/components/ds/HelpTopicList";
 import { DesignSystemAccount } from "@/pages/DesignSystemAccount";
 import { DesignSystemMyBids } from "@/pages/DesignSystemMyBids";
+import { DesignSystemMyListings } from "@/pages/DesignSystemMyListings";
 import { DesignSystemSell } from "@/pages/DesignSystemSell";
 import { DesignSystemSeller } from "@/pages/DesignSystemSeller";
+import { AmountRows } from "@/components/ds/AmountRows";
 import { BottomSheet } from "@/components/ds/BottomSheet";
+import { CountTabs } from "@/components/ds/CountTabs";
 import { ConditionReport } from "@/components/ds/ConditionReport";
 import { CostBox } from "@/components/ds/CostBox";
 import { Countdown } from "@/components/ds/Countdown";
@@ -34,6 +37,7 @@ import { ShareButton } from "@/components/ds/ShareButton";
 import { PhotoTile } from "@/components/ds/PhotoTile";
 import { SectionHeader } from "@/components/ds/SectionHeader";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import { SoftPill } from "@/components/ds/SoftPill";
 import { SpecTable } from "@/components/ds/SpecTable";
 import { StatusBadge } from "@/components/ds/StatusBadge";
 import { StatusPill } from "@/components/ds/StatusPill";
@@ -155,6 +159,9 @@ export default function DesignSystem() {
     document.documentElement.classList.contains("dark")
   );
   const [view, setView] = useState("live");
+  const [tab, setTab] = useState<"all" | "todo" | "progress" | "closed">(
+    "todo"
+  );
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feesOpen, setFeesOpen] = useState(false);
   const [watching, setWatching] = useState(false);
@@ -315,6 +322,20 @@ export default function DesignSystem() {
           <StatusPill outcome="under-consideration" />
           <LotChip number={3} />
         </div>
+        <div className="flex flex-wrap gap-2">
+          <SoftPill tone="ok" icon={CheckCircle2}>
+            Buyer paid
+          </SoftPill>
+          <SoftPill tone="warn" icon={Clock}>
+            Waiting for approval
+          </SoftPill>
+          <SoftPill tone="outline" icon={FileText}>
+            Draft
+          </SoftPill>
+          <SoftPill tone="passed" icon={Clock}>
+            Unsold
+          </SoftPill>
+        </div>
         <div className="flex flex-wrap gap-8">
           <Money amount={200000} label="Opening bid" />
           <Money amount={245000} label="Current bid" exclVat />
@@ -474,6 +495,29 @@ export default function DesignSystem() {
           </Banner>
           <Banner kind="sold">Sold for R 428 000</Banner>
         </div>
+        <CountTabs
+          tabs={[
+            { value: "all", label: "All", count: 11 },
+            { value: "todo", label: "To do", count: 3 },
+            { value: "progress", label: "In progress", count: 5 },
+            { value: "closed", label: "Closed", count: 3 },
+          ]}
+          value={tab}
+          onChange={setTab}
+          label="Count tabs demo"
+          idPrefix="ds-count-tabs"
+          filled
+          inlineFromLg
+        />
+        <AmountRows
+          className="max-w-form"
+          rows={[
+            { label: "Sale price", amount: 52_000 },
+            { label: "Commission (8%)", amount: 4160, deduct: true },
+            { label: "VAT on commission (15%)", amount: 624, deduct: true },
+          ]}
+          total={{ label: "You receive", amount: 47_216 }}
+        />
       </section>
 
       <section aria-labelledby="ds-actions" className="space-y-4">
@@ -765,6 +809,19 @@ export default function DesignSystem() {
         </div>
         <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
           <DesignSystemSell />
+        </div>
+      </section>
+
+      <section aria-labelledby="ds-my-listings" className="space-y-4">
+        <SectionHeader id="ds-my-listings" title="My listings" />
+        <p className="text-sm text-muted-foreground">
+          The real My listings, Review top bid and Sale details pages,
+          rendered with fixture data (no backend): one frame per state of{" "}
+          <code>mylistings-r1-sol</code>. Switch the theme above for the dark
+          frames.
+        </p>
+        <div className="relative left-1/2 w-[min(100vw-2rem,1240px)] -translate-x-1/2">
+          <DesignSystemMyListings />
         </div>
       </section>
 

@@ -15,7 +15,13 @@ import {
   SELL_SETTINGS,
   makeSellDraft,
 } from "@/components/listing-wizard/fixtures";
+import {
+  countsFor,
+  listingLotId,
+  makeListingRow,
+} from "@/components/my-listings/fixtures";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
+import type { ListingRow } from "@/lib/myListings";
 import type { SellDraft } from "@/lib/sellForm";
 import Sell from "@/pages/Sell";
 import MyListings from "@/pages/dashboard/MyListings";
@@ -71,39 +77,39 @@ const EDIT = "/sell?edit=lot_t6070&step=";
  *
  * @returns The T6070, waiting for approval, and a Case draft
  */
-function listingRows() {
-  const row = {
-    categoryId: "cat_tractors",
-    make: "",
-    model: "",
-    year: 2016,
-    operatingHours: 4850,
-    location: "Malmesbury",
-    description: "",
-    currentPrice: 0,
-    images: { front: t6070, additional: [] },
-    updatedAt: Date.UTC(2026, 10, 24, 14, 20),
-    photoCount: 8,
-  };
+function listingRows(): ListingRow[] {
   return [
-    {
-      ...row,
-      _id: "lot_t6070",
+    makeListingRow({
+      lotId: listingLotId("t6070"),
       title: "New Holland T6070",
       status: "pending_review",
+      photo: t6070,
       startingPrice: 400_000,
       reservePrice: 450_000,
-    },
-    {
-      ...row,
-      _id: "lot_case",
+      photoCount: 8,
+    }),
+    makeListingRow({
+      lotId: listingLotId("case"),
       title: "Case JX45T",
       status: "draft",
-      startingPrice: 0,
-      reservePrice: 0,
+      photo: t6070,
       photoCount: 2,
-    },
+      savedAt: Date.UTC(2026, 10, 24, 14, 20),
+    }),
   ];
+}
+
+/**
+ * My listings answers for a set of rows.
+ *
+ * @param rows - The rows
+ * @returns The list and count answers
+ */
+function listingAnswers(rows: ListingRow[]): Answers {
+  return {
+    [nameOf(api.myListings.listMyLots)]: { rows, hasMore: false, minPhotos: 8 },
+    [nameOf(api.myListings.getMyListingCounts)]: countsFor(rows),
+  };
 }
 
 /** The frames of `sell-r1.html` (plus the not-approved state). */
@@ -226,24 +232,17 @@ const FRAMES: Frame[] = [
     url: "/dashboard/listings",
     answers: {
       ...BASE,
-      [nameOf(api.auctions.getMyListings)]: listingRows().map((row, i) => ({
-        ...row,
-        status: "rejected",
-        rejectionReason:
-          i === 0
-            ? "The hour meter photo is blurry. Add a clear one."
-            : "This machine was sold elsewhere.",
-        canResubmit: i === 0,
-      })),
-      [nameOf(api.auctions.getMyListingsStats)]: {
-        active: 0,
-        pending_review: 0,
-        draft: 0,
-        under_consideration: 0,
-        sold: 0,
-        unsold: 0,
-        rejected: 2,
-      },
+      ...listingAnswers(
+        listingRows().map((row, i) => ({
+          ...row,
+          status: "rejected" as const,
+          rejectionReason:
+            i === 0
+              ? "The hour meter photo is blurry. Add a clear one."
+              : "This machine was sold elsewhere.",
+          canResubmit: i === 0,
+        }))
+      ),
     },
   },
   {
@@ -254,16 +253,7 @@ const FRAMES: Frame[] = [
     state: { sentForApproval: true },
     answers: {
       ...BASE,
-      [nameOf(api.auctions.getMyListings)]: listingRows(),
-      [nameOf(api.auctions.getMyListingsStats)]: {
-        active: 0,
-        pending_review: 1,
-        draft: 1,
-        under_consideration: 0,
-        sold: 0,
-        unsold: 0,
-        rejected: 0,
-      },
+      ...listingAnswers(listingRows()),
     },
   },
 ];

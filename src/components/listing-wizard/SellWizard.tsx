@@ -308,7 +308,7 @@ export function SellWizard({ initial, settings, onCreated }: SellWizardProps) {
       if (id === null) throw new Error("The draft wasn't saved.");
       await submit({ lotId: id as Id<"lots"> });
       void navigate("/dashboard/listings", {
-        state: { sentForApproval: true },
+        state: { sentForApproval: true, lotId: id },
       });
     } catch (error) {
       const help = explainSubmitError(error);

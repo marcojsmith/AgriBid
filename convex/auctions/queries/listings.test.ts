@@ -7,7 +7,7 @@ import {
 } from "./listings";
 import { getAuthenticatedUserId } from "./shared";
 import type * as sharedModule from "./shared";
-import { countQuery } from "../../admin_utils";
+import { countQuery, countUpTo } from "../../admin_utils";
 import { toOwnerLotSummaries } from "../helpers";
 import type * as helpersModule from "../helpers";
 import type { QueryCtx } from "../../_generated/server";
@@ -37,6 +37,7 @@ vi.mock("../helpers", async (importOriginal) => {
 
 vi.mock("../../admin_utils", () => ({
   countQuery: vi.fn(),
+  countUpTo: vi.fn(),
 }));
 
 /** Chainable stand-in for the index range Convex hands to `withIndex`. */
@@ -264,29 +265,24 @@ describe("listings queries", () => {
   describe("getMyListingsStatsHandler", () => {
     it("buckets listings by status, combining approved+assigned as active", async () => {
       vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      const chain = makeQueryChain([
-        { status: "draft" },
-        { status: "pending_review" },
-        { status: "approved" },
-        { status: "assigned" },
-        { status: "under_consideration" },
-        { status: "sold" },
-        { status: "unsold" },
-        { status: "rejected" },
-        { status: "something_else" },
-      ]);
+      // One count per status, in the handler's order: draft, pending_review,
+      // approved, assigned, under_consideration, sold, unsold, rejected.
+      for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        vi.mocked(countUpTo).mockResolvedValueOnce({ count, capped: false });
+      }
+      const chain = makeQueryChain();
 
       const result = await getMyListingsStatsHandler(makeCtx(chain));
 
       expect(result).toEqual({
-        all: 9,
+        all: 36,
         draft: 1,
-        pending_review: 1,
-        active: 2,
-        under_consideration: 1,
-        sold: 1,
-        unsold: 1,
-        rejected: 1,
+        pending_review: 2,
+        active: 7,
+        under_consideration: 5,
+        sold: 6,
+        unsold: 7,
+        rejected: 8,
       });
     });
 
@@ -309,18 +305,22 @@ describe("listings queries", () => {
       expect(chain.collect).not.toHaveBeenCalled();
     });
 
-    it("collects every lot belonging to the seller", async () => {
+    it("counts each status through the seller-status index, bounded", async () => {
       vi.mocked(getAuthenticatedUserId).mockResolvedValue("seller1");
-      const chain = makeQueryChain([{ status: "draft" }]);
+      vi.mocked(countUpTo).mockResolvedValue({ count: 0, capped: false });
+      const chain = makeQueryChain();
 
       await getMyListingsStatsHandler(makeCtx(chain));
 
+      expect(chain.withIndex).toHaveBeenCalledTimes(8);
       expect(chain.withIndex).toHaveBeenCalledWith(
-        "by_seller",
+        "by_seller_status",
         expect.any(Function)
       );
       expect(chain.indexBuilder.eq).toHaveBeenCalledWith("sellerId", "seller1");
-      expect(chain.collect).toHaveBeenCalled();
+      expect(chain.indexBuilder.eq).toHaveBeenCalledWith("status", "assigned");
+      expect(vi.mocked(countUpTo).mock.calls[0]?.[1]).toBe(1000);
+      expect(chain.collect).not.toHaveBeenCalled();
     });
   });
 });

@@ -239,6 +239,13 @@ export default defineSchema({
       "status",
       "updatedAt",
     ])
+    // My listings search by lot number (numbers repeat across sales).
+    .index("by_sellerId_and_lotNumber", ["sellerId", "lotNumber"])
+    // My listings search by title, scoped to the seller.
+    .searchIndex("search_title_by_seller", {
+      searchField: "title",
+      filterFields: ["sellerId"],
+    })
     .searchIndex("search_title", {
       searchField: "title",
       filterFields: ["status"],
@@ -548,6 +555,10 @@ export default defineSchema({
     confirmedBy: v.optional(v.string()),
     // When the "payment due tomorrow" reminder went out (once only).
     reminderSentAt: v.optional(v.number()),
+    // When the buyer collects, as recorded by the seller after payment is
+    // confirmed (My listings "Collection arranged"), and when it was recorded.
+    collectionAt: v.optional(v.number()),
+    collectionRecordedAt: v.optional(v.number()),
   })
     .index("by_lotId", ["lotId"])
     .index("by_reference", ["reference"])
@@ -559,6 +570,40 @@ export default defineSchema({
       "reminderSentAt",
       "payBy",
     ]),
+
+  // What AgriBid owes a seller for a sold lot (ADR 0019). One row per lot,
+  // created when the buyer's payment is confirmed, with the amounts and due
+  // date snapshotted then, so later setting changes never move them. An admin
+  // marks it paid with the transfer date and reference.
+  sellerPayouts: defineTable({
+    lotId: v.id("lots"),
+    paymentId: v.id("lotPayments"),
+    sellerId: v.string(),
+    /** Hammer price in rand. */
+    salePrice: v.number(),
+    /** Seller commission and other seller fees in rand, before VAT. */
+    commission: v.number(),
+    /** The commission as a fraction (0.08), when it is one percentage. */
+    commissionRate: v.optional(v.number()),
+    /** VAT rate (15 = 15%) charged on the commission only (ADR 0017). */
+    vatRatePct: v.number(),
+    vat: v.number(),
+    /** salePrice - commission - vat. */
+    payout: v.number(),
+    status: v.union(v.literal("pending"), v.literal("paid")),
+    /** When the buyer's payment was confirmed. */
+    confirmedAt: v.number(),
+    /** confirmedAt + the payout days setting at that moment. */
+    dueAt: v.number(),
+    paidAt: v.optional(v.number()),
+    paidReference: v.optional(v.string()),
+    paidBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_lotId", ["lotId"])
+    .index("by_status_and_dueAt", ["status", "dueAt"])
+    .index("by_sellerId_and_status", ["sellerId", "status"]),
 
   // New Admin Features
   auditLogs: defineTable({

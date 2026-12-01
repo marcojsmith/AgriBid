@@ -16,6 +16,7 @@ import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
 import { formatNotificationRand, notifyUser } from "./notify";
 import { pushLotsWon } from "./pushToUser";
+import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
 
@@ -294,6 +295,7 @@ export async function applyDepositCredit(
       confirmedAt: at,
       confirmedBy: DEPOSIT_CONFIRMER,
     });
+    await createSellerPayout(ctx, target, at);
     await notifyPaymentConfirmed(ctx, target);
     return {
       ...credited,

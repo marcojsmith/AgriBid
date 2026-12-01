@@ -10,7 +10,7 @@ import {
   type PaginationOptions,
 } from "./shared";
 import { toOwnerLotSummaries } from "../helpers";
-import { countQuery } from "../../admin_utils";
+import { countQuery, countUpTo } from "../../admin_utils";
 
 /**
  * Returns paginated listings for the authenticated user.
@@ -128,8 +128,25 @@ export const getMyListingsCount = query({
   handler: getMyListingsCountHandler,
 });
 
+/** Each status count stops here (Account shows the numbers as they are). */
+export const STATS_COUNT_CAP = 1000;
+
+/** The statuses the stats report, in their stored form. */
+const STATS_STATUSES = [
+  "draft",
+  "pending_review",
+  "approved",
+  "assigned",
+  "under_consideration",
+  "sold",
+  "unsold",
+  "rejected",
+] as const;
+
 /**
  * Returns breakdown of user's listings by status (draft, pending_review, active, sold, etc).
+ * One bounded indexed count per status (at most {@link STATS_COUNT_CAP} each),
+ * so a seller with many lots never makes it read their whole inventory.
  *
  * @param ctx - Convex Query context
  * @returns Listing statistics by status
@@ -148,51 +165,41 @@ export const getMyListingsStatsHandler = async (ctx: QueryCtx) => {
       rejected: 0,
     };
 
-  const listings = await ctx.db
-    .query("lots")
-    .withIndex("by_seller", (q) => q.eq("sellerId", userId))
-    .collect();
+  const counts = await Promise.all(
+    STATS_STATUSES.map(async (status) => {
+      const { count } = await countUpTo(
+        ctx.db
+          .query("lots")
+          .withIndex("by_seller_status", (q) =>
+            q.eq("sellerId", userId).eq("status", status)
+          ),
+        STATS_COUNT_CAP
+      );
+      return count;
+    })
+  );
+  const [
+    draft,
+    pendingReview,
+    approved,
+    assigned,
+    underConsideration,
+    sold,
+    unsold,
+    rejected,
+  ] = counts;
 
-  const stats = {
-    all: listings.length,
-    draft: 0,
-    pending_review: 0,
-    active: 0,
-    under_consideration: 0,
-    sold: 0,
-    unsold: 0,
-    rejected: 0,
+  return {
+    all: counts.reduce((sum, n) => sum + n, 0),
+    draft,
+    pending_review: pendingReview,
+    // Both pre-sale states surface as "active" in the seller dashboard.
+    active: approved + assigned,
+    under_consideration: underConsideration,
+    sold,
+    unsold,
+    rejected,
   };
-
-  for (const listing of listings) {
-    switch (listing.status) {
-      case "draft":
-        stats.draft++;
-        break;
-      case "pending_review":
-        stats.pending_review++;
-        break;
-      case "approved":
-      case "assigned":
-        // Both pre-sale states surface as "active" in the seller dashboard.
-        stats.active++;
-        break;
-      case "under_consideration":
-        stats.under_consideration++;
-        break;
-      case "sold":
-        stats.sold++;
-        break;
-      case "unsold":
-        stats.unsold++;
-        break;
-      case "rejected":
-        stats.rejected++;
-        break;
-    }
-  }
-
-  return stats;
 };
 
 /**
