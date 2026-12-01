@@ -205,6 +205,26 @@ describe("seller sale details and payouts", () => {
     });
   });
 
+  it("treats a payment confirmed before payouts existed as untracked, not waiting", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t);
+    await t.run(async (ctx) => {
+      if (paymentId) {
+        await ctx.db.patch("lotPayments", paymentId, {
+          status: "confirmed",
+          confirmedAt: Date.now() - DAY,
+        });
+      }
+    });
+    const details = await as(t, SELLER).query(
+      api.sellerSales.getMySaleDetails,
+      { lotId }
+    );
+    expect(details?.payoutStatus).toEqual({ kind: "untracked" });
+    expect(details?.buyerPayment.status).toBe("confirmed");
+    expect(details?.collection.canRecord).toBe(true);
+  });
+
   it("creates the payout with its due date when an admin confirms the payment", async () => {
     const t = makeContext();
     const { lotId, paymentId } = await seedSale(t);

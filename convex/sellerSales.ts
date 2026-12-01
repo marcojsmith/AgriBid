@@ -108,7 +108,9 @@ export const getMySaleDetails = query({
       };
     } else if (payoutRow) {
       payoutStatus = { kind: "pending" as const, dueAt: payoutRow.dueAt };
-    } else if (payment) {
+    } else if (payment && payment.status !== "confirmed") {
+      // A confirmed payment with no payout row was confirmed before payouts
+      // were recorded: untracked, never "waiting for payment".
       payoutStatus = {
         kind: "waiting_payment" as const,
         payoutDays: await getSellerPayoutDays(ctx),
