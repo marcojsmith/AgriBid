@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { formatRand } from "@/lib/currency";
+import { formatRand, formatRandCents } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 
 /** One line of an itemised amount. */
@@ -16,6 +16,8 @@ interface AmountRowsProps {
   rows: readonly AmountRow[];
   /** The result line under a rule ("You receive"). */
   total?: { label: ReactNode; amount: number };
+  /** Show cents when an amount has some (seller payouts). Default whole rand. */
+  cents?: boolean;
   className?: string;
 }
 
@@ -26,12 +28,16 @@ const MINUS = "−";
  * The text of an amount, with a minus sign for a deduction.
  *
  * @param row - The row
+ * @param format - Whole rand, or rand with cents when there are some
  * @returns The text
  */
-function amountText(row: AmountRow): string {
+function amountText(
+  row: AmountRow,
+  format: (amount: number) => string
+): string {
   return row.deduct
-    ? `${MINUS}${formatRand(Math.abs(row.amount))}`
-    : formatRand(row.amount);
+    ? `${MINUS}${format(Math.abs(row.amount))}`
+    : format(row.amount);
 }
 
 /**
@@ -43,10 +49,17 @@ function amountText(row: AmountRow): string {
  * @param props - Component props
  * @param props.rows - The lines
  * @param props.total - The result line
+ * @param props.cents - Show cents when an amount has some
  * @param props.className - Extra classes merged onto the list
  * @returns The list
  */
-export function AmountRows({ rows, total, className }: AmountRowsProps) {
+export function AmountRows({
+  rows,
+  total,
+  cents = false,
+  className,
+}: AmountRowsProps) {
+  const format = cents ? formatRandCents : formatRand;
   return (
     <dl data-slot="amount-rows" className={cn("text-body", className)}>
       {rows.map((row, index) => (
@@ -55,13 +68,15 @@ export function AmountRows({ rows, total, className }: AmountRowsProps) {
           className="flex items-baseline justify-between gap-4 py-2"
         >
           <dt>{row.label}</dt>
-          <dd className="num font-bold whitespace-nowrap">{amountText(row)}</dd>
+          <dd className="num font-bold whitespace-nowrap">
+            {amountText(row, format)}
+          </dd>
         </div>
       ))}
       {total ? (
         <div className="flex items-baseline justify-between gap-4 border-t border-border pt-3 pb-1 text-lg font-bold">
           <dt className="font-bold">{total.label}</dt>
-          <dd className="num whitespace-nowrap">{formatRand(total.amount)}</dd>
+          <dd className="num whitespace-nowrap">{format(total.amount)}</dd>
         </div>
       ) : null}
     </dl>

@@ -7,11 +7,10 @@ import { SheetDialogContent } from "@/components/ds/SheetDialogContent";
 import { TextField } from "@/components/ds/TextField";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { formatRand } from "@/lib/currency";
+import { formatRandCents } from "@/lib/currency";
 import {
   MAX_PAYOUT_REFERENCE_LENGTH,
-  paidAtFromDateInput,
-  sastDateInput,
+  sastDateKey,
   validateMarkPaid,
   type MarkPaidErrors,
 } from "@/lib/payouts";
@@ -22,27 +21,32 @@ import { lotLabel, type PayoutRow } from "./payoutRow";
 interface MarkPaidDialogProps {
   /** The payout being marked paid. */
   row: PayoutRow;
-  /** Called once the dialog should close (after saving, or cancelled). */
-  onClose: () => void;
+  /**
+   * Called once the dialog should close: `saved` after a successful save,
+   * otherwise it was cancelled (Escape, the close button, the scrim). The
+   * caller places focus; the dialog does not move it on close.
+   */
+  onClose: (saved: boolean) => void;
 }
 
 /**
  * Mark paid (adminlots-r1 `375-mark-paid`): a bottom sheet on a phone, a
  * dialog from `sm`. Shows the lot and what the seller receives, then the
  * transfer date (today in SAST by default; no future dates, none before the
- * buyer's payment) and the required reference (with its length limit). Saves
+ * day of the buyer's payment) and the required reference (with its length
+ * limit). Sends the SAST date; the server stores the time (ADR 0023). Saves
  * through `markPayoutPaid`, with a toast either way. Escape and the close
  * button cancel unless it is saving; focus stays inside while open.
  *
  * @param props - Component props
  * @param props.row - The payout
- * @param props.onClose - Called to close it
+ * @param props.onClose - Called to close it, saying whether it saved
  * @returns The dialog
  */
 export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
   const markPaid = useMutation(api.admin.sellerPayouts.markPayoutPaid);
   const [now] = useState(() => Date.now());
-  const [date, setDate] = useState(() => sastDateInput(now));
+  const [date, setDate] = useState(() => sastDateKey(now));
   const [reference, setReference] = useState("");
   const [errors, setErrors] = useState<MarkPaidErrors>({});
   const [busy, setBusy] = useState(false);
@@ -59,15 +63,18 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
       now: Date.now(),
     });
     setErrors(found);
-    const paidAt = paidAtFromDateInput(date, row.confirmedAt, Date.now());
-    if (found.date || found.reference || paidAt === null) return;
+    if (found.date || found.reference) return;
 
     inFlight.current = true;
     setBusy(true);
     try {
-      await markPaid({ lotId: row.lotId, paidAt, reference: reference.trim() });
+      await markPaid({
+        lotId: row.lotId,
+        paidOn: date,
+        reference: reference.trim(),
+      });
       toast.success(`Payout to ${row.sellerName} marked paid`);
-      onClose();
+      onClose(true);
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't mark the payout paid"));
     } finally {
@@ -80,10 +87,15 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy) onClose(false);
       }}
     >
-      <SheetDialogContent>
+      <SheetDialogContent
+        onCloseAutoFocus={(event) => {
+          // The panel returns focus to the opener, or the next row after a save.
+          event.preventDefault();
+        }}
+      >
         <DialogTitle className="pr-8 font-sans text-xl">Mark paid</DialogTitle>
         <DialogDescription className="text-body text-foreground">
           {lotLabel(row)}
@@ -91,7 +103,7 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
         <div className="flex items-baseline justify-between gap-4 border-b border-border pb-3">
           <span className="text-body">Seller receives</span>
           <span className="num text-section font-bold whitespace-nowrap">
-            {formatRand(row.payout)}
+            {formatRandCents(row.payout)}
           </span>
         </div>
         <form
@@ -106,8 +118,8 @@ export function MarkPaidDialog({ row, onClose }: MarkPaidDialogProps) {
             label="Date paid"
             value={date}
             onChange={setDate}
-            min={sastDateInput(row.confirmedAt)}
-            max={sastDateInput(now)}
+            min={sastDateKey(row.confirmedAt)}
+            max={sastDateKey(now)}
             error={errors.date}
           />
           <TextField

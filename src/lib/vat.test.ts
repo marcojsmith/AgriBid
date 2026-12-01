@@ -23,6 +23,12 @@ describe("calculateBuyerTotal: VAT only on the premium", () => {
 });
 
 describe("calculateBuyerTotal", () => {
+  it("still rounds every buyer amount to whole rand (seller cents do not apply)", () => {
+    expect(
+      calculateBuyerTotal({ bid: 3_123.4, premium: 374.76, vatRatePct: 15 })
+    ).toEqual({ bid: 3_123, premium: 375, vat: 56, total: 3_554 });
+  });
+
   it("applies VAT to the premium", () => {
     expect(
       calculateBuyerTotal({ bid: 100_000, premium: 10_000, vatRatePct: 15 })
@@ -84,21 +90,37 @@ describe("calculateSellerPayout", () => {
     });
   });
 
-  it("rounds each part to whole rand so the lines add up", () => {
+  it("rounds each part to cents so the lines add up", () => {
     const result = calculateSellerPayout({
       salePrice: 1_000.4,
       commission: 80.6,
       vatRatePct: 15,
     });
     expect(result).toEqual({
-      salePrice: 1_000,
-      commission: 81,
-      vat: 12,
-      payout: 907,
+      salePrice: 1_000.4,
+      commission: 80.6,
+      vat: 12.09,
+      payout: 907.71,
     });
-    expect(result.salePrice - result.commission - result.vat).toBe(
-      result.payout
+    expect(result.salePrice - result.commission - result.vat).toBeCloseTo(
+      result.payout,
+      9
     );
+  });
+
+  it("keeps the cents of an 8% commission (R 3 123 sale)", () => {
+    expect(
+      calculateSellerPayout({
+        salePrice: 3_123,
+        commission: 249.84,
+        vatRatePct: 15,
+      })
+    ).toEqual({
+      salePrice: 3_123,
+      commission: 249.84,
+      vat: 37.48,
+      payout: 2_835.68,
+    });
   });
 
   it("treats negative and non-finite inputs as zero and clamps the rate", () => {

@@ -1,3 +1,5 @@
+import { formatRandToCent } from "../../convex/lib/money";
+
 /**
  * Groups digit characters with an ASCII space every three digits from the right.
  *
@@ -69,6 +71,19 @@ export function formatRand(amount: number): string {
   const rounded = Math.round(Math.abs(amount));
   const sign = amount < 0 && rounded !== 0 ? "-" : "";
   return `${sign}R${NBSP}${groupThousands(String(rounded)).replace(/ /g, NBSP)}`;
+}
+
+/**
+ * Formats a seller payout amount: whole rand like {@link formatRand}, with
+ * cents only when there are some (`R 2 835,68`). U+00A0 spaces, so it never
+ * wraps. The one helper for every payout display (ADR 0023); buyer amounts
+ * stay whole rand.
+ *
+ * @param amount - The amount in rand
+ * @returns The display string
+ */
+export function formatRandCents(amount: number): string {
+  return formatRandToCent(amount, NBSP);
 }
 
 /** What {@link parseRands} read: a whole-rand amount, nothing, or why not. */

@@ -436,6 +436,19 @@ describe("SellWizard, condition and price", () => {
     expect(
       screen.getByText(/48 hours to accept the top bid/)
     ).toBeInTheDocument();
+    // The seller's amounts keep their cents.
+    fireEvent.change(screen.getByLabelText("Reserve price"), {
+      target: { value: "450001" },
+    });
+    expect(
+      screen.getByText((text) =>
+        text
+          .replace(/\s/g, " ")
+          .startsWith(
+            "If it sells at R 450 001: commission R 36 000,08 + VAT R 5 400,01. You receive R 408 600,91."
+          )
+      )
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reserve price"), {
       target: { value: "350000" },
     });

@@ -11,7 +11,8 @@ interface PayoutAmountRowsProps {
 
 /**
  * A seller payout as amount rows: Sale price, − Commission (8%), − VAT on
- * commission (15%), then the net under a rule. The seller's Sale details and
+ * commission (15%), then the net under a rule, with cents when there are
+ * some. The seller's Sale details and
  * the admin's Payouts both render it from the same snapshot, so "You receive"
  * and "Seller receives" are always the same figure.
  *
@@ -28,6 +29,7 @@ export function PayoutAmountRows({
 }: PayoutAmountRowsProps) {
   return (
     <AmountRows
+      cents
       className={className}
       rows={payoutAmountRows(payout)}
       total={{ label: totalLabel, amount: payout.payout }}

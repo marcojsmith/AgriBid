@@ -14,6 +14,8 @@
  * - Seller: payout = sale price − commission − VAT on the commission.
  */
 
+import { toCents } from "./money";
+
 /** The amounts a buyer pays on a lot, each rounded to whole rand. */
 export interface BuyerTotal {
   /** The hammer price / bid. */
@@ -94,7 +96,7 @@ export function calculateBuyerTotal(input: BuyerTotalInput): BuyerTotal {
   return { bid, premium, vat, total: bid + premium + vat };
 }
 
-/** What a seller is paid on a sold lot, each part rounded to whole rand. */
+/** What a seller is paid on a sold lot, each part rounded to the cent. */
 export interface SellerPayout {
   /** The hammer price. */
   salePrice: number;
@@ -119,15 +121,28 @@ export interface SellerPayoutInput {
 /**
  * Works out a seller's payout: sale price less the commission and VAT on the
  * commission. No VAT line applies to the sale price itself (it includes the
- * seller's own VAT, which is the seller's business). Same rounding rules as
- * {@link calculateBuyerTotal}.
+ * seller's own VAT, which is the seller's business).
+ *
+ * Calculated in cents (adminlots-r1 notes, ADR 0023): the sale price and the
+ * commission are rounded to the cent, VAT is then rounded to the cent on the
+ * commission, and the payout is the difference, so the lines always add up
+ * (R 3 123 − R 249,84 − R 37,48 = R 2 835,68). The buyer's side stays whole
+ * rand ({@link calculateBuyerTotal}). Non-finite or negative inputs are
+ * treated as 0, and the VAT rate is clamped to 0-100.
  *
  * @param input - Sale price, commission and VAT rate
- * @returns The rounded breakdown
+ * @returns The breakdown, each part in rand to the cent
  */
 export function calculateSellerPayout(input: SellerPayoutInput): SellerPayout {
-  const salePrice = Math.round(clean(input.salePrice));
-  const commission = Math.round(clean(input.commission));
-  const vat = vatOn(commission, input.vatRatePct);
-  return { salePrice, commission, vat, payout: salePrice - commission - vat };
+  const saleCents = toCents(clean(input.salePrice));
+  const commissionCents = toCents(clean(input.commission));
+  const vatCents = Math.round(
+    (commissionCents * Math.min(100, clean(input.vatRatePct))) / 100
+  );
+  return {
+    salePrice: saleCents / 100,
+    commission: commissionCents / 100,
+    vat: vatCents / 100,
+    payout: (saleCents - commissionCents - vatCents) / 100,
+  };
 }

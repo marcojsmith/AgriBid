@@ -47,6 +47,8 @@ interface PayoutItemProps {
   now: number;
   /** Starts Mark paid for this payout (pending rows only). */
   onMarkPaid: (row: PayoutRow) => void;
+  /** Receives the Mark paid button (null when it unmounts), to place focus. */
+  markPaidRef?: (button: HTMLButtonElement | null) => void;
 }
 
 /**
@@ -59,9 +61,15 @@ interface PayoutItemProps {
  * @param props.row - The payout
  * @param props.now - The clock (ms)
  * @param props.onMarkPaid - Called by the Mark paid button
+ * @param props.markPaidRef - Receives the Mark paid button
  * @returns The list item
  */
-export function PayoutItem({ row, now, onMarkPaid }: PayoutItemProps) {
+export function PayoutItem({
+  row,
+  now,
+  onMarkPaid,
+  markPaidRef,
+}: PayoutItemProps) {
   const label = lotLabel(row);
   const sub = [row.auctionTitle, row.sellerName].filter(Boolean).join(" · ");
   return (
@@ -117,6 +125,7 @@ export function PayoutItem({ row, now, onMarkPaid }: PayoutItemProps) {
       <PayoutAmountRows payout={row} totalLabel="Seller receives" />
       {row.status === "pending" ? (
         <Button
+          ref={markPaidRef}
           className="min-h-11 w-full sm:w-auto sm:justify-self-end lg:self-end"
           aria-label={`Mark paid: ${label}`}
           onClick={() => {

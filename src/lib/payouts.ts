@@ -8,13 +8,15 @@
 import type { AmountRow } from "@/components/ds/AmountRows";
 
 import { MAX_PAYOUT_REFERENCE_LENGTH } from "../../convex/constants";
+import {
+  checkPaidOn,
+  sastDateKey,
+  sastDayIndex,
+} from "../../convex/lib/sastDay";
 
-export { MAX_PAYOUT_REFERENCE_LENGTH };
+export { MAX_PAYOUT_REFERENCE_LENGTH, sastDateKey };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
-
-/** The snapshot amounts of one payout, in whole rand. */
+/** The snapshot amounts of one payout, in rand to the cent. */
 export interface PayoutAmounts {
   salePrice: number;
   commission: number;
@@ -62,16 +64,6 @@ export function payoutAmountRows(payout: PayoutAmounts): AmountRow[] {
   ];
 }
 
-/**
- * The South African calendar day of an instant, as a day number.
- *
- * @param ms - Epoch ms
- * @returns Whole days since the epoch in SAST
- */
-function sastDay(ms: number): number {
-  return Math.floor((ms + SAST_OFFSET_MS) / DAY_MS);
-}
-
 /** Where a pending payout stands against its due date. */
 export type DueState =
   { kind: "overdue" } | { kind: "today" } | { kind: "upcoming"; days: number };
@@ -79,14 +71,15 @@ export type DueState =
 /**
  * Compares the due date with today by South African calendar day: overdue
  * from the day after it falls due, due today on the day, otherwise the number
- * of days to go.
+ * of days to go. The one overdue rule for the admin's Payouts and the
+ * seller's Sale details (ADR 0023); the stored `dueAt` is unchanged.
  *
  * @param dueAt - When the payout is due (ms)
  * @param now - The clock (ms)
  * @returns The state
  */
 export function dueState(dueAt: number, now: number): DueState {
-  const days = sastDay(dueAt) - sastDay(now);
+  const days = sastDayIndex(dueAt) - sastDayIndex(now);
   if (days < 0) return { kind: "overdue" };
   if (days === 0) return { kind: "today" };
   return { kind: "upcoming", days };
@@ -111,41 +104,6 @@ export function dueStateLabel(state: DueState): string {
   }
 }
 
-/**
- * A South African calendar date for a date input: "2026-12-02".
- *
- * @param ms - Epoch ms
- * @returns "YYYY-MM-DD"
- */
-export function sastDateInput(ms: number): string {
-  return new Date(ms + SAST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-/**
- * The instant recorded for a transfer made on a South African calendar day:
- * midday on that day, kept between the buyer's confirmation and now, so a
- * transfer on the day of confirmation or today is always accepted.
- *
- * @param value - "YYYY-MM-DD" from the date input
- * @param confirmedAt - When the buyer's payment was confirmed (ms)
- * @param now - The clock (ms)
- * @returns Epoch ms, or null when the value is not a real date
- */
-export function paidAtFromDateInput(
-  value: string,
-  confirmedAt: number,
-  now: number
-): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return null;
-  const [y, mo, d] = m.slice(1).map(Number) as [number, number, number];
-  const utc = Date.UTC(y, mo - 1, d, 12);
-  const back = new Date(utc);
-  if (back.getUTCDate() !== d || back.getUTCMonth() !== mo - 1) return null;
-  const midday = utc - SAST_OFFSET_MS;
-  return Math.min(Math.max(midday, confirmedAt), now);
-}
-
 /** Field errors of the Mark paid form. */
 export interface MarkPaidErrors {
   date?: string;
@@ -153,8 +111,9 @@ export interface MarkPaidErrors {
 }
 
 /**
- * Checks the Mark paid form: a real date from the day the buyer's payment was
- * confirmed up to today (SAST), and a reference of 1 to
+ * Checks the Mark paid form with the server's own rule (`checkPaidOn`): a
+ * real date from the day the buyer's payment was confirmed up to today
+ * (SAST), and a reference of 1 to
  * {@link MAX_PAYOUT_REFERENCE_LENGTH} characters once trimmed.
  *
  * @param form - The form
@@ -171,12 +130,18 @@ export function validateMarkPaid(form: {
   now: number;
 }): MarkPaidErrors {
   const errors: MarkPaidErrors = {};
-  if (paidAtFromDateInput(form.date, form.confirmedAt, form.now) === null) {
-    errors.date = "Choose the date of the transfer.";
-  } else if (form.date > sastDateInput(form.now)) {
-    errors.date = "The date can't be in the future.";
-  } else if (form.date < sastDateInput(form.confirmedAt)) {
-    errors.date = "The date can't be before the buyer's payment.";
+  switch (checkPaidOn(form.date, form.confirmedAt, form.now)) {
+    case "invalid":
+      errors.date = "Choose the date of the transfer.";
+      break;
+    case "future":
+      errors.date = "The date can't be in the future.";
+      break;
+    case "before":
+      errors.date = "The date can't be before the buyer's payment.";
+      break;
+    case "ok":
+      break;
   }
   const reference = form.reference.trim();
   if (reference === "") {

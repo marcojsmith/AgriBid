@@ -15,8 +15,10 @@ import { showToast } from "@/components/ds/showToast";
 import { LotHeader } from "@/components/my-listings/LotHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/useNow";
 import { formatSastDate, formatSastWeekday } from "@/lib/dates";
 import { LISTINGS_PATH, msToSastInput, sastInputToMs } from "@/lib/myListings";
+import { dueState } from "@/lib/payouts";
 import { cn, getErrorMessage } from "@/lib/utils";
 
 type Details = NonNullable<
@@ -92,7 +94,8 @@ function StatusRow({
  *
  * @param props - Component props
  * @param props.status - The payout status
- * @param props.now - The clock (ms), to tell pending from overdue
+ * @param props.now - The clock (ms), to tell pending from overdue by SAST
+ *   calendar day (the rule the admin's Payouts uses)
  * @returns The line
  */
 function PayoutStatus({
@@ -111,7 +114,7 @@ function PayoutStatus({
         </p>
       );
     case "pending":
-      return status.dueAt < now ? (
+      return dueState(status.dueAt, now).kind === "overdue" ? (
         <p className="text-sm">
           <span className="font-semibold text-warn-fg">Overdue</span> · Was due
           by {formatSastWeekday(status.dueAt)}
@@ -214,7 +217,8 @@ export default function SaleDetails() {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [now] = useState(() => Date.now());
+  // Ticks so a payout tips into "Overdue" at SAST midnight while open.
+  const now = useNow(60_000);
 
   const back = <BackLink to={LISTINGS_PATH}>My listings</BackLink>;
   const heading = (

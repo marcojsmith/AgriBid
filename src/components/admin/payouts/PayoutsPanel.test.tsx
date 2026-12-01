@@ -33,6 +33,7 @@ vi.mock("convex/_generated/api", () => ({
       sellerPayouts: {
         listPayouts: "payouts:list",
         getPayoutSummary: "payouts:summary",
+        listPayoutIssues: "payouts:issues",
         markPayoutPaid: "payouts:markPaid",
       },
     },
@@ -94,6 +95,13 @@ const paid: PayoutRow = {
 
 const loadMore = vi.fn();
 const markPaid = vi.fn();
+const SUMMARY = {
+  pending: { count: 3, capped: false },
+  paid: { count: 100, capped: true },
+  payoutDays: 7,
+};
+const NO_ISSUES = { issues: [], capped: false };
+let issues: unknown = NO_ISSUES;
 
 /**
  * Sets what the mocked list returns.
@@ -118,11 +126,10 @@ function text(el: HTMLElement): string {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
-  (useQuery as Mock).mockReturnValue({
-    pending: { count: 3, capped: false },
-    paid: { count: 100, capped: true },
-    payoutDays: 7,
-  });
+  issues = NO_ISSUES;
+  (useQuery as Mock).mockImplementation((name: string) =>
+    name === "payouts:summary" ? SUMMARY : issues
+  );
   (useMutation as Mock).mockReturnValue(markPaid);
   mockList([overdue, dueToday, later]);
 });
@@ -220,6 +227,122 @@ describe("PayoutsPanel", () => {
     expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
   });
 
+  it("lists confirmed sales with no payout record under Needs attention, read-only", () => {
+    issues = {
+      issues: [
+        {
+          paymentId: "pay1",
+          lotId: "lotA",
+          lotTitle: "Ford 5000",
+          lotNumber: 9,
+          paymentReference: "AB-L9",
+          reason: "no_confirmation_date",
+        },
+        {
+          paymentId: "pay2",
+          lotId: "lotB",
+          lotTitle: "Unknown lot",
+          paymentReference: "AB-L8",
+          confirmedAt: CONFIRMED,
+          reason: "lot_missing",
+        },
+        {
+          paymentId: "pay3",
+          lotId: "lotC",
+          lotTitle: "Case 580",
+          paymentReference: "AB-L7",
+          confirmedAt: CONFIRMED,
+          reason: "lot_not_sold",
+        },
+        {
+          paymentId: "pay4",
+          lotId: "lotD",
+          lotTitle: "MF 165",
+          paymentReference: "AB-L6",
+          confirmedAt: CONFIRMED,
+          reason: "not_recorded",
+        },
+      ],
+      capped: true,
+    };
+    mockList([]);
+    render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    const section = screen.getByRole("region", { name: "Needs attention" });
+    const s = within(section);
+    expect(s.getByText("Lot 9 · Ford 5000")).toBeVisible();
+    expect(
+      s.getByText("No confirmation date, so there is no due date.")
+    ).toBeVisible();
+    expect(s.getByText("The lot was deleted.")).toBeVisible();
+    expect(s.getByText("The lot is no longer marked sold.")).toBeVisible();
+    expect(
+      s.getByText(/Confirmed before payout records existed/)
+    ).toBeVisible();
+    expect(text(section)).toContain(
+      "Payment AB-L8 · confirmed Tue 24 Nov, 15:10"
+    );
+    expect(s.getByText(/Showing the first 4/)).toBeVisible();
+    expect(s.queryByRole("button")).toBeNull();
+    // The empty state never says "No payouts due" while any exist.
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    expect(
+      screen.getByText(
+        "No payout records to pay. 4+ confirmed sales need attention above."
+      )
+    ).toBeVisible();
+  });
+
+  it("shows no Needs attention section when there is nothing, or on Paid", () => {
+    render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" })
+    ).toBeNull();
+    issues = {
+      issues: [
+        {
+          paymentId: "pay1",
+          lotId: "lotA",
+          lotTitle: "Ford 5000",
+          paymentReference: "AB-L9",
+          reason: "not_recorded",
+        },
+      ],
+      capped: false,
+    };
+    mockList([]);
+    const { unmount } = render(
+      <PayoutsPanel view="paid" onViewChange={vi.fn()} />
+    );
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" })
+    ).toBeNull();
+    unmount();
+    render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(
+      screen.getByText(
+        "No payout records to pay. 1 confirmed sale needs attention above."
+      )
+    ).toBeVisible();
+  });
+
+  it("is empty only when nothing more can load, keeping Show more for an empty page", () => {
+    mockList([], "CanLoadMore");
+    const { rerender } = render(
+      <PayoutsPanel view="pending" onViewChange={vi.fn()} />
+    );
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(loadMore).toHaveBeenCalledWith(PAYOUT_PAGE_SIZE);
+    mockList([], "LoadingMore");
+    rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(screen.queryByText("No payouts due")).toBeNull();
+    expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
+    mockList([], "Exhausted");
+    rerender(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    expect(screen.getByText("No payouts due")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
   it("hides the counts while the summary loads", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
@@ -285,7 +408,7 @@ describe("Mark paid", () => {
     await waitFor(() => {
       expect(markPaid).toHaveBeenCalledWith({
         lotId: "lot1",
-        paidAt: Date.parse("2026-11-30T12:00:00+02:00"),
+        paidOn: "2026-11-30",
         reference: "AB-P1140-0212",
       });
     });
@@ -334,6 +457,78 @@ describe("Mark paid", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
+  });
+
+  it("returns focus to the Mark paid button on Escape", async () => {
+    const dialog = open();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 1 · John Deere 1140",
+        })
+      ).toHaveFocus();
+    });
+  });
+
+  it("returns focus to the Mark paid button from the close button", async () => {
+    const dialog = open();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 1 · John Deere 1140",
+        })
+      ).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the next row after a save", async () => {
+    markPaid.mockResolvedValue(null);
+    const dialog = open();
+    fireEvent.change(within(dialog).getByLabelText("Transfer reference"), {
+      target: { value: "EFT 1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Mark paid: Lot 3 · Massey Ferguson 290",
+        })
+      ).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the queue heading after saving the last row", async () => {
+    markPaid.mockResolvedValue(null);
+    render(<PayoutsPanel view="pending" onViewChange={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Mark paid: Lot 2 · Revaro T Rex 915 Loader",
+      })
+    );
+    const dialog = screen.getByRole("dialog", { name: "Mark paid" });
+    fireEvent.change(within(dialog).getByLabelText("Transfer reference"), {
+      target: { value: "EFT 2" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Seller payouts" })
+      ).toHaveFocus();
+    });
+  });
+
+  it("shows the cents of what the seller receives", () => {
+    mockList([{ ...overdue, payout: 2_835.68 }]);
+    const dialog = open();
+    expect(text(dialog)).toContain("Seller receivesR 2 835,68");
   });
 
   it("closes when the payout leaves the list", () => {

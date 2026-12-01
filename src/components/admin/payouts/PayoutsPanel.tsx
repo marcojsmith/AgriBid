@@ -1,19 +1,96 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { CircleDollarSign } from "lucide-react";
+import type { FunctionReturnType } from "convex/server";
+import { AlertTriangle, CircleDollarSign } from "lucide-react";
 
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
+import { useNow } from "@/hooks/useNow";
+import { formatSastDate } from "@/lib/dates";
 import { formatBoundedCount, type PayoutView } from "@/lib/payouts";
 
 import { MarkPaidDialog } from "./MarkPaidDialog";
 import { PayoutItem } from "./PayoutItem";
-import type { PayoutRow } from "./payoutRow";
+import { lotLabel, type PayoutRow } from "./payoutRow";
 
 /** Rows loaded per page. */
 export const PAYOUT_PAGE_SIZE = 20;
+
+type PayoutIssues = FunctionReturnType<
+  typeof api.admin.sellerPayouts.listPayoutIssues
+>;
+type IssueReason = PayoutIssues["issues"][number]["reason"];
+
+/**
+ * Why a confirmed sale has no payout record, in words.
+ *
+ * @param reason - The reason code
+ * @returns The sentence
+ */
+function issueText(reason: IssueReason): string {
+  switch (reason) {
+    case "no_confirmation_date":
+      return "No confirmation date, so there is no due date.";
+    case "lot_missing":
+      return "The lot was deleted.";
+    case "lot_not_sold":
+      return "The lot is no longer marked sold.";
+    case "not_recorded":
+      return "Confirmed before payout records existed. Run the payout backfill.";
+  }
+}
+
+/**
+ * "Needs attention": confirmed buyer payments that have no payout record, each
+ * with why. Read-only: they can't be marked paid until resolved.
+ *
+ * @param props - Component props
+ * @param props.issues - The rows and whether the list stops short
+ * @returns The section
+ */
+function NeedsAttention({ issues }: { issues: PayoutIssues }) {
+  return (
+    <section
+      aria-labelledby="payouts-attention-heading"
+      className="border-b border-border py-4"
+    >
+      <h3
+        id="payouts-attention-heading"
+        className="flex items-center gap-2 text-base font-semibold"
+      >
+        <AlertTriangle className="size-4 text-warn-fg" aria-hidden="true" />
+        Needs attention
+      </h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Confirmed buyer payments with no payout record. They can&apos;t be
+        marked paid until this is resolved.
+      </p>
+      <ul className="mt-2 divide-y divide-border">
+        {issues.issues.map((issue) => (
+          <li key={issue.paymentId} className="py-2">
+            <p className="text-body font-semibold break-words">
+              {lotLabel(issue)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Payment <span className="num">{issue.paymentReference}</span>
+              {issue.confirmedAt === undefined
+                ? null
+                : ` · confirmed ${formatSastDate(issue.confirmedAt)}`}
+            </p>
+            <p className="text-sm">{issueText(issue.reason)}</p>
+          </li>
+        ))}
+      </ul>
+      {issues.capped ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Showing the first {String(issues.issues.length)}. There may be more.
+        </p>
+      ) : null}
+    </section>
+  );
+}
 
 interface PayoutsPanelProps {
   /** To pay or Paid (kept in the URL by the page). */
@@ -23,8 +100,13 @@ interface PayoutsPanelProps {
 
 /**
  * Finance → Payouts (adminlots-r1): "Seller payouts" with To pay and Paid
- * counts, the payout days note, the list (To pay oldest due first, Paid
- * newest transfer first) with Show more, and the Mark paid dialog.
+ * counts, the payout days note, "Needs attention" for confirmed sales with no
+ * payout record (only when there are any), the list (To pay oldest due first,
+ * Paid newest transfer first) with Show more, and the Mark paid dialog.
+ *
+ * Focus: cancelling Mark paid returns it to the button that opened it; after
+ * a save it moves to the next row's Mark paid, or to the "Seller payouts"
+ * heading when there is no next row.
  *
  * @param props - Component props
  * @param props.view - The selected view
@@ -33,6 +115,7 @@ interface PayoutsPanelProps {
  */
 export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
   const summary = useQuery(api.admin.sellerPayouts.getPayoutSummary);
+  const issues = useQuery(api.admin.sellerPayouts.listPayoutIssues);
   const list = usePaginatedQuery(
     api.admin.sellerPayouts.listPayouts,
     { status: view },
@@ -40,15 +123,24 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
   );
   const [target, setTarget] = useState<PayoutRow | null>(null);
   // Ticks so a payout tips into "Overdue" while the page stays open.
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNow(60_000);
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  // Where focus goes once the dialog has closed: a row's Mark paid, or the
+  // heading. Applied after the render that removes the dialog (this effect
+  // runs after every render and does nothing unless a target is waiting).
+  const focusNext = useRef<string | null>(null);
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 60_000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
+    const next = focusNext.current;
+    if (next === null) return;
+    focusNext.current = null;
+    const el =
+      next === "heading"
+        ? heading.current
+        : (buttons.current.get(next) ?? heading.current);
+    el?.focus();
+  });
 
   // Another admin may mark it paid while the dialog is open: it then leaves
   // the To pay list and there is nothing left to mark.
@@ -57,11 +149,39 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
       ? null
       : (list.results.find((row) => row.payoutId === target.payoutId) ?? null);
 
+  const closeDialog = (row: PayoutRow, saved: boolean) => {
+    if (saved) {
+      const at = list.results.findIndex((r) => r.payoutId === row.payoutId);
+      const next = list.results
+        .slice(at + 1)
+        .find((r) => r.status === "pending");
+      focusNext.current = next ? next.payoutId : "heading";
+    } else {
+      focusNext.current = row.payoutId;
+    }
+    setTarget(null);
+  };
+
+  const issueCount = issues?.issues.length ?? 0;
+  const showIssues = view === "pending" && issueCount > 0;
+  const canLoadMore =
+    list.status === "CanLoadMore" || list.status === "LoadingMore";
+
+  let emptyText = "No payouts paid yet";
+  if (view === "pending") {
+    emptyText =
+      issueCount > 0
+        ? `No payout records to pay. ${issues?.capped ? `${String(issueCount)}+` : String(issueCount)} confirmed ${issueCount === 1 ? "sale needs" : "sales need"} attention above.`
+        : "No payouts due";
+  }
+
   return (
     <section aria-labelledby="seller-payouts-heading">
       <h2
         id="seller-payouts-heading"
-        className="font-display text-section leading-tight font-semibold"
+        ref={heading}
+        tabIndex={-1}
+        className="font-display text-section leading-tight font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Seller payouts
       </h2>
@@ -91,33 +211,43 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
         ) : null}
       </div>
 
+      {showIssues && issues ? <NeedsAttention issues={issues} /> : null}
+
       {list.status === "LoadingFirstPage" ? (
         <div className="flex justify-center p-8">
           <LoadingIndicator />
         </div>
-      ) : list.results.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 border-b border-border py-12 text-muted-foreground">
-          <CircleDollarSign className="size-6" aria-hidden="true" />
-          <p className="text-body text-foreground">
-            {view === "pending" ? "No payouts due" : "No payouts paid yet"}
-          </p>
-        </div>
       ) : (
         <>
-          <ul
-            aria-label={view === "pending" ? "Payouts to pay" : "Paid payouts"}
-            className="divide-y divide-border border-b border-border"
-          >
-            {list.results.map((row) => (
-              <PayoutItem
-                key={row.payoutId}
-                row={row}
-                now={now}
-                onMarkPaid={setTarget}
-              />
-            ))}
-          </ul>
-          {list.status === "CanLoadMore" || list.status === "LoadingMore" ? (
+          {list.results.length > 0 ? (
+            <ul
+              aria-label={
+                view === "pending" ? "Payouts to pay" : "Paid payouts"
+              }
+              className="divide-y divide-border border-b border-border"
+            >
+              {list.results.map((row) => (
+                <PayoutItem
+                  key={row.payoutId}
+                  row={row}
+                  now={now}
+                  onMarkPaid={setTarget}
+                  markPaidRef={(button) => {
+                    if (button) buttons.current.set(row.payoutId, button);
+                    else buttons.current.delete(row.payoutId);
+                  }}
+                />
+              ))}
+            </ul>
+          ) : null}
+          {/* Empty only once nothing more can load. */}
+          {list.results.length === 0 && list.status === "Exhausted" ? (
+            <div className="flex flex-col items-center justify-center gap-2 border-b border-border px-4 py-12 text-center text-muted-foreground">
+              <CircleDollarSign className="size-6" aria-hidden="true" />
+              <p className="text-body text-foreground">{emptyText}</p>
+            </div>
+          ) : null}
+          {canLoadMore ? (
             <div className="flex justify-center pt-4">
               <Button
                 variant="outline"
@@ -136,8 +266,8 @@ export function PayoutsPanel({ view, onViewChange }: PayoutsPanelProps) {
       {dialogRow?.status === "pending" ? (
         <MarkPaidDialog
           row={dialogRow}
-          onClose={() => {
-            setTarget(null);
+          onClose={(saved) => {
+            closeDialog(dialogRow, saved);
           }}
         />
       ) : null}

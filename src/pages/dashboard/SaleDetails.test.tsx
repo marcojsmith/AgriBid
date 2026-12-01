@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -99,6 +105,64 @@ describe("SaleDetails", () => {
     expect(screen.getByText("Overdue")).toBeInTheDocument();
     expect(screen.getByText(/Was due by Mon 23 Nov/)).toBeInTheDocument();
     expect(screen.queryByText("Pending")).toBeNull();
+  });
+
+  it("stays pending until the SAST day after the due date", () => {
+    // 23:30 SAST on the due day: the due time (15:10) has passed, the day
+    // has not.
+    vi.setSystemTime(Date.parse("2026-12-01T23:30:00+02:00"));
+    renderPage(
+      makeSaleDetails(NOW, null, {
+        payoutStatus: {
+          kind: "pending",
+          dueAt: Date.parse("2026-12-01T15:10:00+02:00"),
+        },
+      })
+    );
+    expect(screen.getByText("Pending")).toBeInTheDocument();
+    expect(screen.getByText(/Due by Tue 1 Dec/)).toBeInTheDocument();
+    expect(screen.queryByText("Overdue")).toBeNull();
+  });
+
+  it("turns overdue at SAST midnight while the page is open", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(Date.parse("2026-12-01T23:59:30+02:00"));
+    renderPage(
+      makeSaleDetails(NOW, null, {
+        payoutStatus: {
+          kind: "pending",
+          dueAt: Date.parse("2026-12-01T15:10:00+02:00"),
+        },
+      })
+    );
+    expect(screen.getByText("Pending")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.getByText("Overdue")).toBeInTheDocument();
+    expect(screen.getByText(/Was due by Tue 1 Dec/)).toBeInTheDocument();
+  });
+
+  it("shows the cents of the payout", () => {
+    renderPage(
+      makeSaleDetails(NOW, null, {
+        payout: {
+          salePrice: 3_123,
+          commission: 249.84,
+          commissionRate: 0.08,
+          vatRatePct: 15,
+          vat: 37.48,
+          payout: 2_835.68,
+        },
+      })
+    );
+    expect(screen.getByText("Commission (8%)").nextSibling).toHaveTextContent(
+      /^−R\s249,84$/
+    );
+    expect(screen.getByText("You receive").nextSibling).toHaveTextContent(
+      /^R\s2\s835,68$/
+    );
   });
 
   it("shows a paid payout with its date and reference", () => {

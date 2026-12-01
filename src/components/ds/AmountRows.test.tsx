@@ -29,6 +29,32 @@ describe("AmountRows", () => {
     );
   });
 
+  it("shows cents when asked and there are some", () => {
+    render(
+      <AmountRows
+        cents
+        rows={[
+          { label: "Sale price", amount: 3_123 },
+          { label: "Commission (8%)", amount: 249.84, deduct: true },
+          { label: "VAT on commission (15%)", amount: 37.48, deduct: true },
+        ]}
+        total={{ label: "You receive", amount: 2_835.68 }}
+      />
+    );
+    expect(screen.getByText("Sale price").nextSibling).toHaveTextContent(
+      /^R\s3\s123$/
+    );
+    expect(screen.getByText("Commission (8%)").nextSibling).toHaveTextContent(
+      /^−R\s249,84$/
+    );
+    expect(
+      screen.getByText("VAT on commission (15%)").nextSibling
+    ).toHaveTextContent(/^−R\s37,48$/);
+    expect(screen.getByText("You receive").nextSibling).toHaveTextContent(
+      /^R\s2\s835,68$/
+    );
+  });
+
   it("leaves out the total when none is given", () => {
     const { container } = render(
       <AmountRows rows={[{ label: "Top bid", amount: 138_000 }]} />

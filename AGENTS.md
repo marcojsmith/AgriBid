@@ -29,21 +29,21 @@ When you start, finish or change the scope of work, update `docs/STATUS.md` in t
 | -------------- | -------------------- |
 | `bun run test` | `bun run test --run` |
 
-| Command                                            | Description                                                                 |
-| -------------------------------------------------- | --------------------------------------------------------------------------- |
-| `bun run dev`                                      | Start development server                                                    |
-| `bunx convex dev`                                  | Run Convex backend in dev / regenerate `convex/_generated`                  |
-| `bun run type-check`                               | Type check with tsgo (4.6x faster than tsc)                                 |
-| `bun run lint`                                     | Check code for errors on all files                                          |
-| `bunx eslint path/to/directory.file.ts`            | Run linting on a specific file                                              |
-| `bun run test --run path/to/directory/file.ts`     | Run test for a specific file                                                |
-| `bun run test:coverage`                            | Run tests with coverage - saves to test-coverage/latest-coverage-output.txt |
-| `bun run build`                                    | Production build (uses tsgo)                                                |
-| `bun run format`                                   | Format code with Prettier                                                   |
-| `bunx vercel`                                      | Deploy to staging                                                           |
-| `bunx vercel --prod`                               | Deploy to production                                                        |
-| `bunx coderabbit --prompt-only --type uncommitted` | CodeRabbit review (uncommitted)                                             |
-| `bunx coderabbit review --prompt-only --base main` | CodeRabbit review (PR vs main)                                              |
+| Command                                                            | Description                                                                 |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `bun run dev`                                                      | Start development server                                                    |
+| `bunx convex dev`                                                  | Run Convex backend in dev / regenerate `convex/_generated`                  |
+| `bun run type-check`                                               | Type check with tsgo (4.6x faster than tsc)                                 |
+| `bun run lint`                                                     | Check code for errors on all files                                          |
+| `bunx eslint path/to/directory.file.ts`                            | Run linting on a specific file                                              |
+| `bun run test --run path/to/directory/file.ts`                     | Run test for a specific file                                                |
+| `bun run test:coverage`                                            | Run tests with coverage - saves to test-coverage/latest-coverage-output.txt |
+| `bun run build`                                                    | Production build (uses tsgo)                                                |
+| `bun run format`                                                   | Format code with Prettier                                                   |
+| `bunx vercel`                                                      | Deploy to staging                                                           |
+| `bunx vercel --prod`                                               | Deploy to production                                                        |
+| `bunx coderabbit review --uncommitted --include-untracked --agent` | CodeRabbit review (uncommitted)                                             |
+| `bunx coderabbit review --base main --agent`                       | CodeRabbit review (PR vs main)                                              |
 
 **URLs:** Dev: `https://localhost:5173` · Dev (Tailscale): `https://trio5700x.taila18a1c.ts.net:5173` · Prod: `https://agribid-iota.vercel.app` (Convex backend: self-hosted, ADR 0016)
 
@@ -152,7 +152,7 @@ Code implemented to spec; tests written and passing; coverage thresholds met; li
 
 ## Pre-commit (CodeRabbit CLI)
 
-1. Run: `bunx coderabbit --prompt-only --type uncommitted`
+1. Run: `bunx coderabbit review --uncommitted --include-untracked --agent`
 2. Fix critical and major issues. Consider improvements. Ignore inapplicable nits.
 3. Re-run to verify fixes.
 

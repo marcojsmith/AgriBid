@@ -6,11 +6,10 @@ import {
   dueStateLabel,
   formatBoundedCount,
   MAX_PAYOUT_REFERENCE_LENGTH,
-  paidAtFromDateInput,
   parseFinanceTab,
   parsePayoutView,
   payoutAmountRows,
-  sastDateInput,
+  sastDateKey,
   validateMarkPaid,
 } from "./payouts";
 
@@ -73,24 +72,20 @@ describe("due state", () => {
 describe("transfer date", () => {
   it("formats today in SAST", () => {
     // 23:30 UTC on 1 Dec is already 2 Dec in South Africa.
-    expect(sastDateInput(Date.parse("2026-12-01T23:30:00Z"))).toBe(
-      "2026-12-02"
-    );
-  });
-
-  it("records midday SAST, kept between confirmation and now", () => {
-    expect(paidAtFromDateInput("2026-11-30", CONFIRMED, NOW)).toBe(
-      Date.parse("2026-11-30T12:00:00+02:00")
-    );
-    // Today, before midday: now.
-    expect(paidAtFromDateInput("2026-12-02", CONFIRMED, NOW)).toBe(NOW);
-    // The confirmation day, after midday: the confirmation.
-    expect(paidAtFromDateInput("2026-11-24", CONFIRMED, NOW)).toBe(CONFIRMED);
+    expect(sastDateKey(Date.parse("2026-12-01T23:30:00Z"))).toBe("2026-12-02");
   });
 
   it("rejects text that is not a real date", () => {
-    expect(paidAtFromDateInput("", CONFIRMED, NOW)).toBeNull();
-    expect(paidAtFromDateInput("2026-02-31", CONFIRMED, NOW)).toBeNull();
+    for (const date of ["", "2026-02-31"]) {
+      expect(
+        validateMarkPaid({
+          date,
+          reference: "EFT",
+          confirmedAt: CONFIRMED,
+          now: NOW,
+        }).date
+      ).toMatch(/Choose/);
+    }
   });
 });
 

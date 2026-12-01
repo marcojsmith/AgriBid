@@ -267,6 +267,40 @@ describe("FeeBreakdown VAT and estimated total", () => {
     expect(screen.queryByText("Your Fees (as Buyer)")).not.toBeInTheDocument();
   });
 
+  it("keeps the cents of the seller's commission, VAT and payout", () => {
+    mockQueries(
+      {
+        buyerFees: [],
+        sellerFees: [
+          {
+            feeName: "Seller Commission",
+            feeType: "percentage" as const,
+            rate: 0.08,
+            calculatedAmount: 249.84,
+          },
+        ],
+      },
+      { vatRatePct: 15 }
+    );
+    render(
+      <FeeBreakdown
+        lotId={mockLotId}
+        isWinner={false}
+        isSeller={true}
+        hammerPrice={3_123}
+      />
+    );
+    expect(screen.getByText("Seller Commission").nextSibling).toHaveTextContent(
+      /^R\s249,84$/
+    );
+    expect(screen.getByText("VAT (15% on fees)").nextSibling).toHaveTextContent(
+      /^R\s37,48$/
+    );
+    expect(screen.getByText("Your payout").nextSibling).toHaveTextContent(
+      /^R\s2\s835,68$/
+    );
+  });
+
   it("works through the 8% commission example on a R 400 000 sale", () => {
     mockQueries(
       {
