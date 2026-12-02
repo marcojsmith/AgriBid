@@ -2,8 +2,8 @@
  * One-off generator for the app icon set in `public/`. The tractor is
  * `scripts/assets/tractor-mark.svg`, traced from a Codex-generated concept, so
  * every output is a crisp vector render. Browser tab favicons are a green
- * tractor on a transparent background, cropped tight so it stays readable at
- * 16 px. App icons (Apple touch, manifest) are a cream tractor on a full-bleed
+ * tractor on a transparent background (cream in the SVG when the browser is in
+ * dark mode), cropped tight so it stays readable at 16 px. App icons (Apple touch, manifest) are a cream tractor on a full-bleed
  * green tile, padded to stay inside the maskable safe zone; they must be
  * opaque because iOS fills transparency with black.
  *
@@ -58,7 +58,9 @@ async function iconSvg(scale: number, style: Style): Promise<string> {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(CANVAS)} ${String(CANVAS)}">`,
     style === "tile"
       ? `<rect width="${String(CANVAS)}" height="${String(CANVAS)}" fill="${GREEN}"/>`
-      : "",
+      : // Dark browser themes: cream reads against a dark tab bar, green does not.
+        // Only the SVG favicon honours this; the PNG fallbacks stay green.
+        `<style>@media (prefers-color-scheme: dark){path{fill:${CREAM}}}</style>`,
     `<path fill="${style === "tile" ? CREAM : GREEN}" fill-rule="evenodd" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(5)})" d="${mark.d}"/>`,
     `</svg>\n`,
   ].join("");

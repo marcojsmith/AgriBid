@@ -7,7 +7,7 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
-- Transparent favicon (v0.55.2): the browser-tab favicon is now a green tractor on a transparent background. The Apple touch and installed-app icons keep the cream tractor on a green tile, because they must be opaque.
+- Transparent favicon (v0.55.2): the browser-tab favicon is now a green tractor on a transparent background, cream when the browser is in dark mode (SVG favicon; Safari and the PNG fallbacks stay green). The Apple touch and installed-app icons keep the cream tractor on a green tile, because they must be opaque.
 
 - New app icon (v0.55.1): a cream tractor on brand green replaces the Lora "A" for the browser favicon, Apple touch icon and installed-app icons. The tractor was generated with Codex and traced to a vector (`scripts/assets/tractor-mark.svg`); `bun scripts/generate-icons.ts` rebuilds every size. Tab favicons crop tight so the tractor reads at 16 px; app icons keep it inside the maskable safe zone.
 
