@@ -15,8 +15,7 @@ import { PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
-import { formatNotificationRand, notifyUser } from "./notify";
-import { pushLotsWon } from "./pushToUser";
+import { notify } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
@@ -27,36 +26,10 @@ export const COLLECT_WITHIN_DAYS = 7;
 /** How many times a unique payment reference is retried before giving up. */
 const REFERENCE_ATTEMPTS = 5;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+export { formatPayBy } from "./notificationSpecs";
 
-/**
- * Formats a deadline for a notification in SAST, e.g. `Thu 26 Nov, 11:00`.
- *
- * @param ms - Epoch milliseconds
- * @returns The text
- */
-export function formatPayBy(ms: number): string {
-  const d = new Date(ms + SAST_OFFSET_MS);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${WEEKDAYS[d.getUTCDay()]} ${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]}, ${hh}:${mm}`;
-}
+/** Milliseconds in a day. */
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The collect-by deadline of a confirmed payment.
@@ -198,26 +171,18 @@ export async function createLotPayment(
   await applyDepositCredit(ctx, winnerId, at);
   const current = await ctx.db.get("lotPayments", paymentId);
 
-  const label =
-    lot.lotNumber === undefined
-      ? lot.title
-      : `Lot ${String(lot.lotNumber)} ${lot.title}`;
-  // The deposit covered everything: the payment was confirmed on the spot and
-  // the buyer already got the "Payment received" notice, so no "Pay R 0" notice.
   if (current?.status !== "confirmed") {
-    const winMessage = `You won ${label}. Pay ${formatNotificationRand(current?.amountDue ?? total)} by ${formatPayBy(payBy)}.`;
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: winnerId,
-      type: "success",
-      title: "You won this lot",
-      message: winMessage,
-      link: "/dashboard/bids",
-    });
-    await pushLotsWon(ctx, winnerId, {
-      title: "You won this lot",
-      body: winMessage,
-      url: "/dashboard/bids",
-      tag: `won-${lot._id}`,
+      kind: "lotWon",
+      target: { type: "payment", paymentId, lotId: lot._id },
+      snapshot: {
+        lotTitle: lot.title,
+        lotNumber: lot.lotNumber,
+        amount: current?.amountDue ?? total,
+        payBy,
+      },
+      eventKey: `won:${lot._id}`,
     });
   }
 
@@ -310,32 +275,36 @@ export const DEPOSIT_CONFIRMER = "deposit";
 
 /**
  * Tells the buyer their payment is confirmed (in-app, plus push unless they
- * switched "Lots you win" off). Used by the admin confirmation and by a
- * payment the deposit covered in full.
+ * switched "Lots you win" off), and the seller that the buyer has paid. Used by
+ * the admin confirmation and by a payment the deposit covered in full.
  *
  * @param ctx - Mutation context
- * @param payment - The payment (only `lotId` and `buyerId` are read)
+ * @param payment - The payment (its id, lot, buyer and seller are read)
  */
 export async function notifyPaymentConfirmed(
   ctx: MutationCtx,
-  payment: Pick<Doc<"lotPayments">, "lotId" | "buyerId">
+  payment: Pick<Doc<"lotPayments">, "_id" | "lotId" | "buyerId" | "sellerId">
 ): Promise<void> {
   const lot = await ctx.db.get("lots", payment.lotId);
-  const label =
-    lot?.lotNumber === undefined ? "your lot" : `Lot ${String(lot.lotNumber)}`;
-  const message = `Payment received for ${label}. Collection details are in My bids.`;
-  await notifyUser(ctx, {
+  const target = {
+    type: "payment" as const,
+    paymentId: payment._id,
+    lotId: payment.lotId,
+  };
+  const snapshot = { lotTitle: lot?.title, lotNumber: lot?.lotNumber };
+  await notify(ctx, {
     recipientId: payment.buyerId,
-    type: "success",
-    title: "Payment received",
-    message,
-    link: "/dashboard/bids",
+    kind: "lotPaymentConfirmed",
+    target,
+    snapshot,
+    eventKey: `paid:${payment._id}`,
   });
-  await pushLotsWon(ctx, payment.buyerId, {
-    title: "Payment received",
-    body: message,
-    url: "/dashboard/bids",
-    tag: `paid-${payment.lotId}`,
+  await notify(ctx, {
+    recipientId: payment.sellerId,
+    kind: "buyerPaid",
+    target,
+    snapshot,
+    eventKey: `buyer-paid:${payment._id}`,
   });
 }
 

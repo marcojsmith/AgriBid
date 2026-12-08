@@ -2,11 +2,12 @@ import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
 import type { MutationCtx } from "../../_generated/server";
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { requireCanBid } from "../../lib/bidGuard";
 import { ensureWatching } from "../../lib/watching";
 import { logActivity } from "../../userActivity";
 import { notifyOutbidWatcher } from "../../watchAlerts";
+import { notify } from "../../lib/notify";
 import { getMostRecentBid, handleNewBid } from "../proxy_bidding";
 import { MAX_BID_AMOUNT } from "../../constants";
 
@@ -15,6 +16,43 @@ import { MAX_BID_AMOUNT } from "../../constants";
  * Prevents bid spam / runaway function-call costs.
  */
 export const BID_COOLDOWN_MS = 1000;
+
+/**
+ * Keeps the seller's single "New top bid" notice for an open lot up to date,
+ * marking it unread, and sends "Reserve met" the first time the top bid meets
+ * a set reserve. Both are in-app only (the seller's push policy).
+ *
+ * @param ctx - The mutation context
+ * @param lot - The open lot, as it was before the bid
+ * @param amount - The new top bid
+ */
+export async function notifyTopBid(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  amount: number
+): Promise<void> {
+  const target = { type: "lot" as const, lotId: lot._id };
+  const snapshot = { lotTitle: lot.title, lotNumber: lot.lotNumber, amount };
+  await notify(ctx, {
+    recipientId: lot.sellerId,
+    kind: "sellerNewTopBid",
+    target,
+    snapshot,
+    eventKey: `top-bid:${lot._id}`,
+    onExisting: "refresh",
+    push: false,
+  });
+  if (lot.reservePrice > 0 && amount >= lot.reservePrice) {
+    await notify(ctx, {
+      recipientId: lot.sellerId,
+      kind: "sellerReserveMet",
+      target,
+      snapshot,
+      eventKey: `reserve-met:${lot._id}`,
+      push: false,
+    });
+  }
+}
 
 /**
  * Handler for placing a bid.
@@ -122,6 +160,7 @@ export const placeBidHandler = async (
       bidderId: userId,
       amount: newLeader.amount,
     });
+    await notifyTopBid(ctx, lot, newLeader.amount);
   }
 
   // Record the cooldown only after the bid succeeds, so a rejected bid

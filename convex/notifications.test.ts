@@ -629,12 +629,14 @@ describe("Notifications Coverage", () => {
       });
       vi.mocked(auth.resolveUserId).mockReturnValue("user1");
 
-      // unread personal
+      // Unread personal rows as of now, then the latest broadcasts.
       queryMock.take
-        .mockResolvedValueOnce([{ _id: "n1" }, { _id: "n2" }]) // personal unread
-        .mockResolvedValueOnce([{ _id: "a1" }, { _id: "a2" }]); // announcements
-
-      queryMock.collect.mockResolvedValueOnce([{ notificationId: "a1" }]); // a1 already read, a2 not
+        .mockResolvedValueOnce([{ _id: "n1" }, { _id: "n2" }])
+        .mockResolvedValueOnce([{ _id: "a1" }, { _id: "a2" }]);
+      // a1 already has a receipt; a2 does not.
+      queryMock.unique
+        .mockResolvedValueOnce({ _id: "r1" })
+        .mockResolvedValueOnce(null);
 
       await markAllReadHandler(mockCtx as unknown as MutationCtx);
 

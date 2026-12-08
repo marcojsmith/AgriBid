@@ -28,8 +28,7 @@ import {
 } from "./lib/helpTopics";
 import { registerUploadFor } from "./lib/uploads";
 import { resolveUrlCached } from "./image_cache";
-import { notifyUser } from "./lib/notify";
-import { pushSwitchAllows, pushToUser } from "./lib/pushToUser";
+import { notify } from "./lib/notify";
 import type { Doc, Id } from "./_generated/dataModel";
 
 const maxTicketReplies = 200;
@@ -658,29 +657,13 @@ export const adminReply = mutation({
       targetType: "supportTicket",
       targetId: ticketId,
     });
-    const title = `AgriBid replied: ${ticket.subject}`;
-    const link = `/support/tickets/${ticketId}`;
-    const message = "Open My tickets to read the reply.";
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: ticket.userId,
-      type: "support_reply",
-      title,
-      message,
-      link,
+      kind: "supportReply",
+      target: { type: "supportTicket", ticketId },
+      snapshot: { subject: ticket.subject },
+      eventKey: `support:${ticketId}:${String(Date.now())}`,
     });
-    const switches = await Promise.all([
-      pushSwitchAllows(ctx, ticket.userId, "notificationsWatchedLots"),
-      pushSwitchAllows(ctx, ticket.userId, "notificationsLotsWon"),
-      pushSwitchAllows(ctx, ticket.userId, "notificationsSalesOpening"),
-    ]);
-    if (switches.some(Boolean)) {
-      await pushToUser(ctx, ticket.userId, {
-        title,
-        body: message,
-        url: link,
-        tag: `support-${ticketId}`,
-      });
-    }
     return null;
   },
 });

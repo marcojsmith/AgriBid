@@ -1,18 +1,14 @@
-import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isWatchAlertsEnabled } from "./admin/platformSettings";
-import { notifyUser } from "./auctions/internal";
 import {
   CLOSING_SOON_MAX_NOTIFICATIONS,
   CLOSING_SOON_WINDOW_MS,
 } from "./constants";
-import type { PushMessage } from "./lib/pushDelivery";
+import { notify } from "./lib/notify";
 
-/** Push subscriptions read per user, to bound a single run. */
-const SUBSCRIPTIONS_PER_USER = 10;
-/** South Africa Standard Time is UTC+2 all year (no daylight saving). */
-const SAST_OFFSET_MS = 2 * 3_600_000;
+export { formatSastTime } from "./lib/notificationSpecs";
+
 const NBSP = " ";
 
 /**
@@ -30,19 +26,6 @@ export function formatRandPush(amount: number): string {
     groups.unshift(digits.slice(Math.max(0, end - 3), end));
   }
   return `R${NBSP}${groups.join(NBSP)}`;
-}
-
-/**
- * Formats a timestamp as `HH:mm` in South African time.
- *
- * @param ms - Epoch milliseconds
- * @returns The 24-hour time, zero-padded
- */
-export function formatSastTime(ms: number): string {
-  const d = new Date(ms + SAST_OFFSET_MS);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
 }
 
 /**
@@ -70,48 +53,6 @@ async function allowsAlert(
   if (kind === "outbid") return prefs?.notificationsBidOutbid !== false;
   const ending = prefs?.notificationsWatchlistEnding;
   return ending === undefined || ending === "1h";
-}
-
-/** One alert: the in-app notification and the push payload share it. */
-interface Alert {
-  title: string;
-  body: string;
-  url: string;
-  tag: string;
-}
-
-/**
- * Writes the in-app notification and returns the push messages for one user's
- * subscriptions (the caller batches and schedules them).
- *
- * @param ctx - Mutation context
- * @param userId - The recipient
- * @param alert - What to say
- * @returns One push message per stored subscription
- */
-async function alertUser(
-  ctx: MutationCtx,
-  userId: string,
-  alert: Alert
-): Promise<PushMessage[]> {
-  await notifyUser(ctx, {
-    recipientId: userId,
-    type: "info",
-    title: alert.title,
-    message: alert.body,
-    link: alert.url,
-  });
-  const payload = JSON.stringify(alert);
-  const subscriptions = await ctx.db
-    .query("pushSubscriptions")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .take(SUBSCRIPTIONS_PER_USER);
-  return subscriptions.map((s) => ({
-    endpoint: s.endpoint,
-    p256dh: s.p256dh,
-    auth: s.auth,
-    payload,
-  }));
 }
 
 /**
@@ -155,17 +96,18 @@ export async function notifyOutbidWatcher(
   if (!watching || !(await allowsAlert(ctx, previousLeaderId, "outbid"))) {
     return;
   }
-  const messages = await alertUser(ctx, previousLeaderId, {
-    title: "You've been outbid",
-    body: `${lot.title}: the bid is now ${formatRandPush(args.amount)}. Tap to bid again.`,
-    url: `/auction/${lot._id}`,
-    tag: `outbid-${lot._id}`,
+  // One row per outbid event: the amount and the outbid leader make the key.
+  await notify(ctx, {
+    recipientId: previousLeaderId,
+    kind: "outbid",
+    target: { type: "lot", lotId: lot._id },
+    snapshot: {
+      lotTitle: lot.title,
+      lotNumber: lot.lotNumber,
+      amount: args.amount,
+    },
+    eventKey: `outbid:${lot._id}:${String(args.amount)}:${previousLeaderId}`,
   });
-  if (messages.length > 0) {
-    await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
-      messages,
-    });
-  }
 }
 
 /**
@@ -190,7 +132,6 @@ export async function sendClosingSoonAlertsHandler(
 
   let notified = 0;
   let hasMore = false;
-  const messages: PushMessage[] = [];
 
   const sales = ctx.db.query("auctions").withIndex("by_status_endTime", (q) =>
     q
@@ -222,17 +163,22 @@ export async function sendClosingSoonAlertsHandler(
         .take(remaining + 1);
       const done = page.length <= remaining;
       const watchers = page.slice(0, remaining);
-      const closesAt = formatSastTime(lot.extendedEndTime ?? sale.endTime);
+      const closesAt = lot.extendedEndTime ?? sale.endTime;
       for (const watcher of watchers) {
         if (!(await allowsAlert(ctx, watcher.userId, "closing"))) continue;
-        messages.push(
-          ...(await alertUser(ctx, watcher.userId, {
-            title: "Closing in 1 hour",
-            body: `${lot.title} closes at ${closesAt}. Tap to see the lot.`,
-            url: `/auction/${lot._id}`,
-            tag: `closing-${lot._id}`,
-          }))
-        );
+        await notify(ctx, {
+          recipientId: watcher.userId,
+          kind: "watchedLotClosing",
+          target: { type: "lot", lotId: lot._id },
+          snapshot: {
+            lotTitle: lot.title,
+            lotNumber: lot.lotNumber,
+            closesAt: lot.extendedEndTime ?? sale.endTime,
+          },
+          // The close time keys the event: a lot reassigned into a later
+          // sale (or pushed back) is alerted again.
+          eventKey: `closing:${lot._id}:${String(closesAt)}`,
+        });
       }
       notified += watchers.length;
       if (done) {
@@ -250,10 +196,5 @@ export async function sendClosingSoonAlertsHandler(
     }
   }
 
-  if (messages.length > 0) {
-    await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
-      messages,
-    });
-  }
   return { notified, hasMore };
 }

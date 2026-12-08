@@ -20,6 +20,7 @@ import { logActivity } from "./userActivity";
 import { syncSellerSlug } from "./lib/sellerSlugs";
 import { sellerResponseTimeValidator } from "./lib/provinces";
 import { getPresenceThresholdMs } from "./presence";
+import { notifyAdmins } from "./lib/notify";
 import { sellerTypeValidator, type SellerType } from "./lib/lotSpecs";
 import { MAX_PROFILE_BIO_LENGTH, MAX_PROFILE_FIELD_LENGTH } from "./constants";
 
@@ -671,12 +672,25 @@ export const updateMyProfileHandler = async (
 
   const { bio, withdrawPendingBio, ...rest } = args;
   const now = Date.now();
+  const bioFields: Partial<Doc<"profiles">> =
+    bio === undefined
+      ? {}
+      : bioPatch(profile, bio.trim(), now, withdrawPendingBio === true);
   await ctx.db.patch("profiles", profile._id, {
     ...rest,
-    ...(bio !== undefined &&
-      bioPatch(profile, bio.trim(), now, withdrawPendingBio === true)),
+    ...bioFields,
     updatedAt: now,
   });
+  if (
+    bioFields.bioStatus === "pending" &&
+    bioFields.bioSubmittedAt !== undefined
+  ) {
+    await notifyAdmins(ctx, {
+      kind: "sellerBioReviewRequested",
+      target: { type: "sellerBio", userId },
+      eventKey: `bio-review:${userId}:${String(bioFields.bioSubmittedAt)}`,
+    });
+  }
 
   // The public name follows the company name; refresh it (and the slug) when
   // that changed. Sellers only: a buyer with no listings gets no slug.

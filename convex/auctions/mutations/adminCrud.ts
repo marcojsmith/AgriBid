@@ -6,6 +6,7 @@ import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
+import { notifyLotApprovedInSale } from "./assignment";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
 import { logAudit } from "../../admin_utils";
 import {
@@ -335,6 +336,9 @@ export const publishAuctionContainerHandler = async (
     status: "published",
     updatedAt: now,
   });
+  for (const lot of lots) {
+    await notifyLotApprovedInSale(ctx, lot, auction);
+  }
   await logAudit(ctx, {
     action: "PUBLISH_SALE",
     targetType: "auction",

@@ -21,6 +21,18 @@ const SELLER = "user_seller";
 const ALICE = "user_alice";
 const BOB = "user_bob";
 const MINUTE = 60_000;
+/**
+ * Keeps the outbid and closing alerts (the bid path also writes seller notices).
+ *
+ * @param rows - The rows to filter
+ * @returns The outbid and closing rows
+ */
+function alerts<T extends { kind?: string }>(rows: T[]): T[] {
+  return rows.filter(
+    (r) => r.kind === "outbid" || r.kind === "watchedLotClosing"
+  );
+}
+
 const NBSP = "\u00A0";
 
 const makeContext = () => convexTest(schema, modules);
@@ -234,7 +246,7 @@ describe("outbid push", () => {
       title: "You've been outbid",
       body: `Case IH 7250: the bid is now R${NBSP}450${NBSP}000. Tap to bid again.`,
       url: `/auction/${lotId}`,
-      tag: `outbid-${lotId}`,
+      tag: `outbid:${lotId}:450000:${ALICE}`,
     });
   });
 
@@ -259,7 +271,9 @@ describe("outbid push", () => {
     });
     await bid(t, BOB, lotId, 1100);
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(0);
     expect(await scheduled(t)).toHaveLength(0);
   });
@@ -317,7 +331,9 @@ describe("outbid push", () => {
     await bid(t, BOB, lotId, 1100);
     const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
     expect(lot?.winnerId).toBe("user_carol");
-    const notes = await t.run((ctx) => ctx.db.query("notifications").collect());
+    const notes = alerts(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+    );
     expect(notes).toHaveLength(1);
     expect(notes[0].recipientId).toBe(ALICE);
     expect(notes[0].message).toContain(`R${NBSP}1${NBSP}200`);
@@ -348,7 +364,9 @@ describe("outbid push", () => {
     await bid(t, ALICE, lotId, 1000);
     await bid(t, BOB, lotId, 1100);
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(0);
     expect(await scheduled(t)).toHaveLength(0);
   });
@@ -366,7 +384,9 @@ describe("outbid push", () => {
     await bid(t, ALICE, lotId, 1000);
     await bid(t, BOB, lotId, 1100);
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(1);
     expect(await scheduled(t)).toHaveLength(0);
   });
@@ -387,16 +407,21 @@ describe("closing-soon alerts", () => {
     const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
     expect(lot?.closingSoonNotifiedAt).toBeTypeOf("number");
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(2);
 
     const batches = (await scheduled(t)).filter((s) =>
       s.name.includes("sendPushBatch")
     );
-    expect(batches).toHaveLength(1);
-    const [arg] = batches[0].args as [{ messages: { payload: string }[] }];
-    expect(arg.messages).toHaveLength(2);
-    const payload = JSON.parse(arg.messages[0].payload) as {
+    // One push batch per watcher: each notice is written and pushed on its own.
+    expect(batches).toHaveLength(2);
+    const messages = batches.flatMap(
+      (b) => (b.args[0] as { messages: { payload: string }[] }).messages
+    );
+    expect(messages).toHaveLength(2);
+    const payload = JSON.parse(messages[0].payload) as {
       title: string;
       body: string;
       url: string;
@@ -405,7 +430,7 @@ describe("closing-soon alerts", () => {
     expect(payload).toMatchObject({
       title: "Closing in 1 hour",
       url: `/auction/${lotId}`,
-      tag: `closing-${lotId}`,
+      tag: expect.stringMatching(new RegExp(`^closing:${lotId}:`)),
     });
     expect(payload.body).toMatch(
       /^Case IH 7250 closes at \d\d:\d\d\. Tap to see the lot\.$/
@@ -414,7 +439,9 @@ describe("closing-soon alerts", () => {
     // A second run finds the lot already notified.
     expect(await run(t)).toEqual({ notified: 0, hasMore: false });
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(2);
   });
 
@@ -443,7 +470,9 @@ describe("closing-soon alerts", () => {
       await watch(t, userId, lotId);
     }
     expect(await run(t)).toEqual({ notified: 3, hasMore: false });
-    const notes = await t.run((ctx) => ctx.db.query("notifications").collect());
+    const notes = alerts(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+    );
     expect(notes.map((n) => n.recipientId)).toEqual([BOB]);
   });
 
@@ -457,7 +486,9 @@ describe("closing-soon alerts", () => {
       ctx.db.patch("lots", lotId, { extendedEndTime: extended })
     );
     await run(t);
-    const notes = await t.run((ctx) => ctx.db.query("notifications").collect());
+    const notes = alerts(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+    );
     expect(notes[0].message).toContain("closes at 12:07");
   });
 
@@ -487,7 +518,9 @@ describe("closing-soon alerts", () => {
     });
     expect(await run(t)).toEqual({ notified: 0, hasMore: false });
     expect(
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+      alerts(
+        alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+      )
     ).toHaveLength(0);
   });
 
@@ -549,7 +582,9 @@ describe("closing-soon alerts", () => {
       hasMore: false,
     });
     // Nobody was alerted twice, and both lots are done.
-    const notes = await t.run((ctx) => ctx.db.query("notifications").collect());
+    const notes = alerts(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+    );
     expect(notes).toHaveLength((CLOSING_SOON_MAX_NOTIFICATIONS - 50) * 2);
     const lots = await t.run((ctx) => ctx.db.query("lots").collect());
     expect(
@@ -590,8 +625,8 @@ describe("closing-soon alerts", () => {
     expect(done?.closingSoonNotifiedAt).toBeTypeOf("number");
     expect(done?.closingSoonCursor).toBeUndefined();
 
-    const recipients = (
-      await t.run((ctx) => ctx.db.query("notifications").collect())
+    const recipients = alerts(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
     ).map((n) => n.recipientId);
     expect(recipients).toHaveLength(total);
     expect(new Set(recipients).size).toBe(total);
@@ -615,8 +650,8 @@ describe("closing-soon alerts", () => {
     );
     const asAdmin = t.withIdentity({ subject: "user_admin" });
     await watch(t, ALICE, lotId);
-    const notifications = () =>
-      t.run((ctx) => ctx.db.query("notifications").collect());
+    const notifications = async () =>
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()));
 
     expect(await run(t)).toEqual({ notified: 1, hasMore: false });
     expect(await notifications()).toHaveLength(1);

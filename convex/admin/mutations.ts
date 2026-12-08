@@ -21,7 +21,7 @@ import { requireAdmin, getAuthUser, resolveUserId } from "../lib/auth";
 import {
   findWinningBid,
   formatNotificationRand,
-  notifyUser,
+  notify,
   resolveConsideration,
 } from "../auctions/internal";
 import { logAudit, updateCounter } from "../admin_utils";
@@ -105,12 +105,17 @@ export const voidBid = mutation({
         });
         if (top.bidderId !== lot.winnerId) {
           // A different bidder is now the one the seller is deciding on.
-          await notifyUser(ctx, {
+          await notify(ctx, {
             recipientId: top.bidderId,
-            type: "info",
-            title: "Your bid is with the seller",
+            kind: "bidWithSeller",
+            target: { type: "lot", lotId: lot._id },
+            snapshot: {
+              lotTitle: lot.title,
+              lotNumber: lot.lotNumber,
+              amount: top.amount,
+            },
+            eventKey: `bid-with-seller:${lot._id}:${top.bidderId}`,
             message: `${lot.title}: your bid of ${formatNotificationRand(top.amount)} is now the top bid and is with the seller, who has until their deadline to accept it.`,
-            link: `/auction/${lot._id}`,
           });
         }
       } else {
@@ -326,6 +331,8 @@ export const createAnnouncement = mutation({
       message,
       isRead: false,
       createdAt: Date.now(),
+      kind: "announcement",
+      category: "account",
     });
 
     await updateCounter(ctx, "announcements", "total", 1);

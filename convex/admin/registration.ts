@@ -20,7 +20,7 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import { decryptPII, logAudit } from "../admin_utils";
-import { formatNotificationRand, notifyUser } from "../auctions/internal";
+import { notify } from "../lib/notify";
 import { requireAdmin } from "../lib/auth";
 import {
   isLeadingOpenLot,
@@ -360,11 +360,14 @@ export const reviewDocument = mutation({
 
     const updated = (await loadProfile(ctx, doc.userId)) ?? profile;
     if (args.decision === "reject") {
-      await notifyUser(ctx, {
+      await notify(ctx, {
         recipientId: doc.userId,
-        type: "warning",
+        kind: "registrationUpdate",
+        target: { type: "registration" },
+        eventKey: `doc-rejected:${doc._id}:${String(Date.now())}`,
         title: `Replace your ${DOC_LABELS[doc.kind]}`,
         message: reason ?? "",
+        severity: "warning",
         link: STATUS_LINK,
       });
       await logActivity(ctx, {
@@ -378,13 +381,16 @@ export const reviewDocument = mutation({
         loadDeposit(ctx, doc.userId),
       ]);
       const depositDue = setting.enabled && deposit?.status !== "received";
-      await notifyUser(ctx, {
+      await notify(ctx, {
         recipientId: doc.userId,
-        type: "success",
+        kind: "registrationUpdate",
+        target: { type: "registration" },
+        eventKey: `docs-approved:${doc._id}:${String(Date.now())}`,
         title: "Documents approved",
         message: depositDue
           ? "You can bid once your deposit is received."
           : "You can bid.",
+        severity: "success",
         link: STATUS_LINK,
       });
       await logActivity(ctx, {
@@ -509,13 +515,16 @@ export const markDepositReceived = mutation({
     const profile = await loadProfile(ctx, args.userId);
     const canBid =
       profile !== null && (await getBidEligibility(ctx, profile)).kind === "ok";
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: args.userId,
-      type: "success",
+      kind: "registrationUpdate",
+      target: { type: "registration" },
+      eventKey: `deposit-received:${deposit._id}:${String(now)}`,
       title: "Deposit received",
       message: canBid
         ? "You can bid."
         : "We'll let you know when your documents are approved.",
+      severity: "success",
       link: STATUS_LINK,
     });
     await logAudit(ctx, {
@@ -575,11 +584,12 @@ export const markDepositRefunded = mutation({
       refundedAmount: refunded,
       updatedAt: now,
     });
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: args.userId,
-      type: "info",
-      title: "Deposit refunded",
-      message: `We've refunded ${formatNotificationRand(refunded)} to the account you paid from.`,
+      kind: "depositRefunded",
+      target: { type: "deposit", depositId: deposit._id },
+      snapshot: { amount: refunded },
+      eventKey: `deposit-refunded:${deposit._id}`,
       link: STATUS_LINK,
     });
     await logAudit(ctx, {

@@ -53,6 +53,8 @@ interface MockQuery {
   withIndex: (index: string, cb?: (q: unknown) => unknown) => MockQuery;
   filter: (cb: (q: unknown) => unknown) => MockQuery;
   unique: ReturnType<typeof vi.fn>;
+  first: ReturnType<typeof vi.fn>;
+  take: ReturnType<typeof vi.fn>;
   collect: ReturnType<typeof vi.fn>;
   order: ReturnType<typeof vi.fn>;
   paginate: ReturnType<typeof vi.fn>;
@@ -98,6 +100,8 @@ describe("Users Coverage", () => {
         return q;
       }),
       unique: vi.fn().mockResolvedValue(null),
+      first: vi.fn().mockResolvedValue(null),
+      take: vi.fn().mockResolvedValue([]),
       collect: vi.fn().mockResolvedValue([]),
       order: vi.fn().mockReturnThis(),
       paginate: vi.fn().mockResolvedValue({

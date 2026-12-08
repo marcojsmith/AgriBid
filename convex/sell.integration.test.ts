@@ -784,7 +784,7 @@ describe("not approved", () => {
     );
     expect(
       notes.find((n: Doc<"notifications">) => n.recipientId === SELLER)
-    ).toMatchObject({ title: "Listing not approved" });
+    ).toMatchObject({ title: "Not approved" });
   });
 
   it("caps the reason length", async () => {

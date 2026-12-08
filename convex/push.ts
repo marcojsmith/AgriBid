@@ -9,7 +9,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { isPushRemindersEnabled } from "./admin/platformSettings";
-import { notifyUser } from "./auctions/internal";
+import { notify } from "./lib/notify";
 import { getEnv } from "./config";
 import { SALE_REMINDER_BATCH, SALE_REMINDER_STALE_MS } from "./constants";
 import { getAuthenticatedUserId, getAuthUser, resolveUserId } from "./lib/auth";
@@ -277,12 +277,14 @@ export async function sendDueSaleRemindersHandler(
       status: "sent",
       sentAt: now,
     });
-    await notifyUser(ctx, {
+    // The push is batched below, so the in-app row is written without one.
+    await notify(ctx, {
       recipientId: reminder.userId,
-      type: "info",
-      title,
-      message: body,
-      link: url,
+      kind: "saleOpening",
+      target: { type: "sale", auctionId: sale._id },
+      snapshot: { saleName: sale.title },
+      eventKey: `sale-open:${sale._id}`,
+      push: false,
     });
     // "Sales opening" switched off: the reminder is still marked sent and the
     // in-app notification written, but no push is queued.

@@ -5,7 +5,7 @@ import { internal } from "../_generated/api";
 import { updateCounter, logAudit } from "../admin_utils";
 import { logActivity } from "../userActivity";
 import { deleteOwnedLotFiles } from "../lib/uploads";
-import { formatNotificationRand, notifyUser } from "../lib/notify";
+import { formatNotificationRand, notify } from "../lib/notify";
 import { createLotPayment } from "../lib/lotPayments";
 import { sellerPercentFee } from "../lib/buyerTotal";
 import {
@@ -373,7 +373,57 @@ export async function logAuctionSettlementActivity(
   }
 }
 
-export { formatNotificationRand, notifyUser };
+export { formatNotificationRand, notify };
+
+/** Most bids read when telling the other bidders a lot was lost. */
+const LOST_NOTICE_BID_CAP = 500;
+
+/**
+ * Tells the seller their lot sold, and every other bidder that they lost it.
+ * Bidders who did not win are told once each; the winner gets the payment
+ * notice from `createLotPayment` instead. Bounded to the first
+ * {@link LOST_NOTICE_BID_CAP} bids on the lot.
+ *
+ * @param ctx - The mutation context.
+ * @param lot - The lot that sold.
+ * @param amount - The winning bid.
+ * @param winnerId - The buyer who won.
+ */
+export async function notifySale(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  amount: number,
+  winnerId: string
+): Promise<void> {
+  const target = { type: "lot" as const, lotId: lot._id };
+  const snapshot = { lotTitle: lot.title, lotNumber: lot.lotNumber, amount };
+  await notify(ctx, {
+    recipientId: lot.sellerId,
+    kind: "lotSold",
+    target,
+    snapshot,
+    eventKey: `sold:${lot._id}`,
+  });
+  const bids = await ctx.db
+    .query("bids")
+    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+    .take(LOST_NOTICE_BID_CAP);
+  const losers = new Set<string>();
+  for (const bid of bids) {
+    if (bid.status !== "voided" && bid.bidderId !== winnerId) {
+      losers.add(bid.bidderId);
+    }
+  }
+  for (const bidderId of losers) {
+    await notify(ctx, {
+      recipientId: bidderId,
+      kind: "lotLost",
+      target,
+      snapshot,
+      eventKey: `lost:${lot._id}`,
+    });
+  }
+}
 
 /**
  * Move a just-closed lot whose top bid missed the reserve to
@@ -423,20 +473,25 @@ export async function enterConsideration(
   });
   await updateCounter(ctx, "lots", "active", -1);
 
-  const amount = formatNotificationRand(winningBid.amount);
-  await notifyUser(ctx, {
+  const target = { type: "lot" as const, lotId: lot._id };
+  const snapshot = {
+    lotTitle: lot.title,
+    lotNumber: lot.lotNumber,
+    amount: winningBid.amount,
+  };
+  await notify(ctx, {
     recipientId: lot.sellerId,
-    type: "warning",
-    title: "Decide on the top bid",
-    message: `${lot.title} closed at ${amount}, below your reserve. Accept or decline within 48 hours.`,
-    link: `/auction/${lot._id}`,
+    kind: "reserveDecisionNeeded",
+    target,
+    snapshot,
+    eventKey: `decide:${lot._id}`,
   });
-  await notifyUser(ctx, {
+  await notify(ctx, {
     recipientId: winningBid.bidderId,
-    type: "info",
-    title: "Your bid is with the seller",
-    message: `${lot.title} closed below the seller's reserve. Your bid of ${amount} is with the seller, who has 48 hours to accept it.`,
-    link: `/auction/${lot._id}`,
+    kind: "bidWithSeller",
+    target,
+    snapshot,
+    eventKey: `bid-with-seller:${lot._id}`,
   });
   console.warn(
     `Lot ${lot._id} (${lot.title}) is under consideration until ${new Date(deadline).toISOString()}`
@@ -553,35 +608,33 @@ export async function resolveConsideration(
     await logAuctionSettlementActivity(ctx, lot, "unsold");
   }
 
-  const amount = formatNotificationRand(topBid?.amount ?? lot.currentPrice);
+  const target = { type: "lot" as const, lotId: lot._id };
   if (finalStatus === "sold" && topBid) {
-    await notifyUser(ctx, {
-      recipientId: lot.sellerId,
-      type: "success",
-      title: "Lot sold",
-      message: `${lot.title} sold for ${amount}.`,
-      link: `/auction/${lot._id}`,
-    });
+    await notifySale(ctx, lot, topBid.amount, topBid.bidderId);
   } else {
     const reason =
       outcome === "expired"
         ? "the seller's 48 hours to decide passed"
         : "the top bid was not accepted";
     if (bidderId) {
-      await notifyUser(ctx, {
+      await notify(ctx, {
         recipientId: bidderId,
-        type: "info",
-        title: "Not sold",
-        message: `${lot.title} was not sold: ${reason}.`,
-        link: `/auction/${lot._id}`,
+        kind: "bidNotSold",
+        target,
+        snapshot: { lotTitle: lot.title, lotNumber: lot.lotNumber, reason },
+        eventKey: `not-sold:${lot._id}`,
       });
     }
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: lot.sellerId,
-      type: "info",
-      title: "Lot not sold",
-      message: `${lot.title} was not sold${outcome === "expired" ? ": the 48 hours to decide passed" : ""}.`,
-      link: `/auction/${lot._id}`,
+      kind: "lotNotSold",
+      target,
+      snapshot: {
+        lotTitle: lot.title,
+        lotNumber: lot.lotNumber,
+        reason: outcome === "expired" ? reason : undefined,
+      },
+      eventKey: `not-sold:${lot._id}`,
     });
   }
 
@@ -724,6 +777,7 @@ export async function settleLot(
       winningBid.amount,
       now
     );
+    await notifySale(ctx, lot, winningBid.amount, winningBid.bidderId);
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

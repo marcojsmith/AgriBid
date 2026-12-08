@@ -622,7 +622,9 @@ describe("seller sale details and payouts", () => {
         .query("auditLogs")
         .collect();
       return [
-        notices.find((n) => n.recipientId === SELLER),
+        notices.find(
+          (n) => n.recipientId === SELLER && n.kind === "payoutPaid"
+        ),
         audits.find((a) => a.action === "SELLER_PAYOUT_PAID"),
       ];
     });
