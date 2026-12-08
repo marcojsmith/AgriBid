@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import {
   COLLECTION_WINDOW_DAYS,
-  PAYMENT_WINDOW_HOURS,
+  PAY_BY_WINDOW_TEXT,
   softCloseRule,
 } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
@@ -104,7 +104,7 @@ export function FeesRulesSheet({
   rows.push(
     [
       "Payment",
-      `EFT within ${String(PAYMENT_WINDOW_HOURS)} hours.${deposit?.enabled ? " Your deposit counts towards payment" : ""}`,
+      `EFT within ${PAY_BY_WINDOW_TEXT}.${deposit?.enabled ? " Your deposit counts towards payment" : ""}`,
     ],
     ["Collection", `Within ${String(COLLECTION_WINDOW_DAYS)} days of payment`],
     ["Closing", softCloseRule()],

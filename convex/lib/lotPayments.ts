@@ -11,6 +11,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getBuyerPremiumPct } from "../admin/platformSettings";
 import { getVatRateHandler } from "../admin/settings";
 import { activeBuyerFees } from "../auctions/helpers";
+import { PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
@@ -19,9 +20,6 @@ import { pushLotsWon } from "./pushToUser";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
-
-/** Business days a buyer has to pay after the lot is sold. */
-export const PAY_BY_BUSINESS_DAYS = 2;
 
 /** Days after confirmation that the buyer has to collect the lot. */
 export const COLLECT_WITHIN_DAYS = 7;

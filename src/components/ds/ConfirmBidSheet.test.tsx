@@ -52,7 +52,7 @@ describe("ConfirmBidSheet", () => {
     expect(body).toContain("If you win, you pay");
     expect(body).toContain("R 475 115");
     expect(body).toContain(
-      "Your bid is binding. If you win, pay by EFT within 48 hours."
+      "Your bid is binding. If you win, pay by EFT within 2 business days."
     );
   });
 

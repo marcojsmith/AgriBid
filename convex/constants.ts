@@ -159,6 +159,11 @@ export const SETTLEMENT_BATCH_SIZE = 50;
 // but below its reserve ("Under consideration"): 48 hours.
 export const CONSIDERATION_WINDOW_MS = 48 * 60 * 60 * 1000;
 
+// Business days a buyer has to pay by EFT after a lot is sold, counted on the
+// South African business-day calendar (ADR 0020). The buyer copy in `src/` is
+// worded from this same constant, so the deadline and the words cannot drift.
+export const PAY_BY_BUSINESS_DAYS = 2;
+
 // Safety cap for admin-only moderation/management views that would otherwise
 // `.collect()` an entire status bucket unbounded.
 export const ADMIN_COLLECTION_CAP = 500;

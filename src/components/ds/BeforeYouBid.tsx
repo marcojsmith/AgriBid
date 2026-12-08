@@ -9,10 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import {
-  COLLECTION_WINDOW_DAYS,
-  PAYMENT_WINDOW_HOURS,
-} from "@/lib/auctionRules";
+import { COLLECTION_WINDOW_DAYS, PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import { cn } from "@/lib/utils";
 
 /** The finance contact an admin sets, as `getPlatformSettings` returns it. */
@@ -164,7 +161,7 @@ export function BeforeYouBid({
             met. If bidding ends below it, the seller decides whether to accept.
           </Row>
           <Row icon={CreditCard} title="Payment">
-            EFT within {String(PAYMENT_WINDOW_HOURS)} hours.
+            EFT within {PAY_BY_WINDOW_TEXT}.
             {depositEnabled ? " Your deposit counts towards payment." : ""}
           </Row>
         </ul>

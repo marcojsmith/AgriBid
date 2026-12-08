@@ -61,6 +61,7 @@ import { TextField } from "@/components/ds/TextField";
 import { UploadSlot, type UploadSlotFile } from "@/components/ds/UploadSlot";
 import { WhyBox } from "@/components/ds/WhyBox";
 import { WhatsAppButton } from "@/components/ds/WhatsAppButton";
+import { PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import { contrastRatio, readHslTokens } from "@/lib/color-contrast";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
@@ -581,7 +582,7 @@ export default function DesignSystem() {
           <NumberedSteps
             steps={[
               "Invoice by email",
-              "Pay by EFT within 48 hours",
+              `Pay by EFT within ${PAY_BY_WINDOW_TEXT}`,
               "Collect within 7 days, or we arrange transport",
             ]}
           />

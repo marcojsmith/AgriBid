@@ -8,7 +8,11 @@ describe("NumberedSteps", () => {
     render(
       <NumberedSteps
         className="extra"
-        steps={["Invoice by email", "Pay by EFT within 48 hours", "Collect"]}
+        steps={[
+          "Invoice by email",
+          "Pay by EFT within 2 business days",
+          "Collect",
+        ]}
       />
     );
     const list = screen.getByRole("list");
@@ -20,7 +24,7 @@ describe("NumberedSteps", () => {
     expect(badge).toHaveTextContent("2");
     expect(badge).toHaveClass("rounded-sm", "size-7");
     expect(badge).not.toHaveClass("rounded-full");
-    expect(items[1]).toHaveTextContent("Pay by EFT within 48 hours");
+    expect(items[1]).toHaveTextContent("Pay by EFT within 2 business days");
   });
 
   it("renders nothing inside an empty list", () => {

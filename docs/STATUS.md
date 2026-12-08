@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-08
 
 ## How to keep this file useful
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-02
 - One line per item; link to a track, issue or PR instead of copying detail.
 
 ## In progress
+
+- Branch `fix/pay-by-business-days-copy` (0.55.3): buyer copy says "EFT within 2 business days" (was 48 hours) on the bid sheet, Before you bid, Fees & rules, the event and lot pages, If you win and the sale terms. It is derived from `PAY_BY_BUSINESS_DAYS`, the constant the backend enforces. The seller's 48-hour reserve copy is unchanged. Frontend and docs only; no migration. The FAQ seed already says 2 business days, so no FAQ rows need editing.
 
 - Branch `feat/favicon-transparent` (0.55.2): browser-tab favicons (SVG, 32 and 16 px) become a green tractor on a transparent background; the SVG switches it to cream in dark mode (PNG fallbacks stay green). Apple touch and manifest icons keep the cream-on-green tile (iOS fills transparency with black; maskable icons must be opaque). Frontend only; nothing to deploy.
 

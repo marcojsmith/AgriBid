@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
 
-import { SOFT_CLOSE_THRESHOLD_MS } from "../../convex/constants";
+import {
+  PAY_BY_BUSINESS_DAYS,
+  SOFT_CLOSE_THRESHOLD_MS,
+} from "../../convex/constants";
 import {
   COLLECTION_WINDOW_DAYS,
-  PAYMENT_WINDOW_HOURS,
+  PAY_BY_WINDOW_TEXT,
   SOFT_CLOSE_MINUTES,
+  businessDaysText,
   softCloseRule,
 } from "./auctionRules";
 
@@ -18,8 +22,17 @@ describe("auctionRules", () => {
     expect(softCloseRule()).toBe("Bids in the last 2 minutes add 2 minutes");
   });
 
-  it("states the payment and collection windows", () => {
-    expect(PAYMENT_WINDOW_HOURS).toBe(48);
+  it("states the pay-by window from the backend's enforced constant", () => {
+    expect(PAY_BY_BUSINESS_DAYS).toBe(2);
+    expect(PAY_BY_WINDOW_TEXT).toBe("2 business days");
+  });
+
+  it("words business days in the singular for one day", () => {
+    expect(businessDaysText(1)).toBe("1 business day");
+    expect(businessDaysText(2)).toBe("2 business days");
+  });
+
+  it("states the collection window", () => {
     expect(COLLECTION_WINDOW_DAYS).toBe(7);
   });
 });

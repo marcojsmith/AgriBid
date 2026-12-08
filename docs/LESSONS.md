@@ -73,6 +73,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-09 - A phase's grep gate (`uppercase|font-black|border-2|rounded-(xl|2xl|3xl)`) is the contract for the visual sweep; hardcoded colours on untouched lines were left deliberately.
 - 2026-10 - Tailwind container queries (`@container` + `@[24rem]:`) never match when `@container` sits on the _same_ element as its `@[...]` variants — an element is not its own query container, so the rules compile but silently do nothing. Put `@container` on an ancestor. Both `@[24rem]:` and `@min-[24rem]:` compile in Tailwind v4.3.
 - 2026-10 - A card/panel whose width is set by a grid column (lots grids are 2/3/4-up from `md`/`lg`/`xl`) must not switch internal layout on viewport breakpoints: at 820px viewport a 2-up card is only ~340px wide, so `md:` fires while the content does not fit.
+- 2026-12-08 - Buyer pay-by copy said "EFT within 48 hours" from its own constant (`PAYMENT_WINDOW_HOURS`) while the backend enforced 2 business days (`PAY_BY_BUSINESS_DAYS`), so buyers were told a deadline the system did not use. → Derive every number in UI copy from the constant the backend enforces (`src/lib/auctionRules.ts` re-exports it), and grep `src/` for the old figure whenever a rule changes.
 
 ## Auth
 
