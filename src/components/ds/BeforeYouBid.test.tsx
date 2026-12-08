@@ -29,7 +29,7 @@ describe("BeforeYouBid", () => {
     ).toBeNull();
     expect(screen.getByText("Reserve")).toBeInTheDocument();
     expect(
-      screen.getByText(/EFT within 48 hours\. Your deposit counts/)
+      screen.getByText(/EFT within 2 business days\. Your deposit counts/)
     ).toBeInTheDocument();
   });
 

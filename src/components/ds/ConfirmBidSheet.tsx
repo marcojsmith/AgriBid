@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { formatRand } from "@/lib/currency";
-import { PAYMENT_WINDOW_HOURS } from "@/lib/auctionRules";
+import { PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import type { BidError, ConfirmBreakdown } from "@/lib/lotPage";
 
 import { Banner } from "./Banner";
@@ -113,8 +113,7 @@ export function ConfirmBidSheet({
         </div>
       </dl>
       <p className="mt-3 text-body text-muted-foreground">
-        Your bid is binding. If you win, pay by EFT within{" "}
-        {PAYMENT_WINDOW_HOURS} hours.
+        Your bid is binding. If you win, pay by EFT within {PAY_BY_WINDOW_TEXT}.
       </p>
       {error ? (
         <Banner kind="warn" className="mt-3">

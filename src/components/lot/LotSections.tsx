@@ -17,10 +17,7 @@ import { IconList, IconRow } from "@/components/ds/IconRow";
 import { NumberedSteps } from "@/components/ds/NumberedSteps";
 import { SectionHeader } from "@/components/ds/SectionHeader";
 import { SpecTable, type SpecItem } from "@/components/ds/SpecTable";
-import {
-  COLLECTION_WINDOW_DAYS,
-  PAYMENT_WINDOW_HOURS,
-} from "@/lib/auctionRules";
+import { COLLECTION_WINDOW_DAYS, PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
 import { groupDigits as group } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
@@ -158,7 +155,7 @@ export function ConditionSection({
 }
 
 /**
- * "If you win": invoice, EFT within 48 hours, the deposit counting towards
+ * "If you win": invoice, EFT within 2 business days, the deposit counting towards
  * payment (when a deposit is charged), and collection within 7 days. The
  * windows come from `auctionRules`.
  *
@@ -169,7 +166,7 @@ export function ConditionSection({
 export function IfYouWinSection({ deposit }: { deposit?: number }) {
   const steps: ReactNode[] = [
     "We email your invoice when the auction closes.",
-    `Pay by EFT within ${String(PAYMENT_WINDOW_HOURS)} hours.`,
+    `Pay by EFT within ${PAY_BY_WINDOW_TEXT}.`,
     ...(deposit
       ? [`Your ${formatRand(deposit)} deposit counts towards payment.`]
       : []),

@@ -20,7 +20,9 @@ describe("FeesRulesSheet", () => {
       screen.getByText(/refunded within 3 working days if you don't buy/)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Your deposit counts towards payment/)
+      screen.getByText(
+        /EFT within 2 business days\. Your deposit counts towards payment/
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByText("Bids in the last 2 minutes add 2 minutes")

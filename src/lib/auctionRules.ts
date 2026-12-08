@@ -1,13 +1,29 @@
-import { SOFT_CLOSE_THRESHOLD_MS } from "../../convex/constants";
+import {
+  PAY_BY_BUSINESS_DAYS,
+  SOFT_CLOSE_THRESHOLD_MS,
+} from "../../convex/constants";
+
+/** The backend's pay-by rule, re-exported so buyer copy and deadlines share one source. */
+export { PAY_BY_BUSINESS_DAYS };
 
 /** Minutes a bid in the final window adds to a lot's close (the soft-close rule). */
 export const SOFT_CLOSE_MINUTES = SOFT_CLOSE_THRESHOLD_MS / 60_000;
 
-/** Hours a winner has to pay by EFT. */
-export const PAYMENT_WINDOW_HOURS = 48;
-
 /** Days a winner has to collect after paying. */
 export const COLLECTION_WINDOW_DAYS = 7;
+
+/**
+ * Words a count of business days: "1 business day", "2 business days".
+ *
+ * @param days - The number of business days
+ * @returns The count and the unit, singular only for one day
+ */
+export function businessDaysText(days: number): string {
+  return `${String(days)} business day${days === 1 ? "" : "s"}`;
+}
+
+/** The buyer's pay-by window in words, from the constant the backend enforces: "2 business days". */
+export const PAY_BY_WINDOW_TEXT = businessDaysText(PAY_BY_BUSINESS_DAYS);
 
 /**
  * The soft-close rule in words, built from the same constant the backend uses

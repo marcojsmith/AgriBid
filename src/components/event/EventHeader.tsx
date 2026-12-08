@@ -18,7 +18,7 @@ import { StatusBadge } from "@/components/ds/StatusBadge";
 import { Button } from "@/components/ui/button";
 import {
   COLLECTION_WINDOW_DAYS,
-  PAYMENT_WINDOW_HOURS,
+  PAY_BY_WINDOW_TEXT,
   softCloseRule,
 } from "@/lib/auctionRules";
 import { formatClosesIn, formatRemaining } from "@/lib/countdown";
@@ -295,7 +295,7 @@ export function EventHeader({
                 </button>
               </IconRow>
               <IconRow onDark icon={Wallet}>
-                Pay by EFT within {PAYMENT_WINDOW_HOURS} hours.
+                Pay by EFT within {PAY_BY_WINDOW_TEXT}.
               </IconRow>
             </IconList>
             {!signedIn && deposit.enabled ? (

@@ -7,6 +7,8 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
+- Buyer pay-by copy (v0.55.3): every buyer-facing payment deadline now reads "EFT within 2 business days" instead of "48 hours": the bid confirm sheet, Before you bid, Fees & rules, the event and lot pages, If you win, the sale terms and the design-system fixtures. The copy and the enforced deadline share one constant, `PAY_BY_BUSINESS_DAYS` in `convex/constants.ts` (ADR 0020 calendar), which `src/lib/auctionRules.ts` re-exports and words through `PAY_BY_WINDOW_TEXT`. The seller's 48-hour reserve decision copy is unchanged. No backend behaviour change: the deadline was already 2 business days.
+
 - Transparent favicon (v0.55.2): the browser-tab favicon is now a green tractor on a transparent background, cream when the browser is in dark mode (SVG favicon; Safari and the PNG fallbacks stay green). The Apple touch and installed-app icons keep the cream tractor on a green tile, because they must be opaque.
 
 - New app icon (v0.55.1): a cream tractor on brand green replaces the Lora "A" for the browser favicon, Apple touch icon and installed-app icons. The tractor was generated with Codex and traced to a vector (`scripts/assets/tractor-mark.svg`); `bun scripts/generate-icons.ts` rebuilds every size. Tab favicons crop tight so the tractor reads at 16 px; app icons keep it inside the maskable safe zone.

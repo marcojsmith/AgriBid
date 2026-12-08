@@ -15,7 +15,7 @@ describe("SaleTerms", () => {
   it("always shows payment, viewing and collection terms", () => {
     renderTerms();
     expect(
-      screen.getByText("EFT within 48 hours of the sale")
+      screen.getByText("EFT within 2 business days of the sale")
     ).toBeInTheDocument();
     expect(screen.getByText("By appointment")).toBeInTheDocument();
     expect(screen.getByText("Within 7 days of payment")).toBeInTheDocument();

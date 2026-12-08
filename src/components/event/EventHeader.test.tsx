@@ -56,6 +56,9 @@ describe("EventHeader", () => {
     expect(
       screen.getByText("Bids in the last 2 minutes add 2 minutes.")
     ).toBeVisible();
+    expect(
+      screen.getByText("Pay by EFT within 2 business days.")
+    ).toBeVisible();
     expect(screen.getAllByText("e.g. New Holland T6070")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Register to bid" })
