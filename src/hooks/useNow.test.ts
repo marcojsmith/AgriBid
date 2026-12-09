@@ -40,6 +40,32 @@ describe("useNow", () => {
     expect(result.current).toBeGreaterThan(initialNow);
   });
 
+  it("catches up as soon as the tab becomes visible again", () => {
+    const { result } = renderHook(() => useNow(60_000));
+    const initialNow = result.current;
+    const fiveMinutes = 5 * 60 * 1000;
+
+    act(() => {
+      vi.setSystemTime(initialNow + fiveMinutes);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(result.current).toBe(initialNow + fiveMinutes);
+  });
+
+  it("stops listening for visibility changes on unmount", () => {
+    const removeSpy = vi.spyOn(document, "removeEventListener");
+    const { unmount } = renderHook(() => useNow());
+
+    unmount();
+
+    expect(removeSpy).toHaveBeenCalledWith(
+      "visibilitychange",
+      expect.any(Function)
+    );
+    removeSpy.mockRestore();
+  });
+
   it("clears the interval on unmount", () => {
     const clearIntervalSpy = vi.spyOn(global, "clearInterval");
     const { unmount } = renderHook(() => useNow());
