@@ -55,6 +55,11 @@ describe("notifications lib", () => {
     it.each([
       "//evil.example/phish",
       "/\\evil.example/phish",
+      "/\t/evil.example/x",
+      "/\n/evil.example/x",
+      "/\r/evil.example/x",
+      "/\u0000/evil.example/x",
+      "/auction/12\u007f",
       "https://evil.example/phish",
       "javascript:alert(1)",
       "lots/1",

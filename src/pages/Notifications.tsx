@@ -279,8 +279,9 @@ export default function Notifications() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
           <div className="flex flex-wrap items-center gap-x-2 text-sm">
-            {unreadCount > 0 || unreadOnly ? (
+            {unreadCount > 0 ? (
               <>
+                {/* Labelled by what is showing: "Show all" only while the new-only view is on. */}
                 <button
                   type="button"
                   aria-pressed={newOnly}
@@ -289,7 +290,7 @@ export default function Notifications() {
                   }}
                   className="inline-flex h-11 items-center rounded-md px-1 font-semibold text-primary hover:underline"
                 >
-                  {unreadOnly
+                  {newOnly
                     ? "Show all"
                     : `${unreadCapped ? "99+" : String(unreadCount)} new`}
                 </button>

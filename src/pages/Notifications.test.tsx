@@ -456,6 +456,10 @@ describe("Notifications page", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "1 new" }));
     expect(screen.queryByText("Read one")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Bids" }));
     expect(screen.getByText("Read one")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1 new" })).toBeInTheDocument();
@@ -490,9 +494,39 @@ describe("Notifications page", () => {
     );
     rerender(pageTree());
     expect(screen.getByText("Read one")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Show all" })
-    ).toBeInTheDocument();
+    // The full list is showing, so no toggle may claim "Show all" or a count.
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /new$/ })).toBeNull();
+  });
+
+  it("shows the full list with no Show all toggle when the unread count reaches 0 under the new-only view", () => {
+    wire(
+      {
+        results: [
+          row({ _id: "u", title: "Unread one", isRead: false }),
+          row({ _id: "r", title: "Read one", isRead: true }),
+        ],
+      },
+      { count: 1, capped: false }
+    );
+    const { rerender } = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+    expect(screen.queryByText("Read one")).toBeNull();
+
+    // Another tab marks everything read: the live count drops to 0.
+    wire(
+      {
+        results: [
+          row({ _id: "u", title: "Unread one", isRead: true }),
+          row({ _id: "r", title: "Read one", isRead: true }),
+        ],
+      },
+      { count: 0, capped: false }
+    );
+    rerender(pageTree());
+
+    expect(screen.getByText("Read one")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
   });
 
   it("moves a row from Today to Earlier when the SAST day changes while the page is open", () => {
