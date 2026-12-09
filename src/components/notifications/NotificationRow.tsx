@@ -102,21 +102,24 @@ export function NotificationRow({
       {row.isRead ? (
         <span aria-hidden="true" className="w-11 shrink-0" />
       ) : (
-        <button
-          type="button"
-          {...OWN_CLICK_ATTR}
-          aria-label="Unread"
-          onClick={() => {
-            onMarkRead(row);
-          }}
-          className="flex size-11 shrink-0 items-center justify-center rounded"
-        >
-          <span
-            data-slot="unread-dot"
-            className="size-2.5 rounded-full bg-primary"
-          />
+        <>
           <span className="sr-only">Unread</span>
-        </button>
+          <button
+            type="button"
+            {...OWN_CLICK_ATTR}
+            aria-label={`Mark as read: ${rowTitle(row)}`}
+            onClick={() => {
+              onMarkRead(row);
+            }}
+            className="flex size-11 shrink-0 items-center justify-center rounded"
+          >
+            <span
+              data-slot="unread-dot"
+              aria-hidden="true"
+              className="size-2.5 rounded-full bg-primary"
+            />
+          </button>
+        </>
       )}
       <button
         type="button"
@@ -165,7 +168,7 @@ export function NotificationRow({
             aria-label={actionAccessibleName(row)}
             onClick={open}
             className={cn(
-              "w-full max-w-28 px-2 text-xs",
+              "w-full max-w-28 px-2 text-meta",
               emphasis === "link" ? "h-auto min-h-11" : "h-12"
             )}
           >

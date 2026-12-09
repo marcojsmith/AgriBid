@@ -256,7 +256,7 @@ describe("NotificationDropdown", () => {
     });
     renderBell();
     openBell();
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/dashboard/bids");
     });
@@ -281,7 +281,7 @@ describe("NotificationDropdown", () => {
     });
     renderBell();
     openBell();
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/legacy/1");
     });
@@ -305,7 +305,9 @@ describe("NotificationDropdown", () => {
     });
     renderBell();
     openBell();
-    fireEvent.click(screen.getByRole("button", { name: /Notice unavailable/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Notice unavailable/ })
+    );
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith({ notificationId: "n-w" });
     });

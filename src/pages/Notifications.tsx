@@ -15,10 +15,12 @@ import {
   readLastVisit,
   safeLocalStorage,
   sinceLabel,
+  uniqueRowsById,
   writeLastVisit,
   type InboxRow,
 } from "@/components/notifications/notificationView";
 import { useNotificationActions } from "@/components/notifications/useNotificationActions";
+import { useNow } from "@/hooks/useNow";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { buildTitle } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -104,7 +106,8 @@ export default function Notifications() {
   const isAdmin = profile?.profile?.role === "admin";
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [now] = useState(() => Date.now());
+  // Refreshed every minute, and on return to the tab, so the labels stay right.
+  const now = useNow(60_000);
   const [lastVisit] = useState<number | null>(() => {
     const storage = safeLocalStorage();
     return storage ? readLastVisit(storage) : null;
@@ -123,12 +126,16 @@ export default function Notifications() {
   const markAllRead = useMutation(api.notifications.markAllRead);
   const { openRow, markRead } = useNotificationActions();
 
-  const allRows = inbox.results;
-  const visible = unreadOnly ? allRows.filter((row) => !row.isRead) : allRows;
-  const emphasizedId = emphasizedRowId(visible);
-  const grouped = groupInboxRows(visible, now);
   const unreadCount = unread?.count ?? 0;
   const unreadCapped = unread?.capped ?? false;
+  // The "new" view only applies while something is unread. Once the last row
+  // is read the full list returns, and the toggle still offers "Show all".
+  const newOnly = unreadOnly && unreadCount > 0;
+  // Pages can overlap after a live update, so de-duplicate by _id first.
+  const allRows = uniqueRowsById(inbox.results);
+  const visible = newOnly ? allRows.filter((row) => !row.isRead) : allRows;
+  const emphasizedId = emphasizedRowId(visible);
+  const grouped = groupInboxRows(visible, now);
   const since = sinceLabel(lastVisit, now);
   const filterLabel = FILTERS.find((option) => option.value === filter)?.label;
 
@@ -159,7 +166,7 @@ export default function Notifications() {
       </div>
     );
   } else if (visible.length === 0) {
-    body = unreadOnly ? (
+    body = newOnly ? (
       <p className="py-12 text-center text-sm text-muted-foreground">
         Nothing unread.
       </p>
@@ -254,6 +261,7 @@ export default function Notifications() {
                   aria-pressed={selected}
                   onClick={() => {
                     setFilter(option.value);
+                    setUnreadOnly(false);
                   }}
                   className={cn(
                     CHIP,
@@ -271,11 +279,11 @@ export default function Notifications() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
           <div className="flex flex-wrap items-center gap-x-2 text-sm">
-            {unreadCount > 0 ? (
+            {unreadCount > 0 || unreadOnly ? (
               <>
                 <button
                   type="button"
-                  aria-pressed={unreadOnly}
+                  aria-pressed={newOnly}
                   onClick={() => {
                     setUnreadOnly((on) => !on);
                   }}
@@ -285,7 +293,7 @@ export default function Notifications() {
                     ? "Show all"
                     : `${unreadCapped ? "99+" : String(unreadCount)} new`}
                 </button>
-                {since && !unreadOnly ? (
+                {since && !newOnly ? (
                   <span className="text-meta text-muted-foreground">
                     · {since}
                   </span>

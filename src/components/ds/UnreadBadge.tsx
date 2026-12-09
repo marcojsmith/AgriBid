@@ -30,7 +30,7 @@ export function UnreadBadge({
       data-slot="unread-badge"
       aria-hidden="true"
       className={cn(
-        "inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums",
+        "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums",
         className
       )}
     >

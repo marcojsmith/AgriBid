@@ -31,6 +31,12 @@ describe("UnreadBadge", () => {
     expect(badge).toHaveClass("tabular-nums");
   });
 
+  it("is at least 18px across and high (N-5)", () => {
+    render(<UnreadBadge count={4} />);
+    const badge = screen.getByText("4");
+    expect(badge).toHaveClass("h-4.5", "min-w-4.5");
+  });
+
   it("merges extra classes", () => {
     render(<UnreadBadge count={3} className="ml-1" />);
     expect(screen.getByText("3")).toHaveClass("ml-1");

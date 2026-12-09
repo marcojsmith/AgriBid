@@ -52,14 +52,17 @@ const actionRow = makeRow({
 });
 
 describe("NotificationRow", () => {
-  it("gives an unread row a 44px mark-read button with an sr-only label", () => {
+  it("gives an unread row a 44px mark-read button named after its title, and an Unread status on the row", () => {
     const row = makeRow();
     const { onMarkRead, onOpen } = renderRow(row, { emphasis: "none" });
-    const mark = screen.getByRole("button", { name: "Unread" });
+    const mark = screen.getByRole("button", {
+      name: "Mark as read: You were outbid",
+    });
     expect(mark).toHaveClass("size-11");
     expect(mark.querySelector('[data-slot="unread-dot"]')).toHaveClass(
       "size-2.5"
     );
+    expect(screen.getByText("Unread")).toBeInTheDocument();
     fireEvent.click(mark);
     expect(onMarkRead).toHaveBeenCalledTimes(1);
     expect(onMarkRead).toHaveBeenCalledWith(row);
@@ -68,7 +71,7 @@ describe("NotificationRow", () => {
 
   it("has no mark-read button or Unread text on a read row", () => {
     renderRow(makeRow({ isRead: true }), { emphasis: "none" });
-    expect(screen.queryByRole("button", { name: "Unread" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Mark as read/ })).toBeNull();
     expect(screen.queryByText("Unread")).toBeNull();
   });
 
@@ -83,13 +86,16 @@ describe("NotificationRow", () => {
     const row = makeRow({
       resolution: "removed",
       title: "Reserve met",
-      message: "Lot no longer available",
+      message: "Reserve met on the lot. Top bid R 100 000.",
       card: { title: "John Deere 8370RT" },
       action: { label: "Browse auctions", href: "/auctions" },
     });
     renderRow(row, { emphasis: "link" });
     expect(screen.getByText("Reserve met")).toBeInTheDocument();
     expect(screen.getByText("Lot no longer available")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Reserve met on the lot. Top bid R 100 000.")
+    ).toBeNull();
     const action = screen.getByRole("button", {
       name: "Browse auctions: John Deere 8370RT",
     });
@@ -132,7 +138,7 @@ describe("NotificationRow", () => {
   it("shows a 44px icon tile without a thumbnail", () => {
     renderRow(makeRow(), { emphasis: "none" });
     const tile = screen
-      .getByRole("button", { name: /You were outbid/ })
+      .getByRole("button", { name: /^You were outbid/ })
       .querySelector('[data-slot="notification-icon-tile"]');
     expect(tile).toHaveClass("size-11");
   });
@@ -144,6 +150,7 @@ describe("NotificationRow", () => {
     });
     expect(filledButton).toHaveAttribute("data-variant", "default");
     expect(filledButton).toHaveClass("h-12");
+    expect(filledButton).toHaveClass("text-meta");
     filled.unmount();
 
     renderRow(actionRow, { emphasis: "outline" });
@@ -171,7 +178,7 @@ describe("NotificationRow", () => {
   it("opens the row from the body and from the action, once per click", () => {
     const row = actionRow;
     const { onOpen } = renderRow(row, { emphasis: "filled" });
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onOpen).toHaveBeenCalledWith(row);
     fireEvent.click(

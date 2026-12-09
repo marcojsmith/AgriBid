@@ -21,6 +21,8 @@ export type VisitStorage = Pick<Storage, "getItem" | "setItem">;
 
 const WITHDRAWN_TITLE = "Notice unavailable";
 const WITHDRAWN_MESSAGE = "This notice is no longer available.";
+/** The fact line of a notice whose lot has gone; its date and title stay. */
+const REMOVED_FACT = "Lot no longer available";
 
 const ACT_NOW_LABELS = [
   "Review lot",
@@ -63,8 +65,9 @@ export interface GroupedRows {
 
 /**
  * Splits inbox rows into today and earlier. Server order (newest first) is
- * kept inside each group; only rows pinned until paid move, to the front of
- * today. Read state never reorders a row.
+ * kept inside each group. Rows pinned until paid go to the front of Today
+ * whatever their `createdAt`, so an unpaid payment from an earlier day still
+ * shows first. Read state never reorders a row.
  *
  * @param rows - Inbox rows, newest first
  * @param now - The current time in epoch ms
@@ -72,23 +75,33 @@ export interface GroupedRows {
  */
 export function groupInboxRows(rows: InboxRow[], now: number): GroupedRows {
   const todayStart = sastDayStart(now);
+  const pinned: InboxRow[] = [];
   const today: InboxRow[] = [];
   const earlier: InboxRow[] = [];
   for (const row of rows) {
-    if (row.createdAt >= todayStart) today.push(row);
+    if (row.pinnedUntilPaid === true) pinned.push(row);
+    else if (row.createdAt >= todayStart) today.push(row);
     else earlier.push(row);
   }
-  if (!today.some((row) => row.pinnedUntilPaid === true)) {
-    return { today, earlier };
+  return { today: [...pinned, ...today], earlier };
+}
+
+/**
+ * Keeps the first row for each `_id`, in order. Pages can overlap when the
+ * server's cursor repeats a row, and a repeated row would break React keys.
+ *
+ * @param rows - Inbox rows, across every loaded page
+ * @returns The rows with each `_id` once
+ */
+export function uniqueRowsById(rows: InboxRow[]): InboxRow[] {
+  const seen = new Set<InboxRow["_id"]>();
+  const unique: InboxRow[] = [];
+  for (const row of rows) {
+    if (seen.has(row._id)) continue;
+    seen.add(row._id);
+    unique.push(row);
   }
-  const isPinned = (row: InboxRow) => row.pinnedUntilPaid === true;
-  return {
-    today: [
-      ...today.filter(isPinned),
-      ...today.filter((row) => !isPinned(row)),
-    ],
-    earlier,
-  };
+  return unique;
 }
 
 /** Rank by kind for the rows that ask for a decision or a look. */
@@ -200,6 +213,7 @@ export function rowObjectLabel(row: InboxRow): string | undefined {
  */
 export function rowFactLine(row: InboxRow): string | undefined {
   if (row.resolution === "withdrawn") return WITHDRAWN_MESSAGE;
+  if (row.resolution === "removed") return REMOVED_FACT;
   return row.message.trim() || undefined;
 }
 

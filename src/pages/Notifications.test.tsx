@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -128,14 +129,23 @@ function wire(
  *
  * @returns The render result
  */
-function renderPage() {
-  return render(
+function pageTree() {
+  return (
     <HelmetProvider>
       <MemoryRouter>
         <Notifications />
       </MemoryRouter>
     </HelmetProvider>
   );
+}
+
+/**
+ * Renders the page with its providers.
+ *
+ * @returns The render result
+ */
+function renderPage() {
+  return render(pageTree());
 }
 
 /**
@@ -331,7 +341,7 @@ describe("Notifications page", () => {
       ],
     });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/dashboard/bids");
     });
@@ -344,7 +354,7 @@ describe("Notifications page", () => {
     });
     markAsRead.mockRejectedValueOnce(new Error("offline"));
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/dashboard/bids");
     });
@@ -363,7 +373,9 @@ describe("Notifications page", () => {
       ],
     });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /Notice unavailable/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Notice unavailable/ })
+    );
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith({ notificationId: "w" });
     });
@@ -382,7 +394,7 @@ describe("Notifications page", () => {
       ],
     });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^You were outbid/ }));
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/legacy/9");
     });
@@ -391,11 +403,127 @@ describe("Notifications page", () => {
   it("marks read from the dot without navigating", async () => {
     const { markAsRead } = wire({ results: [row({ _id: "dot" })] });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark as read: You were outbid" })
+    );
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith({ notificationId: "dot" });
     });
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("shows an error and does not navigate when the dot's mark-read fails", async () => {
+    const { markAsRead } = wire({ results: [row({ _id: "dot-fail" })] });
+    markAsRead.mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark as read: You were outbid" })
+    );
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not mark notification as read"
+      );
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("lists a row once when two pages overlap, with no duplicate-key warning", () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    wire({
+      results: [
+        row({ _id: "dup", title: "Repeated row" }),
+        row({ _id: "dup", title: "Repeated row" }),
+      ],
+    });
+    renderPage();
+    expect(screen.getAllByText("Repeated row")).toHaveLength(1);
+    expect(consoleError.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    consoleError.mockRestore();
+  });
+
+  it("drops the new-only view when a filter chip changes", () => {
+    wire(
+      {
+        results: [
+          row({ _id: "u", title: "Unread one", isRead: false }),
+          row({ _id: "r", title: "Read one", isRead: true }),
+        ],
+      },
+      { count: 1, capped: false }
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+    expect(screen.queryByText("Read one")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bids" }));
+    expect(screen.getByText("Read one")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 new" })).toBeInTheDocument();
+  });
+
+  it("returns to the full list after Mark all as read empties the new-only view", async () => {
+    const { markAllRead } = wire(
+      {
+        results: [
+          row({ _id: "u", title: "Unread one", isRead: false }),
+          row({ _id: "r", title: "Read one", isRead: true }),
+        ],
+      },
+      { count: 1, capped: false }
+    );
+    const { rerender } = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+    expect(screen.queryByText("Read one")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => {
+      expect(markAllRead).toHaveBeenCalledTimes(1);
+    });
+    // The server now reports nothing unread, and the list re-reads.
+    wire(
+      {
+        results: [
+          row({ _id: "u", title: "Unread one", isRead: true }),
+          row({ _id: "r", title: "Read one", isRead: true }),
+        ],
+      },
+      { count: 0, capped: false }
+    );
+    rerender(pageTree());
+    expect(screen.getByText("Read one")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Show all" })
+    ).toBeInTheDocument();
+  });
+
+  it("moves a row from Today to Earlier when the SAST day changes while the page is open", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const beforeMidnight = Date.UTC(2026, 10, 25, 21, 59, 0);
+    vi.setSystemTime(beforeMidnight);
+    wire({
+      results: [
+        row({
+          _id: "late",
+          title: "Late row",
+          createdAt: beforeMidnight - 60_000,
+        }),
+      ],
+    });
+    renderPage();
+    expect(
+      within(screen.getByRole("region", { name: "Today" })).getByText(
+        "Late row"
+      )
+    ).toBeInTheDocument();
+    act(() => {
+      vi.setSystemTime(beforeMidnight + 2 * 60_000);
+      vi.advanceTimersByTime(2 * 60_000);
+    });
+    expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Earlier" })).getByText(
+        "Late row"
+      )
+    ).toBeInTheDocument();
   });
 
   it("marks everything read with one Mark all as read call", async () => {

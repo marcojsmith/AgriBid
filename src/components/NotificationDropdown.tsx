@@ -22,6 +22,7 @@ import {
 } from "@/components/notifications/notificationView";
 import { useNotificationActions } from "@/components/notifications/useNotificationActions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useNow } from "@/hooks/useNow";
 
 /** Rows the bell lists: the five newest. */
 const BELL_ROWS = 5;
@@ -153,7 +154,7 @@ function BellPanel({
 export function NotificationDropdown() {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [open, setOpen] = useState(false);
-  const [now] = useState(() => Date.now());
+  const now = useNow(60_000);
   const inbox = useQuery(api.notifications.listInbox, {
     filter: "all",
     paginationOpts: { numItems: BELL_ROWS, cursor: null },

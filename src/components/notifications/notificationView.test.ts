@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { Id } from "../../../convex/_generated/dataModel";
 import {
   actionAccessibleName,
   actNowRank,
@@ -15,6 +16,7 @@ import {
   safeLocalStorage,
   sastDayStart,
   sinceLabel,
+  uniqueRowsById,
   writeLastVisit,
   type InboxRow,
 } from "./notificationView";
@@ -77,7 +79,7 @@ describe("groupInboxRows", () => {
     expect(earlierGroup).toEqual([earlier]);
   });
 
-  it("moves pinned rows to the front of today only, keeping their order", () => {
+  it("moves pinned rows to the front of today, keeping their order", () => {
     const plain = makeRow({ createdAt: NOW });
     const pinnedA = makeRow({ pinnedUntilPaid: true, createdAt: NOW - HOUR });
     const pinnedB = makeRow({
@@ -86,15 +88,21 @@ describe("groupInboxRows", () => {
     });
     const { today } = groupInboxRows([plain, pinnedA, pinnedB], NOW);
     expect(today).toEqual([pinnedA, pinnedB, plain]);
+  });
 
-    // A pinned row older than today is not moved: pinning is for Today only.
-    const oldPinned = makeRow({
+  it("moves a pinned row from an earlier day into today, whatever its createdAt", () => {
+    const plain = makeRow({ createdAt: NOW });
+    const earlierPlain = makeRow({ createdAt: WED_LAST_MS });
+    const pinnedYesterday = makeRow({
       pinnedUntilPaid: true,
       createdAt: WED_LAST_MS - 1000,
     });
-    const oldNewer = makeRow({ createdAt: WED_LAST_MS });
-    const { earlier } = groupInboxRows([oldNewer, oldPinned], NOW);
-    expect(earlier).toEqual([oldNewer, oldPinned]);
+    const { today, earlier } = groupInboxRows(
+      [plain, earlierPlain, pinnedYesterday],
+      NOW
+    );
+    expect(today).toEqual([pinnedYesterday, plain]);
+    expect(earlier).toEqual([earlierPlain]);
   });
 
   it("never moves a row by read state", () => {
@@ -102,6 +110,21 @@ describe("groupInboxRows", () => {
     const unreadOlder = makeRow({ isRead: false, createdAt: NOW - HOUR });
     const { today } = groupInboxRows([readNewest, unreadOlder], NOW);
     expect(today).toEqual([readNewest, unreadOlder]);
+  });
+});
+
+describe("uniqueRowsById", () => {
+  it("keeps the first row for each _id, in order", () => {
+    const aId = "a" as Id<"notifications">;
+    const bId = "b" as Id<"notifications">;
+    const a = makeRow({ _id: aId });
+    const b = makeRow({ _id: bId });
+    const aAgain = makeRow({ _id: aId, title: "Repeated by the next page" });
+    expect(uniqueRowsById([a, b, aAgain])).toEqual([a, b]);
+  });
+
+  it("returns an empty list unchanged", () => {
+    expect(uniqueRowsById([])).toEqual([]);
   });
 });
 
@@ -238,11 +261,11 @@ describe("rowHref, rowTitle, rowObjectLabel and rowFactLine", () => {
     expect(rowObjectLabel(withdrawn)).toBeUndefined();
   });
 
-  it("keeps a removed row's title, snapshot and message", () => {
+  it("shows a removed row as 'Lot no longer available', keeping its stored title and snapshot", () => {
     const removed = makeRow({
       resolution: "removed",
       title: "Reserve met",
-      message: "Lot no longer available",
+      message: "Reserve met on John Deere 8370RT. Top bid R 100 000.",
       card: { title: "John Deere 8370RT" },
     });
     expect(rowTitle(removed)).toBe("Reserve met");
