@@ -2091,6 +2091,40 @@ describe("held watched-lot pushes are rechecked and cleaned up (review round 2)"
     );
     expect(rowsAfter).toHaveLength(0);
   });
+
+  it("keeps one pending flush per row when a new window starts before the old flush runs", async () => {
+    const t = makeContext();
+    const { world, lotId, tenAm } = await watchedLotAtDaytime(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", world.auctionId, {
+        endTime: tenAm + 2 * 60 * MINUTE,
+      });
+    });
+    const pendingFlushes = async () =>
+      (
+        await t.run(async (ctx) =>
+          ctx.db.system.query("_scheduled_functions").collect()
+        )
+      ).filter(
+        (job) =>
+          job.name.includes("flushThrottledPush") &&
+          job.state.kind === "pending" &&
+          (job.args[0] as { userId?: string } | undefined)?.userId === BIDDER_A
+      ).length;
+
+    // First outbid opens a window and schedules its flush.
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+    expect(await pendingFlushes()).toBe(1);
+
+    // The window has passed but its flush is late; a new outbid starts a
+    // new window on the same row. The pending flush reschedules itself,
+    // so no second chain may start.
+    vi.setSystemTime(tenAm + 31 * MINUTE);
+    await placeBid(t, BIDDER_A, lotId, START_PRICE + 2 * MIN_INCREMENT);
+    await placeBid(t, BIDDER_B, lotId, START_PRICE + 3 * MIN_INCREMENT);
+    expect(await pendingFlushes()).toBe(1);
+  });
 });
 
 describe("public lots in the inbox (review round 2)", () => {

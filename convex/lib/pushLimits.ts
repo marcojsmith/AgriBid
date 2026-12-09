@@ -108,15 +108,18 @@ export async function throttledPushMessages(
     return [];
   }
   // A new window: send now and keep the row until the window has passed.
+  // Every row has exactly one pending flush. A new row schedules it; an
+  // existing row already has one, which reschedules itself to the new
+  // window's end, so scheduling again here would start a second chain.
   if (row === null) {
     await ctx.db.insert("pushThrottle", { userId, lotId, lastSentAt: now });
+    await scheduleFlush(ctx, userId, lotId, LOT_PUSH_WINDOW_MS);
   } else {
     await ctx.db.patch("pushThrottle", row._id, {
       lastSentAt: now,
       pending: undefined,
     });
   }
-  await scheduleFlush(ctx, userId, lotId, LOT_PUSH_WINDOW_MS);
   return await pushMessagesForUser(ctx, userId, payload);
 }
 
@@ -199,7 +202,7 @@ export async function flushThrottled(
   const now = Date.now();
   const elapsed = now - row.lastSentAt;
   if (elapsed < LOT_PUSH_WINDOW_MS) {
-    // A newer window has started; its own flush comes at its end.
+    // A newer window has started: move this flush to that window's end.
     await scheduleFlush(
       ctx,
       args.userId,
