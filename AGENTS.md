@@ -29,21 +29,19 @@ When you start, finish or change the scope of work, update `docs/STATUS.md` in t
 | -------------- | -------------------- |
 | `bun run test` | `bun run test --run` |
 
-| Command                                                            | Description                                                                 |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `bun run dev`                                                      | Start development server                                                    |
-| `bunx convex dev`                                                  | Run Convex backend in dev / regenerate `convex/_generated`                  |
-| `bun run type-check`                                               | Type check with tsgo (4.6x faster than tsc)                                 |
-| `bun run lint`                                                     | Check code for errors on all files                                          |
-| `bunx eslint path/to/directory.file.ts`                            | Run linting on a specific file                                              |
-| `bun run test --run path/to/directory/file.ts`                     | Run test for a specific file                                                |
-| `bun run test:coverage`                                            | Run tests with coverage - saves to test-coverage/latest-coverage-output.txt |
-| `bun run build`                                                    | Production build (uses tsgo)                                                |
-| `bun run format`                                                   | Format code with Prettier                                                   |
-| `bunx vercel`                                                      | Deploy to staging                                                           |
-| `bunx vercel --prod`                                               | Deploy to production                                                        |
-| `bunx coderabbit review --uncommitted --include-untracked --agent` | CodeRabbit review (uncommitted)                                             |
-| `bunx coderabbit review --base main --agent`                       | CodeRabbit review (PR vs main)                                              |
+| Command                                        | Description                                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `bun run dev`                                  | Start development server                                                    |
+| `bunx convex dev`                              | Run Convex backend in dev / regenerate `convex/_generated`                  |
+| `bun run type-check`                           | Type check with tsgo (4.6x faster than tsc)                                 |
+| `bun run lint`                                 | Check code for errors on all files                                          |
+| `bunx eslint path/to/directory.file.ts`        | Run linting on a specific file                                              |
+| `bun run test --run path/to/directory/file.ts` | Run test for a specific file                                                |
+| `bun run test:coverage`                        | Run tests with coverage - saves to test-coverage/latest-coverage-output.txt |
+| `bun run build`                                | Production build (uses tsgo)                                                |
+| `bun run format`                               | Format code with Prettier                                                   |
+| `bunx vercel`                                  | Deploy to staging                                                           |
+| `bunx vercel --prod`                           | Deploy to production                                                        |
 
 **URLs:** Dev: `https://localhost:5173` · Dev (Tailscale): `https://trio5700x.taila18a1c.ts.net:5173` · Prod: `https://agribid-iota.vercel.app` (Convex backend: self-hosted, ADR 0016)
 
@@ -116,7 +114,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 2. **Test** — Write or update tests _before_ building; they should fail first.
 3. **Build** — Implement (schema → backend → frontend).
 4. **Verify** — `bun run lint` → `bun run test --run` → `bun run type-check` → `bun run build`. All must pass. For UI changes, also check in the browser (Chrome DevTools MCP) across breakpoints.
-5. **Review** — Run the CodeRabbit CLI on uncommitted changes (see section 4).
+5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: Sonnet for standard changes, Opus for crucial ones (auth or client scope, schema, money, save/merge, state machines, validators and mutations, shared helpers, other people's data). Fix real findings.
 6. **Push** — Branch, commit, push, open a PR, and update `docs/STATUS.md` in that PR.
 
 ## Branching and commits
@@ -136,6 +134,7 @@ Update the `package.json` version in the **same PR** as the changes: patch for f
 - One PR per feature/fix, with a clear description referencing relevant issues (`Closes #n`).
 - All automated tests must pass before requesting review.
 - Fill in the PR template checklist, including the docs items.
+- **Required checks:** `Lint`, `Type check`, `Test`, `Build`. Only these gate a merge; Vercel previews and bot comments do not. PRs are squash-merged and the branch is deleted.
 
 ## Definition of done
 
@@ -150,13 +149,7 @@ Code implemented to spec; tests written and passing; coverage thresholds met; li
 
 # 4. Code reviews
 
-## Pre-commit (CodeRabbit CLI)
-
-1. Run: `bunx coderabbit review --uncommitted --include-untracked --agent`
-2. Fix critical and major issues. Consider improvements. Ignore inapplicable nits.
-3. Re-run to verify fixes.
-
-## PR reviews (CodeRabbit)
+## PR review findings
 
 1. The user places review findings in a local `prXX_review_findings.md` (do not commit it).
 2. Convert findings into a numbered checklist; for each item read the file → understand context → fix → tick it off.
