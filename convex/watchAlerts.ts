@@ -6,7 +6,7 @@ import {
   CLOSING_SOON_MAX_NOTIFICATIONS,
   CLOSING_SOON_WINDOW_MS,
 } from "./constants";
-import { notify } from "./lib/notify";
+import { notify, saleScope } from "./lib/notify";
 import type { PushMessage } from "./lib/pushDelivery";
 
 export { formatSastTime } from "./lib/notificationSpecs";
@@ -108,7 +108,7 @@ export async function notifyOutbidWatcher(
       lotNumber: lot.lotNumber,
       amount: args.amount,
     },
-    eventKey: `outbid:${lot._id}:${String(args.amount)}:${previousLeaderId}`,
+    eventKey: `outbid:${lot._id}:${saleScope(lot.auctionId)}:${String(args.amount)}:${previousLeaderId}`,
     pushTag: `outbid-${lot._id}`,
   });
 }

@@ -359,12 +359,6 @@ export function formatPayBy(ms: number): string {
 }
 
 /**
- * Formats a timestamp as `HH:mm` in South African time.
- *
- * @param ms - Epoch milliseconds
- * @returns The 24-hour time, zero-padded
- */
-/**
  * The pay-by lock-screen text: the lot and the deadline, with no rand amount
  * (owner decision D-1). The in-app row keeps the amount.
  *
@@ -377,10 +371,10 @@ export function payByPushBody(snapshot: NotificationSnapshot): string {
 }
 
 /**
- * Formats a moment as the South African clock time, for example "17:00".
+ * Formats a timestamp as `HH:mm` in South African time.
  *
- * @param ms - The moment, in epoch milliseconds
- * @returns The SAST time as HH:MM
+ * @param ms - Epoch milliseconds
+ * @returns The 24-hour time, zero-padded
  */
 export function formatSastTime(ms: number): string {
   const d = new Date(ms + SAST_OFFSET_MS);

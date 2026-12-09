@@ -1,8 +1,13 @@
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { PushMessage } from "./pushDelivery";
-import { pushMessagesForUser, type PushPayload } from "./pushToUser";
+import type { NotificationKind } from "./notificationSpecs";
+import {
+  pushMessagesForUser,
+  pushSwitchAllows,
+  type PushPayload,
+} from "./pushToUser";
 
 /** A lot's watched-lot pushes are at least this far apart (ADR 0024). */
 export const LOT_PUSH_WINDOW_MS = 30 * 60 * 1000;
@@ -13,6 +18,9 @@ const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
 /** Quiet hours start at 21:00 SAST and end at 06:00 SAST. */
 const QUIET_START_HOUR = 21;
 const QUIET_END_HOUR = 6;
+
+/** Most bids read to find the leader of a lot (bounded, like the other reads). */
+const LEADER_SCAN_LIMIT = 50;
 
 /**
  * Whether a moment falls in quiet hours (21:00 to 06:00 SAST), when watched-lot
@@ -27,14 +35,60 @@ export function isQuietHours(now: number): boolean {
 }
 
 /**
+ * The throttle row of one user and lot, if a push was sent or held recently.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The recipient
+ * @param lotId - The lot
+ * @returns The row, or null
+ */
+async function throttleRow(
+  ctx: MutationCtx,
+  userId: string,
+  lotId: Id<"lots">
+): Promise<Doc<"pushThrottle"> | null> {
+  return await ctx.db
+    .query("pushThrottle")
+    .withIndex("by_userId_and_lotId", (q) =>
+      q.eq("userId", userId).eq("lotId", lotId)
+    )
+    .first();
+}
+
+/**
+ * Schedules the flush that closes a lot's window.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The recipient
+ * @param lotId - The lot
+ * @param delayMs - When to flush, from now
+ */
+async function scheduleFlush(
+  ctx: MutationCtx,
+  userId: string,
+  lotId: Id<"lots">,
+  delayMs: number
+): Promise<void> {
+  await ctx.scheduler.runAfter(
+    Math.max(0, delayMs),
+    internal.push.flushThrottledPush,
+    {
+      userId,
+      lotId,
+    }
+  );
+}
+
+/**
  * The messages for a watched-lot push, limited to one per user and lot per
- * {@link LOT_PUSH_WINDOW_MS}. Inside the window the push is held: the latest
- * state replaces any held one, and a single flush is scheduled for the window's
- * end. The in-app row is written by the caller either way.
+ * {@link LOT_PUSH_WINDOW_MS}. A push that arrives inside the window is held: the
+ * latest state replaces any held one, and the flush at the window's end sends
+ * it if it is still current. The in-app row is written by the caller either way.
  *
  * @param ctx - Mutation context
  * @param userId - The recipient
  * @param lotId - The lot the push is about
+ * @param kind - The notification kind (the flush rechecks it)
  * @param payload - The push to send, or hold
  * @returns Messages to send now (empty when held)
  */
@@ -42,42 +96,94 @@ export async function throttledPushMessages(
   ctx: MutationCtx,
   userId: string,
   lotId: Id<"lots">,
+  kind: NotificationKind,
   payload: PushPayload
 ): Promise<PushMessage[]> {
   const now = Date.now();
-  const row = await ctx.db
-    .query("pushThrottle")
-    .withIndex("by_user_lot", (q) => q.eq("userId", userId).eq("lotId", lotId))
-    .first();
-  if (row === null) {
-    await ctx.db.insert("pushThrottle", {
-      userId,
-      lotId,
-      lastSentAt: now,
-      flushScheduled: false,
+  const row = await throttleRow(ctx, userId, lotId);
+  if (row !== null && now - row.lastSentAt < LOT_PUSH_WINDOW_MS) {
+    await ctx.db.patch("pushThrottle", row._id, {
+      pending: { kind, ...payload },
     });
-    return await pushMessagesForUser(ctx, userId, payload);
+    return [];
   }
-  if (now - row.lastSentAt >= LOT_PUSH_WINDOW_MS) {
-    await ctx.db.patch("pushThrottle", row._id, { lastSentAt: now });
-    return await pushMessagesForUser(ctx, userId, payload);
+  // A new window: send now and keep the row until the window has passed.
+  if (row === null) {
+    await ctx.db.insert("pushThrottle", { userId, lotId, lastSentAt: now });
+  } else {
+    await ctx.db.patch("pushThrottle", row._id, {
+      lastSentAt: now,
+      pending: undefined,
+    });
   }
-  await ctx.db.patch("pushThrottle", row._id, { pending: payload });
-  if (!row.flushScheduled) {
-    await ctx.db.patch("pushThrottle", row._id, { flushScheduled: true });
-    await ctx.scheduler.runAfter(
-      row.lastSentAt + LOT_PUSH_WINDOW_MS - now,
-      internal.push.flushThrottledPush,
-      { userId, lotId }
-    );
-  }
-  return [];
+  await scheduleFlush(ctx, userId, lotId, LOT_PUSH_WINDOW_MS);
+  return await pushMessagesForUser(ctx, userId, payload);
 }
 
 /**
- * Sends the latest held push for a user and lot when the window has ended.
- * A flush inside quiet hours drops the held push: it is stale and the in-app
- * row already shows the latest state.
+ * The highest valid bidder on a lot, the earliest bid winning a tie (the same
+ * rule as the winning bid). Reads at most {@link LEADER_SCAN_LIMIT} bids.
+ *
+ * @param ctx - Mutation context
+ * @param lotId - The lot
+ * @returns The leader's id, or undefined when there is no valid bid
+ */
+async function currentLeaderId(
+  ctx: MutationCtx,
+  lotId: Id<"lots">
+): Promise<string | undefined> {
+  const bids = (
+    await ctx.db
+      .query("bids")
+      .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
+      .order("desc")
+      .take(LEADER_SCAN_LIMIT)
+  ).filter((bid) => bid.status !== "voided");
+  const top = bids[0];
+  if (top === undefined) return undefined;
+  const tied = bids.filter((bid) => bid.amount === top.amount);
+  tied.sort((a, b) => a._creationTime - b._creationTime);
+  return tied[0].bidderId;
+}
+
+/**
+ * Whether a held push is still worth sending: the lot is still open for
+ * bidding, the user still has that push type switched on, and for an outbid the
+ * user has not led again since.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The recipient
+ * @param lotId - The lot
+ * @param kind - The held notification's kind
+ * @returns True when the push should be sent
+ */
+async function stillCurrent(
+  ctx: MutationCtx,
+  userId: string,
+  lotId: Id<"lots">,
+  kind: NotificationKind
+): Promise<boolean> {
+  const lot = await ctx.db.get("lots", lotId);
+  if (lot?.status !== "assigned") return false;
+  const sale = lot.auctionId
+    ? await ctx.db.get("auctions", lot.auctionId)
+    : null;
+  if (sale === null) return false;
+  if ((lot.extendedEndTime ?? sale.endTime) <= Date.now()) return false;
+  if (!(await pushSwitchAllows(ctx, userId, "notificationsWatchedLots"))) {
+    return false;
+  }
+  if (kind === "outbid") {
+    return (await currentLeaderId(ctx, lotId)) !== userId;
+  }
+  return true;
+}
+
+/**
+ * Runs at the end of a lot's window. Sends the held push when it is still
+ * current and it is not quiet hours, then opens the next window. Otherwise the
+ * held push is dropped. A row with nothing held is deleted, so the table only
+ * holds users with a push in the last 30 minutes.
  *
  * @param ctx - Mutation context
  * @param args - Whose lot
@@ -88,26 +194,40 @@ export async function flushThrottled(
   ctx: MutationCtx,
   args: { userId: string; lotId: Id<"lots"> }
 ): Promise<void> {
-  const row = await ctx.db
-    .query("pushThrottle")
-    .withIndex("by_user_lot", (q) =>
-      q.eq("userId", args.userId).eq("lotId", args.lotId)
-    )
-    .first();
+  const row = await throttleRow(ctx, args.userId, args.lotId);
   if (row === null) return;
   const now = Date.now();
-  const pending = row.pending;
-  const send = pending !== undefined && !isQuietHours(now);
-  await ctx.db.patch("pushThrottle", row._id, {
-    flushScheduled: false,
-    pending: undefined,
-    lastSentAt: send ? now : row.lastSentAt,
-  });
-  if (!send || pending === undefined) return;
-  const messages = await pushMessagesForUser(ctx, args.userId, pending);
+  const elapsed = now - row.lastSentAt;
+  if (elapsed < LOT_PUSH_WINDOW_MS) {
+    // A newer window has started; its own flush comes at its end.
+    await scheduleFlush(
+      ctx,
+      args.userId,
+      args.lotId,
+      LOT_PUSH_WINDOW_MS - elapsed
+    );
+    return;
+  }
+  const held = row.pending;
+  if (held === undefined) {
+    await ctx.db.delete("pushThrottle", row._id);
+    return;
+  }
+  await ctx.db.patch("pushThrottle", row._id, { pending: undefined });
+  const { kind, ...payload } = held;
+  if (
+    isQuietHours(now) ||
+    !(await stillCurrent(ctx, args.userId, args.lotId, kind))
+  ) {
+    await ctx.db.delete("pushThrottle", row._id);
+    return;
+  }
+  const messages = await pushMessagesForUser(ctx, args.userId, payload);
   if (messages.length > 0) {
     await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
       messages,
     });
   }
+  await ctx.db.patch("pushThrottle", row._id, { lastSentAt: now });
+  await scheduleFlush(ctx, args.userId, args.lotId, LOT_PUSH_WINDOW_MS);
 }

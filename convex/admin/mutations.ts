@@ -24,6 +24,7 @@ import {
   notify,
   resolveConsideration,
 } from "../auctions/internal";
+import { saleScope } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
 import { adjustBidCount } from "../lib/lotCounters";
 import { getLotPaymentByLot } from "../lib/lotPayments";
@@ -114,7 +115,7 @@ export const voidBid = mutation({
               lotNumber: lot.lotNumber,
               amount: top.amount,
             },
-            eventKey: `bid-with-seller:${lot._id}:${top.bidderId}`,
+            eventKey: `bid-with-seller:${lot._id}:${saleScope(lot.auctionId)}`,
             message: `${lot.title}: your bid of ${formatNotificationRand(top.amount)} is now the top bid and is with the seller, who has until their deadline to accept it.`,
           });
         }

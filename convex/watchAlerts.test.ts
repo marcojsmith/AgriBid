@@ -388,7 +388,10 @@ describe("outbid push", () => {
         alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
       )
     ).toHaveLength(1);
-    expect(await scheduled(t)).toHaveLength(0);
+    // The window's flush is bookkeeping; no push batch may be queued.
+    expect(
+      (await scheduled(t)).filter((s) => s.name.includes("sendPushBatch"))
+    ).toHaveLength(0);
   });
 });
 

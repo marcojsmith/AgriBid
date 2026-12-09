@@ -242,6 +242,23 @@ async function thumbnailOf(
 }
 
 /**
+ * Whether any signed-in user may read a lot: a public status, not hidden by
+ * reports, and, while it is only assigned, in a published sale rather than a
+ * draft.
+ *
+ * @param ctx - Query context
+ * @param lot - The lot
+ * @returns True for a public lot
+ */
+async function isPublicLot(ctx: QueryCtx, lot: Doc<"lots">): Promise<boolean> {
+  if (!PUBLIC_STATUSES.includes(lot.status) || lot.hiddenByFlags) return false;
+  if (lot.status !== "assigned") return true;
+  if (lot.auctionId === undefined) return false;
+  const sale = await ctx.db.get("auctions", lot.auctionId);
+  return sale?.status === "published";
+}
+
+/**
  * Whether the viewer has bid on a lot.
  *
  * @param ctx - Query context
@@ -298,7 +315,7 @@ export async function resolveInboxRow(
         viewer.isAdmin ||
         lot.sellerId === viewer.userId ||
         lot.winnerId === viewer.userId ||
-        PUBLIC_STATUSES.includes(lot.status) ||
+        (await isPublicLot(ctx, lot)) ||
         (await hasBid(ctx, lot._id, viewer.userId));
       if (!allowed) return withdrawn;
       return {

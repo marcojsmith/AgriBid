@@ -232,7 +232,13 @@ async function pushMessagesFor(
       }
       if (isQuietHours(Date.now())) return [];
       if (target?.type === "lot") {
-        return await throttledPushMessages(ctx, userId, target.lotId, payload);
+        return await throttledPushMessages(
+          ctx,
+          userId,
+          target.lotId,
+          kind,
+          payload
+        );
       }
       return await pushMessagesForUser(ctx, userId, payload);
     }

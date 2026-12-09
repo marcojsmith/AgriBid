@@ -1038,22 +1038,23 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_endpoint", ["endpoint"]),
 
-  // The last watched-lot push per user and lot (ADR 0024). While the 30-minute
-  // window is open, `pending` holds the latest state for one flush.
+  // The last watched-lot push per user and lot (ADR 0024). Held while the
+  // 30-minute window is open: `pending` is the latest state, with its kind so
+  // the flush can recheck it. A row is deleted once its window has passed.
   pushThrottle: defineTable({
     userId: v.string(),
     lotId: v.id("lots"),
     lastSentAt: v.number(),
-    flushScheduled: v.boolean(),
     pending: v.optional(
       v.object({
+        kind: notificationKindValidator,
         title: v.string(),
         body: v.string(),
         url: v.string(),
         tag: v.string(),
       })
     ),
-  }).index("by_user_lot", ["userId", "lotId"]),
+  }).index("by_userId_and_lotId", ["userId", "lotId"]),
 
   // "Remind me" requests for upcoming sales; sent once when the sale opens.
   saleReminders: defineTable({

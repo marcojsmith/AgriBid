@@ -22,7 +22,7 @@ import { requireAdmin } from "../lib/auth";
 import { provinceValidator } from "../lib/provinces";
 import { MAX_RESULTS_CAP } from "../constants";
 import { countUpTo, countQuery } from "../admin_utils";
-import { batchFetchReadCounts } from "../notifications";
+import { batchFetchReadCounts, toLegacyNotification } from "../notifications";
 import type { Doc, Id } from "../_generated/dataModel";
 
 // --- Re-export specialized query modules ---
@@ -454,8 +454,10 @@ export const listAnnouncements = query({
     const announcementIds = announcementsResult.page.map((a) => a._id);
     const readCounts = await batchFetchReadCounts(ctx, announcementIds);
 
+    // Only the legacy fields, so an announcement with kind and category
+    // still matches this validator.
     const page = announcementsResult.page.map((announcement) => ({
-      ...announcement,
+      ...toLegacyNotification(announcement),
       readCount: readCounts.get(announcement._id) ?? 0,
     }));
 

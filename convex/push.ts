@@ -25,10 +25,6 @@ const MAX_KEY_LENGTH = 128;
 const SUBSCRIPTIONS_PER_USER = 10;
 
 /**
- * The public VAPID key the browser needs to subscribe, or null when push is
- * not configured on this deployment.
- */
-/**
  * Sends the watched-lot push that was held inside a lot's 30-minute window
  * (ADR 0024). Scheduled when the window opens, so the latest held state is sent.
  */
@@ -41,6 +37,10 @@ export const flushThrottledPush = internalMutation({
   },
 });
 
+/**
+ * The public VAPID key the browser needs to subscribe, or null when push is
+ * not configured on this deployment.
+ */
 export const getVapidPublicKey = query({
   args: {},
   returns: v.union(v.string(), v.null()),
