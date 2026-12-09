@@ -500,3 +500,33 @@ describe("sale builder", () => {
     ).rejects.toThrow(/hidden by reports/i);
   });
 });
+
+describe("publish numbering (fix round)", () => {
+  it("tells each seller the lot number they have once publish renumbers the sale", async () => {
+    const { t, admin, auctionId, createLot } = await setup();
+    const first = await createLot();
+    const second = await createLot();
+    const third = await createLot();
+    for (const lotId of [first, second, third]) {
+      await admin.mutation(assignment.assignLotToAuction, { auctionId, lotId });
+    }
+    await admin.mutation(assignment.unassignLot, { auctionId, lotId: first });
+    await admin.mutation(sales.publishAuctionContainer, { auctionId });
+
+    const notices = await t.run(async (ctx) =>
+      ctx.db
+        .query("notifications")
+        .filter((q) => q.eq(q.field("kind"), "lotApprovedInSale"))
+        .collect()
+    );
+    const numberOf = (lotId: string) =>
+      notices.find(
+        (row) => row.target?.type === "lot" && row.target.lotId === lotId
+      )?.snapshot?.lotNumber;
+    expect(numberOf(second)).toBe(1);
+    expect(numberOf(third)).toBe(2);
+    expect(
+      await t.run(async (ctx) => (await ctx.db.get("lots", second))?.lotNumber)
+    ).toBe(1);
+  });
+});

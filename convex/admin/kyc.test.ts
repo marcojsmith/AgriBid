@@ -23,6 +23,8 @@ vi.mock("../admin_utils", () => ({
 interface MockQuery {
   withIndex: (index: string, cb?: (q: unknown) => unknown) => MockQuery;
   unique: ReturnType<typeof vi.fn>;
+  first: ReturnType<typeof vi.fn>;
+  take: ReturnType<typeof vi.fn>;
   paginate: ReturnType<typeof vi.fn>;
 }
 
@@ -80,6 +82,8 @@ describe("reviewKYC mutation", () => {
         return q;
       }),
       unique: vi.fn().mockResolvedValue(null),
+      first: vi.fn().mockResolvedValue(null),
+      take: vi.fn().mockResolvedValue([]),
       paginate: vi.fn().mockResolvedValue({
         page: [],
         isDone: true,
@@ -309,6 +313,8 @@ describe("getPendingKYC query", () => {
         return q;
       }),
       unique: vi.fn().mockResolvedValue(null),
+      first: vi.fn().mockResolvedValue(null),
+      take: vi.fn().mockResolvedValue([]),
       paginate: vi.fn().mockResolvedValue({
         page: [],
         isDone: true,

@@ -27,7 +27,7 @@ import {
   refundableRemainder,
 } from "./lib/depositRefund";
 import { applyDepositCredit, isReferenceTaken } from "./lib/lotPayments";
-import { formatNotificationRand, notifyAdmins } from "./lib/notify";
+import { notifyAdmins } from "./lib/notify";
 import { bidEligibilityValidator, hasAllDetails } from "./lib/bidEligibility";
 import { getBidEligibility } from "./lib/bidGuard";
 import {
@@ -591,10 +591,13 @@ export const requestDepositRefund = mutation({
     // Registration submissions only show up in the admin queue; a refund is a
     // money-out step, so the admins are also told in-app.
     await notifyAdmins(ctx, {
-      type: "info",
-      title: "Deposit refund requested",
-      message: `Deposit ${deposit.reference} (${formatNotificationRand(refundableRemainder(deposit))}) was requested back.`,
-      link: "/admin/deposits",
+      kind: "depositRefundRequested",
+      target: { type: "deposit", depositId: deposit._id },
+      snapshot: {
+        reference: deposit.reference,
+        amount: refundableRemainder(deposit),
+      },
+      eventKey: `refund-requested:${deposit._id}:${String(now)}`,
     });
     return { success: true };
   },

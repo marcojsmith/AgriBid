@@ -12,7 +12,7 @@ import {
   encryptCollectionAddress,
   type CollectionAddress,
 } from "../../lib/lotAddress";
-import { notifyUser } from "../../lib/notify";
+import { notify, notifyAdmins } from "../../lib/notify";
 import { ensureSellerSlug } from "../../lib/sellerSlugs";
 import { logActivity } from "../../userActivity";
 import { MAX_REJECTION_REASON_LENGTH } from "../../constants";
@@ -37,6 +37,27 @@ const SUBMITTABLE_STATUSES: readonly Doc<"lots">["status"][] = [
   "draft",
   "rejected",
 ];
+
+/**
+ * Tells the admins that a lot was sent for review. Each submission is its own
+ * event, so a resubmitted lot notifies again.
+ *
+ * @param ctx - Mutation context.
+ * @param lot - The lot that was submitted.
+ * @param submittedAt - When it was submitted (keys the event).
+ */
+export async function notifyLotReviewRequested(
+  ctx: MutationCtx,
+  lot: Pick<Doc<"lots">, "_id" | "title"> & { lotNumber?: number },
+  submittedAt: number
+): Promise<void> {
+  await notifyAdmins(ctx, {
+    kind: "lotReviewRequested",
+    target: { type: "lotReview", lotId: lot._id },
+    snapshot: { lotTitle: lot.title, lotNumber: lot.lotNumber },
+    eventKey: `review:${lot._id}:${String(submittedAt)}`,
+  });
+}
 
 /**
  * Sends one of the caller's lots for approval (`draft | rejected ->
@@ -132,6 +153,11 @@ export async function sendLotForApproval(
     submittedAt: Math.max(now, (lot.submittedAt ?? 0) + 1),
   });
   await adjustLotStatusCounters(ctx, lot.status, "pending_review");
+  await notifyLotReviewRequested(
+    ctx,
+    { _id: lot._id, title, lotNumber: lot.lotNumber },
+    now
+  );
 
   await logActivity(ctx, {
     userId,
@@ -390,12 +416,12 @@ export const rejectLotHandler = async (
     details: JSON.stringify({ reason, flaggedPhotoAngles }),
   });
 
-  await notifyUser(ctx, {
+  await notify(ctx, {
     recipientId: lot.sellerId,
-    type: "warning",
-    title: "Listing not approved",
-    message: `${lot.title} was not approved: ${reason}`,
-    link: "/dashboard/listings",
+    kind: "lotReturned",
+    target: { type: "lot", lotId: lot._id },
+    snapshot: { lotTitle: lot.title, lotNumber: lot.lotNumber, reason },
+    eventKey: `returned:${lot._id}:${String(reviewedAt)}`,
   });
 
   return { success: true };

@@ -290,7 +290,7 @@ describe("createLotPayment amounts", () => {
     expect(fromVat).not.toHaveProperty("vatKind");
   });
 
-  it("works the R 400 000 example at 12% to R 455 200 for a VAT-registered seller", async () => {
+  it("works the R\u00a0400\u00a0000 example at 12% to R\u00a0455\u00a0200 for a VAT-registered seller", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
     const lotId = await insertLot(t, auctionId, {
@@ -399,7 +399,7 @@ describe("createLotPayment amounts", () => {
 
     const [note] = await notificationsFor(t, BUYER);
     expect(note.message).toBe(
-      `You won Lot 7 John Deere 8R. Pay R ${String(payment.amountDue).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} by Tue 1 Dec, 11:00.`
+      `You won Lot 7 John Deere 8R. Pay R\u00a0${String(payment.amountDue).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} by Tue 1 Dec, 11:00.`
     );
     expect(note.link).toBe("/dashboard/bids");
   });
@@ -1503,14 +1503,14 @@ describe("claimLotPaid tells the admins", () => {
       expect(notes).toHaveLength(1);
       expect(notes[0]).toMatchObject({
         link: "/admin/payments",
-        title: "Payment claimed",
+        title: "Buyer says they've paid",
       });
       expect(notes[0].message).toContain(payment.reference);
     }
     // Only admins hear about it, not the buyer or the seller.
     for (const userId of [BUYER, SELLER]) {
       const titles = (await adminNotes(t, userId)).map((n) => n.title);
-      expect(titles).not.toContain("Payment claimed");
+      expect(titles).not.toContain("Buyer says they've paid");
     }
   });
 
@@ -1535,7 +1535,9 @@ describe("claimLotPaid tells the admins", () => {
     await as(t, BUYER).mutation(api.lotPayments.claimLotPaid, { lotId });
 
     const all = await t.run((ctx) => ctx.db.query("notifications").collect());
-    expect(all.filter((n) => n.title === "Payment claimed")).toHaveLength(20);
+    expect(
+      all.filter((n) => n.title === "Buyer says they've paid")
+    ).toHaveLength(20);
   });
 
   it("sends nothing when the claim is refused", async () => {

@@ -1,13 +1,38 @@
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
+import type { Infer } from "convex/values";
 
+import { internal } from "./_generated/api";
 import {
+  internalMutation,
   mutation,
   query,
   type QueryCtx,
   type MutationCtx,
 } from "./_generated/server";
-import { getAuthUser, requireAuth, resolveUserId } from "./lib/auth";
+import {
+  getAuthUser,
+  getCallerRole,
+  requireAuth,
+  resolveUserId,
+} from "./lib/auth";
+import {
+  BROADCAST_WINDOW,
+  compareInboxRows,
+  decodeInboxCursor,
+  encodeInboxCursor,
+  INBOX_PAGE_MAX,
+  resolveInboxRow,
+  streamHead,
+  UNREAD_CAP,
+  type InboxStream,
+} from "./lib/notificationInbox";
+import {
+  notificationCategoryValidator,
+  notificationKindValidator,
+  notificationSnapshotValidator,
+  notificationTargetValidator,
+} from "./lib/notificationSpecs";
 import type { Doc, Id } from "./_generated/dataModel";
 
 /**
@@ -76,6 +101,28 @@ async function getAnnouncementsWithReadStatus(
     ...a,
     isRead: readNotificationIds.has(a._id),
   }));
+}
+
+/**
+ * The fields the legacy bell and archive queries return. Rows written by
+ * `notify` carry more (kind, category, target, snapshot, eventKey); those
+ * stay private to the inbox so these validators keep passing after deploy.
+ *
+ * @param row - A notification row, with `isRead` resolved for this viewer
+ * @returns The legacy notification shape
+ */
+export function toLegacyNotification(row: Doc<"notifications">) {
+  return {
+    _id: row._id,
+    _creationTime: row._creationTime,
+    recipientId: row.recipientId,
+    type: row.type,
+    title: row.title,
+    message: row.message,
+    isRead: row.isRead,
+    createdAt: row.createdAt,
+    link: row.link,
+  };
 }
 
 const notificationType = v.union(
@@ -203,7 +250,7 @@ export const getMyNotificationsHandler = async (
       return b._id.localeCompare(a._id);
     });
 
-    const page = sorted.slice(0, numItems);
+    const page = sorted.slice(0, numItems).map(toLegacyNotification);
     const hasMore = sorted.length > numItems;
 
     let nextPersonalCursor = compoundCursor?.personal ?? null;
@@ -332,7 +379,8 @@ export const getNotificationArchiveHandler = async (
 
     return merged
       .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, cappedLimit);
+      .slice(0, cappedLimit)
+      .map(toLegacyNotification);
   } catch (err) {
     if (!(err instanceof Error && err.message.includes("Unauthenticated"))) {
       console.error("getNotificationArchive failure:", err);
@@ -411,8 +459,65 @@ export const markAsRead = mutation({
   handler: markAsReadHandler,
 });
 
+/** Personal rows marked read per call; a larger backlog continues on a schedule. */
+const MARK_ALL_BATCH = 1000;
+
 /**
- * Handler for marking all notifications as read.
+ * Marks one batch of the user's unread rows read, and the latest broadcasts
+ * read by receipt, all as of `asOf`. Rows that arrive after `asOf` are left
+ * unread.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The reader
+ * @param asOf - Only rows created at or before this time are affected
+ * @returns Whether more unread rows remain beyond this batch
+ */
+async function markReadBatch(
+  ctx: MutationCtx,
+  userId: string,
+  asOf: number
+): Promise<boolean> {
+  const unread = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient_isRead_createdAt", (q) =>
+      q.eq("recipientId", userId).eq("isRead", false).lte("createdAt", asOf)
+    )
+    .take(MARK_ALL_BATCH + 1);
+  for (const row of unread.slice(0, MARK_ALL_BATCH)) {
+    await ctx.db.patch("notifications", row._id, { isRead: true });
+  }
+
+  const broadcasts = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient_createdAt", (q) =>
+      q.eq("recipientId", "all").lte("createdAt", asOf)
+    )
+    .order("desc")
+    .take(BROADCAST_WINDOW);
+  const now = Date.now();
+  for (const broadcast of broadcasts) {
+    const receipt = await ctx.db
+      .query("readReceipts")
+      .withIndex("by_user_notification", (q) =>
+        q.eq("userId", userId).eq("notificationId", broadcast._id)
+      )
+      .unique();
+    if (!receipt) {
+      await ctx.db.insert("readReceipts", {
+        userId,
+        notificationId: broadcast._id,
+        readAt: now,
+      });
+    }
+  }
+  return unread.length > MARK_ALL_BATCH;
+}
+
+/**
+ * Handler for marking everything read. Covers every row that exists when it
+ * runs: one bounded batch now, and a scheduled continuation for any backlog,
+ * so a large inbox never breaks a single mutation.
+ *
  * @param ctx - Mutation context
  * @returns Promise<null>
  */
@@ -421,75 +526,17 @@ export const markAllReadHandler = async (ctx: MutationCtx) => {
   const userId = resolveUserId(authUser);
   if (!userId) throw new Error("Unable to determine user ID");
 
-  // Helper for chunking arrays
-  const chunk = <T>(arr: T[], size: number): T[][] => {
-    const chunks = [];
-    for (let i = 0; i < arr.length; i += size) {
-      chunks.push(arr.slice(i, i + size));
-    }
-    return chunks;
-  };
-
-  const BATCH_SIZE = 50;
-
-  // Mark personal notifications as read in batches
-  const unreadPersonal = await ctx.db
-    .query("notifications")
-    .withIndex("by_recipient", (q) =>
-      q.eq("recipientId", userId).eq("isRead", false)
-    )
-    .take(500); // Safety cap for total processed
-
-  const personalChunks = chunk(unreadPersonal, BATCH_SIZE);
-  for (const batch of personalChunks) {
-    await Promise.all(
-      batch.map((notification: Doc<"notifications">) =>
-        ctx.db.patch("notifications", notification._id, { isRead: true })
-      )
+  const asOf = Date.now();
+  if (await markReadBatch(ctx, userId, asOf)) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.markAllReadContinue,
+      {
+        userId,
+        asOf,
+      }
     );
   }
-
-  // Mark all currently visible announcements as read via receipts in batches
-  const announcements = await ctx.db
-    .query("notifications")
-    .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
-    .order("desc")
-    .take(100); // Only process latest 100 announcements
-
-  if (announcements.length > 0) {
-    const announcementIds = announcements.map((a) => a._id);
-
-    const userReceipts = await ctx.db
-      .query("readReceipts")
-      .withIndex("by_user_notification", (q) => q.eq("userId", userId))
-      .collect();
-
-    const existingNotificationIds = new Set(
-      userReceipts
-        .filter((r) => announcementIds.includes(r.notificationId))
-        .map((r) => r.notificationId)
-    );
-    const now = Date.now();
-
-    const newReceipts = announcements.filter(
-      (announcement: Doc<"notifications">) =>
-        !existingNotificationIds.has(announcement._id)
-    );
-
-    const receiptChunks = chunk(newReceipts, BATCH_SIZE);
-    for (const batch of receiptChunks) {
-      await Promise.all(
-        batch.map((announcement: Doc<"notifications">) =>
-          ctx.db.insert("readReceipts", {
-            userId,
-            notificationId: announcement._id,
-            readAt: now,
-          })
-        )
-      );
-    }
-  }
-
   return null;
 };
 
@@ -497,4 +544,215 @@ export const markAllRead = mutation({
   args: {},
   returns: v.null(),
   handler: markAllReadHandler,
+});
+
+/** Internal: continues a `markAllRead` whose backlog outgrew one batch. */
+export const markAllReadContinue = internalMutation({
+  args: { userId: v.string(), asOf: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (await markReadBatch(ctx, args.userId, args.asOf)) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.notifications.markAllReadContinue,
+        args
+      );
+    }
+    return null;
+  },
+});
+
+/**
+ * The caller's unread count for the bell: personal unread rows plus the
+ * latest broadcasts they have no receipt for. Bounded: it reads at most
+ * {@link UNREAD_CAP} + 1 personal rows and {@link BROADCAST_WINDOW} broadcasts,
+ * and reports `capped` past {@link UNREAD_CAP}.
+ *
+ * @param ctx - Query context
+ * @returns The count (at most UNREAD_CAP) and whether it is capped
+ */
+export const getUnreadCountHandler = async (ctx: QueryCtx) => {
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) return { count: 0, capped: false };
+
+  const personal = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient", (q) =>
+      q.eq("recipientId", userId).eq("isRead", false)
+    )
+    .take(UNREAD_CAP + 1);
+  const broadcasts = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
+    .order("desc")
+    .take(BROADCAST_WINDOW);
+  let unreadBroadcasts = 0;
+  for (const broadcast of broadcasts) {
+    const receipt = await ctx.db
+      .query("readReceipts")
+      .withIndex("by_user_notification", (q) =>
+        q.eq("userId", userId).eq("notificationId", broadcast._id)
+      )
+      .unique();
+    if (!receipt) unreadBroadcasts += 1;
+  }
+  const total = personal.length + unreadBroadcasts;
+  return { count: Math.min(total, UNREAD_CAP), capped: total > UNREAD_CAP };
+};
+
+export const getUnreadCount = query({
+  args: {},
+  returns: v.object({ count: v.number(), capped: v.boolean() }),
+  handler: getUnreadCountHandler,
+});
+
+/** The inbox filters. */
+const inboxFilterValidator = v.union(
+  v.literal("all"),
+  v.literal("bids"),
+  v.literal("selling"),
+  v.literal("account"),
+  v.literal("admin")
+);
+
+/** One inbox row: the stored notice plus what its target resolves to now. */
+const inboxRowValidator = v.object({
+  _id: v.id("notifications"),
+  _creationTime: v.number(),
+  recipientId: v.string(),
+  type: notificationType,
+  title: v.string(),
+  message: v.string(),
+  link: v.optional(v.string()),
+  isRead: v.boolean(),
+  createdAt: v.number(),
+  kind: v.optional(notificationKindValidator),
+  category: v.optional(notificationCategoryValidator),
+  target: v.optional(notificationTargetValidator),
+  snapshot: v.optional(notificationSnapshotValidator),
+  resolution: v.union(
+    v.literal("current"),
+    v.literal("removed"),
+    v.literal("withdrawn"),
+    v.literal("none")
+  ),
+  card: v.optional(
+    v.object({
+      title: v.optional(v.string()),
+      thumbnailUrl: v.optional(v.string()),
+    })
+  ),
+  action: v.optional(v.object({ label: v.string(), href: v.string() })),
+  pinnedUntilPaid: v.optional(v.boolean()),
+});
+
+/**
+ * Handler for one page of the inbox, filtered on the server. `all` is every
+ * row (plus the broadcasts); a category is that category's rows; `admin` is
+ * the admin task feed and is empty for anyone who is not an admin. Pages
+ * continue by `(createdAt, _id)`, so rows that share a timestamp are never
+ * skipped or repeated.
+ *
+ * @param ctx - Query context
+ * @param args - The filter and pagination options
+ * @param args.filter - Which rows to list
+ * @param args.paginationOpts - Page size and the cursor from the last page
+ * @param args.paginationOpts.numItems
+ * @param args.paginationOpts.cursor
+ * @returns The page, whether it is the last one, and the next cursor
+ */
+export const listInboxHandler = async (
+  ctx: QueryCtx,
+  args: {
+    filter: "all" | "bids" | "selling" | "account" | "admin";
+    paginationOpts: { numItems: number; cursor: string | null };
+  }
+): Promise<{
+  page: Infer<typeof inboxRowValidator>[];
+  isDone: boolean;
+  continueCursor: string;
+}> => {
+  const empty = { page: [], isDone: true, continueCursor: "" };
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) return empty;
+  const isAdmin = (await getCallerRole(ctx)) === "admin";
+  if (args.filter === "admin" && !isAdmin) return empty;
+
+  const numItems = Math.min(
+    INBOX_PAGE_MAX,
+    Math.max(1, Math.floor(args.paginationOpts.numItems))
+  );
+  const cursor = decodeInboxCursor(args.paginationOpts.cursor);
+  const personalStream: InboxStream =
+    args.filter === "all"
+      ? { recipientId: userId }
+      : { recipientId: userId, category: args.filter };
+  const withBroadcasts = args.filter === "all" || args.filter === "account";
+
+  const personal = await streamHead(ctx, personalStream, cursor, numItems + 1);
+  const broadcasts = withBroadcasts
+    ? await streamHead(ctx, { recipientId: "all" }, cursor, numItems + 1)
+    : [];
+  const merged = [...personal, ...broadcasts].sort(compareInboxRows);
+  const pageRows = merged.slice(0, numItems);
+  const hasMore = merged.length > numItems;
+
+  const page = [];
+  for (const row of pageRows) {
+    const isRead =
+      row.recipientId === "all"
+        ? (await ctx.db
+            .query("readReceipts")
+            .withIndex("by_user_notification", (q) =>
+              q.eq("userId", userId).eq("notificationId", row._id)
+            )
+            .unique()) !== null
+        : row.isRead;
+    const resolved = await resolveInboxRow(ctx, row, { userId, isAdmin });
+    page.push({
+      _id: row._id,
+      _creationTime: row._creationTime,
+      recipientId: row.recipientId,
+      type: row.type,
+      title: row.title,
+      message: row.message,
+      link: row.link,
+      isRead,
+      createdAt: row.createdAt,
+      kind: row.kind,
+      category: row.category,
+      target: row.target,
+      snapshot: row.snapshot,
+      ...resolved,
+    });
+  }
+  return {
+    page,
+    isDone: !hasMore,
+    continueCursor:
+      pageRows.length > 0
+        ? encodeInboxCursor({
+            createdAt: pageRows[pageRows.length - 1].createdAt,
+            id: pageRows[pageRows.length - 1]._id,
+          })
+        : "",
+  };
+};
+
+export const listInbox = query({
+  args: {
+    filter: inboxFilterValidator,
+    paginationOpts: v.object({
+      numItems: v.number(),
+      cursor: v.union(v.string(), v.null()),
+    }),
+  },
+  returns: v.object({
+    page: v.array(inboxRowValidator),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: listInboxHandler,
 });

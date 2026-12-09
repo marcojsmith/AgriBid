@@ -19,8 +19,7 @@ import {
   PAYOUT_ALREADY_PAID_MESSAGE,
 } from "../constants";
 import { requireAdmin } from "../lib/auth";
-import { formatRandToCent } from "../lib/money";
-import { notifyUser } from "../lib/notify";
+import { notify } from "../lib/notify";
 import { checkPaidOn, paidAtForDate } from "../lib/sastDay";
 import { getLotPaymentByLot } from "../lib/lotPayments";
 import { createSellerPayout, getSellerPayoutByLot } from "../lib/sellerPayouts";
@@ -356,12 +355,16 @@ export const markPayoutPaid = mutation({
       updatedAt: now,
     });
     const lot = await ctx.db.get("lots", payout.lotId);
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: payout.sellerId,
-      type: "success",
-      title: "Payout paid",
-      message: `We paid you ${formatRandToCent(payout.payout)} for ${lot?.title ?? "your lot"}. Reference ${reference}.`,
-      link: `/dashboard/listings/${payout.lotId}/sale`,
+      kind: "payoutPaid",
+      target: { type: "payout", payoutId: payout._id, lotId: payout.lotId },
+      snapshot: {
+        lotTitle: lot?.title ?? "your lot",
+        amount: payout.payout,
+        reference,
+      },
+      eventKey: `payout-paid:${payout._id}`,
     });
     await logAudit(ctx, {
       action: "SELLER_PAYOUT_PAID",

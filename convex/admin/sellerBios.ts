@@ -10,7 +10,7 @@ import type { Doc } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin } from "../lib/auth";
-import { notifyUser } from "../lib/notify";
+import { notify } from "../lib/notify";
 
 /** Longest accepted rejection reason. */
 export const MAX_BIO_REJECTION_REASON_LENGTH = 300;
@@ -176,11 +176,12 @@ export const rejectBio = mutation({
       details: JSON.stringify({ bio: profile.bioPending, reason }),
     });
 
-    await notifyUser(ctx, {
+    await notify(ctx, {
       recipientId: args.userId,
-      type: "warning",
-      title: "About text not approved",
-      message: `Your About text wasn't approved: ${reason}`,
+      kind: "sellerBioRejected",
+      target: { type: "sellerBio", userId: args.userId },
+      snapshot: { reason },
+      eventKey: `bio-rejected:${args.userId}:${String(args.bioSubmittedAt)}`,
       link: ACCOUNT_LINK,
     });
     return null;

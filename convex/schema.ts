@@ -17,6 +17,12 @@ import {
   provinceValidator,
   sellerResponseTimeValidator,
 } from "./lib/provinces";
+import {
+  notificationCategoryValidator,
+  notificationKindValidator,
+  notificationSnapshotValidator,
+  notificationTargetValidator,
+} from "./lib/notificationSpecs";
 import { profileFlagReasonValidator } from "./lib/reportReasons";
 import { reserveChoiceValidator } from "./lib/reserve";
 
@@ -710,6 +716,14 @@ export default defineSchema({
     link: v.optional(v.string()),
     isRead: v.boolean(),
     createdAt: v.number(),
+    // Structured fields (ADR 0024). Optional so rows written before they
+    // existed stay valid; those rows only show under "All" and open by link.
+    kind: v.optional(notificationKindValidator),
+    category: v.optional(notificationCategoryValidator),
+    target: v.optional(notificationTargetValidator),
+    snapshot: v.optional(notificationSnapshotValidator),
+    /** Identifies the event so a retried write creates no second row. */
+    eventKey: v.optional(v.string()),
   })
     .index("by_recipient", ["recipientId", "isRead"])
     .index("by_recipient_createdAt", ["recipientId", "createdAt"])
@@ -717,7 +731,13 @@ export default defineSchema({
       "recipientId",
       "isRead",
       "createdAt",
-    ]),
+    ])
+    .index("by_recipient_category_createdAt", [
+      "recipientId",
+      "category",
+      "createdAt",
+    ])
+    .index("by_recipient_eventKey", ["recipientId", "eventKey"]),
 
   readReceipts: defineTable({
     userId: v.string(),
@@ -1017,6 +1037,24 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_endpoint", ["endpoint"]),
+
+  // The last watched-lot push per user and lot (ADR 0024). Held while the
+  // 30-minute window is open: `pending` is the latest state, with its kind so
+  // the flush can recheck it. A row is deleted once its window has passed.
+  pushThrottle: defineTable({
+    userId: v.string(),
+    lotId: v.id("lots"),
+    lastSentAt: v.number(),
+    pending: v.optional(
+      v.object({
+        kind: notificationKindValidator,
+        title: v.string(),
+        body: v.string(),
+        url: v.string(),
+        tag: v.string(),
+      })
+    ),
+  }).index("by_userId_and_lotId", ["userId", "lotId"]),
 
   // "Remind me" requests for upcoming sales; sent once when the sale opens.
   saleReminders: defineTable({

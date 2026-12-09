@@ -8,7 +8,7 @@ import { resolveUrlCached } from "../../image_cache";
 import { pickLeadImageRef } from "./events";
 
 /** Public lot statuses whose bid history may be shown. */
-const PUBLIC_STATUSES: readonly string[] = [
+export const PUBLIC_STATUSES: readonly string[] = [
   "assigned",
   "under_consideration",
   "sold",

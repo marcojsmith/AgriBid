@@ -6,6 +6,7 @@ import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
+import { notifyLotApprovedInSale } from "./assignment";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
 import { logAudit } from "../../admin_utils";
 import {
@@ -335,6 +336,13 @@ export const publishAuctionContainerHandler = async (
     status: "published",
     updatedAt: now,
   });
+  // Read the lots again so each notice carries the number it has now, and
+  // skip any lot hidden by reports.
+  const numbered = await readSaleLots(ctx, args.auctionId);
+  for (const lot of numbered) {
+    if (lot.hiddenByFlags) continue;
+    await notifyLotApprovedInSale(ctx, lot, auction);
+  }
   await logAudit(ctx, {
     action: "PUBLISH_SALE",
     targetType: "auction",

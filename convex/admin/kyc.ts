@@ -9,6 +9,7 @@ import { paginationOptsValidator } from "convex/server";
 
 import { mutation, query } from "../_generated/server";
 import { requireAdmin } from "../lib/auth";
+import { notify } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
 import { logActivity } from "../userActivity";
 
@@ -119,15 +120,16 @@ export const reviewKYC = mutation({
       }
 
       // Send Success Notification
-      await ctx.db.insert("notifications", {
+      await notify(ctx, {
         recipientId: args.userId,
-        type: "success",
+        kind: "verificationUpdate",
+        target: { type: "registration" },
+        eventKey: `verification:${args.userId}:approved:${String(Date.now())}`,
         title: "Verification Approved",
         message:
           "Your seller verification is complete. You can now list equipment.",
+        severity: "success",
         link: "/kyc",
-        isRead: false,
-        createdAt: Date.now(),
       });
 
       await logActivity(ctx, {
@@ -157,14 +159,15 @@ export const reviewKYC = mutation({
         await updateCounter(ctx, "profiles", "pending", -1);
       }
       // Send Rejection Notification
-      await ctx.db.insert("notifications", {
+      await notify(ctx, {
         recipientId: args.userId,
-        type: "error",
+        kind: "verificationUpdate",
+        target: { type: "registration" },
+        eventKey: `verification:${args.userId}:rejected:${String(Date.now())}`,
         title: "Verification Rejected",
         message: reason,
+        severity: "error",
         link: "/kyc",
-        isRead: false,
-        createdAt: Date.now(),
       });
 
       await logActivity(ctx, {

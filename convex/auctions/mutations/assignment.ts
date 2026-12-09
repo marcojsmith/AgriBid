@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
+import { notify, saleScope } from "../../lib/notify";
 import {
   getBuyerPremiumPct,
   getMinPhotosPerLot,
@@ -15,7 +16,7 @@ import {
   syncAuctionLotCount,
 } from "../../lib/lotCounters";
 import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { getCounter, logAudit, updateCounter } from "../../admin_utils";
 import { checkSaleLot, numberDraftLots, readSaleLots } from "../saleBuilder";
@@ -29,6 +30,33 @@ async function preserveIssuedNumber(
   const counter = await getCounter(ctx, name);
   if (lotNumber > (counter?.total ?? 0))
     await updateCounter(ctx, name, "total", lotNumber, true);
+}
+
+/**
+ * Tells a seller their approved lot is now in a published sale. Sent once per
+ * lot (the event key), at publish or when an admin adds the lot to a published
+ * sale, never at approval.
+ *
+ * @param ctx - The mutation context.
+ * @param lot - The lot that is now visible in the sale.
+ * @param auction - The sale it is in.
+ */
+export async function notifyLotApprovedInSale(
+  ctx: MutationCtx,
+  lot: Pick<Doc<"lots">, "_id" | "sellerId" | "title"> & { lotNumber?: number },
+  auction: Pick<Doc<"auctions">, "_id" | "title">
+): Promise<void> {
+  await notify(ctx, {
+    recipientId: lot.sellerId,
+    kind: "lotApprovedInSale",
+    target: { type: "lot", lotId: lot._id },
+    snapshot: {
+      lotTitle: lot.title,
+      lotNumber: lot.lotNumber,
+      saleName: auction.title,
+    },
+    eventKey: `in-sale:${lot._id}:${saleScope(auction._id)}`,
+  });
 }
 
 /**
@@ -169,6 +197,9 @@ export const assignLotToAuctionHandler = async (
     auctionId: args.auctionId,
     hiddenByFlags: lot.hiddenByFlags,
   });
+  if (mode === "published") {
+    await notifyLotApprovedInSale(ctx, { ...lot, lotNumber }, auction);
+  }
 
   await logAudit(ctx, {
     action: "ADD_SALE_LOT",

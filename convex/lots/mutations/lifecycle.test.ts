@@ -87,7 +87,9 @@ describe("Lot lifecycle mutations", () => {
         get: vi.fn(),
         patch: vi.fn().mockResolvedValue(undefined),
         insert: vi.fn().mockResolvedValue("id"),
-        query: vi.fn(),
+        query: vi.fn(() => ({
+          withIndex: vi.fn(() => ({ first: vi.fn().mockResolvedValue(null) })),
+        })),
       },
     };
   });
@@ -259,7 +261,7 @@ describe("Lot lifecycle mutations", () => {
         "notifications",
         expect.objectContaining({
           recipientId: "u1",
-          title: "Listing not approved",
+          title: "Not approved",
         }) as unknown
       );
       expect(updateCounter).toHaveBeenCalledWith(
