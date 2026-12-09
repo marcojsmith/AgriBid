@@ -1,277 +1,420 @@
 import {
+  fireEvent,
   render,
   screen,
-  fireEvent,
   waitFor,
-  act,
+  within,
 } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { BrowserRouter } from "react-router-dom";
-import { useQuery, useMutation } from "convex/react";
-import { toast } from "sonner";
 import { HelmetProvider } from "react-helmet-async";
+import { MemoryRouter, useNavigate } from "react-router-dom";
+import {
+  beforeEach,
+  afterEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
+import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
+import { toast } from "sonner";
 
-import { handleNotificationClick } from "@/lib/notifications";
+import { useUserProfile } from "@/hooks/useUserProfile";
 
 import Notifications from "./Notifications";
 
-// Mock Convex hooks
 vi.mock("convex/react", () => ({
+  usePaginatedQuery: vi.fn(),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
 }));
 
-// Mock Convex API
 vi.mock("convex/_generated/api", () => ({
   api: {
     notifications: {
-      getNotificationArchive: { name: "notifications:getNotificationArchive" },
-      markAsRead: { name: "notifications:markAsRead" },
-      markAllRead: { name: "notifications:markAllRead" },
+      listInbox: "notifications:listInbox",
+      getUnreadCount: "notifications:getUnreadCount",
+      markAsRead: "notifications:markAsRead",
+      markAllRead: "notifications:markAllRead",
     },
   },
 }));
 
-// Mock sonner toast
+vi.mock("react-router-dom", async () => {
+  const actual = await vi.importActual("react-router-dom");
+  return { ...actual, useNavigate: vi.fn() };
+});
+
 vi.mock("sonner", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
+  toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-// Mock handleNotificationClick
-vi.mock("@/lib/notifications", () => ({
-  handleNotificationClick: vi.fn(),
-  getNotificationIcon: () => <div data-testid="notification-icon">Icon</div>,
+vi.mock("@/hooks/useUserProfile", () => ({
+  useUserProfile: vi.fn(),
 }));
 
-describe("Notifications Page", () => {
-  const mockNotifications = [
-    {
-      _id: "notif1",
-      title: "New Bid",
-      message: "You have a new bid on your tractor",
-      type: "bid",
-      isRead: false,
-      createdAt: Date.now(),
-      link: "/auction/1",
-    },
-    {
-      _id: "notif2",
-      title: "Auction Ended",
-      message: "Your auction has ended",
-      type: "auction_ended",
-      isRead: true,
-      createdAt: Date.now() - 86400000,
-    },
-  ];
+/** Thu 26 Nov 2026, 10:20 SAST: the fixed clock for every test. */
+const NOW = Date.UTC(2026, 10, 26, 8, 20);
+/** Wed 25 Nov 2026, 23:59:59.999 SAST. */
+const WED_LAST = Date.UTC(2026, 10, 25, 21, 59, 59, 999);
+/** Thu 26 Nov 2026, 00:00:00 SAST. */
+const THU_FIRST = Date.UTC(2026, 10, 25, 22, 0, 0, 0);
+const TUE_VISIT = Date.UTC(2026, 10, 24, 9, 0, 0);
 
-  const mockMarkRead = vi.fn();
-  const mockMarkAllRead = vi.fn();
+/**
+ * A minimal inbox row for the page.
+ *
+ * @param overrides - Fields to replace on the default row
+ * @returns The row, shaped like one `listInbox` returns
+ */
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    _id: "n-1",
+    _creationTime: 1,
+    recipientId: "user-1",
+    type: "info",
+    title: "You were outbid",
+    message: "Your bid was R 100",
+    link: "/auction/1",
+    isRead: false,
+    createdAt: NOW - 60_000,
+    resolution: "current",
+    card: { title: "John Deere 8370RT" },
+    action: { label: "Bid again", href: "/auction/1" },
+    ...overrides,
+  };
+}
+
+interface PagedSetup {
+  results: unknown[];
+  status?: string;
+  loadMore?: Mock;
+}
+
+/**
+ * Wires the paginated inbox and the unread count.
+ *
+ * @param paged - The rows and paging state
+ * @param unread - The unread count
+ * @returns The spies
+ */
+function wire(
+  paged: PagedSetup,
+  unread: { count: number; capped: boolean } | undefined = {
+    count: 0,
+    capped: false,
+  }
+) {
+  const loadMore = paged.loadMore ?? vi.fn();
+  const markAsRead = vi.fn().mockResolvedValue(null);
+  const markAllRead = vi.fn().mockResolvedValue(null);
+  (usePaginatedQuery as unknown as Mock).mockReturnValue({
+    results: paged.results,
+    status: paged.status ?? "Exhausted",
+    loadMore,
+    isLoading: false,
+  });
+  (useQuery as unknown as Mock).mockImplementation((ref: unknown) =>
+    ref === "notifications:getUnreadCount" ? unread : undefined
+  );
+  (useMutation as unknown as Mock).mockImplementation((ref: unknown) =>
+    ref === "notifications:markAllRead" ? markAllRead : markAsRead
+  );
+  return { loadMore, markAsRead, markAllRead };
+}
+
+/**
+ * Renders the page with its providers.
+ *
+ * @returns The render result
+ */
+function renderPage() {
+  return render(
+    <HelmetProvider>
+      <MemoryRouter>
+        <Notifications />
+      </MemoryRouter>
+    </HelmetProvider>
+  );
+}
+
+/**
+ * Sets the role the page reads for the admin chip and feed.
+ *
+ * @param role - The signed-in user's role
+ */
+function setRole(role: string) {
+  (useUserProfile as unknown as Mock).mockReturnValue({
+    profile: { role },
+  });
+}
+
+describe("Notifications page", () => {
+  const navigate = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
-    (useQuery as Mock).mockImplementation((apiPath: unknown) => {
-      const apiObj = apiPath as Record<string, unknown>;
-      const name = typeof apiObj.name === "string" ? apiObj.name : undefined;
-      const pathName =
-        typeof name === "string"
-          ? name
-          : typeof apiPath === "string"
-            ? apiPath
-            : "";
-
-      if (pathName.includes("getNotificationArchive")) return mockNotifications;
-      return null;
-    });
-    (useMutation as Mock).mockImplementation((apiPath: unknown) => {
-      const apiObj = apiPath as Record<string, unknown>;
-      const name = typeof apiObj.name === "string" ? apiObj.name : undefined;
-      const pathName =
-        typeof name === "string"
-          ? name
-          : typeof apiPath === "string"
-            ? apiPath
-            : "";
-      if (pathName.includes("markAsRead")) return mockMarkRead;
-      if (pathName.includes("markAllRead")) return mockMarkAllRead;
-      return vi.fn();
-    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    window.localStorage.clear();
+    (useNavigate as unknown as Mock).mockReturnValue(navigate);
+    setRole("buyer");
   });
 
-  const renderNotifications = () => {
-    return render(
-      <HelmetProvider>
-        <BrowserRouter>
-          <Notifications />
-        </BrowserRouter>
-      </HelmetProvider>
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("groups rows into Today and Earlier at the SAST midnight boundary", () => {
+    wire({
+      results: [
+        row({ _id: "today", createdAt: THU_FIRST, title: "Today row" }),
+        row({ _id: "earlier", createdAt: WED_LAST, title: "Earlier row" }),
+      ],
+    });
+    renderPage();
+    const today = screen.getByRole("region", { name: "Today" });
+    const earlier = screen.getByRole("region", { name: "Earlier" });
+    expect(within(today).getByText("Today row")).toBeInTheDocument();
+    expect(within(earlier).getByText("Earlier row")).toBeInTheDocument();
+  });
+
+  it("keeps newest first inside each group and puts pinned payments first in Today", () => {
+    wire({
+      results: [
+        row({ _id: "a", title: "Newest", createdAt: NOW - 1000 }),
+        row({
+          _id: "pin",
+          title: "Pinned payment",
+          createdAt: NOW - 3 * 3600_000,
+          pinnedUntilPaid: true,
+        }),
+        row({ _id: "b", title: "Older today", createdAt: NOW - 2 * 3600_000 }),
+      ],
+    });
+    renderPage();
+    const titles = within(screen.getByRole("region", { name: "Today" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(titles[0]).toContain("Pinned payment");
+    expect(titles[1]).toContain("Newest");
+    expect(titles[2]).toContain("Older today");
+  });
+
+  it("shows All, Bids, Selling and Account for a buyer, and Admin only to admins", () => {
+    wire({ results: [] });
+    const { unmount } = renderPage();
+    for (const label of ["All", "Bids", "Selling", "Account"]) {
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
+    unmount();
+
+    setRole("admin");
+    wire({ results: [] });
+    renderPage();
+    expect(screen.getByRole("button", { name: "Admin" })).toBeInTheDocument();
+  });
+
+  it("requests the chosen filter and keeps it when Show more is pressed", () => {
+    const { loadMore } = wire({ results: [row()], status: "CanLoadMore" });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Bids" }));
+    expect(usePaginatedQuery).toHaveBeenLastCalledWith(
+      "notifications:listInbox",
+      { filter: "bids" },
+      { initialNumItems: 20 }
     );
-  };
-
-  it("sets page title and noindex meta tag", async () => {
-    renderNotifications();
-    await waitFor(() => {
-      expect(document.title).toBe("Notifications | AgriBid");
-    });
-    const robotsMeta = document.querySelector('meta[name="robots"]');
-    expect(robotsMeta).toBeInTheDocument();
-    expect(robotsMeta?.getAttribute("content")).toBe("noindex");
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(loadMore).toHaveBeenCalledWith(20);
   });
 
-  it("renders loading state", () => {
-    (useQuery as Mock).mockReturnValue(undefined);
-    renderNotifications();
-    expect(screen.getByRole("status")).toBeInTheDocument();
+  it("hides Show more when the inbox is exhausted", () => {
+    wire({ results: [row()], status: "Exhausted" });
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
-  it("renders empty state", () => {
-    (useQuery as Mock).mockImplementation((apiPath: unknown) => {
-      const apiObj = apiPath as Record<string, unknown>;
-      const name = typeof apiObj.name === "string" ? apiObj.name : undefined;
-      const pathName =
-        typeof name === "string"
-          ? name
-          : typeof apiPath === "string"
-            ? apiPath
-            : "";
-      if (pathName.includes("getNotificationArchive")) return [];
-      return null;
-    });
-    renderNotifications();
-    expect(screen.getByText(/No notifications/i)).toBeInTheDocument();
+  it("lists the admin feed flat, with no Today or Earlier headings", () => {
+    setRole("admin");
+    wire({ results: [row({ createdAt: WED_LAST })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Admin" }));
+    expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Earlier" })).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("shows the unread count as 5 new and adds since only after six hours", () => {
+    window.localStorage.setItem("agribid.inbox.lastVisit", String(TUE_VISIT));
+    wire({ results: [row()] }, { count: 5, capped: false });
+    const { unmount } = renderPage();
+    expect(screen.getByRole("button", { name: "5 new" })).toBeInTheDocument();
+    expect(screen.getByText("· since Tue 24 Nov")).toBeInTheDocument();
+    unmount();
+
+    window.localStorage.setItem(
+      "agribid.inbox.lastVisit",
+      String(NOW - 60_000)
+    );
+    wire({ results: [row()] }, { count: 5, capped: false });
+    renderPage();
+    expect(screen.getByRole("button", { name: "5 new" })).toBeInTheDocument();
+    expect(screen.queryByText(/since/)).toBeNull();
+  });
+
+  it("filters to unread rows when the new control is pressed", () => {
+    wire(
+      {
+        results: [
+          row({ _id: "read", title: "Read one", isRead: true }),
+          row({ _id: "unread", title: "Unread one", isRead: false }),
+        ],
+      },
+      { count: 1, capped: false }
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+    expect(screen.queryByText("Read one")).toBeNull();
+    expect(screen.getByText("Unread one")).toBeInTheDocument();
+  });
+
+  it("shows the empty state with one primary action and no other buttons", () => {
+    wire({ results: [] });
+    renderPage();
     expect(
-      screen.getByText(/You're all caught up for now/i)
+      screen.getByText(
+        "No notifications yet. We'll tell you when you're outbid, when a lot you watch is closing, and when to pay. Tap ♡ on a lot to watch it."
+      )
     ).toBeInTheDocument();
-  });
-
-  it("renders the notification list", () => {
-    renderNotifications();
-    expect(screen.getByText("Notification Archive")).toBeInTheDocument();
-    expect(screen.getByText("New Bid")).toBeInTheDocument();
-    expect(screen.getByText("Auction Ended")).toBeInTheDocument();
+    const browse = screen.getByRole("link", { name: "Browse auctions" });
+    expect(browse).toHaveAttribute("href", "/auctions");
     expect(
-      screen.getByText("You have a new bid on your tractor")
-    ).toBeInTheDocument();
+      screen
+        .getByText(/No notifications yet/)
+        .closest("[data-slot='inbox-empty']")
+    ).not.toBeNull();
+    expect(
+      document.querySelectorAll("[data-slot='inbox-empty'] button")
+    ).toHaveLength(0);
+    expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("marks all as read successfully", async () => {
-    mockMarkAllRead.mockResolvedValueOnce({});
-    renderNotifications();
-
-    const markAllBtn = screen.getByText("Mark all as read");
-    await act(() => {
-      fireEvent.click(markAllBtn);
-      return Promise.resolve();
+  it("draws one filled action across the view", () => {
+    wire({
+      results: [
+        row({
+          _id: "a",
+          action: { label: "Pay now", href: "/dashboard/bids" },
+          kind: "payByReminder",
+        }),
+        row({
+          _id: "b",
+          action: { label: "Review lot", href: "/admin/lots" },
+          kind: undefined,
+        }),
+      ],
     });
-
-    expect(mockMarkAllRead).toHaveBeenCalled();
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "All notifications marked as read"
-      );
-    });
-  });
-
-  it("handles individual notification click", async () => {
-    renderNotifications();
-
-    const notification = screen
-      .getByText("New Bid")
-      .closest("div[class*='group']");
-    if (!notification) throw new Error("Notification element not found");
-    await act(() => {
-      fireEvent.click(notification);
-      return Promise.resolve();
-    });
-
-    expect(handleNotificationClick).toHaveBeenCalledWith(
-      "notif1",
-      "/auction/1",
-      expect.any(Function), // navigate
-      mockMarkRead
+    renderPage();
+    expect(document.querySelectorAll('[data-emphasis="filled"]')).toHaveLength(
+      1
     );
   });
 
-  it("handles mark all read error", async () => {
-    mockMarkAllRead.mockRejectedValueOnce(new Error("Failed"));
-    renderNotifications();
-
-    const markAllBtn = screen.getByText("Mark all as read");
-    await act(() => {
-      fireEvent.click(markAllBtn);
-      return Promise.resolve();
+  it("marks a row read, then navigates to its action href", async () => {
+    const { markAsRead } = wire({
+      results: [
+        row({
+          _id: "n-open",
+          action: { label: "Pay now", href: "/dashboard/bids" },
+        }),
+      ],
     });
-
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Action failed: Failed");
+      expect(navigate).toHaveBeenCalledWith("/dashboard/bids");
+    });
+    expect(markAsRead).toHaveBeenCalledWith({ notificationId: "n-open" });
+  });
+
+  it("still navigates and shows a toast when marking read fails", async () => {
+    const { markAsRead } = wire({
+      results: [row({ action: { label: "Pay now", href: "/dashboard/bids" } })],
+    });
+    markAsRead.mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/dashboard/bids");
+    });
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it("does not navigate for a withdrawn row", async () => {
+    const { markAsRead } = wire({
+      results: [
+        row({
+          _id: "w",
+          resolution: "withdrawn",
+          action: undefined,
+          link: undefined,
+        }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Notice unavailable/ }));
+    await waitFor(() => {
+      expect(markAsRead).toHaveBeenCalledWith({ notificationId: "w" });
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens a legacy row with no action by its link", async () => {
+    wire({
+      results: [
+        row({
+          action: undefined,
+          resolution: "none",
+          kind: undefined,
+          link: "/legacy/9",
+        }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /You were outbid/ }));
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/legacy/9");
     });
   });
 
-  it("handles individual notification click failure", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {
-      // intentional no-op: suppress expected notification click failure log
+  it("marks read from the dot without navigating", async () => {
+    const { markAsRead } = wire({ results: [row({ _id: "dot" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await waitFor(() => {
+      expect(markAsRead).toHaveBeenCalledWith({ notificationId: "dot" });
     });
-    vi.mocked(handleNotificationClick).mockRejectedValueOnce(
-      new Error("Click fail")
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("marks everything read with one Mark all as read call", async () => {
+    const { markAllRead } = wire(
+      { results: [row()] },
+      { count: 1, capped: false }
     );
-
-    renderNotifications();
-
-    const notification = screen
-      .getByText("New Bid")
-      .closest("div[class*='group']");
-    if (!notification) throw new Error("Notification element not found");
-    await act(() => {
-      fireEvent.click(notification);
-      return Promise.resolve();
-    });
-
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Action failed: Click fail");
-      expect(consoleSpy).toHaveBeenCalled();
-    });
-    consoleSpy.mockRestore();
-  });
-
-  it("handles mark all read error with non-Error object", async () => {
-    mockMarkAllRead.mockRejectedValueOnce("Simple error string");
-    renderNotifications();
-
-    const markAllBtn = screen.getByText("Mark all as read");
-    await act(() => {
-      fireEvent.click(markAllBtn);
-      return Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Action failed: Unknown error");
+      expect(markAllRead).toHaveBeenCalledTimes(1);
     });
   });
 
-  it("handles notification click error with non-Error object", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {
-      // intentional no-op: suppress expected notification click failure log
-    });
-    vi.mocked(handleNotificationClick).mockRejectedValueOnce(
-      "Click fail string"
-    );
-
-    renderNotifications();
-
-    const notification = screen
-      .getByText("New Bid")
-      .closest("div[class*='group']");
-    if (!notification) throw new Error("Notification element not found");
-    await act(() => {
-      fireEvent.click(notification);
-      return Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Action failed: Unknown error");
-    });
-    consoleSpy.mockRestore();
+  it("hides Mark all as read when nothing is unread", () => {
+    wire({ results: [row({ isRead: true })] }, { count: 0, capped: false });
+    renderPage();
+    expect(
+      screen.queryByRole("button", { name: "Mark all as read" })
+    ).toBeNull();
   });
 });

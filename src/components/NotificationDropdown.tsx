@@ -1,186 +1,244 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useState, type ReactNode } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Bell, Clock } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Bell } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import type { Id } from "convex/_generated/dataModel";
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { BottomSheet } from "@/components/ds/BottomSheet";
+import { UnreadBadge } from "@/components/ds/UnreadBadge";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import {
-  getNotificationIcon,
-  handleNotificationClick,
-} from "@/lib/notifications";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { NotificationRow } from "@/components/notifications/NotificationRow";
+import {
+  emphasisFor,
+  emphasizedRowId,
+  type InboxRow,
+} from "@/components/notifications/notificationView";
+import { useNotificationActions } from "@/components/notifications/useNotificationActions";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 
-interface NotificationItem {
-  _id: Id<"notifications">;
-  /** Notification category, e.g. "info", "success", "warning", "error". */
-  type: string;
-  title: string;
-  message: string;
-  createdAt: number;
-  isRead: boolean;
-  link?: string;
+/** Rows the bell lists: the five newest. */
+const BELL_ROWS = 5;
+
+/**
+ * The bell's accessible name: the unread count, "99+" when capped.
+ *
+ * @param count - The unread count
+ * @param capped - Whether the count is at the cap
+ * @returns The accessible name of the bell
+ */
+function bellLabel(count: number, capped: boolean): string {
+  if (count <= 0 && !capped) return "Notifications";
+  return `Notifications, ${capped ? "99+" : String(count)} unread`;
+}
+
+interface PanelProps {
+  /** The five newest rows, or undefined while loading. */
+  rows: InboxRow[] | undefined;
+  /** The time the labels are written against. */
+  now: number;
+  /** Whether any row is unread (shows "Mark all as read"). */
+  hasUnread: boolean;
+  /** Called when "Mark all as read" is pressed. */
+  onMarkAll: () => void;
+  /** Called when a row is opened. */
+  onOpen: (row: InboxRow) => void;
+  /** Called when a row's unread mark is pressed. */
+  onMarkRead: (row: InboxRow) => void;
+  /** Whether the panel is in the bottom sheet, which already has a title. */
+  inSheet: boolean;
 }
 
 /**
- * Renders a bell button with an unread badge and a dropdown listing the current user's notifications.
+ * The bell's list: the header with "Mark all as read", the five rows, and a
+ * "See all" link to the inbox. The same panel sits in the popover on desktop
+ * and in the sheet on phones.
  *
- * The dropdown shows each notification's icon, title, date and message, allows marking individual notifications
- * or all notifications as read, and includes a control to open the full notifications archive.
+ * @param props - Component props
+ * @param props.rows - The five newest rows, or undefined while loading
+ * @param props.now - The time the labels are written against
+ * @param props.hasUnread - Whether to show "Mark all as read"
+ * @param props.onMarkAll - Called when "Mark all as read" is pressed
+ * @param props.onOpen - Called when a row is opened
+ * @param props.onMarkRead - Called when a row's unread mark is pressed
+ * @param props.inSheet - Whether the panel sits in the bottom sheet
+ * @returns The panel
+ */
+function BellPanel({
+  rows,
+  now,
+  hasUnread,
+  onMarkAll,
+  onOpen,
+  onMarkRead,
+  inSheet,
+}: PanelProps) {
+  const emphasizedId = rows ? emphasizedRowId(rows) : null;
+  let body: ReactNode;
+  if (rows === undefined) {
+    body = (
+      <div className="py-10 text-center">
+        <LoadingIndicator className="mx-auto" />
+        <p className="mt-2 text-meta text-muted-foreground">Syncing...</p>
+      </div>
+    );
+  } else if (rows.length === 0) {
+    body = (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        You&apos;re all caught up.
+      </p>
+    );
+  } else {
+    body = (
+      <ul className="px-4">
+        {rows.map((row) => (
+          <NotificationRow
+            key={row._id}
+            row={row}
+            now={now}
+            emphasis={emphasisFor(row, emphasizedId)}
+            variant="compact"
+            onOpen={onOpen}
+            onMarkRead={onMarkRead}
+          />
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-2 px-4 py-2">
+        {inSheet ? (
+          <span />
+        ) : (
+          <p className="text-sm font-semibold">Notifications</p>
+        )}
+        {hasUnread ? (
+          <Button
+            variant="ghost"
+            className="h-11 px-2 text-sm font-semibold"
+            onClick={onMarkAll}
+          >
+            Mark all as read
+          </Button>
+        ) : null}
+      </div>
+      <div className="max-h-[60vh] overflow-y-auto">{body}</div>
+      <div className="border-t p-2">
+        <Link
+          to="/notifications"
+          className="flex h-11 items-center justify-center rounded-md text-sm font-semibold hover:bg-muted"
+        >
+          See all
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The header bell: an icon button with the unread badge, opening the five
+ * newest notifications. A popover on desktop, the bottom sheet on phones.
+ * Opening a row marks it read and goes to its destination.
  *
- * @returns The JSX element that renders the notifications dropdown
+ * @returns The bell button and its panel
  */
 export function NotificationDropdown() {
-  const navigate = useNavigate();
-  const notificationsResult = useQuery(api.notifications.getMyNotifications, {
-    paginationOpts: { numItems: 50, cursor: null },
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const [open, setOpen] = useState(false);
+  const [now] = useState(() => Date.now());
+  const inbox = useQuery(api.notifications.listInbox, {
+    filter: "all",
+    paginationOpts: { numItems: BELL_ROWS, cursor: null },
   });
-  const notifications = notificationsResult?.page;
-  const markAsRead = useMutation(api.notifications.markAsRead);
+  const unread = useQuery(api.notifications.getUnreadCount, {});
   const markAllRead = useMutation(api.notifications.markAllRead);
-  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+  const { openRow, markRead } = useNotificationActions();
 
-  const unreadCount =
-    notifications?.filter((n: NotificationItem) => !n.isRead).length ?? 0;
+  const count = unread?.count ?? 0;
+  const capped = unread?.capped ?? false;
+  const rows = inbox === undefined ? undefined : inbox.page;
 
-  const typedNotifications = (notifications ?? []) as NotificationItem[];
-
-  const handleMarkAllRead = async () => {
-    setIsMarkingAllRead(true);
+  const handleMarkAll = async () => {
     try {
       await markAllRead();
       toast.success("All notifications marked as read");
-    } catch (e) {
-      console.error("Failed to mark all as read:", e);
+    } catch (error) {
+      console.error("Failed to mark all as read:", error);
       toast.error("Action failed");
-    } finally {
-      setIsMarkingAllRead(false);
     }
   };
 
+  const handleOpen = (row: InboxRow) => {
+    setOpen(false);
+    void openRow(row);
+  };
+
+  const handleMarkRead = (row: InboxRow) => {
+    void markRead(row);
+  };
+
+  const panelProps = {
+    rows,
+    now,
+    hasUnread: count > 0,
+    onMarkAll: () => {
+      void handleMarkAll();
+    },
+    onOpen: handleOpen,
+    onMarkRead: handleMarkRead,
+  };
+
+  /**
+   * The bell button. A popover trigger passes its own click handler through
+   * `asChild`; the phone button opens the sheet directly.
+   *
+   * @param onClick - Optional click handler
+   * @returns The button
+   */
+  const bellButton = (onClick?: () => void) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="relative h-10 w-10 rounded-full border transition-all hover:bg-muted"
+      aria-label={bellLabel(count, capped)}
+      onClick={onClick}
+    >
+      <Bell className="h-5 w-5" aria-hidden="true" />
+      <UnreadBadge
+        count={count}
+        capped={capped}
+        className="absolute -top-1 -right-1 border border-background"
+      />
+    </Button>
+  );
+
+  if (!isDesktop) {
+    return (
+      <>
+        {bellButton(() => {
+          setOpen(true);
+        })}
+        <BottomSheet open={open} onOpenChange={setOpen} title="Notifications">
+          <BellPanel {...panelProps} inSheet />
+        </BottomSheet>
+      </>
+    );
+  }
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative h-10 w-10 rounded-full border hover:bg-muted transition-all"
-          aria-label={`Notifications, ${String(unreadCount)} unread`}
-        >
-          <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <span
-              className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-primary text-[10px] font-bold text-primary-foreground flex items-center justify-center border border-background animate-in zoom-in"
-              aria-hidden="true"
-            >
-              {unreadCount}
-            </span>
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-80 p-2 rounded-lg border shadow-2xl"
-      >
-        <div className="flex items-center justify-between px-2 py-2">
-          <DropdownMenuLabel className="text-xs font-semibold opacity-50">
-            Notifications
-          </DropdownMenuLabel>
-          {unreadCount > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs font-bold hover:bg-primary/10 hover:text-primary"
-              onClick={handleMarkAllRead}
-              disabled={isMarkingAllRead}
-            >
-              {isMarkingAllRead ? (
-                <LoadingIndicator size="sm" className="mr-1" />
-              ) : null}
-              Mark all read
-            </Button>
-          )}
-        </div>
-        <DropdownMenuSeparator />
-        <div className="max-h-[400px] overflow-y-auto space-y-1 py-1">
-          {notificationsResult === undefined ? (
-            <div className="py-12 text-center">
-              <LoadingIndicator className="mx-auto" />
-              <p className="text-xs font-semibold text-muted-foreground mt-2">
-                Syncing...
-              </p>
-            </div>
-          ) : typedNotifications.length === 0 ? (
-            <div className="py-8 text-center space-y-2">
-              <Clock className="h-8 w-8 text-muted-foreground/20 mx-auto" />
-              <p className="text-xs font-semibold text-muted-foreground">
-                All caught up
-              </p>
-            </div>
-          ) : null}
-          {typedNotifications.map((n: NotificationItem) => (
-            <DropdownMenuItem
-              key={n._id}
-              className={cn(
-                "flex flex-col items-start gap-1 p-3 rounded-md cursor-pointer transition-all border border-transparent",
-                "focus:bg-muted/10 focus:border-primary focus:text-foreground outline-none",
-                !n.isRead ? "bg-muted/50 border-primary/10" : "opacity-60"
-              )}
-              onSelect={async () => {
-                try {
-                  await handleNotificationClick(
-                    n._id,
-                    n.link,
-                    navigate,
-                    markAsRead
-                  );
-                } catch (e) {
-                  console.error("Notification action failed:", e);
-                  toast.error("Failed to process notification");
-                }
-              }}
-            >
-              <div className="flex items-center gap-2 w-full">
-                {getNotificationIcon(n.type)}
-                <span className="font-semibold text-xs flex-1 truncate">
-                  {n.title}
-                </span>
-                <span className="text-[8px] font-bold text-muted-foreground">
-                  {new Date(n.createdAt).toLocaleDateString()}
-                </span>
-              </div>
-              <p className="text-xs font-medium leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                {n.message}
-              </p>
-            </DropdownMenuItem>
-          ))}
-        </div>
-        {notificationsResult && typedNotifications.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <div className="p-1">
-              <Button
-                variant="ghost"
-                className="w-full h-9 text-xs font-semibold text-muted-foreground"
-                onClick={() => navigate("/notifications")}
-              >
-                View Archive
-              </Button>
-            </div>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{bellButton()}</PopoverTrigger>
+      <PopoverContent align="end" className="w-96 p-0">
+        <BellPanel {...panelProps} inSheet={false} />
+      </PopoverContent>
+    </Popover>
   );
 }

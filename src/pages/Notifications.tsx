@@ -1,70 +1,232 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Clock, ArrowRight, Inbox } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import type { Id } from "convex/_generated/dataModel";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
-import { buildTitle } from "@/lib/seo";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { NotificationRow } from "@/components/notifications/NotificationRow";
 import {
-  getNotificationIcon,
-  handleNotificationClick,
-} from "@/lib/notifications";
+  emphasisFor,
+  emphasizedRowId,
+  groupInboxRows,
+  readLastVisit,
+  safeLocalStorage,
+  sinceLabel,
+  writeLastVisit,
+  type InboxRow,
+} from "@/components/notifications/notificationView";
+import { useNotificationActions } from "@/components/notifications/useNotificationActions";
+import { useUserProfile } from "@/hooks/useUserProfile";
+import { buildTitle } from "@/lib/seo";
+import { cn } from "@/lib/utils";
+
+/** The inbox filters. `admin` is shown only to admins. */
+type InboxFilter = "all" | "bids" | "selling" | "account" | "admin";
+
+interface FilterOption {
+  value: InboxFilter;
+  label: string;
+  adminOnly: boolean;
+}
+
+const FILTERS: readonly FilterOption[] = [
+  { value: "all", label: "All", adminOnly: false },
+  { value: "bids", label: "Bids", adminOnly: false },
+  { value: "selling", label: "Selling", adminOnly: false },
+  { value: "account", label: "Account", adminOnly: false },
+  { value: "admin", label: "Admin", adminOnly: true },
+];
+
+/** Rows per page, and per "Show more". */
+const PAGE_SIZE = 20;
+
+/** Empty-state copy for the All feed (N-6). */
+const EMPTY_COPY =
+  "No notifications yet. We'll tell you when you're outbid, when a lot you watch is closing, and when to pay. Tap ♡ on a lot to watch it.";
+
+/** The filter chip look, the same as the Home category chips. */
+const CHIP =
+  "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-body whitespace-nowrap transition-colors";
+
+interface RowsProps {
+  /** The rows to list, in order. */
+  rows: InboxRow[];
+  /** The time the labels are written against. */
+  now: number;
+  /** The row with the filled button, or null. */
+  emphasizedId: InboxRow["_id"] | null;
+  /** Called when a row is opened. */
+  onOpen: (row: InboxRow) => void;
+  /** Called when a row's unread mark is pressed. */
+  onMarkRead: (row: InboxRow) => void;
+}
 
 /**
- * Render the Notification Archive page with a list of user notifications and controls.
+ * A list of inbox rows.
  *
- * Displays a loading state while notifications sync, an empty state when there are no notifications,
- * and a scrollable list of notifications with icons, timestamps, messages, and optional detail links.
- * Provides actions to mark an individual notification as read when opened and to mark all notifications as read.
+ * @param props - Component props
+ * @param props.rows - The rows
+ * @param props.now - The time the labels are written against
+ * @param props.emphasizedId - The row with the filled button
+ * @param props.onOpen - Called when a row is opened
+ * @param props.onMarkRead - Called when a row's unread mark is pressed
+ * @returns The list
+ */
+function RowList({ rows, now, emphasizedId, onOpen, onMarkRead }: RowsProps) {
+  return (
+    <ul className="divide-y-0">
+      {rows.map((row) => (
+        <NotificationRow
+          key={row._id}
+          row={row}
+          now={now}
+          emphasis={emphasisFor(row, emphasizedId)}
+          variant="full"
+          onOpen={onOpen}
+          onMarkRead={onMarkRead}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The inbox page: filters, the Today and Earlier groups in South African
+ * time, the "new" count, Show more, Mark all as read and the empty state.
  *
- * @returns The Notifications page JSX element containing the header, "Mark all as read" action, and the notification list UI.
+ * @returns The Notifications page
  */
 export default function Notifications() {
-  const navigate = useNavigate();
-  const notifications = useQuery(api.notifications.getNotificationArchive, {});
-  const markRead = useMutation(api.notifications.markAsRead);
+  const profile = useUserProfile();
+  const isAdmin = profile?.profile?.role === "admin";
+  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [now] = useState(() => Date.now());
+  const [lastVisit] = useState<number | null>(() => {
+    const storage = safeLocalStorage();
+    return storage ? readLastVisit(storage) : null;
+  });
+  useEffect(() => {
+    const storage = safeLocalStorage();
+    if (storage) writeLastVisit(storage, Date.now());
+  }, []);
+
+  const inbox = usePaginatedQuery(
+    api.notifications.listInbox,
+    { filter },
+    { initialNumItems: PAGE_SIZE }
+  );
+  const unread = useQuery(api.notifications.getUnreadCount, {});
   const markAllRead = useMutation(api.notifications.markAllRead);
-  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+  const { openRow, markRead } = useNotificationActions();
 
-  const onNotificationClick = async (
-    id: Id<"notifications">,
-    link?: string
-  ) => {
-    try {
-      await handleNotificationClick(id, link, navigate, markRead);
-    } catch (e) {
-      console.error("Notification click failed:", e);
-      toast.error(
-        `Action failed: ${e instanceof Error ? e.message : "Unknown error"}`
-      );
-    }
-  };
+  const allRows = inbox.results;
+  const visible = unreadOnly ? allRows.filter((row) => !row.isRead) : allRows;
+  const emphasizedId = emphasizedRowId(visible);
+  const grouped = groupInboxRows(visible, now);
+  const unreadCount = unread?.count ?? 0;
+  const unreadCapped = unread?.capped ?? false;
+  const since = sinceLabel(lastVisit, now);
+  const filterLabel = FILTERS.find((option) => option.value === filter)?.label;
 
-  const handleMarkAllRead = async () => {
-    setIsMarkingAllRead(true);
+  const handleMarkAll = async () => {
     try {
       await markAllRead();
       toast.success("All notifications marked as read");
-    } catch (e) {
-      console.error("Mark all read failed:", e);
-      toast.error(
-        `Action failed: ${e instanceof Error ? e.message : "Unknown error"}`
-      );
-    } finally {
-      setIsMarkingAllRead(false);
+    } catch (error) {
+      console.error("Mark all read failed:", error);
+      toast.error("Action failed");
     }
   };
 
-  const hasNotifications =
-    Array.isArray(notifications) && notifications.length > 0;
+  const handleOpen = (row: InboxRow) => {
+    void openRow(row);
+  };
+
+  const handleMarkRead = (row: InboxRow) => {
+    void markRead(row);
+  };
+
+  let body: ReactNode;
+  if (inbox.status === "LoadingFirstPage") {
+    body = (
+      <div className="py-16 text-center">
+        <LoadingIndicator className="mx-auto" />
+        <p className="mt-3 text-meta text-muted-foreground">Syncing...</p>
+      </div>
+    );
+  } else if (visible.length === 0) {
+    body = unreadOnly ? (
+      <p className="py-12 text-center text-sm text-muted-foreground">
+        Nothing unread.
+      </p>
+    ) : filter === "all" ? (
+      <div data-slot="inbox-empty" className="space-y-4 py-12 text-center">
+        <p className="mx-auto max-w-md text-sm text-muted-foreground">
+          {EMPTY_COPY}
+        </p>
+        <Button asChild className="h-12 rounded-md px-5">
+          <Link to="/auctions">Browse auctions</Link>
+        </Button>
+      </div>
+    ) : (
+      <p className="py-12 text-center text-sm text-muted-foreground">
+        Nothing in {filterLabel} yet.
+      </p>
+    );
+  } else if (filter === "admin") {
+    body = (
+      <RowList
+        rows={visible}
+        now={now}
+        emphasizedId={emphasizedId}
+        onOpen={handleOpen}
+        onMarkRead={handleMarkRead}
+      />
+    );
+  } else {
+    body = (
+      <div className="space-y-2">
+        {grouped.today.length > 0 ? (
+          <section aria-labelledby="inbox-today">
+            <h2
+              id="inbox-today"
+              className="py-2 text-sm font-semibold text-muted-foreground"
+            >
+              Today
+            </h2>
+            <RowList
+              rows={grouped.today}
+              now={now}
+              emphasizedId={emphasizedId}
+              onOpen={handleOpen}
+              onMarkRead={handleMarkRead}
+            />
+          </section>
+        ) : null}
+        {grouped.earlier.length > 0 ? (
+          <section aria-labelledby="inbox-earlier">
+            <h2
+              id="inbox-earlier"
+              className="py-2 text-sm font-semibold text-muted-foreground"
+            >
+              Earlier
+            </h2>
+            <RowList
+              rows={grouped.earlier}
+              now={now}
+              emphasizedId={emphasizedId}
+              onOpen={handleOpen}
+              onMarkRead={handleMarkRead}
+            />
+          </section>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -72,107 +234,94 @@ export default function Notifications() {
         <title>{buildTitle("Notifications")}</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <div className="max-w-4xl mx-auto px-4 py-12 space-y-8">
-        <div className="flex justify-between items-end">
-          <div className="space-y-2">
-            <h1 className="text-4xl font-bold tracking-tight">
-              Notification Archive
-            </h1>
-            <p className="text-muted-foreground font-medium text-xs">
-              Your communication history
-            </p>
-          </div>
-          {hasNotifications && (
-            <Button
-              variant="outline"
-              className="border font-semibold text-xs h-10 px-6 rounded-md"
-              onClick={handleMarkAllRead}
-              disabled={isMarkingAllRead}
-            >
-              {isMarkingAllRead ? (
-                <LoadingIndicator size="sm" className="mr-2" />
-              ) : null}
-              Mark all as read
-            </Button>
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 md:py-10">
+        <h1 className="text-title-lg font-semibold tracking-tight">
+          Notifications
+        </h1>
+
+        <div
+          role="group"
+          aria-label="Filter notifications"
+          className="flex gap-2 overflow-x-auto pb-1"
+        >
+          {FILTERS.filter((option) => !option.adminOnly || isAdmin).map(
+            (option) => {
+              const selected = option.value === filter;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setFilter(option.value);
+                  }}
+                  className={cn(
+                    CHIP,
+                    selected
+                      ? "border-primary bg-primary font-semibold text-primary-foreground"
+                      : "border-border bg-card hover:bg-accent"
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            }
           )}
         </div>
 
-        <Card className="border overflow-hidden bg-card/50">
-          <div className="divide-y-2">
-            {(() => {
-              if (notifications === undefined) {
-                return (
-                  <div className="py-24 text-center">
-                    <LoadingIndicator className="mx-auto" />
-                    <p className="text-xs font-semibold text-muted-foreground mt-4">
-                      Syncing History...
-                    </p>
-                  </div>
-                );
-              }
-
-              if (notifications.length === 0) {
-                return (
-                  <div className="py-24 text-center space-y-4">
-                    <Inbox className="h-12 w-12 text-muted-foreground/20 mx-auto" />
-                    <div className="space-y-1">
-                      <p className="text-xl font-semibold">No notifications</p>
-                      <p className="text-xs text-muted-foreground font-medium">
-                        You're all caught up for now.
-                      </p>
-                    </div>
-                  </div>
-                );
-              }
-
-              return notifications.map((n) => (
-                <div
-                  key={n._id}
-                  className={cn(
-                    "p-6 flex gap-6 hover:bg-muted/30 transition-all cursor-pointer group",
-                    !n.isRead ? "bg-muted/50" : "opacity-60"
-                  )}
-                  onClick={() => onNotificationClick(n._id, n.link)}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+          <div className="flex flex-wrap items-center gap-x-2 text-sm">
+            {unreadCount > 0 ? (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={unreadOnly}
+                  onClick={() => {
+                    setUnreadOnly((on) => !on);
+                  }}
+                  className="inline-flex h-11 items-center rounded-md px-1 font-semibold text-primary hover:underline"
                 >
-                  <div className="h-12 w-12 rounded-lg bg-background border flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
-                    {getNotificationIcon(n.type)}
-                  </div>
-
-                  <div className="flex-1 space-y-1">
-                    <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-semibold text-sm tracking-tight">
-                          {n.title}
-                        </h3>
-                        {!n.isRead && (
-                          <Badge className="h-2 w-2 rounded-full p-0 bg-primary animate-pulse" />
-                        )}
-                      </div>
-                      <span className="text-xs font-bold text-muted-foreground flex items-center gap-1.5">
-                        <Clock className="h-3 w-3" />
-                        {new Date(n.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground font-medium leading-relaxed whitespace-pre-wrap max-w-2xl">
-                      {n.message}
-                    </p>
-
-                    {n.link && (
-                      <div className="pt-2">
-                        <Button
-                          variant="link"
-                          className="p-0 h-auto text-xs font-semibold text-primary gap-1 group-hover:translate-x-1 transition-transform"
-                        >
-                          View Details <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ));
-            })()}
+                  {unreadOnly
+                    ? "Show all"
+                    : `${unreadCapped ? "99+" : String(unreadCount)} new`}
+                </button>
+                {since && !unreadOnly ? (
+                  <span className="text-meta text-muted-foreground">
+                    · {since}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
           </div>
-        </Card>
+          {unreadCount > 0 ? (
+            <Button
+              variant="outline"
+              className="h-12 rounded-md px-4 text-sm font-semibold"
+              onClick={() => {
+                void handleMarkAll();
+              }}
+            >
+              Mark all as read
+            </Button>
+          ) : null}
+        </div>
+
+        {body}
+
+        {inbox.status === "CanLoadMore" || inbox.status === "LoadingMore" ? (
+          <div className="flex justify-center pt-2">
+            <Button
+              variant="outline"
+              className="h-12 rounded-md px-5"
+              disabled={inbox.status === "LoadingMore"}
+              onClick={() => {
+                inbox.loadMore(PAGE_SIZE);
+              }}
+            >
+              Show more
+            </Button>
+          </div>
+        ) : null}
       </div>
     </>
   );
