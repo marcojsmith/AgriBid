@@ -26,7 +26,7 @@ import { decryptPII, encryptPII } from "./lib/encryption";
 import { resolveCollectionAddress } from "./lib/lotAddress";
 import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
-import { notifyAdmins } from "./lib/notify";
+import { notify, notifyAdmins } from "./lib/notify";
 import { publicNameForProfile } from "./lib/sellerSlugs";
 
 const paymentStatusValidator = v.union(
@@ -211,6 +211,22 @@ export const claimLotPaid = mutation({
       },
       snapshot: { reference: payment.reference, amount: payment.amountDue },
       eventKey: `claimed:${payment._id}:${String(now)}`,
+    });
+    // The buyer's one row for this payment moves to "claimed" (ADR 0024).
+    const claimedLot = await ctx.db.get("lots", payment.lotId);
+    await notify(ctx, {
+      recipientId: userId,
+      kind: "paymentClaimed",
+      target: { type: "payment", paymentId: payment._id, lotId: payment.lotId },
+      snapshot: {
+        lotTitle: claimedLot?.title,
+        lotNumber: claimedLot?.lotNumber,
+        reference: payment.reference,
+        amount: payment.amountDue,
+      },
+      eventKey: `payment:${payment._id}`,
+      onExisting: "refreshIfChanged",
+      push: false,
     });
     return { success: true };
   },

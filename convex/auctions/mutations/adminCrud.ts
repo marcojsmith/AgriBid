@@ -336,7 +336,11 @@ export const publishAuctionContainerHandler = async (
     status: "published",
     updatedAt: now,
   });
-  for (const lot of lots) {
+  // Read the lots again so each notice carries the number it has now, and
+  // skip any lot hidden by reports.
+  const numbered = await readSaleLots(ctx, args.auctionId);
+  for (const lot of numbered) {
+    if (lot.hiddenByFlags) continue;
     await notifyLotApprovedInSale(ctx, lot, auction);
   }
   await logAudit(ctx, {

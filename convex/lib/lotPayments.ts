@@ -182,7 +182,9 @@ export async function createLotPayment(
         amount: current?.amountDue ?? total,
         payBy,
       },
-      eventKey: `won:${lot._id}`,
+      eventKey: `payment:${String(paymentId)}`,
+      onExisting: "refreshIfChanged",
+      pushTag: `won-${lot._id}`,
     });
   }
 
@@ -297,7 +299,8 @@ export async function notifyPaymentConfirmed(
     kind: "lotPaymentConfirmed",
     target,
     snapshot,
-    eventKey: `paid:${payment._id}`,
+    eventKey: `payment:${payment._id}`,
+    onExisting: "refreshIfChanged",
   });
   await notify(ctx, {
     recipientId: payment.sellerId,

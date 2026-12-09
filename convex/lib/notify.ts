@@ -12,9 +12,27 @@ import {
   type NotificationSnapshot,
   type NotificationTarget,
 } from "./notificationSpecs";
-import { pushSwitchAllows, pushToUser, pushLotsWon } from "./pushToUser";
+import {
+  pushMessagesForUser,
+  pushSwitchAllows,
+  type PushPayload,
+} from "./pushToUser";
+import { isQuietHours, throttledPushMessages } from "./pushLimits";
+import type { PushMessage } from "./pushDelivery";
+import { internal } from "../_generated/api";
 
 export { formatNotificationRand };
+
+/**
+ * The sale part of an event key. A lot can be sold, unsold and relisted, so
+ * every notice about its sale cycle is keyed by the sale as well as the lot.
+ *
+ * @param auctionId - The sale the event happened in
+ * @returns A stable string for the key
+ */
+export function saleScope(auctionId: string | undefined): string {
+  return auctionId ?? "none";
+}
 
 /** What `notify` writes. Only the recipient, kind, eventKey are required. */
 export interface NotifyArgs {
@@ -41,13 +59,22 @@ export interface NotifyArgs {
   /** Overrides the default link. */
   link?: string;
   /**
-   * What to do when the event already has a row: `keep` leaves it alone (the
-   * default); `refresh` rewrites it, marks it unread and moves it to now (used
-   * for the one "New top bid" notice per open lot).
+   * What to do when the event already has a row. `keep` leaves it alone (the
+   * default). `refresh` rewrites it, marks it unread and moves it to now (the
+   * seller's one "New top bid" notice per open lot). `refreshIfChanged` keeps
+   * one row per payment as its state moves: a new kind marks it unread and
+   * moves it to now, new wording alone only updates the text, and an identical
+   * event does nothing.
    */
-  onExisting?: "keep" | "refresh";
+  onExisting?: "keep" | "refresh" | "refreshIfChanged";
   /** Set false to skip the push (the caller batches it). Default: the policy. */
   push?: boolean;
+  /** Replaces the push tag (default: the event key). Per-lot tags make a newer push replace the last. */
+  pushTag?: string;
+  /** The push body, when it should differ from the in-app message (the pay-by push has no amount). */
+  pushBody?: string;
+  /** Collects the push messages instead of scheduling them, so one batch can carry many notices. */
+  collectPushInto?: PushMessage[];
 }
 
 /**
@@ -78,84 +105,151 @@ export async function notify(
       q.eq("recipientId", args.recipientId).eq("eventKey", args.eventKey)
     )
     .first();
+  let id: Id<"notifications">;
   if (existing) {
-    if (args.onExisting !== "refresh") return null;
-    await ctx.db.patch("notifications", existing._id, {
+    if (args.onExisting === "refresh") {
+      await ctx.db.patch("notifications", existing._id, {
+        type,
+        title,
+        message,
+        link,
+        snapshot,
+        isRead: false,
+        createdAt: now,
+      });
+    } else if (args.onExisting === "refreshIfChanged") {
+      const stateChanged = existing.kind !== args.kind;
+      const textChanged =
+        existing.title !== title || existing.message !== message;
+      if (!stateChanged && !textChanged) return null;
+      if (stateChanged) {
+        await ctx.db.patch("notifications", existing._id, {
+          type,
+          title,
+          message,
+          link,
+          snapshot,
+          kind: args.kind,
+          category: categoryOf(args.kind),
+          target: args.target,
+          isRead: false,
+          createdAt: now,
+        });
+      } else {
+        await ctx.db.patch("notifications", existing._id, {
+          title,
+          message,
+          snapshot,
+        });
+      }
+    } else {
+      return null;
+    }
+    id = existing._id;
+  } else {
+    id = await ctx.db.insert("notifications", {
+      recipientId: args.recipientId,
       type,
       title,
       message,
       link,
-      snapshot,
       isRead: false,
       createdAt: now,
+      kind: args.kind,
+      category: categoryOf(args.kind),
+      target: args.target,
+      snapshot,
+      eventKey: args.eventKey,
     });
-    return existing._id;
   }
 
-  const id = await ctx.db.insert("notifications", {
-    recipientId: args.recipientId,
-    type,
-    title,
-    message,
-    link,
-    isRead: false,
-    createdAt: now,
-    kind: args.kind,
-    category: categoryOf(args.kind),
-    target: args.target,
-    snapshot,
-    eventKey: args.eventKey,
-  });
-
   if (args.push !== false) {
-    await pushIfAllowed(ctx, args.kind, args.recipientId, {
+    await sendPushFor(ctx, args, {
       title,
-      body: message,
+      body: args.pushBody ?? message,
       url: link,
-      tag: args.eventKey,
+      tag: args.pushTag ?? args.eventKey,
     });
   }
   return id;
 }
 
 /**
- * Sends a kind's push when the recipient's switches allow it (see
- * {@link pushPolicyOf}). Nothing is queued for a kind that is in-app only.
+ * Sends (or collects) a notice's push, applying the kind's policy, quiet hours
+ * and the per-lot limit.
+ *
+ * @param ctx - The mutation context
+ * @param args - The notice being written
+ * @param payload - The push text and link
+ */
+async function sendPushFor(
+  ctx: MutationCtx,
+  args: NotifyArgs,
+  payload: PushPayload
+): Promise<void> {
+  const messages = await pushMessagesFor(
+    ctx,
+    args.kind,
+    args.recipientId,
+    payload,
+    args.target
+  );
+  if (args.collectPushInto) {
+    args.collectPushInto.push(...messages);
+  } else if (messages.length > 0) {
+    await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
+      messages,
+    });
+  }
+}
+
+/**
+ * The push messages for a notice, given the kind's policy (see
+ * {@link pushPolicyOf}). Watched-lot pushes are held in quiet hours (21:00 to
+ * 06:00 SAST) and limited to one per lot per 30 minutes. Payment pushes are
+ * exempt from both. In-app-only kinds send nothing.
  *
  * @param ctx - The mutation context
  * @param kind - The notification kind
  * @param userId - The recipient
  * @param payload - The push text and link
- * @param payload.title - Push title
- * @param payload.body - Push body (the in-app message)
- * @param payload.url - In-app path the push opens
- * @param payload.tag - Replaces an earlier push with the same tag
+ * @param target - The notice's target, for the per-lot limit
+ * @returns The messages to send now (empty when none apply)
  */
-async function pushIfAllowed(
+async function pushMessagesFor(
   ctx: MutationCtx,
   kind: NotificationKind,
   userId: string,
-  payload: { title: string; body: string; url: string; tag: string }
-): Promise<void> {
+  payload: PushPayload,
+  target: NotificationTarget | undefined
+): Promise<PushMessage[]> {
   switch (pushPolicyOf(kind)) {
     case "inAppOnly":
-      return;
-    case "watchedLots":
-      if (await pushSwitchAllows(ctx, userId, "notificationsWatchedLots")) {
-        await pushToUser(ctx, userId, payload);
+      return [];
+    case "watchedLots": {
+      if (!(await pushSwitchAllows(ctx, userId, "notificationsWatchedLots"))) {
+        return [];
       }
-      return;
+      if (isQuietHours(Date.now())) return [];
+      if (target?.type === "lot") {
+        return await throttledPushMessages(ctx, userId, target.lotId, payload);
+      }
+      return await pushMessagesForUser(ctx, userId, payload);
+    }
     case "lotsWon":
-      await pushLotsWon(ctx, userId, payload);
-      return;
+      // Payment pushes are exempt from quiet hours and the per-lot limit.
+      if (!(await pushSwitchAllows(ctx, userId, "notificationsLotsWon"))) {
+        return [];
+      }
+      return await pushMessagesForUser(ctx, userId, payload);
     case "anySupportSwitch": {
       const switches = await Promise.all([
         pushSwitchAllows(ctx, userId, "notificationsWatchedLots"),
         pushSwitchAllows(ctx, userId, "notificationsLotsWon"),
         pushSwitchAllows(ctx, userId, "notificationsSalesOpening"),
       ]);
-      if (switches.some(Boolean)) await pushToUser(ctx, userId, payload);
-      return;
+      if (!switches.some(Boolean)) return [];
+      return await pushMessagesForUser(ctx, userId, payload);
     }
   }
 }

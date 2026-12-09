@@ -246,7 +246,7 @@ describe("outbid push", () => {
       title: "You've been outbid",
       body: `Case IH 7250: the bid is now R${NBSP}450${NBSP}000. Tap to bid again.`,
       url: `/auction/${lotId}`,
-      tag: `outbid:${lotId}:450000:${ALICE}`,
+      tag: `outbid-${lotId}`,
     });
   });
 
@@ -415,8 +415,8 @@ describe("closing-soon alerts", () => {
     const batches = (await scheduled(t)).filter((s) =>
       s.name.includes("sendPushBatch")
     );
-    // One push batch per watcher: each notice is written and pushed on its own.
-    expect(batches).toHaveLength(2);
+    // One push batch for the whole run, as before N1.
+    expect(batches).toHaveLength(1);
     const messages = batches.flatMap(
       (b) => (b.args[0] as { messages: { payload: string }[] }).messages
     );
@@ -430,7 +430,7 @@ describe("closing-soon alerts", () => {
     expect(payload).toMatchObject({
       title: "Closing in 1 hour",
       url: `/auction/${lotId}`,
-      tag: expect.stringMatching(new RegExp(`^closing:${lotId}:`)),
+      tag: `closing-${lotId}`,
     });
     expect(payload.body).toMatch(
       /^Case IH 7250 closes at \d\d:\d\d\. Tap to see the lot\.$/

@@ -18,6 +18,7 @@ export const notificationKindValidator = v.union(
   v.literal("watchedLotClosing"),
   v.literal("lotWon"),
   v.literal("lotPaymentConfirmed"),
+  v.literal("paymentClaimed"),
   v.literal("payByReminder"),
   v.literal("bidWithSeller"),
   v.literal("lotLost"),
@@ -56,6 +57,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   "watchedLotClosing",
   "lotWon",
   "lotPaymentConfirmed",
+  "paymentClaimed",
   "payByReminder",
   "bidWithSeller",
   "lotLost",
@@ -165,6 +167,7 @@ const CATEGORY: Record<NotificationKind, NotificationCategory> = {
   watchedLotClosing: "bids",
   lotWon: "bids",
   lotPaymentConfirmed: "bids",
+  paymentClaimed: "bids",
   payByReminder: "bids",
   bidWithSeller: "bids",
   lotLost: "bids",
@@ -210,6 +213,7 @@ const PUSH_POLICY: Record<NotificationKind, PushPolicy> = {
   watchedLotClosing: "watchedLots",
   lotWon: "lotsWon",
   lotPaymentConfirmed: "lotsWon",
+  paymentClaimed: "inAppOnly",
   payByReminder: "lotsWon",
   supportReply: "anySupportSwitch",
   saleOpening: "inAppOnly",
@@ -251,6 +255,7 @@ const SEVERITY: Record<NotificationKind, NotificationSeverity | "support"> = {
   watchedLotClosing: "info",
   lotWon: "success",
   lotPaymentConfirmed: "success",
+  paymentClaimed: "info",
   payByReminder: "warning",
   bidWithSeller: "info",
   lotLost: "info",
@@ -359,6 +364,24 @@ export function formatPayBy(ms: number): string {
  * @param ms - Epoch milliseconds
  * @returns The 24-hour time, zero-padded
  */
+/**
+ * The pay-by lock-screen text: the lot and the deadline, with no rand amount
+ * (owner decision D-1). The in-app row keeps the amount.
+ *
+ * @param snapshot - The pay-by snapshot (lot title, due label and pay-by time)
+ * @returns The push body, for example "Payment due today · JCB 3CX. Pay by 17:00."
+ */
+export function payByPushBody(snapshot: NotificationSnapshot): string {
+  const due = snapshot.dueLabel ?? "tomorrow";
+  return `Payment due ${due} · ${lotTitleOf(snapshot)}. Pay by ${formatSastTime(snapshot.payBy ?? 0)}.`;
+}
+
+/**
+ * Formats a moment as the South African clock time, for example "17:00".
+ *
+ * @param ms - The moment, in epoch milliseconds
+ * @returns The SAST time as HH:MM
+ */
 export function formatSastTime(ms: number): string {
   const d = new Date(ms + SAST_OFFSET_MS);
   const hh = String(d.getUTCHours()).padStart(2, "0");
@@ -411,6 +434,11 @@ export function defaultTextFor(
         message: `You won ${label}. Pay ${amount} by ${formatPayBy(snapshot.payBy ?? 0)}.`,
       };
     }
+    case "paymentClaimed":
+      return {
+        title: "Payment claimed",
+        message: `We're checking your payment for ${lotShortLabel(snapshot)}. You'll get a notice when it's confirmed.`,
+      };
     case "lotPaymentConfirmed":
       return {
         title: "Payment received",
@@ -558,6 +586,7 @@ export function defaultLinkFor(
     case "lotWon":
     case "lotPaymentConfirmed":
     case "payByReminder":
+    case "paymentClaimed":
       return "/dashboard/bids";
     case "lotApprovedInSale":
     case "lotReturned":

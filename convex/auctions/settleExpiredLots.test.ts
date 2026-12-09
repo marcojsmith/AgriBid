@@ -12,6 +12,9 @@ vi.mock("../_generated/api", () => ({
   internal: {
     auctions: {
       settleExpiredLots: "mock-settle-expired-lots",
+      internal: {
+        notifyLotLost: "mock-notify-lot-lost",
+      },
     },
   },
 }));

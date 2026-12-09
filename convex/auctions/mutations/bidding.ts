@@ -7,7 +7,7 @@ import { requireCanBid } from "../../lib/bidGuard";
 import { ensureWatching } from "../../lib/watching";
 import { logActivity } from "../../userActivity";
 import { notifyOutbidWatcher } from "../../watchAlerts";
-import { notify } from "../../lib/notify";
+import { notify, saleScope } from "../../lib/notify";
 import { getMostRecentBid, handleNewBid } from "../proxy_bidding";
 import { MAX_BID_AMOUNT } from "../../constants";
 
@@ -38,7 +38,7 @@ export async function notifyTopBid(
     kind: "sellerNewTopBid",
     target,
     snapshot,
-    eventKey: `top-bid:${lot._id}`,
+    eventKey: `top-bid:${lot._id}:${saleScope(lot.auctionId)}`,
     onExisting: "refresh",
     push: false,
   });
@@ -48,7 +48,7 @@ export async function notifyTopBid(
       kind: "sellerReserveMet",
       target,
       snapshot,
-      eventKey: `reserve-met:${lot._id}`,
+      eventKey: `reserve-met:${lot._id}:${saleScope(lot.auctionId)}`,
       push: false,
     });
   }

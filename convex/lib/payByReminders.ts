@@ -1,5 +1,6 @@
 import type { MutationCtx } from "../_generated/server";
 import { notify } from "./notify";
+import { payByPushBody } from "./notificationSpecs";
 
 /** Milliseconds in a day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,18 +64,22 @@ export async function sendPayByRemindersHandler(
     // Nothing left to pay (the deposit covered it): only waiting for an admin
     // to confirm, so there is nothing to remind the buyer about.
     if (payment.amountDue <= 0) continue;
+    const snapshot = {
+      lotTitle: lot?.title,
+      lotNumber: lot?.lotNumber,
+      amount: payment.amountDue,
+      payBy: payment.payBy,
+      dueLabel: dueLabelFor(payment.payBy, now),
+    };
     await notify(ctx, {
       recipientId: payment.buyerId,
       kind: "payByReminder",
       target: { type: "payment", paymentId: payment._id, lotId: payment.lotId },
-      snapshot: {
-        lotTitle: lot?.title,
-        lotNumber: lot?.lotNumber,
-        amount: payment.amountDue,
-        payBy: payment.payBy,
-        dueLabel: dueLabelFor(payment.payBy, now),
-      },
-      eventKey: `payby:${payment._id}`,
+      snapshot,
+      eventKey: `payment:${payment._id}`,
+      onExisting: "refreshIfChanged",
+      pushTag: `payby-${payment.lotId}`,
+      pushBody: payByPushBody(snapshot),
     });
   }
   return {

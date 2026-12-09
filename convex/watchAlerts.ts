@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isWatchAlertsEnabled } from "./admin/platformSettings";
@@ -6,6 +7,7 @@ import {
   CLOSING_SOON_WINDOW_MS,
 } from "./constants";
 import { notify } from "./lib/notify";
+import type { PushMessage } from "./lib/pushDelivery";
 
 export { formatSastTime } from "./lib/notificationSpecs";
 
@@ -107,6 +109,7 @@ export async function notifyOutbidWatcher(
       amount: args.amount,
     },
     eventKey: `outbid:${lot._id}:${String(args.amount)}:${previousLeaderId}`,
+    pushTag: `outbid-${lot._id}`,
   });
 }
 
@@ -132,6 +135,8 @@ export async function sendClosingSoonAlertsHandler(
 
   let notified = 0;
   let hasMore = false;
+  // Every watcher's push, sent as one batch at the end of the run.
+  const messages: PushMessage[] = [];
 
   const sales = ctx.db.query("auctions").withIndex("by_status_endTime", (q) =>
     q
@@ -178,6 +183,8 @@ export async function sendClosingSoonAlertsHandler(
           // The close time keys the event: a lot reassigned into a later
           // sale (or pushed back) is alerted again.
           eventKey: `closing:${lot._id}:${String(closesAt)}`,
+          pushTag: `closing-${lot._id}`,
+          collectPushInto: messages,
         });
       }
       notified += watchers.length;
@@ -196,5 +203,10 @@ export async function sendClosingSoonAlertsHandler(
     }
   }
 
+  if (messages.length > 0) {
+    await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
+      messages,
+    });
+  }
   return { notified, hasMore };
 }

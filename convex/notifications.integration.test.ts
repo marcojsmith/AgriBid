@@ -7,7 +7,7 @@
  * `markAllRead`, with their authorisation, pagination and bounds.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
@@ -16,6 +16,7 @@ import type { MutationCtx } from "./_generated/server";
 import { encryptPII } from "./lib/encryption";
 import { formatRandToCent } from "./lib/money";
 import { notify } from "./lib/notify";
+import { sendDueSaleRemindersHandler } from "./push";
 import {
   NOTIFICATION_KINDS,
   categoryOf,
@@ -454,6 +455,7 @@ describe("emitters", () => {
     await placeBid(t, BIDDER_B, lotId, START_PRICE);
     await placeBid(t, BIDDER_A, lotId, START_PRICE + MIN_INCREMENT);
     await closeAndSettle(t, world.auctionId);
+    await flushScheduled(t);
 
     const lost = await rowsFor(t, BIDDER_B, "lotLost");
     expect(lost).toHaveLength(1);
@@ -484,6 +486,7 @@ describe("emitters", () => {
         lotId,
         expectedAmount: START_PRICE + MIN_INCREMENT,
       });
+    await flushScheduled(t);
     expect(await rowsFor(t, SELLER, "lotSold")).toHaveLength(1);
     const lost = await rowsFor(t, BIDDER_B, "lotLost");
     expect(lost).toHaveLength(1);
@@ -858,8 +861,21 @@ describe("inbox authorisation and ordering", () => {
         filter: "bids",
         paginationOpts: { numItems: 20, cursor: null },
       });
-    expect(stranger.page[0].resolution).toBe("withdrawn");
-    expect(stranger.page[0].card?.title).toBeUndefined();
+    // A public lot is open to any signed-in user, even one who never bid.
+    expect(stranger.page[0].resolution).toBe("current");
+    expect(stranger.page[0].card?.title).toBe("Massey 455");
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { status: "pending_review" });
+    });
+    const hidden = await t
+      .withIdentity({ subject: STRANGER })
+      .query(api.notifications.listInbox, {
+        filter: "bids",
+        paginationOpts: { numItems: 20, cursor: null },
+      });
+    expect(hidden.page[0].resolution).toBe("withdrawn");
+    expect(hidden.page[0].card?.title).toBeUndefined();
   });
 
   it("leaves legacy rows without a kind to open by their link", async () => {
@@ -1005,6 +1021,16 @@ function rowOf(
   if (!row)
     throw new Error(`No ${kind} row${resolution ? ` (${resolution})` : ""}`);
   return row;
+}
+
+// Runs the scheduled jobs that settlement queued (lost notices, pushes).
+async function flushScheduled(t: Ctx) {
+  vi.useFakeTimers();
+  try {
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 describe("wording, links and resolution by target", () => {
@@ -1326,5 +1352,497 @@ describe("wording, links and resolution by target", () => {
     expect(adminRows[0].action?.label).toBe("Already reviewed");
     const sellerRows = await listAs(t, SELLER);
     expect(sellerRows[0].resolution).toBe("withdrawn");
+  });
+});
+
+describe("legacy bell and archive queries", () => {
+  it("returns notify rows and broadcasts through getMyNotifications and getNotificationArchive", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    await t.run(async (ctx: MutationCtx) => {
+      await notify(ctx, {
+        recipientId: BIDDER_A,
+        kind: "outbid",
+        snapshot: { lotTitle: "John Deere 8R", amount: 410000 },
+        eventKey: "bell-outbid",
+        push: false,
+      });
+      await ctx.db.insert("notifications", {
+        recipientId: "all",
+        type: "info",
+        title: "Scheduled maintenance",
+        message: "The site is down on Sunday.",
+        link: "/",
+        isRead: false,
+        createdAt: Date.now(),
+        kind: "announcement",
+        category: "account",
+      });
+    });
+
+    const bell = await t
+      .withIdentity({ subject: BIDDER_A })
+      .query(api.notifications.getMyNotifications, {
+        paginationOpts: { numItems: 20, cursor: null },
+      });
+    const bellTitles = bell.page.map((row) => row.title);
+    expect(bellTitles).toContain("You've been outbid");
+    expect(bellTitles).toContain("Scheduled maintenance");
+    expect(bell.page[0]).not.toHaveProperty("kind");
+
+    const archive = await t
+      .withIdentity({ subject: BIDDER_A })
+      .query(api.notifications.getNotificationArchive, { limit: 20 });
+    const archiveTitles = archive.map((row) => row.title);
+    expect(archiveTitles).toContain("You've been outbid");
+    expect(archiveTitles).toContain("Scheduled maintenance");
+    expect(archive[0]).not.toHaveProperty("eventKey");
+  });
+});
+
+describe("sale-scoped keys and scheduled lost notices (fix round)", () => {
+  it("sends the 48-hour decision notice again when a lot relists and closes below reserve", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 50_000 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await closeAndSettle(t, world.auctionId);
+    expect(await rowsFor(t, SELLER, "reserveDecisionNeeded")).toHaveLength(1);
+
+    // The seller does not decide in time, so the lot goes unsold in sale 1.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        considerationDeadline: Date.now() - 1_000,
+      });
+    });
+    await t.mutation(internal.auctions.internal.expireConsiderationLots, {});
+    expect(await rowsFor(t, SELLER, "lotNotSold")).toHaveLength(1);
+
+    // Relist in a second sale and close it below reserve again.
+    const now = Date.now();
+    const secondSale = await t.run(async (ctx) =>
+      ctx.db.insert("auctions", {
+        title: "Second sale",
+        status: "published",
+        startTime: now - 10 * MINUTE,
+        endTime: now + 10 * MINUTE,
+        createdBy: SELLER,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        status: "assigned",
+        auctionId: secondSale,
+        winnerId: undefined,
+        considerationDeadline: undefined,
+        settledAt: undefined,
+      });
+    });
+    await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+    await closeAndSettle(t, secondSale);
+
+    expect(await rowsFor(t, SELLER, "reserveDecisionNeeded")).toHaveLength(2);
+  });
+
+  it("delivers lost notices from a scheduled job, not inside settlement", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+    vi.useFakeTimers();
+    try {
+      await closeAndSettle(t, world.auctionId);
+
+      expect(await rowsFor(t, BIDDER_A, "lotLost")).toHaveLength(0);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const lost = await rowsFor(t, BIDDER_A, "lotLost");
+      expect(lost).toHaveLength(1);
+      expect(lost[0].message).toContain("John Deere 8R");
+      expect(await rowsFor(t, BIDDER_B, "lotLost")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// A push subscription for a user, so a push is queued for them.
+async function subscribe(t: Ctx, userId: string): Promise<void> {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("pushSubscriptions", {
+      userId,
+      endpoint: `https://push.example/${userId}`,
+      p256dh: "p256dh-key",
+      auth: "auth-key",
+      createdAt: Date.now(),
+    });
+  });
+}
+
+interface QueuedPush {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+}
+
+// Every push queued for sending, decoded from the pending sendPushBatch calls.
+async function queuedPushes(t: Ctx): Promise<QueuedPush[]> {
+  const jobs = await t.run(async (ctx) =>
+    ctx.db.system.query("_scheduled_functions").collect()
+  );
+  const pushes: QueuedPush[] = [];
+  for (const job of jobs) {
+    if (!job.name.includes("sendPushBatch")) continue;
+    const [args] = job.args as unknown as [{ messages: { payload: string }[] }];
+    for (const message of args.messages) {
+      pushes.push(JSON.parse(message.payload) as QueuedPush);
+    }
+  }
+  return pushes;
+}
+
+// 10:00 SAST on 9 December 2026, outside quiet hours.
+const DAY_TIME = Date.UTC(2026, 11, 9, 8, 0);
+
+// The next 10:00 SAST on or before a moment's SAST day (outside quiet hours).
+function todayTenAm(now: number): number {
+  const sastOffset = 2 * 60 * 60 * 1000;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const sastDayStart = Math.floor((now + sastOffset) / dayMs) * dayMs;
+  return sastDayStart + 10 * 60 * 60 * 1000 - sastOffset;
+}
+// 22:00 SAST on 8 December 2026, inside quiet hours.
+const NIGHT_TIME = Date.UTC(2026, 11, 8, 20, 0);
+
+describe("push tags, limits and payment rows (fix round)", () => {
+  it("tags an outbid push with its lot so the newest replaces the last", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await subscribe(t, BIDDER_A);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("watchlist", { userId: BIDDER_A, lotId });
+    });
+    // Watched-lot pushes wait for daytime, so pin the clock to 10:00 SAST and
+    // move the sale window round it.
+    vi.useFakeTimers();
+    try {
+      const tenAm = todayTenAm(Date.now());
+      vi.setSystemTime(tenAm);
+      await t.run(async (ctx) => {
+        await ctx.db.patch("auctions", world.auctionId, {
+          startTime: tenAm - 10 * MINUTE,
+          endTime: tenAm + 10 * MINUTE,
+        });
+        await ctx.db.insert("settings", {
+          key: "watch_alerts_enabled",
+          value: true,
+          updatedAt: tenAm,
+        });
+      });
+      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+      expect((await queuedPushes(t)).map((push) => push.tag)).toContain(
+        `outbid-${String(lotId)}`
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds a second push for the same lot inside 30 minutes and sends the latest state later", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await subscribe(t, BIDDER_A);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(DAY_TIME);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "outbid",
+          target: { type: "lot", lotId },
+          snapshot: { lotTitle: "John Deere 8R", amount: 100_000 },
+          eventKey: "limit-1",
+          pushTag: `outbid-${String(lotId)}`,
+        });
+      });
+      vi.setSystemTime(DAY_TIME + 5 * MINUTE);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "outbid",
+          target: { type: "lot", lotId },
+          snapshot: { lotTitle: "John Deere 8R", amount: 110_000 },
+          eventKey: "limit-2",
+          pushTag: `outbid-${String(lotId)}`,
+        });
+      });
+      expect(await queuedPushes(t)).toHaveLength(1);
+      expect(await rowsFor(t, BIDDER_A, "outbid")).toHaveLength(2);
+
+      vi.setSystemTime(DAY_TIME + 31 * MINUTE);
+      await t.mutation(internal.push.flushThrottledPush, {
+        userId: BIDDER_A,
+        lotId,
+      });
+      const pushes = await queuedPushes(t);
+      expect(pushes).toHaveLength(2);
+      expect(pushes[1].body).toContain("110");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends no watched-lot push during quiet hours, but always writes the row", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await subscribe(t, BIDDER_A);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NIGHT_TIME);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "watchedLotClosing",
+          target: { type: "lot", lotId },
+          snapshot: { lotTitle: "John Deere 8R", closesAt: NIGHT_TIME },
+          eventKey: "night-1",
+        });
+      });
+      expect(await queuedPushes(t)).toHaveLength(0);
+      expect(await rowsFor(t, BIDDER_A, "watchedLotClosing")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("exempts payment pushes from the quiet hours and the per-lot limit", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await subscribe(t, BIDDER_A);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NIGHT_TIME);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "lotWon",
+          target: { type: "lot", lotId },
+          snapshot: {
+            lotTitle: "John Deere 8R",
+            amount: 100_000,
+            payBy: NIGHT_TIME,
+          },
+          eventKey: "won-night",
+        });
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "payByReminder",
+          target: { type: "lot", lotId },
+          snapshot: {
+            lotTitle: "John Deere 8R",
+            amount: 100_000,
+            payBy: NIGHT_TIME,
+          },
+          eventKey: "payby-night",
+        });
+      });
+      expect(await queuedPushes(t)).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends the pay-by push text from pushBody, without the rand amount", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await subscribe(t, BIDDER_A);
+    await t.run(async (ctx: MutationCtx) => {
+      await notify(ctx, {
+        recipientId: BIDDER_A,
+        kind: "payByReminder",
+        target: { type: "lot", lotId },
+        snapshot: {
+          lotTitle: "JCB 3CX 4x4 TLB",
+          amount: 105_750,
+          payBy: Date.UTC(2026, 11, 9, 15, 0),
+          dueLabel: "today",
+        },
+        eventKey: "payby-body",
+        pushBody: "Payment due today · JCB 3CX 4x4 TLB. Pay by 17:00.",
+      });
+    });
+    const [push] = await queuedPushes(t);
+    expect(push.body).toBe(
+      "Payment due today · JCB 3CX 4x4 TLB. Pay by 17:00."
+    );
+    expect(push.body).not.toContain("R\u00a0");
+    const [row] = await rowsFor(t, BIDDER_A, "payByReminder");
+    expect(row.message).toContain("R\u00a0105\u00a0750");
+  });
+
+  it("keeps one payment row that moves from won to pay-by, bumping it only when the state changes", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 0 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(DAY_TIME);
+      await closeAndSettle(t, world.auctionId);
+      const paymentId = await paymentIdOf(t, lotId);
+      const [won] = await rowsFor(t, BIDDER_A, "lotWon");
+      expect(won.eventKey).toBe(`payment:${String(paymentId)}`);
+
+      vi.setSystemTime(DAY_TIME + 10 * MINUTE);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "lotWon",
+          target: { type: "payment", paymentId, lotId },
+          snapshot: {
+            lotTitle: "John Deere 8R",
+            amount: 10_000,
+            payBy: DAY_TIME,
+          },
+          eventKey: `payment:${String(paymentId)}`,
+          onExisting: "refreshIfChanged",
+        });
+      });
+      const [same] = await rowsFor(t, BIDDER_A, "lotWon");
+      expect(same.createdAt).toBe(won.createdAt);
+
+      vi.setSystemTime(DAY_TIME + 20 * MINUTE);
+      await t.run(async (ctx: MutationCtx) => {
+        await notify(ctx, {
+          recipientId: BIDDER_A,
+          kind: "payByReminder",
+          target: { type: "payment", paymentId, lotId },
+          snapshot: {
+            lotTitle: "John Deere 8R",
+            amount: 10_000,
+            payBy: DAY_TIME,
+            dueLabel: "today",
+          },
+          eventKey: `payment:${String(paymentId)}`,
+          onExisting: "refreshIfChanged",
+        });
+      });
+      expect(await rowsFor(t, BIDDER_A, "lotWon")).toHaveLength(0);
+      const [due] = await rowsFor(t, BIDDER_A, "payByReminder");
+      expect(due._id).toBe(won._id);
+      expect(due.createdAt).toBe(DAY_TIME + 20 * MINUTE);
+      expect(due.isRead).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moves the buyer's payment row to claimed and to received, and pins it while unpaid and due within a day", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 0 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await closeAndSettle(t, world.auctionId);
+    const paymentId = await paymentIdOf(t, lotId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lotPayments", paymentId, {
+        payBy: Date.now() + 2 * 60 * MINUTE,
+      });
+    });
+
+    await t
+      .withIdentity({ subject: BIDDER_A })
+      .mutation(api.lotPayments.claimLotPaid, { lotId });
+    const claimed = await listAs(t, BIDDER_A);
+    expect(
+      claimed.filter((row) => row.target?.type === "payment")
+    ).toHaveLength(1);
+    expect(rowOf(claimed, "paymentClaimed").pinnedUntilPaid).toBe(true);
+
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.lotPayments.confirmLotPayment, { paymentId });
+    const received = rowOf(await listAs(t, BIDDER_A), "lotPaymentConfirmed");
+    expect(received.pinnedUntilPaid).toBe(false);
+  });
+
+  it("keeps a watcher's row readable when the lot is public, even if they never bid", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await t.run(async (ctx: MutationCtx) => {
+      await notify(ctx, {
+        recipientId: STRANGER,
+        kind: "watchedLotClosing",
+        target: { type: "lot", lotId },
+        snapshot: { lotTitle: "John Deere 8R", closesAt: Date.now() },
+        eventKey: "watch-closing",
+        push: false,
+      });
+    });
+    const row = rowOf(await listAs(t, STRANGER), "watchedLotClosing");
+    expect(row.resolution).toBe("current");
+    expect(row.card?.title).toBe("John Deere 8R");
+  });
+
+  it("shows the seller a payment row as their sale, not as a buyer action", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 0 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await closeAndSettle(t, world.auctionId);
+    const paymentId = await paymentIdOf(t, lotId);
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.lotPayments.confirmLotPayment, { paymentId });
+    const sold = rowOf(await listAs(t, SELLER), "buyerPaid");
+    expect(sold.action).toEqual({
+      label: "View sale",
+      href: `/dashboard/listings/${String(lotId)}/sale`,
+    });
+  });
+});
+
+describe("sale-opening pushes and quiet hours (fix round)", () => {
+  it("writes the sale-open notice but sends no push between 21:00 and 06:00 SAST", async () => {
+    const t = makeContext();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NIGHT_TIME);
+      const world = await seedMarket(t);
+      await subscribe(t, BIDDER_A);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("settings", {
+          key: "push_reminders_enabled",
+          value: true,
+          updatedAt: NIGHT_TIME,
+        });
+        await ctx.db.insert("saleReminders", {
+          userId: BIDDER_A,
+          auctionId: world.auctionId,
+          status: "pending",
+          startTime: NIGHT_TIME - 10 * MINUTE,
+          createdAt: NIGHT_TIME,
+        });
+      });
+
+      const night = await t.run((ctx) =>
+        sendDueSaleRemindersHandler(ctx, NIGHT_TIME)
+      );
+      expect(night).toEqual({ sent: 1, hasMore: false });
+      expect(await rowsFor(t, BIDDER_A, "saleOpening")).toHaveLength(1);
+      expect(await queuedPushes(t)).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

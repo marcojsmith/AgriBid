@@ -5,7 +5,7 @@ import { internal } from "../_generated/api";
 import { updateCounter, logAudit } from "../admin_utils";
 import { logActivity } from "../userActivity";
 import { deleteOwnedLotFiles } from "../lib/uploads";
-import { formatNotificationRand, notify } from "../lib/notify";
+import { formatNotificationRand, notify, saleScope } from "../lib/notify";
 import { createLotPayment } from "../lib/lotPayments";
 import { sellerPercentFee } from "../lib/buyerTotal";
 import {
@@ -402,28 +402,70 @@ export async function notifySale(
     kind: "lotSold",
     target,
     snapshot,
-    eventKey: `sold:${lot._id}`,
+    eventKey: `sold:${lot._id}:${saleScope(lot.auctionId)}`,
   });
-  const bids = await ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-    .take(LOST_NOTICE_BID_CAP);
-  const losers = new Set<string>();
-  for (const bid of bids) {
-    if (bid.status !== "voided" && bid.bidderId !== winnerId) {
-      losers.add(bid.bidderId);
-    }
-  }
-  for (const bidderId of losers) {
-    await notify(ctx, {
-      recipientId: bidderId,
-      kind: "lotLost",
-      target,
-      snapshot,
-      eventKey: `lost:${lot._id}`,
-    });
-  }
+  // The losers are told by a scheduled job: reading every bid here could push
+  // a large settlement batch past Convex's read limits.
+  await ctx.scheduler.runAfter(0, internal.auctions.internal.notifyLotLost, {
+    lotId: lot._id,
+    auctionId: lot.auctionId,
+    winnerId,
+    amount,
+  });
 }
+
+/**
+ * Tells every bidder who did not win a sold lot that they lost it. Runs from
+ * the scheduler after settlement, so its reads stay bounded on their own
+ * transaction. Bids are read up to {@link LOST_NOTICE_BID_CAP}.
+ *
+ * @param ctx - The mutation context.
+ * @param args - The lot, its sale, the winner and the winning bid.
+ * @param args.lotId - The lot that sold.
+ * @param args.auctionId - The sale the lot sold in (scopes the notice key).
+ * @param args.winnerId - The buyer who won (not told).
+ * @param args.amount - The winning bid, for the notice.
+ * @returns Null.
+ */
+export const notifyLotLost = internalMutation({
+  args: {
+    lotId: v.id("lots"),
+    auctionId: v.optional(v.id("auctions")),
+    winnerId: v.string(),
+    amount: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const lot = await ctx.db.get("lots", args.lotId);
+    if (!lot) return null;
+    const target = { type: "lot" as const, lotId: lot._id };
+    const snapshot = {
+      lotTitle: lot.title,
+      lotNumber: lot.lotNumber,
+      amount: args.amount,
+    };
+    const bids = await ctx.db
+      .query("bids")
+      .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+      .take(LOST_NOTICE_BID_CAP);
+    const losers = new Set<string>();
+    for (const bid of bids) {
+      if (bid.status !== "voided" && bid.bidderId !== args.winnerId) {
+        losers.add(bid.bidderId);
+      }
+    }
+    for (const bidderId of losers) {
+      await notify(ctx, {
+        recipientId: bidderId,
+        kind: "lotLost",
+        target,
+        snapshot,
+        eventKey: `lost:${lot._id}:${saleScope(args.auctionId)}`,
+      });
+    }
+    return null;
+  },
+});
 
 /**
  * Move a just-closed lot whose top bid missed the reserve to
@@ -484,14 +526,14 @@ export async function enterConsideration(
     kind: "reserveDecisionNeeded",
     target,
     snapshot,
-    eventKey: `decide:${lot._id}`,
+    eventKey: `decide:${lot._id}:${saleScope(lot.auctionId)}`,
   });
   await notify(ctx, {
     recipientId: winningBid.bidderId,
     kind: "bidWithSeller",
     target,
     snapshot,
-    eventKey: `bid-with-seller:${lot._id}`,
+    eventKey: `bid-with-seller:${lot._id}:${saleScope(lot.auctionId)}`,
   });
   console.warn(
     `Lot ${lot._id} (${lot.title}) is under consideration until ${new Date(deadline).toISOString()}`
@@ -622,7 +664,7 @@ export async function resolveConsideration(
         kind: "bidNotSold",
         target,
         snapshot: { lotTitle: lot.title, lotNumber: lot.lotNumber, reason },
-        eventKey: `not-sold:${lot._id}`,
+        eventKey: `not-sold:${lot._id}:${saleScope(lot.auctionId)}`,
       });
     }
     await notify(ctx, {
@@ -634,7 +676,7 @@ export async function resolveConsideration(
         lotNumber: lot.lotNumber,
         reason: outcome === "expired" ? reason : undefined,
       },
-      eventKey: `not-sold:${lot._id}`,
+      eventKey: `not-sold:${lot._id}:${saleScope(lot.auctionId)}`,
     });
   }
 

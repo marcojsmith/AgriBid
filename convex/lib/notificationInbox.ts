@@ -11,6 +11,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { collectImageRefs } from "./lotSpecs";
+import { PUBLIC_STATUSES } from "../auctions/queries/lotPage";
 import type {
   NotificationCategory,
   NotificationTarget,
@@ -210,7 +211,15 @@ export interface ResolvedInboxRow {
   resolution: InboxResolution;
   card?: InboxCard;
   action?: InboxAction;
+  /**
+   * For a buyer's payment row: unpaid and due within a day, so it stays at the
+   * top of Today until it is paid (owner decision D-2).
+   */
+  pinnedUntilPaid?: boolean;
 }
+
+/** A payment is pinned when its pay-by time is within this window (D-2). */
+const PIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const BROWSE: InboxAction = { label: "Browse auctions", href: "/auctions" };
 
@@ -283,10 +292,13 @@ export async function resolveInboxRow(
     case "lot": {
       const lot = await ctx.db.get("lots", target.lotId);
       if (!lot) return removed(snapshotTitle);
+      // Any signed-in user may read a public lot; the rest is limited to the
+      // people involved with it.
       const allowed =
         viewer.isAdmin ||
         lot.sellerId === viewer.userId ||
         lot.winnerId === viewer.userId ||
+        PUBLIC_STATUSES.includes(lot.status) ||
         (await hasBid(ctx, lot._id, viewer.userId));
       if (!allowed) return withdrawn;
       return {
@@ -314,14 +326,25 @@ export async function resolveInboxRow(
       const card: InboxCard = lot
         ? { title: lot.title, thumbnailUrl: await thumbnailOf(ctx, lot) }
         : { title: snapshotTitle };
+      const isSeller = !viewer.isAdmin && payment.sellerId === viewer.userId;
+      const isBuyer = !viewer.isAdmin && payment.buyerId === viewer.userId;
+      const pinnedUntilPaid =
+        isBuyer &&
+        payment.status !== "confirmed" &&
+        payment.payBy - Date.now() <= PIN_WINDOW_MS;
       const action: InboxAction = viewer.isAdmin
         ? { label: "Check payment", href: "/admin/payments" }
-        : payment.status === "confirmed"
-          ? { label: "Collection details", href: "/dashboard/bids" }
-          : payment.status === "paid_claimed"
-            ? { label: "Payment status", href: "/dashboard/bids" }
-            : { label: "Pay now", href: "/dashboard/bids" };
-      return { resolution: "current", card, action };
+        : isSeller
+          ? {
+              label: "View sale",
+              href: `/dashboard/listings/${String(payment.lotId)}/sale`,
+            }
+          : payment.status === "confirmed"
+            ? { label: "Collection details", href: "/dashboard/bids" }
+            : payment.status === "paid_claimed"
+              ? { label: "Payment status", href: "/dashboard/bids" }
+              : { label: "Pay now", href: "/dashboard/bids" };
+      return { resolution: "current", card, action, pinnedUntilPaid };
     }
     case "deposit": {
       const deposit = await ctx.db.get(

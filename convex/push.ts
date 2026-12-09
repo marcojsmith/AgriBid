@@ -10,6 +10,7 @@ import {
 } from "./_generated/server";
 import { isPushRemindersEnabled } from "./admin/platformSettings";
 import { notify } from "./lib/notify";
+import { flushThrottled, isQuietHours } from "./lib/pushLimits";
 import { getEnv } from "./config";
 import { SALE_REMINDER_BATCH, SALE_REMINDER_STALE_MS } from "./constants";
 import { getAuthenticatedUserId, getAuthUser, resolveUserId } from "./lib/auth";
@@ -27,6 +28,19 @@ const SUBSCRIPTIONS_PER_USER = 10;
  * The public VAPID key the browser needs to subscribe, or null when push is
  * not configured on this deployment.
  */
+/**
+ * Sends the watched-lot push that was held inside a lot's 30-minute window
+ * (ADR 0024). Scheduled when the window opens, so the latest held state is sent.
+ */
+export const flushThrottledPush = internalMutation({
+  args: { userId: v.string(), lotId: v.id("lots") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await flushThrottled(ctx, args);
+    return null;
+  },
+});
+
 export const getVapidPublicKey = query({
   args: {},
   returns: v.union(v.string(), v.null()),
@@ -286,18 +300,21 @@ export async function sendDueSaleRemindersHandler(
       eventKey: `sale-open:${sale._id}`,
       push: false,
     });
-    // "Sales opening" switched off: the reminder is still marked sent and the
-    // in-app notification written, but no push is queued.
-    const subscriptions = (await pushSwitchAllows(
-      ctx,
-      reminder.userId,
-      "notificationsSalesOpening"
-    ))
-      ? await ctx.db
-          .query("pushSubscriptions")
-          .withIndex("by_userId", (q) => q.eq("userId", reminder.userId))
-          .take(SUBSCRIPTIONS_PER_USER)
-      : [];
+    // "Sales opening" switched off, or quiet hours (21:00 to 06:00 SAST): the
+    // reminder is still marked sent and the in-app notification written, but
+    // no push is queued.
+    const subscriptions =
+      !isQuietHours(now) &&
+      (await pushSwitchAllows(
+        ctx,
+        reminder.userId,
+        "notificationsSalesOpening"
+      ))
+        ? await ctx.db
+            .query("pushSubscriptions")
+            .withIndex("by_userId", (q) => q.eq("userId", reminder.userId))
+            .take(SUBSCRIPTIONS_PER_USER)
+        : [];
     for (const subscription of subscriptions) {
       messages.push({
         endpoint: subscription.endpoint,

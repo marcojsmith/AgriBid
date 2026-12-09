@@ -1,7 +1,7 @@
 import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
-import { notify } from "../../lib/notify";
+import { notify, saleScope } from "../../lib/notify";
 import {
   getBuyerPremiumPct,
   getMinPhotosPerLot,
@@ -44,7 +44,7 @@ async function preserveIssuedNumber(
 export async function notifyLotApprovedInSale(
   ctx: MutationCtx,
   lot: Pick<Doc<"lots">, "_id" | "sellerId" | "title"> & { lotNumber?: number },
-  auction: Pick<Doc<"auctions">, "title">
+  auction: Pick<Doc<"auctions">, "_id" | "title">
 ): Promise<void> {
   await notify(ctx, {
     recipientId: lot.sellerId,
@@ -55,7 +55,7 @@ export async function notifyLotApprovedInSale(
       lotNumber: lot.lotNumber,
       saleName: auction.title,
     },
-    eventKey: `in-sale:${lot._id}`,
+    eventKey: `in-sale:${lot._id}:${saleScope(auction._id)}`,
   });
 }
 

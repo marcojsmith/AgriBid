@@ -1,5 +1,6 @@
 import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
+import type { PushMessage } from "./pushDelivery";
 
 /** Push subscriptions read per user, to bound a single call. */
 const SUBSCRIPTIONS_PER_USER = 10;
@@ -42,6 +43,33 @@ export async function pushSwitchAllows(
 }
 
 /**
+ * The push messages for every stored subscription of one user, without
+ * scheduling them. Callers that send one batch for many users collect these.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The recipient
+ * @param payload - What to show
+ * @returns One message per subscription (empty when the user has none)
+ */
+export async function pushMessagesForUser(
+  ctx: MutationCtx,
+  userId: string,
+  payload: PushPayload
+): Promise<PushMessage[]> {
+  const subscriptions = await ctx.db
+    .query("pushSubscriptions")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .take(SUBSCRIPTIONS_PER_USER);
+  const json = JSON.stringify(payload);
+  return subscriptions.map((s) => ({
+    endpoint: s.endpoint,
+    p256dh: s.p256dh,
+    auth: s.auth,
+    payload: json,
+  }));
+}
+
+/**
  * Schedules a web push to every stored subscription of one user (the in-app
  * notification is written separately by the caller). Nothing is scheduled when
  * the user has no subscription; the sender itself skips delivery when VAPID is
@@ -57,21 +85,12 @@ export async function pushToUser(
   userId: string,
   payload: PushPayload
 ): Promise<number> {
-  const subscriptions = await ctx.db
-    .query("pushSubscriptions")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .take(SUBSCRIPTIONS_PER_USER);
-  if (subscriptions.length === 0) return 0;
-  const json = JSON.stringify(payload);
+  const messages = await pushMessagesForUser(ctx, userId, payload);
+  if (messages.length === 0) return 0;
   await ctx.scheduler.runAfter(0, internal.pushNode.sendPushBatch, {
-    messages: subscriptions.map((s) => ({
-      endpoint: s.endpoint,
-      p256dh: s.p256dh,
-      auth: s.auth,
-      payload: json,
-    })),
+    messages,
   });
-  return subscriptions.length;
+  return messages.length;
 }
 
 /**

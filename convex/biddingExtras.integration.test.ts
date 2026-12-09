@@ -1346,7 +1346,8 @@ describe("Lots you win switch", () => {
     const result = await winAndConfirm();
     expect(result.afterWin).toBe(1);
     expect(result.afterConfirm).toBe(2);
-    expect(result.notes).toEqual(["You won this lot", "Payment received"]);
+    // One row per won lot: the win moved to "Payment received" in place (ADR 0024).
+    expect(result.notes).toEqual(["Payment received"]);
   });
 
   it("pushes when on", async () => {
@@ -1357,7 +1358,8 @@ describe("Lots you win switch", () => {
   it("still writes the in-app notices but no push when off", async () => {
     const result = await winAndConfirm({ notificationsLotsWon: false });
     expect(result.afterConfirm).toBe(0);
-    expect(result.notes).toEqual(["You won this lot", "Payment received"]);
+    // One row per won lot: the win moved to "Payment received" in place (ADR 0024).
+    expect(result.notes).toEqual(["Payment received"]);
   });
 
   it("queues nothing for a buyer without a push subscription", async () => {
@@ -1534,6 +1536,8 @@ describe("pay-by reminder", () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
     const lotId = await insertLot(t, auctionId);
+    // 13:00 SAST, so a payment due 12 hours later is due tomorrow.
+    vi.setSystemTime(Date.UTC(2026, 11, 9, 11, 0));
     await t.run((ctx) => addPayment(ctx, lotId));
 
     expect(await run(t)).toEqual({ sent: 1, hasMore: false });

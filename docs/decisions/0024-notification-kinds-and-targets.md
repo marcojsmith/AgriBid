@@ -63,3 +63,22 @@ addresses or phone numbers into history.
   instead of one batch per event. Watched-lot alerts already bound the count.
 - The bell still uses `getMyNotifications` and the old archive query. The
   inbox page moves to `listInbox` in the Notifications UI PR (N2).
+
+## Amendments (fix round, 2026-12-09)
+
+- **Kinds.** `paymentClaimed` (the buyer's row for a claimed payment, in-app only) joins the 28 kinds, so there are 29.
+- **Event keys are scoped by sale.** The sale-cycle keys (`sold`, `lost`, `decide`, `bid-with-seller`, `not-sold`, `in-sale`, `top-bid`, `reserve-met`) include the sale id (`saleScope`). A lot that goes unsold and is relisted gets fresh notices in the next sale.
+- **One payment row.** Won, pay-by reminder, payment claimed and payment received share the key `payment:${paymentId}` with `onExisting: "refreshIfChanged"`. A kind change marks the row unread and moves it to now. New wording alone only updates the text, and an identical event does nothing (owner decision D-2).
+- **Pinned until paid.** A buyer's payment row carries `pinnedUntilPaid` when it is unpaid and due within 24 hours. The inbox returns the flag, and N2 pins it to the top of Today. A seller's payment row links to their sale (`/dashboard/listings/{lot}/sale`).
+- **Lost notices off the settlement path.** Settling a sold lot schedules `notifyLotLost`, which reads at most 500 bids in its own transaction. A large settlement batch cannot pass Convex's read limits.
+- **Push tags.** Watched-lot and payment pushes carry a per-lot tag (`outbid-`, `closing-`, `won-`, `payby-`), so the latest push replaces the last one on the device. Other pushes use the event key.
+- **Pay-by push text.** The lock-screen push names the lot and the deadline, with no rand amount ("Payment due today · JCB 3CX. Pay by 17:00."; owner decision D-1). The in-app row keeps the amount.
+- **Push limits** (owner decision D-4). Applied in `notify`, not in the callers:
+  - A watched-lot push is limited to one per user and lot per 30 minutes. A push inside the window is held in `pushThrottle`. The latest held state replaces any earlier one, and one flush sends it when the window ends.
+  - Quiet hours (21:00 to 06:00 SAST) apply to watched-lot pushes and to the sale-opening reminder push. The simplest option is taken: a push in quiet hours is dropped, not held until 06:00. The in-app row is always written, so the notice is not lost.
+  - Payment pushes are exempt from both limits.
+- **Closing alerts** send one push batch per run, as before N1. The watcher notices are written with `collectPushInto`, and the run schedules the single batch.
+- **Public lots in the inbox.** A lot in a public status (assigned, under consideration, sold or unsold; the same list as the public lot page) can be read by any signed-in user. Other lots stay limited to their seller, winner, bidders and admins.
+- **Legacy queries.** `getMyNotifications` and `getNotificationArchive` return only the legacy fields until N2 retires them, so rows written by `notify` do not fail their validators. The bell and the archive keep their current paging until N2 replaces them with `listInbox`.
+- **Publish numbering.** `publishAuctionContainer` reads the lots again after numbering, so each "approved in a sale" notice carries the final lot number. Report-hidden lots are skipped; publish already refuses them, so the skip is a guard.
+- **For N2.** Retire the duplicate `NotificationListener` toasts for won, sold, lost and unsold; the inbox rows now carry them.

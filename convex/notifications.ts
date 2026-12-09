@@ -103,6 +103,28 @@ async function getAnnouncementsWithReadStatus(
   }));
 }
 
+/**
+ * The fields the legacy bell and archive queries return. Rows written by
+ * `notify` carry more (kind, category, target, snapshot, eventKey); those
+ * stay private to the inbox so these validators keep passing after deploy.
+ *
+ * @param row - A notification row, with `isRead` resolved for this viewer
+ * @returns The legacy notification shape
+ */
+export function toLegacyNotification(row: Doc<"notifications">) {
+  return {
+    _id: row._id,
+    _creationTime: row._creationTime,
+    recipientId: row.recipientId,
+    type: row.type,
+    title: row.title,
+    message: row.message,
+    isRead: row.isRead,
+    createdAt: row.createdAt,
+    link: row.link,
+  };
+}
+
 const notificationType = v.union(
   v.literal("info"),
   v.literal("success"),
@@ -228,7 +250,7 @@ export const getMyNotificationsHandler = async (
       return b._id.localeCompare(a._id);
     });
 
-    const page = sorted.slice(0, numItems);
+    const page = sorted.slice(0, numItems).map(toLegacyNotification);
     const hasMore = sorted.length > numItems;
 
     let nextPersonalCursor = compoundCursor?.personal ?? null;
@@ -357,7 +379,8 @@ export const getNotificationArchiveHandler = async (
 
     return merged
       .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, cappedLimit);
+      .slice(0, cappedLimit)
+      .map(toLegacyNotification);
   } catch (err) {
     if (!(err instanceof Error && err.message.includes("Unauthenticated"))) {
       console.error("getNotificationArchive failure:", err);
@@ -621,6 +644,7 @@ const inboxRowValidator = v.object({
     })
   ),
   action: v.optional(v.object({ label: v.string(), href: v.string() })),
+  pinnedUntilPaid: v.optional(v.boolean()),
 });
 
 /**
