@@ -241,14 +241,24 @@ describe("Header", () => {
     expect(screen.queryByTestId("user-dropdown")).toBeNull();
   });
 
-  it("returns both sign-in links to the current lot and query", () => {
+  it.each([
+    ["/faq?token=x#private-fragment", "/login?callbackUrl=%2Ffaq"],
+    [
+      "/auction/lot-1?token=x&bid=next&other=y#private",
+      "/login?callbackUrl=%2Fauction%2Flot-1%3Fbid%3Dnext",
+    ],
+    [
+      "/auction/lot-1?bid=other&token=x",
+      "/login?callbackUrl=%2Fauction%2Flot-1",
+    ],
+    ["/faq?bid=next", "/login?callbackUrl=%2Ffaq"],
+    ["/login?callbackUrl=%2Ffaq", "/login"],
+    ["/sign-up?callbackUrl=%2Ffaq", "/login"],
+  ])("sanitises the header return path from %s", (path, href) => {
     auth.signedIn = false;
-    renderHeader("/auction/lot-1?bid=next#details");
+    renderHeader(path);
     for (const name of ["Sign in", "Register to bid"]) {
-      expect(screen.getByRole("link", { name })).toHaveAttribute(
-        "href",
-        "/login?callbackUrl=%2Fauction%2Flot-1%3Fbid%3Dnext%23details"
-      );
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     }
   });
 

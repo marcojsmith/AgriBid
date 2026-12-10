@@ -14,7 +14,7 @@ Last updated: 2026-12-10
 
 ## In progress
 
-- Branch `chore/cleanup-bundle-1` (0.59.1): preserve the current page through header sign-in, validate callbacks, recognise the current admin by profile ID in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment. Version may need a bump on rebase over AD2.
+- Branch `chore/cleanup-bundle-1` (0.59.1): preserve the current page through header sign-in, validate callbacks, recognise the current admin by Clerk subject in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment. Version may need a bump on rebase over AD2.
 
 - PR #475 latest review: scan started sales for live lots without a one-hour cutoff, flag all incomplete close rankings, return the next opening time for AD3 refresh, and preserve the cap on filtered seller-bio scans. See ADR 0025 for limits and client behavior.
 

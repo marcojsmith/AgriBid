@@ -47,13 +47,13 @@ describe("formatAuditAdmin", () => {
     });
   });
 
-  it("recognises the profile document id when no user id is available", () => {
+  it("recognises the Clerk subject when no user id is available", () => {
     expect(
-      formatAuditAdmin("profile-123", {
-        _id: "profile-123",
+      formatAuditAdmin("subject-123", {
+        _id: "subject-123",
         name: "Marco Smith",
       })
-    ).toEqual({ text: "Marco Smith", full: "profile-123" });
+    ).toEqual({ text: "Marco Smith", full: "subject-123" });
   });
 
   it("falls back to the id when the admin has no name", () => {

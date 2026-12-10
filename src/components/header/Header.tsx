@@ -44,9 +44,15 @@ export const Header = () => {
   const kycStatus = userData?.profile?.kycStatus;
 
   const location = useLocation();
-  const loginHref = signInHref(
-    location.pathname + location.search + location.hash
-  );
+  const params = new URLSearchParams(location.search);
+  const isAuthRoute =
+    location.pathname === "/login" || location.pathname === "/sign-up";
+  const bidNext =
+    /^\/auction\/[^/]+$/.test(location.pathname) &&
+    params.get("bid") === "next";
+  const loginHref = isAuthRoute
+    ? "/login"
+    : signInHref(location.pathname + (bidNext ? "?bid=next" : ""));
   // The menu is open for the page it was opened on, so it closes by itself
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
@@ -59,7 +65,6 @@ export const Header = () => {
 
   const handleSignOut = useSignOut();
 
-  const params = new URLSearchParams(location.search);
   if (
     location.pathname === "/admin/lots" &&
     !params.has("lotId") &&

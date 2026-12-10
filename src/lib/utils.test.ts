@@ -4,6 +4,11 @@ import { ConvexError } from "convex/values";
 import { cn, isValidCallbackUrl, getErrorMessage, signInHref } from "./utils";
 
 describe("signInHref", () => {
+  it("rejects callbacks longer than 512 characters", () => {
+    expect(signInHref(`/${"a".repeat(511)}`)).not.toBe("/login");
+    expect(signInHref(`/${"a".repeat(512)}`)).toBe("/login");
+  });
+
   it("sends a guest to sign in and back to the page they came from", () => {
     expect(signInHref("/auctions/a1")).toBe(
       "/login?callbackUrl=%2Fauctions%2Fa1"
