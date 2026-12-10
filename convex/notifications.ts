@@ -666,7 +666,7 @@ export const listInboxHandler = async (
   ctx: QueryCtx,
   args: {
     filter: "all" | "bids" | "selling" | "account" | "admin";
-    paginationOpts: { numItems: number; cursor: string | null };
+    paginationOpts: Infer<typeof paginationOptsValidator>;
   }
 ): Promise<{
   page: Infer<typeof inboxRowValidator>[];
@@ -744,10 +744,9 @@ export const listInboxHandler = async (
 export const listInbox = query({
   args: {
     filter: inboxFilterValidator,
-    paginationOpts: v.object({
-      numItems: v.number(),
-      cursor: v.union(v.string(), v.null()),
-    }),
+    // The pagination hook also sends `id` and `endCursor`; the handler reads
+    // only `numItems` and `cursor`.
+    paginationOpts: paginationOptsValidator,
   },
   returns: v.object({
     page: v.array(inboxRowValidator),

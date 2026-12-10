@@ -718,6 +718,28 @@ describe("inbox authorisation and ordering", () => {
     expect(owner.page).toHaveLength(1);
   });
 
+  it("accepts the arguments usePaginatedQuery sends (id, endCursor)", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    await insertRow(t, BIDDER_A, "lotWon", Date.now());
+    const owner = t.withIdentity({ subject: BIDDER_A });
+    const first = await owner.query(api.notifications.listInbox, {
+      filter: "all",
+      paginationOpts: { numItems: 20, cursor: null, id: 1 },
+    });
+    expect(first.page).toHaveLength(1);
+    const next = await owner.query(api.notifications.listInbox, {
+      filter: "all",
+      paginationOpts: {
+        numItems: 20,
+        cursor: first.continueCursor,
+        id: 1,
+        endCursor: null,
+      },
+    });
+    expect(next.page).toHaveLength(0);
+  });
+
   it("serves admin-category rows to admins only", async () => {
     const t = makeContext();
     await seedMarket(t);

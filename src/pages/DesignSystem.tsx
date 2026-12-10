@@ -44,6 +44,7 @@ import { SellerStrip } from "@/components/ds/SellerStrip";
 import { ShareButton } from "@/components/ds/ShareButton";
 import { PhotoTile } from "@/components/ds/PhotoTile";
 import { SectionHeader } from "@/components/ds/SectionHeader";
+import { UnreadBadge } from "@/components/ds/UnreadBadge";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { SoftPill } from "@/components/ds/SoftPill";
 import { SpecTable } from "@/components/ds/SpecTable";
@@ -301,6 +302,11 @@ export default function DesignSystem() {
           <Badge variant="urgent">urgent</Badge>
           <Badge variant="sold">sold</Badge>
           <Badge variant="passed">passed</Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <UnreadBadge count={1} />
+          <UnreadBadge count={12} />
+          <UnreadBadge count={99} capped />
         </div>
       </section>
 

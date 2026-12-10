@@ -52,6 +52,35 @@ describe("notifications lib", () => {
       expect(navigate).not.toHaveBeenCalled();
     });
 
+    it.each([
+      "//evil.example/phish",
+      "/\\evil.example/phish",
+      "/\t/evil.example/x",
+      "/\n/evil.example/x",
+      "/\r/evil.example/x",
+      "/\u0000/evil.example/x",
+      "/auction/12\u007f",
+      "https://evil.example/phish",
+      "javascript:alert(1)",
+      "lots/1",
+    ])("sends an unsafe link %s to the auctions page", async (link) => {
+      markRead.mockResolvedValue({});
+      await handleNotificationClick(id, link, navigate, markRead);
+      expect(navigate).toHaveBeenCalledWith("/auctions");
+      expect(navigate).not.toHaveBeenCalledWith(link);
+    });
+
+    it("keeps an in-app path as it is", async () => {
+      markRead.mockResolvedValue({});
+      await handleNotificationClick(
+        id,
+        "/auction/12?tab=bids",
+        navigate,
+        markRead
+      );
+      expect(navigate).toHaveBeenCalledWith("/auction/12?tab=bids");
+    });
+
     it("should show toast error and still navigate if link present on failure", async () => {
       const { toast } = await import("sonner");
       const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {
@@ -61,7 +90,9 @@ describe("notifications lib", () => {
 
       await handleNotificationClick(id, "/error-nav", navigate, markRead);
 
-      expect(toast.error).toHaveBeenCalledWith("Could not mark notification as read");
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not mark notification as read"
+      );
       expect(navigate).toHaveBeenCalledWith("/error-nav");
 
       consoleSpy.mockRestore();
@@ -76,7 +107,9 @@ describe("notifications lib", () => {
 
       await handleNotificationClick(id, undefined, navigate, markRead);
 
-      expect(toast.error).toHaveBeenCalledWith("Could not mark notification as read");
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not mark notification as read"
+      );
       expect(navigate).not.toHaveBeenCalled();
 
       consoleSpy.mockRestore();
