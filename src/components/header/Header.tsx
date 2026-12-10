@@ -73,14 +73,20 @@ export const Header = () => {
         <span className="border-l border-border pl-3 text-sm text-muted-foreground">
           Admin
         </span>
-        <Link
-          to="/"
-          aria-label="View marketplace"
-          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary"
-        >
-          <span className="hidden sm:inline">View marketplace</span>
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          {/* The admin Lots list has the bell too, like every other admin page. */}
+          <Authenticated>
+            <NotificationDropdown />
+          </Authenticated>
+          <Link
+            to="/"
+            aria-label="View marketplace"
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary"
+          >
+            <span className="hidden sm:inline">View marketplace</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
       </header>
     );
   }

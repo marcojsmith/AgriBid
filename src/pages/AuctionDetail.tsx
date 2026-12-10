@@ -219,24 +219,35 @@ function LotPage({ id }: { id: string | undefined }) {
 
   // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
   // minimum, for a signed-in buyer who may bid now. It never places a bid: the
-  // sheet's own Confirm button does that.
-  const [searchParams] = useSearchParams();
+  // sheet's own Confirm button does that. It opens only where the bid panel
+  // would offer a bid: a live lot, not the seller's own, and not one the viewer
+  // already leads. The marker is then dropped from the URL.
+  const [searchParams, setSearchParams] = useSearchParams();
   const bidFromLink = searchParams.get("bid") === "next";
   const openedFromLink = useRef(false);
   const startBid = bid.startBid;
+  const leadState = myBidState?.state;
   useEffect(() => {
     if (!bidFromLink || openedFromLink.current) return;
     if (!lot || !isAuthenticated || !liveWindow.isLive) return;
-    if (bidEligibility?.kind !== "ok") return;
+    if (bidEligibility?.kind !== "ok" || lot.isSeller) return;
+    // The viewer's bid state is still loading: do not guess that they lead.
+    if (leadState === undefined || leadState === "leading") return;
     openedFromLink.current = true;
     startBid(minimum);
+    const next = new URLSearchParams(searchParams);
+    next.delete("bid");
+    setSearchParams(next, { replace: true });
   }, [
     bidFromLink,
     bidEligibility,
     isAuthenticated,
     lot,
+    leadState,
     liveWindow.isLive,
     minimum,
+    searchParams,
+    setSearchParams,
     startBid,
   ]);
 

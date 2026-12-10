@@ -22,6 +22,7 @@ import {
 } from "@/components/notifications/notificationView";
 import { useNotificationActions } from "@/components/notifications/useNotificationActions";
 import { useNow } from "@/hooks/useNow";
+import { useLastLoaded } from "@/hooks/useLastLoaded";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { buildTitle } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -173,10 +174,6 @@ export default function Notifications() {
     if (storage) writeLastVisit(storage, Date.now());
   }, []);
 
-  const inbox = useQuery(api.notifications.listInbox, {
-    filter,
-    paginationOpts: { numItems: limit, cursor: null },
-  });
   const counts = useQuery(api.notifications.getUnreadCountsByCategory, {});
   const markAllRead = useMutation(api.notifications.markAllRead);
   const { openRow, markRead } = useNotificationActions();
@@ -187,8 +184,20 @@ export default function Notifications() {
   // its last row is read the full list returns, and the toggle still offers
   // "Show all".
   const newOnly = unreadOnly && shownCount.count > 0;
+  // The new view is read on the server, so it holds every unread row of the
+  // filter, not only those among the newest rows. A filter's last list stays on
+  // screen while Show more or the new view loads, but never another filter's.
+  const inbox = useLastLoaded(
+    useQuery(api.notifications.listInbox, {
+      filter,
+      unreadOnly: newOnly,
+      paginationOpts: { numItems: limit, cursor: null },
+    }),
+    filter
+  );
   // Overlapping live updates can repeat a row, so de-duplicate by _id first.
   const allRows = uniqueRowsById(inbox?.page ?? []);
+  // Still filtered here, so the view stays right while a new read is pending.
   const visible = newOnly ? allRows.filter((row) => !row.isRead) : allRows;
   const emphasizedId = emphasizedRowId(visible);
   const grouped = groupInboxRows(visible, now);

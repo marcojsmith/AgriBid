@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import AuctionDetail from "./AuctionDetail";
 
@@ -214,12 +214,30 @@ function setup(
   };
 }
 
+/**
+ * Shows the page's current query string, so a test can read the URL.
+ *
+ * @returns The query string in a hidden output element
+ */
+function SearchProbe() {
+  const { search } = useLocation();
+  return <output data-testid="search-probe">{search}</output>;
+}
+
 function renderPage(path = "/auction/l1") {
   return render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/auction/:id" element={<AuctionDetail />} />
+          <Route
+            path="/auction/:id"
+            element={
+              <>
+                <AuctionDetail />
+                <SearchProbe />
+              </>
+            }
+          />
           <Route path="/login" element={<p>login page</p>} />
         </Routes>
       </MemoryRouter>
@@ -397,6 +415,63 @@ describe("AuctionDetail (lot page)", () => {
 
   it("a Bid again link does not open the sheet for a signed-out visitor", () => {
     h.authed = false;
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+    expect(h.mutations.placeBid).not.toHaveBeenCalled();
+  });
+
+  it("a Bid again link drops its marker from the URL once the sheet opens", async () => {
+    h.authed = true;
+    renderPage("/auction/l1?bid=next");
+    await screen.findByRole("dialog", { name: "Confirm your bid" });
+    expect(screen.getByTestId("search-probe").textContent).toBe("");
+  });
+
+  it("a Bid again link on an ended lot opens nothing", () => {
+    h.authed = true;
+    setup({ auctionEndTime: NOW - HOUR, extendedEndTime: undefined });
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+    expect(h.mutations.placeBid).not.toHaveBeenCalled();
+  });
+
+  it("a Bid again link on a sold lot opens nothing", () => {
+    h.authed = true;
+    setup({ status: "sold", isWinner: false, bidCount: 3 });
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+  });
+
+  it("a Bid again link on the seller's own lot opens nothing", () => {
+    h.authed = true;
+    setup({ isSeller: true });
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+  });
+
+  it("a Bid again link for a buyer already leading opens nothing", () => {
+    h.authed = true;
+    setup(
+      { bidCount: 2, currentPrice: 410_500 },
+      { getMyLotBidState: { state: "leading", myHighest: 410_500 } }
+    );
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+  });
+
+  it("a Bid again link for a buyer who is not yet eligible opens nothing", () => {
+    h.authed = true;
+    setup({}, { getMyBidEligibility: { kind: "deposit_due", amount: 5000 } });
     renderPage("/auction/l1?bid=next");
     expect(
       screen.queryByRole("dialog", { name: "Confirm your bid" })

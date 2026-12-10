@@ -138,6 +138,11 @@ describe("Header", () => {
     ).toBeNull();
   });
 
+  it("gives the compact admin Lots header the notification bell", () => {
+    renderHeader("/admin/lots?review=lot");
+    expect(screen.getByTestId("notifications")).toBeInTheDocument();
+  });
+
   it.each(["?view=all", "?lotId=lot"])(
     "keeps the marketplace header for inventory %s",
     (search) => {

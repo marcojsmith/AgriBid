@@ -53,6 +53,8 @@ vi.mock("@/hooks/useUserProfile", () => ({
   useUserProfile: vi.fn(),
 }));
 
+/** The first read's size (the page's PAGE_SIZE). */
+const PAGE_SIZE_FOR_TEST = 20;
 /** Thu 26 Nov 2026, 10:20 SAST: the fixed clock for every test. */
 const NOW = Date.UTC(2026, 10, 26, 8, 20);
 /** Wed 25 Nov 2026, 23:59:59.999 SAST. */
@@ -85,10 +87,19 @@ function row(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** The arguments the page sends to `listInbox`. */
+interface InboxArgs {
+  filter: string;
+  unreadOnly?: boolean;
+  paginationOpts: { numItems: number; cursor: string | null };
+}
+
 interface PagedSetup {
   results: unknown[];
   /** "Exhausted" (the default) when the list has no more rows. */
   status?: string;
+  /** Whether a read with these arguments is still loading (returns undefined). */
+  pending?: (args: InboxArgs) => boolean;
 }
 
 /** One chip's unread count. */
@@ -125,18 +136,23 @@ function wire(
     ...chips,
   };
   const isDone = (paged.status ?? "Exhausted") === "Exhausted";
-  (useQuery as unknown as Mock).mockImplementation((ref: unknown) => {
-    if (ref === "notifications:getUnreadCountsByCategory") return counts;
-    if (ref === "notifications:listInbox") {
-      if (paged.status === "LoadingFirstPage") return undefined;
-      return {
-        page: paged.results,
-        isDone,
-        continueCursor: isDone ? "" : "more",
-      };
+  // One object per wiring, as Convex's useQuery returns one for an unchanged result.
+  const inboxResult = {
+    page: paged.results,
+    isDone,
+    continueCursor: isDone ? "" : "more",
+  };
+  (useQuery as unknown as Mock).mockImplementation(
+    (ref: unknown, args?: unknown) => {
+      if (ref === "notifications:getUnreadCountsByCategory") return counts;
+      if (ref === "notifications:listInbox") {
+        if (paged.status === "LoadingFirstPage") return undefined;
+        if (paged.pending?.(args as InboxArgs)) return undefined;
+        return inboxResult;
+      }
+      return undefined;
     }
-    return undefined;
-  });
+  );
   (useMutation as unknown as Mock).mockImplementation((ref: unknown) =>
     ref === "notifications:markAllRead" ? markAllRead : markAsRead
   );
@@ -251,13 +267,86 @@ describe("Notifications page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bids" }));
     expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
       filter: "bids",
+      unreadOnly: false,
       paginationOpts: { numItems: 20, cursor: null },
     });
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
       filter: "bids",
+      unreadOnly: false,
       paginationOpts: { numItems: 40, cursor: null },
     });
+  });
+
+  it("keeps the rows on screen while Show more loads, with no Syncing spinner", () => {
+    wire({
+      results: [row({ _id: "kept", title: "Kept row" })],
+      status: "CanLoadMore",
+      pending: (args) => args.paginationOpts.numItems > PAGE_SIZE_FOR_TEST,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText("Kept row")).toBeInTheDocument();
+    expect(screen.queryByText("Syncing...")).toBeNull();
+  });
+
+  it("shows the grown list once Show more has loaded", () => {
+    wire({
+      results: [row({ _id: "kept", title: "Kept row" })],
+      status: "CanLoadMore",
+      pending: (args) => args.paginationOpts.numItems > PAGE_SIZE_FOR_TEST,
+    });
+    const { rerender } = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    wire({
+      results: [
+        row({ _id: "kept", title: "Kept row" }),
+        row({ _id: "more", title: "Second row" }),
+      ],
+      status: "CanLoadMore",
+    });
+    rerender(pageTree());
+    expect(screen.getByText("Kept row")).toBeInTheDocument();
+    expect(screen.getByText("Second row")).toBeInTheDocument();
+  });
+
+  it("shows the spinner, not the last filter's rows, while a new filter loads", () => {
+    wire({
+      results: [row({ _id: "all-row", title: "All row" })],
+      pending: (args) => args.filter === "bids",
+    });
+    renderPage();
+    expect(screen.getByText("All row")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Bids" }));
+    expect(screen.queryByText("All row")).toBeNull();
+    expect(screen.getByText("Syncing...")).toBeInTheDocument();
+  });
+
+  it("asks the server for only the unread rows when the new view is on", () => {
+    wire({ results: [row()] }, { count: 5, capped: false });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "5 new" }));
+    expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
+      filter: "all",
+      unreadOnly: true,
+      paginationOpts: { numItems: 20, cursor: null },
+    });
+  });
+
+  it("lists unread rows older than the newest 20 in the new view", () => {
+    const older = Array.from({ length: 5 }, (_, i) =>
+      row({
+        _id: `old-${String(i)}`,
+        title: `Old unread ${String(i)}`,
+        isRead: false,
+        createdAt: NOW - (i + 1) * 3600_000,
+      })
+    );
+    wire({ results: older }, { count: 5, capped: false });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "5 new" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText("Old unread 4")).toBeInTheDocument();
   });
 
   it("stops offering Show more at the 200-row limit", () => {
@@ -268,6 +357,7 @@ describe("Notifications page", () => {
     }
     expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
       filter: "all",
+      unreadOnly: false,
       paginationOpts: { numItems: 200, cursor: null },
     });
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
@@ -280,6 +370,7 @@ describe("Notifications page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Selling" }));
     expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
       filter: "selling",
+      unreadOnly: false,
       paginationOpts: { numItems: 20, cursor: null },
     });
   });
