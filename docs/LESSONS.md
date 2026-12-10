@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-10 - A Convex `.filter()` before `.take(n)` can scan more than n documents, and a bounded ledger read can silently drop rows. Apply post-read filters to bounded index results, mark incomplete counts, and read one extra ledger row to detect truncation (PR #475).
 - 2026-12-10 - A live query that reads a time range ending at `Date.now()` never sees a later write: the new row lies outside the range it subscribed to, so the query is not re-run (the month-to-date business figures went stale this way). Read the range open at the top and keep `now` only as the displayed cutoff; a settlement stamps "now", so nothing future-dated exists.
 - 2026-12-10 - A Convex query that reads `Date.now()` keeps its result until its data changes, so an "overdue" or "due today" figure does not move at SAST midnight on its own. Give such a query an optional ignored `tick` argument that the screen changes at the boundary (the four Today queries).
 - 2026-12-10 - A `convex-test` file under `convex/admin/` (or any subfolder) gets `import.meta.glob` keys rewritten to `./`, so `api.admin.x.y` fails with "Could not find module". Put a test that calls `api.*` at the top of `convex/` (`adminDashboard.integration.test.ts`), or copy the key rewrite from `convex/admin/registration.test.ts`.

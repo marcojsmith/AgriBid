@@ -10,9 +10,8 @@
  * that keeps the result on screen across a boundary (SAST midnight, a close
  * time) passes a changing `tick` to read again; the value is ignored.
  *
- * The live section is split in two so a bid does not re-run the part that
- * does not depend on bids: `getLiveNow` (sales and lots) and `getBidsToday`
- * (bids and the busiest lots).
+ * The live section is split between `getLiveNow` (sales and lots) and
+ * `getBidsToday` (bids and the busiest lots). A bid may also update a lot.
  */
 
 import { v } from "convex/values";
@@ -29,6 +28,8 @@ import { QUEUE_READERS } from "./dashboardReaders";
 
 /** Published sales read to find the two closing soonest (ordered by close). */
 const LIVE_SALE_SCAN = 4;
+/** Most already-started sales examined before choosing candidates. */
+const LIVE_STARTED_SCAN = 100;
 /** Lots read per sale; a sale with more shows "50+" open lots. */
 const LIVE_LOTS_PER_SALE = 50;
 /** A sale that ended longer ago than this is no longer closing. */
@@ -76,7 +77,7 @@ const boundedCountValidator = v.object({
  * zero is a row with count 0); a queue whose read failed is left out and named
  * in `unavailable`, never shown as 0. Rows are ordered overdue first (oldest
  * deadline first), then due today, then waiting work, then known zeros.
- * `allClear` is true only when every queue was read and all are zero.
+ * `allClear` is true only when every queue was read, is uncapped, and is zero.
  */
 export const getTodayQueues = query({
   args: { tick: v.optional(v.number()) },
@@ -103,7 +104,9 @@ export const getTodayQueues = query({
     return {
       queues,
       unavailable,
-      allClear: unavailable.length === 0 && queues.every((q) => q.count === 0),
+      allClear:
+        unavailable.length === 0 &&
+        queues.every((q) => q.count === 0 && !q.capped),
     };
   },
 });
@@ -132,7 +135,7 @@ function openCloseTime(
  * @param ctx - Query context
  * @param sale - A published sale that has opened
  * @param now - The clock (ms)
- * @returns The summary, or null when no lot is still open
+ * @returns The summary, or null when no lot is still open and none is unscanned
  */
 async function liveSaleSummary(
   ctx: QueryCtx,
@@ -149,21 +152,22 @@ async function liveSaleSummary(
     const closesAt = openCloseTime(lot, sale.endTime, now);
     return closesAt === null ? [] : [closesAt];
   });
-  if (closes.length === 0) return null;
+  const uncertain = lots.length > LIVE_LOTS_PER_SALE && sale.endTime <= now;
+  if (closes.length === 0 && !uncertain) return null;
   return {
     auctionId: sale._id,
     title: sale.title,
     openLots: closes.length,
     openLotsCapped: lots.length > LIVE_LOTS_PER_SALE,
-    closesAt: Math.min(...closes),
+    closesAt: uncertain ? null : Math.min(...closes),
+    ...(uncertain ? { closeUncertain: true } : {}),
   };
 }
 
 /**
  * Admin: the two sales closing soonest, by the next close of any lot still
- * open (so a soft-closed lot keeps its sale open after the sale's end). It
- * does not read bids. Reads at most {@link LIVE_SALE_SCAN} sales and
- * {@link LIVE_LOTS_PER_SALE} lots of each.
+ * open. A capped scan after the scheduled close reports an uncertain close.
+ * Candidate selection is bounded and reports `salesCapped` if incomplete.
  */
 export const getLiveNow = query({
   args: { tick: v.optional(v.number()) },
@@ -174,29 +178,38 @@ export const getLiveNow = query({
         title: v.string(),
         openLots: v.number(),
         openLotsCapped: v.boolean(),
-        closesAt: v.number(),
+        closesAt: v.union(v.number(), v.null()),
+        closeUncertain: v.optional(v.boolean()),
       })
     ),
+    salesCapped: v.optional(v.boolean()),
   }),
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const now = Date.now();
-    const sales = await ctx.db
+    const started = await ctx.db
       .query("auctions")
-      .withIndex("by_status_endTime", (q) =>
-        q.eq("status", "published").gte("endTime", now - LIVE_SALE_GRACE_MS)
+      .withIndex("by_status_startTime", (q) =>
+        q.eq("status", "published").lte("startTime", now)
       )
-      .take(LIVE_SALE_SCAN);
+      .order("desc")
+      .take(LIVE_STARTED_SCAN + 1);
+    const candidates = started
+      .slice(0, LIVE_STARTED_SCAN)
+      .filter((sale) => sale.endTime >= now - LIVE_SALE_GRACE_MS)
+      .sort((a, b) => a.endTime - b.endTime);
+    const salesCapped =
+      started.length > LIVE_STARTED_SCAN || candidates.length > LIVE_SALE_SCAN;
     const summaries = await Promise.all(
-      sales
-        .filter((sale) => sale.startTime <= now)
+      candidates
+        .slice(0, LIVE_SALE_SCAN)
         .map((sale) => liveSaleSummary(ctx, sale, now))
     );
     const closingSoon = summaries
       .flatMap((summary) => (summary === null ? [] : [summary]))
-      .sort((a, b) => a.closesAt - b.closesAt)
+      .sort((a, b) => (a.closesAt ?? now) - (b.closesAt ?? now))
       .slice(0, 2);
-    return { closingSoon };
+    return { closingSoon, ...(salesCapped ? { salesCapped: true } : {}) };
   },
 });
 
@@ -278,7 +291,8 @@ const periodValidator = v.object({ from: v.number(), to: v.number() });
 const salesFiguresValidator = v.object({
   soldValue: v.number(),
   lotsSold: v.number(),
-  lotsUnsold: v.number(),
+  /** Lots settled in the period whose current status remains unsold. */
+  lotsStillUnsold: v.number(),
   /** True when a period had more lots than were read: the figures are floors. */
   capped: v.boolean(),
 });
@@ -305,11 +319,11 @@ const feeFiguresValidator = v.object({
 /**
  * Admin: the business section of Today. This month so far against last month
  * up to the same SAST day and time (or its end, when it is shorter): sold
- * value, lots sold and unsold at final settlement, and AgriBid fee income with
+ * value and lots sold at final settlement, lots still unsold, and fee income with
  * VAT shown apart. The current month is read with no upper bound, so a lot that
  * settles later re-runs the query; `period.current.to` is the displayed
  * cutoff. Fees are `{ available: false }` when a period has more sold lots
- * than the bounded read covers (a floor would mislead). First-time
+ * than the bounded read covers or a ledger exceeds its per-lot limit. First-time
  * registrations are `{ available: false }`: no date records when a
  * registration first cleared, so it cannot be read without a scan. The last
  * month's cutoff moves with the clock, so the screen passes a changing `tick`.
@@ -354,6 +368,14 @@ export const getBusinessComparison = query({
       readFees(ctx, current.soldLots),
       readFees(ctx, previous.soldLots),
     ]);
+    if (currentFees === null || previousFees === null) {
+      return {
+        period,
+        sales,
+        fees: { available: false as const },
+        registrations,
+      };
+    }
     return {
       period,
       sales,

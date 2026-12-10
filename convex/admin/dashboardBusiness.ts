@@ -10,7 +10,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Period } from "../lib/dashboardPeriods";
 
 /** Sold lots read per period; each needs a fee, payment and payout read. */
-export const SOLD_LOT_LIMIT = 200;
+export const SOLD_LOT_LIMIT = 100;
 /** Unsold lots read per period (a count only). */
 export const UNSOLD_LOT_LIMIT = 200;
 /** Fee rows read for one lot. */
@@ -20,7 +20,7 @@ const FEE_ROWS_PER_LOT = 20;
 export interface SalesFigures {
   soldValue: number;
   lotsSold: number;
-  lotsUnsold: number;
+  lotsStillUnsold: number;
   /** True when more lots existed than were read: the figures are floors. */
   capped: boolean;
 }
@@ -48,9 +48,8 @@ function toCents(value: number): number {
 }
 
 /**
- * Sold value and lot outcomes of one period, counted at final settlement
- * (`settledAt` of a sold or unsold lot; a lot under consideration is not yet
- * an outcome).
+ * Sold value and counts of lots settled in one period. The unsold count only
+ * includes lots still in that status; relisting removes them from this figure.
  *
  * The period that is still running is read with no upper bound. A settlement
  * writes `settledAt` as "now", so it can only land at or after the time of the
@@ -86,7 +85,7 @@ export async function readSales(
     figures: {
       soldValue: soldLots.reduce((sum, lot) => sum + lot.currentPrice, 0),
       lotsSold: soldLots.length,
-      lotsUnsold: Math.min(unsold.length, UNSOLD_LOT_LIMIT),
+      lotsStillUnsold: Math.min(unsold.length, UNSOLD_LOT_LIMIT),
       capped: soldCapped || unsold.length > UNSOLD_LOT_LIMIT,
     },
     soldLots,
@@ -104,19 +103,19 @@ export async function readSales(
  *
  * @param ctx - Query context
  * @param soldLots - The lots sold in the period
- * @returns The fee figures
+ * @returns The fee figures, or null if a ledger exceeds the read limit
  */
 export async function readFees(
   ctx: QueryCtx,
   soldLots: readonly Doc<"lots">[]
-): Promise<FeeFigures> {
+): Promise<FeeFigures | null> {
   const perLot = await Promise.all(
     soldLots.map(async (lot) => {
       const [fees, payment, payout] = await Promise.all([
         ctx.db
           .query("lotFees")
           .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-          .take(FEE_ROWS_PER_LOT),
+          .take(FEE_ROWS_PER_LOT + 1),
         ctx.db
           .query("lotPayments")
           .withIndex("by_lotId", (q) => q.eq("lotId", lot._id))
@@ -129,6 +128,7 @@ export async function readFees(
       return { fees, payment, payout };
     })
   );
+  if (perLot.some(({ fees }) => fees.length > FEE_ROWS_PER_LOT)) return null;
   let buyerFees = 0;
   let sellerFees = 0;
   let vatOnBuyerFees = 0;

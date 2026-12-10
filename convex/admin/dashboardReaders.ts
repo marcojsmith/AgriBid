@@ -47,20 +47,27 @@ const lotReview: QueueReader = async (ctx, now) => {
       .withIndex("by_status_and_submittedAt", (q) =>
         q.eq("status", "pending_review").gt("submittedAt", undefined)
       )
-      .filter((q) => q.neq(q.field("hiddenByFlags"), true))
       .take(READ),
     ctx.db
       .query("lots")
       .withIndex("by_status_and_submittedAt", (q) =>
         q.eq("status", "pending_review").eq("submittedAt", undefined)
       )
-      .filter((q) => q.neq(q.field("hiddenByFlags"), true))
       .take(READ),
   ]);
   // Count what fits under the limit, timed lots first, and report the legacy
   // lots that are in that count (never more than were counted).
-  const timedCounted = timed.slice(0, QUEUE_LIMIT);
-  const legacyCounted = legacy.slice(0, QUEUE_LIMIT - timedCounted.length);
+  const visibleTimed = timed
+    .slice(0, QUEUE_LIMIT)
+    .filter((lot) => !lot.hiddenByFlags);
+  const visibleLegacy = legacy
+    .slice(0, QUEUE_LIMIT)
+    .filter((lot) => !lot.hiddenByFlags);
+  const timedCounted = visibleTimed.slice(0, QUEUE_LIMIT);
+  const legacyCounted = visibleLegacy.slice(
+    0,
+    QUEUE_LIMIT - timedCounted.length
+  );
   const items: QueueItem[] = [
     ...timedCounted.map((lot) => ({
       at: lot.submittedAt,
@@ -72,7 +79,10 @@ const lotReview: QueueReader = async (ctx, now) => {
     ...legacyCounted.map(() => ({})),
   ];
   return summariseQueue("lotReview", items, now, "day", {
-    capped: timed.length + legacy.length > QUEUE_LIMIT,
+    capped:
+      timed.length > QUEUE_LIMIT ||
+      legacy.length > QUEUE_LIMIT ||
+      visibleTimed.length + visibleLegacy.length > QUEUE_LIMIT,
     legacyUntimed: legacyCounted.length,
   });
 };
@@ -175,37 +185,62 @@ const sellerPayouts: QueueReader = async (ctx, now) => {
 /**
  * Deposits in one waiting state, oldest first by the time shown as their age:
  * the claim time or the refund request time. A row with none of that time
- * (which sorts first in the index) falls back to its last update.
+ * is counted separately as untimed, after the timed rows.
  *
  * @param status - The deposit status
  * @returns The reader
  */
 function depositsIn(status: "paid_claimed" | "refund_requested"): QueueReader {
   return async (ctx, now) => {
-    const rows =
+    const [timed, legacy] =
       status === "paid_claimed"
-        ? await ctx.db
-            .query("registrationDeposits")
-            .withIndex("by_status_and_paidClaimedAt", (q) =>
-              q.eq("status", status)
-            )
-            .take(READ)
-        : await ctx.db
-            .query("registrationDeposits")
-            .withIndex("by_status_and_refundRequestedAt", (q) =>
-              q.eq("status", status)
-            )
-            .take(READ);
+        ? await Promise.all([
+            ctx.db
+              .query("registrationDeposits")
+              .withIndex("by_status_and_paidClaimedAt", (q) =>
+                q.eq("status", status).gt("paidClaimedAt", undefined)
+              )
+              .take(READ),
+            ctx.db
+              .query("registrationDeposits")
+              .withIndex("by_status_and_paidClaimedAt", (q) =>
+                q.eq("status", status).eq("paidClaimedAt", undefined)
+              )
+              .take(READ),
+          ])
+        : await Promise.all([
+            ctx.db
+              .query("registrationDeposits")
+              .withIndex("by_status_and_refundRequestedAt", (q) =>
+                q.eq("status", status).gt("refundRequestedAt", undefined)
+              )
+              .take(READ),
+            ctx.db
+              .query("registrationDeposits")
+              .withIndex("by_status_and_refundRequestedAt", (q) =>
+                q.eq("status", status).eq("refundRequestedAt", undefined)
+              )
+              .take(READ),
+          ]);
+    const timedCounted = timed.slice(0, QUEUE_LIMIT);
+    const legacyCounted = legacy.slice(0, QUEUE_LIMIT - timedCounted.length);
     return summariseQueue(
       status === "paid_claimed" ? "depositClaims" : "depositRefunds",
-      rows.map((deposit) => ({
-        at:
-          (status === "paid_claimed"
-            ? deposit.paidClaimedAt
-            : deposit.refundRequestedAt) ?? deposit.updatedAt,
-      })),
+      [
+        ...timedCounted.map((deposit) => ({
+          at:
+            status === "paid_claimed"
+              ? deposit.paidClaimedAt
+              : deposit.refundRequestedAt,
+        })),
+        ...legacyCounted.map(() => ({})),
+      ],
       now,
-      "day"
+      "day",
+      {
+        capped: timed.length + legacy.length > QUEUE_LIMIT,
+        legacyUntimed: legacyCounted.length,
+      }
     );
   };
 }

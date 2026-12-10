@@ -44,7 +44,7 @@ export interface QueueSummary {
   overdueCount: number;
   /** Items due on today's SAST date and not yet overdue. */
   dueTodayCount: number;
-  /** Lot review only: items counted that have no submission time. */
+  /** Counted legacy items without the queue's age timestamp. */
   legacyUntimed?: number;
   /** Draft sales only: true when publish checks were not run on the count. */
   readinessUnchecked?: boolean;
@@ -151,7 +151,7 @@ const WAITING_ORDER: readonly QueueKey[] = [
  * @returns The band
  */
 function band(queue: QueueSummary): number {
-  if (queue.count === 0) return 3;
+  if (queue.count === 0 && !queue.capped) return 3;
   if (queue.overdueCount > 0) return 0;
   if (queue.dueTodayCount > 0) return 1;
   return 2;

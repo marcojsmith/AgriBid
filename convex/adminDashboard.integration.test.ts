@@ -662,6 +662,71 @@ describe("getTodayQueues: seller payouts", () => {
 });
 
 describe("getTodayQueues: deposits, documents, reports and support", () => {
+  it("keeps timed deposit ages visible when legacy claims fill the queue", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 501; i++) {
+        await ctx.db.insert("registrationDeposits", {
+          userId: `legacy_${String(i)}`,
+          reference: `legacy_${String(i)}`,
+          amount: 1,
+          status: "paid_claimed",
+          createdAt: CLOCK,
+          updatedAt: CLOCK,
+        });
+      }
+      await ctx.db.insert("registrationDeposits", {
+        userId: "timed",
+        reference: "timed",
+        amount: 1,
+        status: "paid_claimed",
+        paidClaimedAt: CLOCK - DAY,
+        createdAt: CLOCK - DAY,
+        updatedAt: CLOCK,
+      });
+    });
+    const row = await queueOf(t, "depositClaims");
+    expect(row.oldestAt).toBe(CLOCK - DAY);
+    expect(row.capped).toBe(true);
+    expect(row.legacyUntimed).toBe(499);
+  });
+
+  it("does not report all clear when a capped document scan finds only drafts", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["x"]));
+      for (let i = 0; i < 502; i++) {
+        await ctx.db.insert("registrationDocuments", {
+          userId: i === 501 ? "submitted" : "draft",
+          kind: "id_front",
+          storageId,
+          fileName: "x",
+          fileSize: 1,
+          status: "pending",
+          uploadedAt: CLOCK + i,
+        });
+      }
+      await ctx.db.insert("profiles", {
+        userId: "submitted",
+        role: "buyer",
+        isVerified: false,
+        idType: "sa_id",
+        registrationSubmittedAt: CLOCK,
+        createdAt: CLOCK,
+        updatedAt: CLOCK,
+      });
+    });
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getTodayQueues,
+      {}
+    );
+    expect(result.queues.find((q) => q.key === "buyerDocuments")).toMatchObject(
+      { count: 0, capped: true }
+    );
+    expect(result.allClear).toBe(false);
+  });
   it("keeps deposit claims and refund requests in separate rows", async () => {
     const t = makeContext();
     await seedUsers(t);
@@ -1011,6 +1076,49 @@ describe("getLiveNow", () => {
     overrides: Partial<Doc<"lots">> = {}
   ) => insertLot(t, { status: "assigned", auctionId, ...overrides });
 
+  it("does not let upcoming sales hide an open sale", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    for (let i = 0; i < 4; i++)
+      await insertSale(t, {
+        startTime: CLOCK + 1000,
+        endTime: CLOCK + 2000 + i,
+      });
+    const sale = await insertSale(t, { endTime: CLOCK + DAY });
+    await openLot(t, sale);
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon.map((row) => row.auctionId)).toContain(sale);
+  });
+
+  it("reports when the candidate sale limit makes the selection incomplete", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    for (let i = 0; i < 5; i++) {
+      const sale = await insertSale(t, { endTime: CLOCK + DAY + i });
+      await openLot(t, sale);
+    }
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.salesCapped).toBe(true);
+  });
+
+  it("keeps a capped sale visible when an unscanned lot may be extended", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const sale = await insertSale(t, { endTime: CLOCK - 1000 });
+    for (let i = 0; i < 50; i++) await openLot(t, sale);
+    await openLot(t, sale, { extendedEndTime: CLOCK + 1000 });
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon).toContainEqual(
+      expect.objectContaining({
+        auctionId: sale,
+        openLots: 0,
+        openLotsCapped: true,
+        closeUncertain: true,
+        closesAt: null,
+      })
+    );
+  });
+
   it("is empty on an empty database", async () => {
     const t = makeContext();
     await seedUsers(t);
@@ -1023,7 +1131,7 @@ describe("getLiveNow", () => {
     });
   });
 
-  it("does not read bids (those are in getBidsToday, so a bid does not re-run it)", async () => {
+  it("does not read bids (they are in getBidsToday)", async () => {
     const t = makeContext();
     await seedUsers(t);
     const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
@@ -1260,6 +1368,51 @@ describe("getLiveNow", () => {
 });
 
 describe("getBusinessComparison", () => {
+  it("marks fees unavailable when a lot has more ledger rows than the limit", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const lotId = await insertLot(t, { status: "sold", settledAt: CLOCK });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 22; i++)
+        await ctx.db.insert("lotFees", {
+          lotId,
+          feeName: `fee ${String(i)}`,
+          appliedTo: i % 2 === 0 ? "buyer" : "seller",
+          feeType: "fixed",
+          rate: 1,
+          salePrice: 1000,
+          calculatedAmount: 1,
+          createdAt: CLOCK,
+        });
+    });
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(result.fees).toEqual({ available: false });
+  });
+
+  it("describes unsold lots as still unsold after relisting", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const lotId = await insertLot(t, {
+      status: "unsold",
+      settledAt: sast(2026, 11, 1),
+    });
+    const before = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(before.sales.previous.lotsStillUnsold).toBe(1);
+    await t.run(async (ctx) =>
+      ctx.db.patch("lots", lotId, { status: "approved" })
+    );
+    const after = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(after.sales.previous.lotsStillUnsold).toBe(0);
+  });
   it("is all zero on an empty database, with registrations unavailable", async () => {
     const t = makeContext();
     await seedUsers(t);
@@ -1274,7 +1427,7 @@ describe("getBusinessComparison", () => {
     expect(result.sales.current).toEqual({
       soldValue: 0,
       lotsSold: 0,
-      lotsUnsold: 0,
+      lotsStillUnsold: 0,
       capped: false,
     });
     expect(result.sales.previous.lotsSold).toBe(0);
@@ -1418,13 +1571,13 @@ describe("getBusinessComparison", () => {
     expect(result.sales.current).toEqual({
       soldValue: 510_000,
       lotsSold: 2,
-      lotsUnsold: 1,
+      lotsStillUnsold: 1,
       capped: false,
     });
     expect(result.sales.previous).toEqual({
       soldValue: 410_000,
       lotsSold: 1,
-      lotsUnsold: 1,
+      lotsStillUnsold: 1,
       capped: false,
     });
     if (!result.fees.available) throw new Error("fees should be available");
@@ -1610,7 +1763,7 @@ describe("getBusinessComparison", () => {
       {}
     );
     expect(result.sales.current.capped).toBe(true);
-    expect(result.sales.current.lotsSold).toBe(200);
+    expect(result.sales.current.lotsSold).toBe(100);
     expect(result.fees).toEqual({ available: false });
   });
 
@@ -1641,7 +1794,7 @@ describe("getBusinessComparison", () => {
       api.admin.dashboard.getBusinessComparison,
       {}
     );
-    expect(result.sales.current.lotsUnsold).toBe(200);
+    expect(result.sales.current.lotsStillUnsold).toBe(200);
     expect(result.sales.current.capped).toBe(true);
     // Fees depend only on the sold read, which was not cut off.
     expect(result.fees).toMatchObject({ available: true });
