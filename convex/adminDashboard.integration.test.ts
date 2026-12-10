@@ -662,6 +662,33 @@ describe("getTodayQueues: seller payouts", () => {
 });
 
 describe("getTodayQueues: deposits, documents, reports and support", () => {
+  it("marks a filtered seller bio scan capped instead of all clear", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 502; i++) {
+        await ctx.db.insert("profiles", {
+          userId: `bio_${String(i)}`,
+          role: "seller",
+          isVerified: true,
+          bioStatus: "pending",
+          bioSubmittedAt: CLOCK + i,
+          ...(i === 501 ? { bioPending: "An edit" } : {}),
+          createdAt: CLOCK,
+          updatedAt: CLOCK,
+        });
+      }
+    });
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getTodayQueues,
+      {}
+    );
+    expect(result.queues.find((q) => q.key === "sellerBios")).toMatchObject({
+      count: 0,
+      capped: true,
+    });
+    expect(result.allClear).toBe(false);
+  });
   it("keeps timed deposit ages visible when legacy claims fill the queue", async () => {
     const t = makeContext();
     await seedUsers(t);
@@ -1076,6 +1103,75 @@ describe("getLiveNow", () => {
     overrides: Partial<Doc<"lots">> = {}
   ) => insertLot(t, { status: "assigned", auctionId, ...overrides });
 
+  it("finds the open sale beyond four expired sales", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    for (let i = 0; i < 4; i++) {
+      const sale = await insertSale(t, { endTime: CLOCK - 10000 + i });
+      await openLot(t, sale);
+    }
+    const active = await insertSale(t, { endTime: CLOCK - 1000 });
+    await openLot(t, active, { extendedEndTime: CLOCK + 1000 });
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon.map((row) => row.auctionId)).toContain(active);
+  });
+
+  it("keeps repeated soft closes open beyond one hour", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const active = await insertSale(t, { endTime: CLOCK - 2 * 60 * 60 * 1000 });
+    await openLot(t, active, { extendedEndTime: CLOCK + 1000 });
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon.map((row) => row.auctionId)).toContain(active);
+  });
+
+  it("flags an unscanned lot that may close earlier before scheduled end", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const sale = await insertSale(t, { endTime: CLOCK + 1000 });
+    for (let i = 0; i < 50; i++)
+      await openLot(t, sale, { extendedEndTime: CLOCK + DAY });
+    await openLot(t, sale);
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.salesCapped).toBe(true);
+    expect(live.closingSoon).toContainEqual(
+      expect.objectContaining({ auctionId: sale, closeUncertain: true })
+    );
+  });
+
+  it("ranks confirmed open sales ahead of sales with unknown closes", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    for (let i = 0; i < 2; i++) {
+      const sale = await insertSale(t, { endTime: CLOCK - 1000 + i });
+      for (let j = 0; j < 51; j++) await openLot(t, sale);
+    }
+    const confirmed = await insertSale(t, { endTime: CLOCK + 1000 });
+    await openLot(t, confirmed);
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon[0]?.auctionId).toBe(confirmed);
+    expect(live.salesCapped).toBe(true);
+  });
+
+  it("returns the next sale opening so the screen can refresh", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await insertSale(t, { startTime: CLOCK + 2000, endTime: CLOCK + DAY });
+    const nextSale = await insertSale(t, {
+      startTime: CLOCK + 1000,
+      endTime: CLOCK + DAY,
+    });
+    await openLot(t, nextSale);
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.nextOpeningAt).toBe(CLOCK + 1000);
+    vi.setSystemTime(CLOCK + 1000);
+    const opened = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {
+      tick: CLOCK + 1000,
+    });
+    expect(opened.nextOpeningAt).toBe(CLOCK + 2000);
+    expect(opened.closingSoon.map((row) => row.auctionId)).toContain(nextSale);
+  });
+
   it("does not let upcoming sales hide an open sale", async () => {
     const t = makeContext();
     await seedUsers(t);
@@ -1093,9 +1189,9 @@ describe("getLiveNow", () => {
   it("reports when the candidate sale limit makes the selection incomplete", async () => {
     const t = makeContext();
     await seedUsers(t);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 101; i++) {
       const sale = await insertSale(t, { endTime: CLOCK + DAY + i });
-      await openLot(t, sale);
+      if (i === 0) await openLot(t, sale);
     }
     const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
     expect(live.salesCapped).toBe(true);

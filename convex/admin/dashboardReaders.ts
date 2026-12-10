@@ -302,10 +302,12 @@ const sellerBios: QueueReader = async (ctx, now) => {
   return summariseQueue(
     "sellerBios",
     profiles
+      .slice(0, QUEUE_LIMIT)
       .filter((profile) => profile.bioPending !== undefined)
       .map((profile) => ({ at: profile.bioSubmittedAt })),
     now,
-    "day"
+    "day",
+    { capped: profiles.length > QUEUE_LIMIT }
   );
 };
 

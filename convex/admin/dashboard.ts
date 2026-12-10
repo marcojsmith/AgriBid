@@ -26,14 +26,10 @@ import { collectImageRefs } from "../lib/lotSpecs";
 import { readFees, readSales } from "./dashboardBusiness";
 import { QUEUE_READERS } from "./dashboardReaders";
 
-/** Published sales read to find the two closing soonest (ordered by close). */
-const LIVE_SALE_SCAN = 4;
 /** Most already-started sales examined before choosing candidates. */
 const LIVE_STARTED_SCAN = 100;
-/** Lots read per sale; a sale with more shows "50+" open lots. */
+/** Lots evaluated per sale, with one extra to detect truncation. */
 const LIVE_LOTS_PER_SALE = 50;
-/** A sale that ended longer ago than this is no longer closing. */
-const LIVE_SALE_GRACE_MS = 60 * 60 * 1000;
 /** Most bids read for today's count and ranking (the newest). */
 const BIDS_TODAY_LIMIT = 2000;
 /** Most busy lots looked at to find the two open ones. */
@@ -152,7 +148,7 @@ async function liveSaleSummary(
     const closesAt = openCloseTime(lot, sale.endTime, now);
     return closesAt === null ? [] : [closesAt];
   });
-  const uncertain = lots.length > LIVE_LOTS_PER_SALE && sale.endTime <= now;
+  const uncertain = lots.length > LIVE_LOTS_PER_SALE;
   if (closes.length === 0 && !uncertain) return null;
   return {
     auctionId: sale._id,
@@ -166,8 +162,8 @@ async function liveSaleSummary(
 
 /**
  * Admin: the two sales closing soonest, by the next close of any lot still
- * open. A capped scan after the scheduled close reports an uncertain close.
- * Candidate selection is bounded and reports `salesCapped` if incomplete.
+ * open. A capped lot scan reports an uncertain close and is ranked after
+ * confirmed closes. `salesCapped` reports any incomplete selection.
  */
 export const getLiveNow = query({
   args: { tick: v.optional(v.number()) },
@@ -183,33 +179,47 @@ export const getLiveNow = query({
       })
     ),
     salesCapped: v.optional(v.boolean()),
+    nextOpeningAt: v.optional(v.number()),
   }),
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const now = Date.now();
-    const started = await ctx.db
-      .query("auctions")
-      .withIndex("by_status_startTime", (q) =>
-        q.eq("status", "published").lte("startTime", now)
-      )
-      .order("desc")
-      .take(LIVE_STARTED_SCAN + 1);
-    const candidates = started
-      .slice(0, LIVE_STARTED_SCAN)
-      .filter((sale) => sale.endTime >= now - LIVE_SALE_GRACE_MS)
-      .sort((a, b) => a.endTime - b.endTime);
-    const salesCapped =
-      started.length > LIVE_STARTED_SCAN || candidates.length > LIVE_SALE_SCAN;
+    const [started, nextOpening] = await Promise.all([
+      ctx.db
+        .query("auctions")
+        .withIndex("by_status_startTime", (q) =>
+          q.eq("status", "published").lte("startTime", now)
+        )
+        .order("desc")
+        .take(LIVE_STARTED_SCAN + 1),
+      ctx.db
+        .query("auctions")
+        .withIndex("by_status_startTime", (q) =>
+          q.eq("status", "published").gt("startTime", now)
+        )
+        .first(),
+    ]);
     const summaries = await Promise.all(
-      candidates
-        .slice(0, LIVE_SALE_SCAN)
+      started
+        .slice(0, LIVE_STARTED_SCAN)
         .map((sale) => liveSaleSummary(ctx, sale, now))
     );
+    const salesCapped =
+      started.length > LIVE_STARTED_SCAN ||
+      summaries.some((summary) => summary?.closeUncertain === true);
     const closingSoon = summaries
       .flatMap((summary) => (summary === null ? [] : [summary]))
-      .sort((a, b) => (a.closesAt ?? now) - (b.closesAt ?? now))
+      .sort((a, b) => {
+        if (a.closesAt === null) return b.closesAt === null ? 0 : 1;
+        if (b.closesAt === null) return -1;
+        return a.closesAt - b.closesAt;
+      })
       .slice(0, 2);
-    return { closingSoon, ...(salesCapped ? { salesCapped: true } : {}) };
+    return {
+      closingSoon,
+      ...(salesCapped ? { salesCapped: true } : {}),
+      ...(nextOpening ? { nextOpeningAt: nextOpening.startTime } : {}),
+    };
   },
 });
 
