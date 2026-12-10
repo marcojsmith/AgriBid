@@ -224,8 +224,14 @@ function SearchProbe() {
   return <output data-testid="search-probe">{search}</output>;
 }
 
-function renderPage(path = "/auction/l1") {
-  return render(
+/**
+ * The page tree at a path, so a test can render it again after the data changes.
+ *
+ * @param path - The starting URL
+ * @returns The element tree
+ */
+function pageTree(path = "/auction/l1") {
+  return (
     <HelmetProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -243,6 +249,10 @@ function renderPage(path = "/auction/l1") {
       </MemoryRouter>
     </HelmetProvider>
   );
+}
+
+function renderPage(path = "/auction/l1") {
+  return render(pageTree(path));
 }
 
 describe("AuctionDetail (lot page)", () => {
@@ -427,6 +437,30 @@ describe("AuctionDetail (lot page)", () => {
     renderPage("/auction/l1?bid=next");
     await screen.findByRole("dialog", { name: "Confirm your bid" });
     expect(screen.getByTestId("search-probe").textContent).toBe("");
+  });
+
+  it("a Bid again link is spent once the page knows the viewer leads, so a later outbid opens nothing", () => {
+    h.authed = true;
+    setup(
+      { bidCount: 2, currentPrice: 410_500 },
+      { getMyLotBidState: { state: "leading", myHighest: 410_500 } }
+    );
+    const { rerender } = renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+    expect(screen.getByTestId("search-probe").textContent).toBe("");
+
+    // Another bidder goes higher while the page stays open.
+    setup(
+      { bidCount: 3, currentPrice: 414_000 },
+      { getMyLotBidState: { state: "outbid", myHighest: 410_500 } }
+    );
+    rerender(pageTree());
+    expect(screen.getByText("You've been outbid")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
   });
 
   it("a Bid again link on an ended lot opens nothing", () => {

@@ -221,7 +221,8 @@ function LotPage({ id }: { id: string | undefined }) {
   // minimum, for a signed-in buyer who may bid now. It never places a bid: the
   // sheet's own Confirm button does that. It opens only where the bid panel
   // would offer a bid: a live lot, not the seller's own, and not one the viewer
-  // already leads. The marker is then dropped from the URL.
+  // already leads. The link is spent once the page knows the answer, whether
+  // or not the sheet opened, so a later change (an outbid, say) never opens it.
   const [searchParams, setSearchParams] = useSearchParams();
   const bidFromLink = searchParams.get("bid") === "next";
   const openedFromLink = useRef(false);
@@ -229,12 +230,23 @@ function LotPage({ id }: { id: string | undefined }) {
   const leadState = myBidState?.state;
   useEffect(() => {
     if (!bidFromLink || openedFromLink.current) return;
-    if (!lot || !isAuthenticated || !liveWindow.isLive) return;
-    if (bidEligibility?.kind !== "ok" || lot.isSeller) return;
-    // The viewer's bid state is still loading: do not guess that they lead.
-    if (leadState === undefined || leadState === "leading") return;
+    if (!lot) return;
+    // Wait for the answer: the lot, and for a signed-in viewer their eligibility
+    // and bid state. Until they load we cannot tell whether the sheet belongs.
+    if (
+      isAuthenticated &&
+      (bidEligibility === undefined || leadState === undefined)
+    ) {
+      return;
+    }
     openedFromLink.current = true;
-    startBid(minimum);
+    const mayBid =
+      isAuthenticated &&
+      liveWindow.isLive &&
+      bidEligibility?.kind === "ok" &&
+      !lot.isSeller &&
+      leadState !== "leading";
+    if (mayBid) startBid(minimum);
     const next = new URLSearchParams(searchParams);
     next.delete("bid");
     setSearchParams(next, { replace: true });
