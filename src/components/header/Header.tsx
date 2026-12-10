@@ -1,6 +1,6 @@
 // app/src/components/header/Header.tsx
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, matchPath, useLocation } from "react-router-dom";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { ArrowRight, Menu, Phone, X } from "lucide-react";
 
@@ -45,11 +45,25 @@ export const Header = () => {
 
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  const isAuthRoute =
-    location.pathname === "/login" || location.pathname === "/sign-up";
+  // Routes decode each path segment before matching, keeping encoded slashes
+  // inside their original segment. Mirror that behaviour for these links.
+  let matchPathname = location.pathname;
+  try {
+    matchPathname = location.pathname
+      .split("/")
+      .map((segment) => decodeURIComponent(segment).replaceAll("/", "%2F"))
+      .join("/");
+  } catch {
+    // React Router matches the original pathname when decoding fails.
+  }
+  const isAuthRoute = ["/login", "/sign-up"].some((path) =>
+    matchPath({ path, caseSensitive: false, end: true }, matchPathname)
+  );
   const bidNext =
-    /^\/auction\/[^/]+$/.test(location.pathname) &&
-    params.get("bid") === "next";
+    matchPath(
+      { path: "/auction/:id", caseSensitive: false, end: true },
+      matchPathname
+    ) !== null && params.get("bid") === "next";
   const loginHref = isAuthRoute
     ? "/login"
     : signInHref(location.pathname + (bidNext ? "?bid=next" : ""));

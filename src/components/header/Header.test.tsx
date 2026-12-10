@@ -254,6 +254,22 @@ describe("Header", () => {
     ["/faq?bid=next", "/login?callbackUrl=%2Ffaq"],
     ["/login?callbackUrl=%2Ffaq", "/login"],
     ["/sign-up?callbackUrl=%2Ffaq", "/login"],
+    [
+      "/auction/abc/?bid=next",
+      "/login?callbackUrl=%2Fauction%2Fabc%2F%3Fbid%3Dnext",
+    ],
+    [
+      "/Auction/abc?bid=next",
+      "/login?callbackUrl=%2FAuction%2Fabc%3Fbid%3Dnext",
+    ],
+    [
+      "/%61uction/abc?bid=next",
+      "/login?callbackUrl=%2F%2561uction%2Fabc%3Fbid%3Dnext",
+    ],
+    ["/login/?callbackUrl=%2Ffaq", "/login"],
+    ["/LOGIN?callbackUrl=%2Ffaq", "/login"],
+    ["/%6Cogin?callbackUrl=%2Ffaq", "/login"],
+    ["/sign-up/?callbackUrl=%2Ffaq", "/login"],
   ])("sanitises the header return path from %s", (path, href) => {
     auth.signedIn = false;
     renderHeader(path);
