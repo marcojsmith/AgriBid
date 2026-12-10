@@ -15,8 +15,10 @@ vi.mock("convex/react", () => ({
 vi.mock("convex/_generated/api", () => ({
   api: {
     admin: {
-      getAdminStats: "admin:getAdminStats",
       getAuditLogs: "admin:getAuditLogs",
+    },
+    users: {
+      getMyProfile: "users:getMyProfile",
     },
   },
 }));
@@ -75,15 +77,13 @@ describe("AdminAudit Page", () => {
   it("renders loading state initially", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     renderPage();
-    expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByLabelText("Loading")).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: "Loading audit logs" })
+    ).toBeInTheDocument();
   });
 
   it("renders audit logs when loaded", async () => {
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
-      }
       if (query === "admin:getAuditLogs") {
         return mockPaginatedLogs;
       }
@@ -93,7 +93,7 @@ describe("AdminAudit Page", () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getAllByText("UPDATE_USER").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Update user").length).toBeGreaterThan(0);
     });
 
     expect(screen.getByText(/showing 60 of 60 entries/i)).toBeInTheDocument();
@@ -105,9 +105,6 @@ describe("AdminAudit Page", () => {
   it("handles pagination (Reset)", async () => {
     const partialLogs = mockLogs.slice(0, 50);
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
-      }
       if (query === "admin:getAuditLogs") {
         return {
           page: partialLogs,
@@ -140,9 +137,6 @@ describe("AdminAudit Page", () => {
 
   it("renders empty state when no logs exist", async () => {
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
-      }
       if (query === "admin:getAuditLogs") {
         return {
           page: [],
@@ -165,9 +159,6 @@ describe("AdminAudit Page", () => {
 
   it("expands JSON payload details correctly", async () => {
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
-      }
       if (query === "admin:getAuditLogs") {
         return {
           page: [mockLogs[0]],
@@ -184,10 +175,10 @@ describe("AdminAudit Page", () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText("View Payload")).toBeInTheDocument();
+      expect(screen.getByText("View payload")).toBeInTheDocument();
     });
 
-    const summary = screen.getByText("View Payload");
+    const summary = screen.getByText("View payload");
     fireEvent.click(summary);
 
     expect(screen.getByText(/"new": "newVal"/i)).toBeInTheDocument();
@@ -195,9 +186,6 @@ describe("AdminAudit Page", () => {
 
   it("renders raw string details when not JSON", async () => {
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
-      }
       if (query === "admin:getAuditLogs") {
         return {
           page: [mockLogs[1]],
@@ -218,21 +206,32 @@ describe("AdminAudit Page", () => {
     });
   });
 
-  it("renders loading indicator for AuditTab if stats are loaded but logs are not", async () => {
+  it("shows the signed-in admin by name", async () => {
     (useQuery as Mock).mockImplementation((query) => {
-      if (query === "admin:getAdminStats") {
-        return { totalUsers: 100 };
+      if (query === "users:getMyProfile") {
+        return { userId: "admin1", name: "Marco Smith" };
       }
-      // Return undefined for getAuditLogs to simulate loading state for the tab
+      if (query === "admin:getAuditLogs") {
+        return { ...mockPaginatedLogs, page: [mockLogs[1]] };
+      }
       return undefined;
     });
 
     renderPage();
 
-    // The first loading state (AdminAudit) will be bypassed since stats are returned.
-    // The second loading state (AuditTab) will be shown.
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(await screen.findByText("Marco Smith")).toBeInTheDocument();
+  });
+
+  it("falls back to the id while the profile loads", async () => {
+    (useQuery as Mock).mockImplementation((query) => {
+      if (query === "admin:getAuditLogs") {
+        return { ...mockPaginatedLogs, page: [mockLogs[1]] };
+      }
+      return undefined;
     });
+
+    renderPage();
+
+    expect(await screen.findByText("admin1")).toBeInTheDocument();
   });
 });
