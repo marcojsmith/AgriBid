@@ -232,13 +232,24 @@ describe("Header", () => {
     renderHeader();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      "/login"
+      "/login?callbackUrl=%2F"
     );
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login");
+    ).toHaveAttribute("href", "/login?callbackUrl=%2F");
     expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
     expect(screen.queryByTestId("user-dropdown")).toBeNull();
+  });
+
+  it("returns both sign-in links to the current lot and query", () => {
+    auth.signedIn = false;
+    renderHeader("/auction/lot-1?bid=next#details");
+    for (const name of ["Sign in", "Register to bid"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/login?callbackUrl=%2Fauction%2Flot-1%3Fbid%3Dnext%23details"
+      );
+    }
   });
 
   it("shows a Sell link for the phone layout", () => {

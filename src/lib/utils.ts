@@ -2,6 +2,8 @@ import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 import { ConvexError } from "convex/values";
 
+import { safeCallbackPath } from "./registrationCopy";
+
 /**
  * The named sizes, widths and shadows that `src/index.css` adds to the theme
  * (`--text-*`, `--container-*`, `--shadow-*`). tailwind-merge must know them:
@@ -72,7 +74,7 @@ export function isValidCallbackUrl(
  * @returns `/login?callbackUrl=…`, or `/login` when `returnTo` is unsafe
  */
 export function signInHref(returnTo: string): string {
-  return isValidCallbackUrl(returnTo)
+  return safeCallbackPath(returnTo)
     ? `/login?callbackUrl=${encodeURIComponent(returnTo)}`
     : "/login";
 }

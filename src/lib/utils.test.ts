@@ -17,6 +17,8 @@ describe("signInHref", () => {
   });
 
   it("drops an unsafe return path rather than redirecting off site", () => {
+    expect(signInHref("/\\evil.example")).toBe("/login");
+    expect(signInHref("/\t/evil.example")).toBe("/login");
     expect(signInHref("//evil.example")).toBe("/login");
     expect(signInHref("https://evil.example")).toBe("/login");
   });

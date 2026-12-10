@@ -47,6 +47,15 @@ describe("formatAuditAdmin", () => {
     });
   });
 
+  it("recognises the profile document id when no user id is available", () => {
+    expect(
+      formatAuditAdmin("profile-123", {
+        _id: "profile-123",
+        name: "Marco Smith",
+      })
+    ).toEqual({ text: "Marco Smith", full: "profile-123" });
+  });
+
   it("falls back to the id when the admin has no name", () => {
     expect(
       formatAuditAdmin("user_11112222abcd", { userId: me.userId })
