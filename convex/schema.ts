@@ -580,7 +580,12 @@ export default defineSchema({
       "status",
       "reminderSentAt",
       "payBy",
-    ]),
+    ])
+    // Admin Today: the oldest buyer claims, which `updatedAt` cannot give
+    // (it moves for unrelated reasons).
+    .index("by_status_and_paidClaimedAt", ["status", "paidClaimedAt"])
+    // Admin Today: unpaid payments past their deadline.
+    .index("by_status_and_payBy", ["status", "payBy"]),
 
   // What AgriBid owes a seller for a sold lot (ADR 0021). One row per lot,
   // created when the buyer's payment is confirmed, with the amounts and due
