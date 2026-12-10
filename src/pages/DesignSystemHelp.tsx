@@ -5,8 +5,6 @@ import { getFunctionName } from "convex/server";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "convex/_generated/api";
 
-import { AdminStatsContext } from "@/hooks/useAdminStats";
-
 import AdminSupport from "./admin/AdminSupport";
 import { helpFaqs } from "../../convex/lib/helpFaqs";
 import FAQ from "./FAQ";
@@ -182,7 +180,7 @@ export function HelpFixture({ path = "/faq" }: { path?: string }) {
           <Route
             path="/admin/support"
             element={
-              <AdminStatsContext.Provider value={null}>
+              <>
                 <div className="flex min-h-13 items-center justify-between border-b border-border px-4 sm:min-h-16 sm:px-7">
                   <div className="flex items-center gap-3">
                     <Link
@@ -203,7 +201,7 @@ export function HelpFixture({ path = "/faq" }: { path?: string }) {
                   </Link>
                 </div>
                 <AdminSupport />
-              </AdminStatsContext.Provider>
+              </>
             }
           />
           <Route path="/faq" element={<FAQ />} />

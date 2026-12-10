@@ -8,6 +8,7 @@ export interface AuditLabel {
 
 /** The signed-in admin, as far as the client knows. */
 export interface AuditCurrentAdmin {
+  _id?: string;
   userId?: string;
   name?: string;
 }
@@ -83,7 +84,10 @@ export function formatAuditAdmin(
   const system = SYSTEM_ADMINS.get(adminId);
   if (system !== undefined) return { text: system };
   const name = currentAdmin?.name?.trim();
-  if (currentAdmin?.userId === adminId && name) {
+  if (
+    (currentAdmin?.userId === adminId || currentAdmin?._id === adminId) &&
+    name
+  ) {
     return { text: name, full: adminId };
   }
   return shortenAuditId(adminId);

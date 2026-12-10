@@ -232,13 +232,50 @@ describe("Header", () => {
     renderHeader();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      "/login"
+      "/login?callbackUrl=%2F"
     );
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login");
+    ).toHaveAttribute("href", "/login?callbackUrl=%2F");
     expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
     expect(screen.queryByTestId("user-dropdown")).toBeNull();
+  });
+
+  it.each([
+    ["/faq?token=x#private-fragment", "/login?callbackUrl=%2Ffaq"],
+    [
+      "/auction/lot-1?token=x&bid=next&other=y#private",
+      "/login?callbackUrl=%2Fauction%2Flot-1%3Fbid%3Dnext",
+    ],
+    [
+      "/auction/lot-1?bid=other&token=x",
+      "/login?callbackUrl=%2Fauction%2Flot-1",
+    ],
+    ["/faq?bid=next", "/login?callbackUrl=%2Ffaq"],
+    ["/login?callbackUrl=%2Ffaq", "/login"],
+    ["/sign-up?callbackUrl=%2Ffaq", "/login"],
+    [
+      "/auction/abc/?bid=next",
+      "/login?callbackUrl=%2Fauction%2Fabc%2F%3Fbid%3Dnext",
+    ],
+    [
+      "/Auction/abc?bid=next",
+      "/login?callbackUrl=%2FAuction%2Fabc%3Fbid%3Dnext",
+    ],
+    [
+      "/%61uction/abc?bid=next",
+      "/login?callbackUrl=%2F%2561uction%2Fabc%3Fbid%3Dnext",
+    ],
+    ["/login/?callbackUrl=%2Ffaq", "/login"],
+    ["/LOGIN?callbackUrl=%2Ffaq", "/login"],
+    ["/%6Cogin?callbackUrl=%2Ffaq", "/login"],
+    ["/sign-up/?callbackUrl=%2Ffaq", "/login"],
+  ])("sanitises the header return path from %s", (path, href) => {
+    auth.signedIn = false;
+    renderHeader(path);
+    for (const name of ["Sign in", "Register to bid"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
   });
 
   it("shows a Sell link for the phone layout", () => {

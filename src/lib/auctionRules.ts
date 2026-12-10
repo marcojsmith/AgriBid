@@ -3,9 +3,6 @@ import {
   SOFT_CLOSE_THRESHOLD_MS,
 } from "../../convex/constants";
 
-/** The backend's pay-by rule, re-exported so buyer copy and deadlines share one source. */
-export { PAY_BY_BUSINESS_DAYS };
-
 /** Minutes a bid in the final window adds to a lot's close (the soft-close rule). */
 export const SOFT_CLOSE_MINUTES = SOFT_CLOSE_THRESHOLD_MS / 60_000;
 

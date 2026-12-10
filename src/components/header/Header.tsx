@@ -1,6 +1,6 @@
 // app/src/components/header/Header.tsx
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, matchPath, useLocation } from "react-router-dom";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { ArrowRight, Menu, Phone, X } from "lucide-react";
 
@@ -8,7 +8,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, signInHref } from "@/lib/utils";
 import { telLink } from "@/lib/homeSales";
 import { NotificationDropdown } from "@/components/NotificationDropdown";
 
@@ -44,6 +44,29 @@ export const Header = () => {
   const kycStatus = userData?.profile?.kycStatus;
 
   const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  // Routes decode each path segment before matching, keeping encoded slashes
+  // inside their original segment. Mirror that behaviour for these links.
+  let matchPathname = location.pathname;
+  try {
+    matchPathname = location.pathname
+      .split("/")
+      .map((segment) => decodeURIComponent(segment).replaceAll("/", "%2F"))
+      .join("/");
+  } catch {
+    // React Router matches the original pathname when decoding fails.
+  }
+  const isAuthRoute = ["/login", "/sign-up"].some((path) =>
+    matchPath({ path, caseSensitive: false, end: true }, matchPathname)
+  );
+  const bidNext =
+    matchPath(
+      { path: "/auction/:id", caseSensitive: false, end: true },
+      matchPathname
+    ) !== null && params.get("bid") === "next";
+  const loginHref = isAuthRoute
+    ? "/login"
+    : signInHref(location.pathname + (bidNext ? "?bid=next" : ""));
   // The menu is open for the page it was opened on, so it closes by itself
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
@@ -56,7 +79,6 @@ export const Header = () => {
 
   const handleSignOut = useSignOut();
 
-  const params = new URLSearchParams(location.search);
   if (
     location.pathname === "/admin/lots" &&
     !params.has("lotId") &&
@@ -167,13 +189,13 @@ export const Header = () => {
 
           <Unauthenticated>
             <Link
-              to="/login"
+              to={loginHref}
               className="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-semibold hover:text-primary"
             >
               Sign in
             </Link>
             <Button asChild className="hidden h-10 md:inline-flex">
-              <Link to="/login">Register to bid</Link>
+              <Link to={loginHref}>Register to bid</Link>
             </Button>
           </Unauthenticated>
 

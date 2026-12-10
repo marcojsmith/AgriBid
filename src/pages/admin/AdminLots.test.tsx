@@ -21,14 +21,6 @@ import { BrowserRouter } from "react-router-dom";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
 
-vi.mock("@/contexts/useAdminStats", () => ({
-  useAdminStats: vi.fn(() => ({
-    adminStats: { totalLots: 10 },
-    isLoading: false,
-    error: null,
-  })),
-}));
-
 import AdminLots from "./AdminLots";
 
 vi.mock("@/components/admin/AdminLayout", () => ({

@@ -231,14 +231,10 @@ function LotPage({ id }: { id: string | undefined }) {
   const startBid = bid.startBid;
   const leadState = myBidState?.state;
   useEffect(() => {
-    if (!bidFromLink || openedFromLink.current) return;
+    if (!bidFromLink || openedFromLink.current || !isAuthenticated) return;
     if (!lot) return;
-    // Wait for the answer: the lot, and for a signed-in viewer their eligibility
-    // and bid state. Until they load we cannot tell whether the sheet belongs.
-    if (
-      isAuthenticated &&
-      (bidEligibility === undefined || leadState === undefined)
-    ) {
+    // Wait for the lot, eligibility and bid state before deciding.
+    if (bidEligibility === undefined || leadState === undefined) {
       return;
     }
     openedFromLink.current = true;

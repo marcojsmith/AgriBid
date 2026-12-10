@@ -47,6 +47,15 @@ describe("formatAuditAdmin", () => {
     });
   });
 
+  it("recognises the Clerk subject when no user id is available", () => {
+    expect(
+      formatAuditAdmin("subject-123", {
+        _id: "subject-123",
+        name: "Marco Smith",
+      })
+    ).toEqual({ text: "Marco Smith", full: "subject-123" });
+  });
+
   it("falls back to the id when the admin has no name", () => {
     expect(
       formatAuditAdmin("user_11112222abcd", { userId: me.userId })

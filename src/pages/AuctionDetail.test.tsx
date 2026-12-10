@@ -487,6 +487,7 @@ describe("AuctionDetail (lot page)", () => {
       screen.queryByRole("dialog", { name: "Confirm your bid" })
     ).toBeNull();
     expect(h.mutations.placeBid).not.toHaveBeenCalled();
+    expect(screen.getByTestId("search-probe").textContent).toBe("?bid=next");
   });
 
   it("a Bid again link drops its marker from the URL once the sheet opens", async () => {
