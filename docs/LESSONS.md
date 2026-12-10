@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-10 - `take(n)` on an index with no `.order()` returns the oldest n rows. A count that reads the shared unread index for the whole inbox and then tallies by category can read 0 for a category while the bell says 99+, once older rows fill the window. Read each category's own index (`by_recipientId_and_category_and_isRead_and_createdAt`), and say in the docs which rows a count covers.
 - 2026-12-10 - A paged list drops a row when its first page grows live: a new notice pushes the page's last row onto page 2, but page 2 starts after the old last row, so that row never shows. For a list the user reads from the top, read one growing `take(n)` (Show more raises `n`); the paged form needs server split cursors to stay exact. The inbox does this (N2b).
 - 2026-12-01 - Report moderation can put an approved lot back into `pending_review` without changing its seller submission. Use `hiddenByFlagsAt` for its moderation wait and keep `submittedAt` for the submission guard.
 - 2026-12-09 - `src/hooks/useNow.ts` already existed on main with an `intervalMs` argument used by about twenty call sites. Search for a hook before writing one: a same-named replacement silently changes every caller's tick rate and breaks typed calls.
