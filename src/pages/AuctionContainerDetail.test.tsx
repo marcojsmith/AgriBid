@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import AuctionContainerDetail from "./AuctionContainerDetail";
 
@@ -64,6 +64,7 @@ vi.mock("convex/_generated/api", () => {
       },
       admin: {
         platformSettings: { getPlatformSettings: ref("getPlatformSettings") },
+        getVatRate: ref("getVatRate"),
       },
       engagement: { getMostEngagedLots: ref("getMostEngagedLots") },
       watchlist: {
@@ -186,6 +187,7 @@ function setup(over: Record<string, unknown> = {}) {
       },
     ],
     getWatchedLotIds: [],
+    getVatRate: { vatRatePct: 15 },
     ...over,
   };
 }
@@ -196,10 +198,25 @@ function pageTree(path = "/auctions/a1") {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/auctions/:id" element={<AuctionContainerDetail />} />
-          <Route path="/login" element={<p>login page</p>} />
+          <Route path="/login" element={<LoginEcho />} />
         </Routes>
       </MemoryRouter>
     </HelmetProvider>
+  );
+}
+
+/**
+ * The sign-in page stand-in: shows the query string it was opened with.
+ *
+ * @returns The page text and the query string in a hidden output element
+ */
+function LoginEcho() {
+  const { search } = useLocation();
+  return (
+    <>
+      <p>login page</p>
+      <output data-testid="login-search">{search}</output>
+    </>
   );
 }
 
@@ -245,7 +262,11 @@ describe("AuctionContainerDetail", () => {
     const { unmount } = renderPage();
     expect(screen.getByText(/Loading auction/i)).toBeInTheDocument();
     unmount();
-    h.results = { getPublishedAuction: null, getPlatformSettings: settings };
+    h.results = {
+      getPublishedAuction: null,
+      getPlatformSettings: settings,
+      getVatRate: { vatRatePct: 15 },
+    };
     renderPage();
     expect(screen.getByText("Auction not found")).toBeInTheDocument();
   });
@@ -510,6 +531,33 @@ describe("AuctionContainerDetail", () => {
       lastOf(screen.getAllByRole("button", { name: "Register to bid" }))
     );
     expect(screen.getByText("login page")).toBeInTheDocument();
+    expect(screen.getByTestId("login-search").textContent).toBe(
+      "?callbackUrl=%2Fauctions%2Fa1"
+    );
+  });
+
+  it("sends a guest from the header to sign in and back to this sale", () => {
+    renderPage();
+    const links = screen.getAllByRole("link", { name: "Register to bid" });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        "href",
+        "/login?callbackUrl=%2Fauctions%2Fa1"
+      );
+    }
+  });
+
+  it("works the cost box and Fees & rules through the admin VAT rate", () => {
+    h.results.getVatRate = { vatRatePct: 17 };
+    renderPage();
+    expect(
+      screen.getAllByText(/^12% premium \+ 17% VAT on the premium/).length
+    ).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Fees & rules" })[0]);
+    expect(
+      screen.getByText("17% on the premium only. No VAT is added to the bid")
+    ).toBeInTheDocument();
   });
 
   it("shows My bids in the sticky bar when signed in", () => {

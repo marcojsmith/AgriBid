@@ -28,6 +28,7 @@ function renderHeader(
     premiumPct: 12,
     deposit: { enabled: true, amount: 5000, refundDays: 3 },
     signedIn: false,
+    registerHref: "/login?callbackUrl=%2Fauctions%2Fa1",
     onFeesClick: vi.fn(),
     onTransportClick: vi.fn(),
     shareUrl: "https://agribid.example/auctions/a1",
@@ -62,9 +63,17 @@ describe("EventHeader", () => {
     expect(screen.getAllByText("e.g. New Holland T6070")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login");
+    ).toHaveAttribute("href", "/login?callbackUrl=%2Fauctions%2Fa1");
     expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Remind me" })).toBeNull();
+  });
+
+  it("works the cost box through the admin VAT rate, not the 15% default", () => {
+    renderHeader({ vatRatePct: 17 });
+    expect(
+      screen.getAllByText(/^12% premium \+ 17% VAT on the premium/).length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/15% VAT/)).toBeNull();
   });
 
   it("opens the Fees & rules sheet from both links", () => {
