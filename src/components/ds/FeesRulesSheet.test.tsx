@@ -75,6 +75,25 @@ describe("FeesRulesSheet", () => {
     expect(screen.queryByText(/VAT-registered/)).not.toBeInTheDocument();
   });
 
+  it("states and works the example through the admin VAT rate", () => {
+    render(
+      <FeesRulesSheet
+        open
+        onOpenChange={() => undefined}
+        premiumPct={12}
+        vatRatePct={17}
+        exampleBid={400_000}
+      />
+    );
+    expect(
+      screen.getByText("17% on the premium only. No VAT is added to the bid")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^R 400.000 bid → pay R 456.160$/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^15% on the premium/)).toBeNull();
+  });
+
   it("leaves the example out without a bid", () => {
     render(
       <FeesRulesSheet open onOpenChange={() => undefined} premiumPct={12} />

@@ -52,6 +52,8 @@ interface EventHeaderProps {
   vatRatePct?: number;
   deposit: DepositSettings;
   signedIn: boolean;
+  /** Where a guest's "Register to bid" goes: sign-in that returns to this sale. */
+  registerHref: string;
   /** Totals for a closed sale's header line. */
   closed?: ClosedTotals | null;
   /** Shown as the Remind me button on an upcoming sale; left out when the feature is off. */
@@ -89,6 +91,7 @@ interface EventHeaderProps {
  * @param props.vatRatePct - VAT percentage
  * @param props.deposit - Deposit settings
  * @param props.signedIn - Whether the visitor is signed in
+ * @param props.registerHref - Sign-in link for a guest's Register to bid
  * @param props.closed - Totals for a closed sale
  * @param props.onRemind - Called by Remind me; the button is hidden without it
  * @param props.reminded - Whether a reminder is already set
@@ -109,6 +112,7 @@ export function EventHeader({
   vatRatePct,
   deposit,
   signedIn,
+  registerHref,
   closed,
   onRemind,
   reminded = false,
@@ -220,7 +224,7 @@ export function EventHeader({
                 {signedIn ? (
                   <Link to="/dashboard/bids">My bids</Link>
                 ) : (
-                  <Link to="/login">Register to bid</Link>
+                  <Link to={registerHref}>Register to bid</Link>
                 )}
               </Button>
             )}

@@ -64,6 +64,20 @@ export function isValidCallbackUrl(
 }
 
 /**
+ * The sign-in address that returns the visitor to `returnTo` once they have
+ * signed in. An unsafe return path (not a site-relative path) is dropped and
+ * the address is plain `/login`.
+ *
+ * @param returnTo - The site path to return to, e.g. `/auctions/a1`
+ * @returns `/login?callbackUrl=…`, or `/login` when `returnTo` is unsafe
+ */
+export function signInHref(returnTo: string): string {
+  return isValidCallbackUrl(returnTo)
+    ? `/login?callbackUrl=${encodeURIComponent(returnTo)}`
+    : "/login";
+}
+
+/**
  * Extracts a user-friendly error message from various error types.
  * Safely handles ConvexError: string data is returned as is, and typed error
  * data (e.g. `{ code, message }`) yields its `message` string.

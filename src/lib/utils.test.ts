@@ -1,7 +1,26 @@
 import { describe, it, expect } from "vitest";
 import { ConvexError } from "convex/values";
 
-import { cn, isValidCallbackUrl, getErrorMessage } from "./utils";
+import { cn, isValidCallbackUrl, getErrorMessage, signInHref } from "./utils";
+
+describe("signInHref", () => {
+  it("sends a guest to sign in and back to the page they came from", () => {
+    expect(signInHref("/auctions/a1")).toBe(
+      "/login?callbackUrl=%2Fauctions%2Fa1"
+    );
+  });
+
+  it("keeps a query string inside the return path", () => {
+    expect(signInHref("/auction/l1?bid=next")).toBe(
+      "/login?callbackUrl=%2Fauction%2Fl1%3Fbid%3Dnext"
+    );
+  });
+
+  it("drops an unsafe return path rather than redirecting off site", () => {
+    expect(signInHref("//evil.example")).toBe("/login");
+    expect(signInHref("https://evil.example")).toBe("/login");
+  });
+});
 
 describe("cn", () => {
   it("merges class names", () => {

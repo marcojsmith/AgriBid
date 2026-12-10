@@ -65,7 +65,9 @@ import {
   confirmBreakdown,
   isInExtension,
   lotKeyFacts,
+  lotLabel,
   lotPlace,
+  lotShareText,
   meterPhotoIndex,
   nextMinimumBid,
   premiumPct,
@@ -448,7 +450,11 @@ function LotPage({ id }: { id: string | undefined }) {
       />
       <ShareButton
         title={title}
-        text={keyFacts}
+        text={lotShareText({
+          title,
+          closesAt: liveWindow.effectiveEndTime,
+          now,
+        })}
         url={canonical}
         onResult={handleShare}
         variant="overlay"
@@ -838,7 +844,7 @@ function LotPage({ id }: { id: string | undefined }) {
         onOpenChange={(open) => {
           if (!open) bid.closeConfirm();
         }}
-        lotLabel={`${title}${lot.lotNumber !== undefined ? ` · Lot ${String(lot.lotNumber)}` : ""}`}
+        lotLabel={lotLabel(title, lot.lotNumber)}
         breakdown={breakdown}
         onConfirm={() => {
           void bid.confirm();
@@ -850,7 +856,7 @@ function LotPage({ id }: { id: string | undefined }) {
       <TransportQuoteSheet
         {...transport.sheetProps}
         lot={{
-          label: `${title}${lot.lotNumber !== undefined ? ` � Lot ${String(lot.lotNumber)}` : ""}`,
+          label: lotLabel(title, lot.lotNumber),
           place,
         }}
       />

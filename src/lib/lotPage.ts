@@ -57,6 +57,42 @@ export function lotKeyFacts(lot: KeyFactsLot): string {
 }
 
 /**
+ * The lot's name in the sheets: "New Holland T6070 · Lot 3", or the title alone
+ * when the lot has no number yet.
+ *
+ * @param title - The lot's display title
+ * @param lotNumber - The lot number, when assigned
+ * @returns The label
+ */
+export function lotLabel(title: string, lotNumber: number | undefined): string {
+  return lotNumber !== undefined
+    ? `${title} · Lot ${String(lotNumber)}`
+    : title;
+}
+
+/**
+ * The sentence the share button sends with the link, so a friend sees what it
+ * is and when it closes: "New Holland T6070 on AgriBid, closes Tue 25 Nov,
+ * 11:00". Once the lot has closed, or with no end time, the sentence drops the
+ * closing part.
+ *
+ * @param input - The title, the closing time (ms) and the current time (ms)
+ * @param input.title - The lot's display title
+ * @param input.closesAt - When the lot closes (ms), including any extension
+ * @param input.now - Current time (ms)
+ * @returns The share text, without the link
+ */
+export function lotShareText(input: {
+  title: string;
+  closesAt: number | undefined;
+  now: number;
+}): string {
+  const base = `${input.title} on AgriBid`;
+  if (input.closesAt === undefined || input.closesAt <= input.now) return base;
+  return `${base}, closes ${formatSastDate(input.closesAt)}`;
+}
+
+/**
  * The smallest bid the server accepts: the opening price for the first bid,
  * then the current bid plus one increment (see `validateBid` in
  * `convex/auctions/proxy_bidding.ts`).

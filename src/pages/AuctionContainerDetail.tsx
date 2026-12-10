@@ -32,6 +32,7 @@ import { useNow } from "@/hooks/useNow";
 import { usePushReminders } from "@/hooks/usePushReminders";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
+import { useVatRate } from "@/hooks/useVatRate";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { URGENT_MS } from "@/lib/auction-badges";
 import { getEventBucket } from "@/lib/auction-utils";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/seo";
 import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
+import { signInHref } from "@/lib/utils";
 
 /** Lots added by each "Show more" tap. */
 const PAGE_SIZE = 24;
@@ -129,6 +131,7 @@ function EventPage({ id }: { id: string | undefined }) {
     api.admin.platformSettings.getPlatformSettings,
     auctionId ? {} : "skip"
   );
+  const vatRatePct = useVatRate();
   const facets = useQuery(
     api.auctions.getEventFacets,
     auctionId && auction ? { auctionId } : "skip"
@@ -191,7 +194,11 @@ function EventPage({ id }: { id: string | undefined }) {
   );
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
 
-  if (auction === undefined || (auctionId && settings === undefined)) {
+  if (
+    auction === undefined ||
+    (auctionId && settings === undefined) ||
+    vatRatePct === undefined
+  ) {
     return <LoadingPage message="Loading auction..." />;
   }
 
@@ -223,6 +230,8 @@ function EventPage({ id }: { id: string | undefined }) {
   const canonical = buildCanonical(`/auctions/${auction._id}`);
   const pageTitle = buildTitle(auction.title);
   const description = auction.description ?? DEFAULT_DESCRIPTION;
+  // A guest who registers comes back to this sale, not the home page.
+  const registerHref = signInHref(`/auctions/${auction._id}`);
 
   const featuredRow = featuredRows?.[0];
   const firstLot = lotsResult?.lots[0];
@@ -294,9 +303,7 @@ function EventPage({ id }: { id: string | undefined }) {
   const handleToggleWatch = async (lotId: string) => {
     if (!isAuthenticated) {
       toast.info("Please sign in to watch a lot");
-      void navigate(
-        `/login?callbackUrl=${encodeURIComponent(`/auctions/${auction._id}`)}`
-      );
+      void navigate(registerHref);
       return;
     }
     try {
@@ -338,9 +345,7 @@ function EventPage({ id }: { id: string | undefined }) {
       setSheet("home-screen");
     } else if (step === "sign-in") {
       toast.info("Please sign in to get reminders");
-      void navigate(
-        `/login?callbackUrl=${encodeURIComponent(`/auctions/${auction._id}`)}`
-      );
+      void navigate(registerHref);
     } else if (step === "unsupported") {
       toast.error("This browser can't show notifications.");
     } else if (step === "subscribe") {
@@ -417,6 +422,8 @@ function EventPage({ id }: { id: string | undefined }) {
         premiumPct={premiumPct}
         deposit={settings.deposit}
         signedIn={isAuthenticated}
+        registerHref={registerHref}
+        vatRatePct={vatRatePct}
         closed={
           closed && facets
             ? {
@@ -572,6 +579,7 @@ function EventPage({ id }: { id: string | undefined }) {
         open={feesOpen}
         onOpenChange={setFeesOpen}
         premiumPct={premiumPct}
+        vatRatePct={vatRatePct}
         deposit={settings.deposit}
         exampleBid={example?.bid}
       />
@@ -600,7 +608,7 @@ function EventPage({ id }: { id: string | undefined }) {
           whatsappHref={waHref}
           cta={isAuthenticated ? "My bids" : "Register to bid"}
           onCta={() => {
-            void navigate(isAuthenticated ? "/dashboard/bids" : "/login");
+            void navigate(isAuthenticated ? "/dashboard/bids" : registerHref);
           }}
           label={isAuthenticated ? "My bids" : "Register to bid"}
         />
