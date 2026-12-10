@@ -41,7 +41,10 @@ vi.mock("./lib/error-reporter", () => ({ reportErrorAsync: vi.fn() }));
 
 import App from "./App";
 
-/** The 23 admin routes listed in #462 (`:id` filled in), plus the two that already own their layout. */
+/** Each page is a lazy import; the first render can be slow when the whole suite runs at once. */
+const LAZY_PAGE_TIMEOUT = 15_000;
+
+/** Every admin route that renders a page (`:id` filled in); `/admin/dashboard` is a redirect, tested below. */
 const ADMIN_ROUTES = [
   "/admin",
   "/admin/moderation",
@@ -78,25 +81,38 @@ describe("admin routes render one layout", () => {
           <App />
         </MemoryRouter>
       );
-      await screen.findByRole("navigation", { name: "Admin" });
+      await screen.findByRole(
+        "navigation",
+        { name: "Admin" },
+        { timeout: LAZY_PAGE_TIMEOUT }
+      );
       expect(screen.getAllByRole("navigation")).toHaveLength(1);
       expect(
         screen.getAllByRole("button", { name: "Open navigation" })
       ).toHaveLength(1);
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    }
+    },
+    LAZY_PAGE_TIMEOUT + 5_000
   );
 
-  it("sends /admin/dashboard to /admin", async () => {
-    render(
-      <MemoryRouter initialEntries={["/admin/dashboard"]}>
-        <App />
-      </MemoryRouter>
-    );
-    const nav = await screen.findByRole("navigation", { name: "Admin" });
-    expect(nav.querySelector('a[aria-current="page"]')).toHaveAttribute(
-      "href",
-      "/admin"
-    );
-  });
+  it(
+    "sends /admin/dashboard to /admin",
+    async () => {
+      render(
+        <MemoryRouter initialEntries={["/admin/dashboard"]}>
+          <App />
+        </MemoryRouter>
+      );
+      const nav = await screen.findByRole(
+        "navigation",
+        { name: "Admin" },
+        { timeout: LAZY_PAGE_TIMEOUT }
+      );
+      expect(nav.querySelector('a[aria-current="page"]')).toHaveAttribute(
+        "href",
+        "/admin"
+      );
+    },
+    LAZY_PAGE_TIMEOUT + 5_000
+  );
 });
