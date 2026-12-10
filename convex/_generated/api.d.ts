@@ -10,6 +10,9 @@
 
 import type * as admin from "../admin.js";
 import type * as admin_categories from "../admin/categories.js";
+import type * as admin_dashboard from "../admin/dashboard.js";
+import type * as admin_dashboardBusiness from "../admin/dashboardBusiness.js";
+import type * as admin_dashboardReaders from "../admin/dashboardReaders.js";
 import type * as admin_equipmentMetadata from "../admin/equipmentMetadata.js";
 import type * as admin_faq from "../admin/faq.js";
 import type * as admin_fees from "../admin/fees.js";
@@ -72,6 +75,8 @@ import type * as lib_bidGuard from "../lib/bidGuard.js";
 import type * as lib_buyerPremium from "../lib/buyerPremium.js";
 import type * as lib_buyerTotal from "../lib/buyerTotal.js";
 import type * as lib_businessDays from "../lib/businessDays.js";
+import type * as lib_dashboardPeriods from "../lib/dashboardPeriods.js";
+import type * as lib_dashboardQueues from "../lib/dashboardQueues.js";
 import type * as lib_cors from "../lib/cors.js";
 import type * as lib_documentCrypto from "../lib/documentCrypto.js";
 import type * as lib_documentSniff from "../lib/documentSniff.js";
@@ -152,6 +157,9 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   "admin/categories": typeof admin_categories;
+  "admin/dashboard": typeof admin_dashboard;
+  "admin/dashboardBusiness": typeof admin_dashboardBusiness;
+  "admin/dashboardReaders": typeof admin_dashboardReaders;
   "admin/equipmentMetadata": typeof admin_equipmentMetadata;
   "admin/faq": typeof admin_faq;
   "admin/fees": typeof admin_fees;
@@ -214,6 +222,8 @@ declare const fullApi: ApiFromModules<{
   "lib/buyerPremium": typeof lib_buyerPremium;
   "lib/buyerTotal": typeof lib_buyerTotal;
   "lib/businessDays": typeof lib_businessDays;
+  "lib/dashboardPeriods": typeof lib_dashboardPeriods;
+  "lib/dashboardQueues": typeof lib_dashboardQueues;
   "lib/cors": typeof lib_cors;
   "lib/documentCrypto": typeof lib_documentCrypto;
   "lib/documentSniff": typeof lib_documentSniff;
