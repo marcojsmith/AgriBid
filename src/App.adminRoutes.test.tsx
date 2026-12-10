@@ -14,10 +14,19 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./components/Layout", () => ({
   Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+/** Records every role the route table asks for, so a test can prove the guard is there. */
+const guard = vi.hoisted(() => ({ roles: [] as (string | undefined)[] }));
 vi.mock("./components/RoleProtectedRoute", () => ({
-  RoleProtectedRoute: ({ children }: { children: ReactNode }) => (
-    <>{children}</>
-  ),
+  RoleProtectedRoute: ({
+    children,
+    allowedRole,
+  }: {
+    children: ReactNode;
+    allowedRole?: string;
+  }) => {
+    guard.roles.push(allowedRole);
+    return <>{children}</>;
+  },
 }));
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual("react-router-dom");
@@ -91,6 +100,26 @@ describe("admin routes render one layout", () => {
         screen.getAllByRole("button", { name: "Open navigation" })
       ).toHaveLength(1);
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    },
+    LAZY_PAGE_TIMEOUT + 5_000
+  );
+
+  it.each(ADMIN_ROUTES)(
+    "%s is behind the admin role guard",
+    async (route) => {
+      guard.roles.length = 0;
+      render(
+        <MemoryRouter initialEntries={[route]}>
+          <App />
+        </MemoryRouter>
+      );
+      await screen.findByRole(
+        "navigation",
+        { name: "Admin" },
+        { timeout: LAZY_PAGE_TIMEOUT }
+      );
+      // A page added outside the guarded route would render without asking for a role.
+      expect(guard.roles).toContain("admin");
     },
     LAZY_PAGE_TIMEOUT + 5_000
   );

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronDown } from "lucide-react";
 
@@ -27,6 +28,9 @@ interface AdminNavProps {
  * @returns The navigation landmark
  */
 export function AdminNav({ nav, onNavigate }: AdminNavProps) {
+  // The menu is mounted twice while the phone drawer is open (sidebar + drawer),
+  // so panel ids need a per-instance prefix to stay unique.
+  const idPrefix = useId();
   const todayActive = nav.to === ADMIN_TODAY.to;
   return (
     <nav aria-label="Admin">
@@ -51,7 +55,7 @@ export function AdminNav({ nav, onNavigate }: AdminNavProps) {
         {ADMIN_NAV_GROUPS.map((group) => {
           const isOpen = nav.openGroup === group.id;
           const holdsActive = nav.groupId === group.id;
-          const panelId = `admin-nav-${group.id}`;
+          const panelId = `${idPrefix}-admin-nav-${group.id}`;
           return (
             <li key={group.id}>
               <button
