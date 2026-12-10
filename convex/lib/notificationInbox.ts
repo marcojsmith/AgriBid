@@ -17,8 +17,11 @@ import type {
   NotificationTarget,
 } from "./notificationSpecs";
 
-/** Most rows one inbox page returns. */
-export const INBOX_PAGE_MAX = 50;
+/**
+ * Most rows one inbox read returns. The inbox loads its list as one growing
+ * read (Show more asks for more rows), so this is the longest list it shows.
+ */
+export const INBOX_PAGE_MAX = 200;
 /** Unread rows counted before the count reports "more". */
 export const UNREAD_CAP = 100;
 /** Latest broadcasts considered for the unread count. */
@@ -32,10 +35,31 @@ export interface InboxCursor {
   id: string;
 }
 
-/** Which rows a stream reads: one user's rows, optionally one category. */
+/**
+ * Which rows a stream reads: one user's rows, optionally one category, and
+ * optionally only the unread ones (the new-only view).
+ */
 export interface InboxStream {
   recipientId: string;
   category?: NotificationCategory;
+  unread?: boolean;
+}
+
+/**
+ * Whether a row comes after the cursor in inbox order (newest first, then
+ * `_id` descending), the same order {@link streamHead} pages by.
+ *
+ * @param row - The row
+ * @param cursor - The position of the last row of the previous page
+ * @returns True when the row is later in the inbox than the cursor
+ */
+export function isAfterCursor(
+  row: Doc<"notifications">,
+  cursor: InboxCursor
+): boolean {
+  if (row.createdAt !== cursor.createdAt)
+    return row.createdAt < cursor.createdAt;
+  return row._id < cursor.id;
 }
 
 /**
@@ -102,8 +126,8 @@ export function compareInboxRows(
  * @param ctx - Query context
  * @param stream - The stream
  * @param bound - `{ eq }`, `{ lt }` or `{}`
- * @param bound.eq
- * @param bound.lt
+ * @param bound.eq - The exact timestamp to read, when given
+ * @param bound.lt - The timestamp rows must be strictly before, when given
  * @param take - Most rows to read
  * @returns The rows, newest first
  */
@@ -114,14 +138,44 @@ async function readWindow(
   take: number
 ): Promise<Doc<"notifications">[]> {
   const { eq, lt } = bound;
+  const recipientId = stream.recipientId;
+  if (stream.category !== undefined && stream.unread) {
+    const category = stream.category;
+    return await ctx.db
+      .query("notifications")
+      .withIndex(
+        "by_recipientId_and_category_and_isRead_and_createdAt",
+        (q) => {
+          const base = q
+            .eq("recipientId", recipientId)
+            .eq("category", category)
+            .eq("isRead", false);
+          if (eq !== undefined) return base.eq("createdAt", eq);
+          if (lt !== undefined) return base.lt("createdAt", lt);
+          return base;
+        }
+      )
+      .order("desc")
+      .take(take);
+  }
   if (stream.category !== undefined) {
     const category = stream.category;
     return await ctx.db
       .query("notifications")
       .withIndex("by_recipient_category_createdAt", (q) => {
-        const base = q
-          .eq("recipientId", stream.recipientId)
-          .eq("category", category);
+        const base = q.eq("recipientId", recipientId).eq("category", category);
+        if (eq !== undefined) return base.eq("createdAt", eq);
+        if (lt !== undefined) return base.lt("createdAt", lt);
+        return base;
+      })
+      .order("desc")
+      .take(take);
+  }
+  if (stream.unread) {
+    return await ctx.db
+      .query("notifications")
+      .withIndex("by_recipient_isRead_createdAt", (q) => {
+        const base = q.eq("recipientId", recipientId).eq("isRead", false);
         if (eq !== undefined) return base.eq("createdAt", eq);
         if (lt !== undefined) return base.lt("createdAt", lt);
         return base;
@@ -132,13 +186,66 @@ async function readWindow(
   return await ctx.db
     .query("notifications")
     .withIndex("by_recipient_createdAt", (q) => {
-      const base = q.eq("recipientId", stream.recipientId);
+      const base = q.eq("recipientId", recipientId);
       if (eq !== undefined) return base.eq("createdAt", eq);
       if (lt !== undefined) return base.lt("createdAt", lt);
       return base;
     })
     .order("desc")
     .take(take);
+}
+
+/**
+ * The broadcasts a viewer has not read, among the latest {@link BROADCAST_WINDOW}.
+ * The unread count and the new-only view both read this window, so they agree.
+ *
+ * @param ctx - Query context
+ * @param userId - The viewer
+ * @returns The unread broadcasts, newest first
+ */
+export async function unreadBroadcastWindow(
+  ctx: QueryCtx,
+  userId: string
+): Promise<Doc<"notifications">[]> {
+  const broadcasts = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
+    .order("desc")
+    .take(BROADCAST_WINDOW);
+  const unread: Doc<"notifications">[] = [];
+  for (const broadcast of broadcasts) {
+    const receipt = await ctx.db
+      .query("readReceipts")
+      .withIndex("by_user_notification", (q) =>
+        q.eq("userId", userId).eq("notificationId", broadcast._id)
+      )
+      .unique();
+    if (receipt === null) unread.push(broadcast);
+  }
+  return unread;
+}
+
+/**
+ * The first unread broadcasts after `cursor`, in inbox order, from the same
+ * window as {@link unreadBroadcastWindow}.
+ *
+ * @param ctx - Query context
+ * @param userId - The viewer
+ * @param cursor - Where the previous page ended, or null for the top
+ * @param need - How many rows the caller wants
+ * @returns The rows, in inbox order
+ */
+export async function unreadBroadcastHead(
+  ctx: QueryCtx,
+  userId: string,
+  cursor: InboxCursor | null,
+  need: number
+): Promise<Doc<"notifications">[]> {
+  const unread = await unreadBroadcastWindow(ctx, userId);
+  return unread
+    .filter((row) => cursor === null || isAfterCursor(row, cursor))
+    .sort(compareInboxRows)
+    .slice(0, need);
 }
 
 /**
@@ -281,6 +388,56 @@ async function hasBid(
 }
 
 /**
+ * Whether a lot can be bid on now: assigned to a published sale whose window
+ * is open. The lot page shows its bid form on the same rule.
+ *
+ * @param ctx - Query context
+ * @param lot - The lot
+ * @param now - The reference time in milliseconds
+ * @returns True while the lot is open for bidding
+ */
+async function canBidNow(
+  ctx: QueryCtx,
+  lot: Doc<"lots">,
+  now: number
+): Promise<boolean> {
+  if (lot.status !== "assigned" || lot.auctionId === undefined) return false;
+  const sale = await ctx.db.get("auctions", lot.auctionId);
+  if (sale?.status !== "published") return false;
+  const effectiveEnd = lot.extendedEndTime ?? sale.endTime;
+  return sale.startTime <= now && now < effectiveEnd;
+}
+
+/**
+ * The action a lot notice offers. An outbid notice offers "Bid again" only
+ * while the lot is open for bidding; once it has closed, sold or unpublished
+ * it offers the lot itself.
+ *
+ * @param ctx - Query context
+ * @param row - The notification row
+ * @param lot - The lot the row points at
+ * @returns The action
+ */
+async function lotActionOf(
+  ctx: QueryCtx,
+  row: Doc<"notifications">,
+  lot: Doc<"lots">
+): Promise<InboxAction> {
+  if (row.kind === "outbid") {
+    return (await canBidNow(ctx, lot, Date.now()))
+      ? { label: "Bid again", href: `/auction/${lot._id}?bid=next` }
+      : { label: "View lot", href: `/auction/${lot._id}` };
+  }
+  if (row.kind === "reserveDecisionNeeded") {
+    return { label: "Review top bid", href: `/auction/${lot._id}` };
+  }
+  if (row.kind === "lotReturned" || row.kind === "lotApprovedInSale") {
+    return { label: "View listing", href: "/dashboard/listings" };
+  }
+  return { label: "View lot", href: `/auction/${lot._id}` };
+}
+
+/**
  * Resolves one row's target for a viewer: the authorised card, thumbnail and
  * the current action, or the removed / withdrawn states. A row without a
  * target resolves to `none` and opens by its link.
@@ -321,14 +478,7 @@ export async function resolveInboxRow(
       return {
         resolution: "current",
         card: { title: lot.title, thumbnailUrl: await thumbnailOf(ctx, lot) },
-        action:
-          row.kind === "outbid"
-            ? { label: "Bid again", href: `/auction/${lot._id}` }
-            : row.kind === "reserveDecisionNeeded"
-              ? { label: "Review top bid", href: `/auction/${lot._id}` }
-              : row.kind === "lotReturned" || row.kind === "lotApprovedInSale"
-                ? { label: "View listing", href: "/dashboard/listings" }
-                : { label: "View lot", href: `/auction/${lot._id}` },
+        action: await lotActionOf(ctx, row, lot),
       };
     }
     case "payment": {

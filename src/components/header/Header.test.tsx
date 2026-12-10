@@ -138,6 +138,11 @@ describe("Header", () => {
     ).toBeNull();
   });
 
+  it("gives the compact admin Lots header the notification bell", () => {
+    renderHeader("/admin/lots?review=lot");
+    expect(screen.getByTestId("notifications")).toBeInTheDocument();
+  });
+
   it.each(["?view=all", "?lotId=lot"])(
     "keeps the marketplace header for inventory %s",
     (search) => {
@@ -213,6 +218,13 @@ describe("Header", () => {
     expect(screen.queryByText(/Sign in/i)).toBeNull();
     expect(screen.queryByText(/Register/i)).toBeNull();
     expect(screen.queryByText(/Login/i)).toBeNull();
+  });
+
+  it("fits a 360 px phone: the header's My bids link waits for 400 px, the account menu keeps it", () => {
+    renderHeader();
+    const link = screen.getByRole("link", { name: "My bids" });
+    expect(link).toHaveClass("hidden", "min-[400px]:inline-flex");
+    expect(link).not.toHaveClass("inline-flex");
   });
 
   it("signed out: shows Sign in and Register to bid", () => {

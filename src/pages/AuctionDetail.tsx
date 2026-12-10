@@ -1,6 +1,12 @@
 // app/src/pages/AuctionDetail.tsx
-import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
@@ -210,6 +216,52 @@ function LotPage({ id }: { id: string | undefined }) {
     minimum,
     window: lot ?? null,
   });
+
+  // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
+  // minimum, for a signed-in buyer who may bid now. It never places a bid: the
+  // sheet's own Confirm button does that. It opens only where the bid panel
+  // would offer a bid: a live lot, not the seller's own, and not one the viewer
+  // already leads. The link is spent once the page knows the answer, whether
+  // or not the sheet opened, so a later change (an outbid, say) never opens it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const bidFromLink = searchParams.get("bid") === "next";
+  const openedFromLink = useRef(false);
+  const startBid = bid.startBid;
+  const leadState = myBidState?.state;
+  useEffect(() => {
+    if (!bidFromLink || openedFromLink.current) return;
+    if (!lot) return;
+    // Wait for the answer: the lot, and for a signed-in viewer their eligibility
+    // and bid state. Until they load we cannot tell whether the sheet belongs.
+    if (
+      isAuthenticated &&
+      (bidEligibility === undefined || leadState === undefined)
+    ) {
+      return;
+    }
+    openedFromLink.current = true;
+    const mayBid =
+      isAuthenticated &&
+      liveWindow.isLive &&
+      bidEligibility?.kind === "ok" &&
+      !lot.isSeller &&
+      leadState !== "leading";
+    if (mayBid) startBid(minimum);
+    const next = new URLSearchParams(searchParams);
+    next.delete("bid");
+    setSearchParams(next, { replace: true });
+  }, [
+    bidFromLink,
+    bidEligibility,
+    isAuthenticated,
+    lot,
+    leadState,
+    liveWindow.isLive,
+    minimum,
+    searchParams,
+    setSearchParams,
+    startBid,
+  ]);
 
   const watchedSet = useMemo(
     () => new Set<string>(watchedIds ?? []),

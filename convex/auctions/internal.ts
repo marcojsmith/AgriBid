@@ -524,8 +524,9 @@ export async function enterConsideration(
   await notify(ctx, {
     recipientId: lot.sellerId,
     kind: "reserveDecisionNeeded",
+    // The seller's copy says when the decision is due (N-9).
+    snapshot: { ...snapshot, decideBy: deadline },
     target,
-    snapshot,
     eventKey: `decide:${lot._id}:${saleScope(lot.auctionId)}`,
   });
   await notify(ctx, {

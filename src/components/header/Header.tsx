@@ -73,21 +73,27 @@ export const Header = () => {
         <span className="border-l border-border pl-3 text-sm text-muted-foreground">
           Admin
         </span>
-        <Link
-          to="/"
-          aria-label="View marketplace"
-          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary"
-        >
-          <span className="hidden sm:inline">View marketplace</span>
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          {/* The admin Lots list has the bell too, like every other admin page. */}
+          <Authenticated>
+            <NotificationDropdown />
+          </Authenticated>
+          <Link
+            to="/"
+            aria-label="View marketplace"
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary"
+          >
+            <span className="hidden sm:inline">View marketplace</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
       </header>
     );
   }
 
   return (
     <header className="sticky top-0 z-50 border-b bg-background">
-      <div className="mx-auto max-w-page px-4 h-14 md:h-16 flex items-center gap-2 md:gap-6">
+      <div className="mx-auto max-w-page px-3 min-[400px]:px-4 h-14 md:h-16 flex items-center gap-2 md:gap-6">
         <Link
           to="/"
           className="inline-flex min-h-11 shrink-0 items-center rounded-sm font-display text-wordmark font-bold tracking-tight text-primary"
@@ -142,9 +148,10 @@ export const Header = () => {
 
           <Authenticated>
             <NotificationDropdown />
+            {/* Below 400 px the account menu lists My bids, so the header has room for its controls. */}
             <Link
               to="/dashboard/bids"
-              className="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-semibold hover:text-primary"
+              className="hidden min-h-11 items-center rounded-sm px-2 text-sm font-semibold hover:text-primary min-[400px]:inline-flex"
             >
               My bids
             </Link>

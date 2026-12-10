@@ -208,7 +208,7 @@ export function NotificationDropdown() {
     <Button
       variant="ghost"
       size="icon"
-      className="relative h-10 w-10 rounded-full border transition-all hover:bg-muted"
+      className="relative h-11 w-11 rounded-full border transition-all hover:bg-muted"
       aria-label={bellLabel(count, capped)}
       onClick={onClick}
     >

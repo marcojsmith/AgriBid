@@ -552,8 +552,8 @@ async function getMyBidsRecent(
       ? encodeCursor(lastConsumedBid.timestamp, lastConsumedBid.bidId)
       : "";
 
-  // Stops after MAX_RESULTS_CAP + 1 non-voided bids: NotificationListener runs
-  // this on every page for signed-in users, and a bidder's history only grows.
+  // Stops after MAX_RESULTS_CAP + 1 non-voided bids, so the count is a bounded
+  // read: a bidder's history only grows, and every page load pays for this.
   // (The voided filter can still make Convex skip past voided bids.)
   const { count: totalCount } = await countUpTo(
     ctx.db

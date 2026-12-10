@@ -24,6 +24,8 @@ import {
   INBOX_PAGE_MAX,
   resolveInboxRow,
   streamHead,
+  unreadBroadcastHead,
+  unreadBroadcastWindow,
   UNREAD_CAP,
   type InboxStream,
 } from "./lib/notificationInbox";
@@ -32,6 +34,7 @@ import {
   notificationKindValidator,
   notificationSnapshotValidator,
   notificationTargetValidator,
+  type NotificationCategory,
 } from "./lib/notificationSpecs";
 import type { Doc, Id } from "./_generated/dataModel";
 
@@ -70,43 +73,9 @@ export async function batchFetchReadCounts(
 }
 
 /**
- * Augments a list of announcement notifications with a per-user `isRead` flag.
- *
- * @param ctx - Convex Query context used to access the database for read receipts
- * @param userId - ID of the user whose read status will be applied
- * @param announcements - Announcement notification documents to enrich
- * @returns The provided announcements where each item includes `isRead`: `true` if the user has a read receipt for that notification, `false` otherwise
- */
-async function getAnnouncementsWithReadStatus(
-  ctx: QueryCtx,
-  userId: string,
-  announcements: Doc<"notifications">[]
-) {
-  if (announcements.length === 0) return [];
-
-  const announcementIds = announcements.map((a) => a._id);
-
-  const userReceipts = await ctx.db
-    .query("readReceipts")
-    .withIndex("by_user_notification", (q) => q.eq("userId", userId))
-    .collect();
-
-  const readNotificationIds = new Set(
-    userReceipts
-      .filter((r) => announcementIds.includes(r.notificationId))
-      .map((r) => r.notificationId)
-  );
-
-  return announcements.map((a) => ({
-    ...a,
-    isRead: readNotificationIds.has(a._id),
-  }));
-}
-
-/**
- * The fields the legacy bell and archive queries return. Rows written by
- * `notify` carry more (kind, category, target, snapshot, eventKey); those
- * stay private to the inbox so these validators keep passing after deploy.
+ * The fields the admin announcement list returns. Rows written by `notify`
+ * carry more (kind, category, target, snapshot, eventKey); those stay private
+ * to the inbox so these validators keep passing.
  *
  * @param row - A notification row, with `isRead` resolved for this viewer
  * @returns The legacy notification shape
@@ -132,280 +101,6 @@ const notificationType = v.union(
   v.literal("error"),
   v.literal("support_reply")
 );
-
-interface StreamCursor {
-  createdAt: number;
-  _id: Id<"notifications">;
-}
-
-interface CompoundCursor {
-  personal: StreamCursor | null;
-  announcements: StreamCursor | null;
-}
-
-function encodeCursor(cursor: CompoundCursor | null): string {
-  if (!cursor) return "";
-  return Buffer.from(JSON.stringify(cursor)).toString("base64");
-}
-
-function decodeCursor(
-  cursor: string | null | undefined
-): CompoundCursor | null {
-  if (!cursor) return null;
-  try {
-    const decoded = Buffer.from(cursor, "base64").toString("utf8");
-    const parsed: unknown = JSON.parse(decoded);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "personal" in parsed &&
-      "announcements" in parsed
-    ) {
-      return parsed as CompoundCursor;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Handler for getting the current user's notifications with pagination.
- * Uses compound cursor pagination to merge personal and announcement streams.
- * @param ctx - Query context
- * @param args - Arguments including pagination options
- * @param args.paginationOpts - Pagination options for cursor-based pagination
- * @param args.paginationOpts.numItems - Number of items per page
- * @param args.paginationOpts.cursor - Cursor for the next page
- * @returns Paginated result with notifications page and pagination metadata
- */
-export const getMyNotificationsHandler = async (
-  ctx: QueryCtx,
-  args: { paginationOpts?: { numItems: number; cursor?: string | null } }
-) => {
-  try {
-    const authUser = await getAuthUser(ctx);
-    if (!authUser) {
-      return {
-        page: [],
-        isDone: true,
-        continueCursor: "",
-        totalCount: 0,
-        pageStatus: null,
-        splitCursor: null,
-      };
-    }
-    const userId = authUser.userId ?? authUser._id;
-
-    const numItems = args.paginationOpts?.numItems ?? 20;
-    const rawCursor = args.paginationOpts?.cursor ?? null;
-    const compoundCursor = decodeCursor(rawCursor);
-
-    const personalQuery = ctx.db
-      .query("notifications")
-      .withIndex("by_recipient_createdAt", (q) => {
-        const eqQuery = q.eq("recipientId", userId);
-        if (compoundCursor?.personal) {
-          return eqQuery.lt("createdAt", compoundCursor.personal.createdAt);
-        }
-        return eqQuery;
-      })
-      .order("desc");
-
-    const announcementsQuery = ctx.db
-      .query("notifications")
-      .withIndex("by_recipient_createdAt", (q) => {
-        const eqQuery = q.eq("recipientId", "all");
-        if (compoundCursor?.announcements) {
-          return eqQuery.lt(
-            "createdAt",
-            compoundCursor.announcements.createdAt
-          );
-        }
-        return eqQuery;
-      })
-      .order("desc");
-
-    const fetchLimit = numItems + 1;
-
-    const personal = await personalQuery.take(fetchLimit);
-    const announcements = await announcementsQuery.take(fetchLimit);
-
-    const enrichedAnnouncements = await getAnnouncementsWithReadStatus(
-      ctx,
-      userId,
-      announcements
-    );
-
-    const personalWithType = personal.map((n) => ({
-      ...n,
-      isRead: n.isRead ?? false,
-    }));
-
-    const merged = [...personalWithType, ...enrichedAnnouncements];
-    const sorted = merged.sort((a, b) => {
-      if (b.createdAt !== a.createdAt) {
-        return b.createdAt - a.createdAt;
-      }
-      return b._id.localeCompare(a._id);
-    });
-
-    const page = sorted.slice(0, numItems).map(toLegacyNotification);
-    const hasMore = sorted.length > numItems;
-
-    let nextPersonalCursor = compoundCursor?.personal ?? null;
-    let nextAnnouncementsCursor = compoundCursor?.announcements ?? null;
-
-    if (page.length > 0) {
-      const personalItems = page.filter((n) => n.recipientId !== "all");
-      const announcementItems = page.filter((n) => n.recipientId === "all");
-
-      if (personalItems.length > 0) {
-        const lastPersonal = personalItems[personalItems.length - 1];
-        nextPersonalCursor = {
-          createdAt: lastPersonal.createdAt,
-          _id: lastPersonal._id,
-        };
-      }
-
-      if (announcementItems.length > 0) {
-        const lastAnnouncement =
-          announcementItems[announcementItems.length - 1];
-        nextAnnouncementsCursor = {
-          createdAt: lastAnnouncement.createdAt,
-          _id: lastAnnouncement._id,
-        };
-      }
-    }
-
-    const isDone =
-      !hasMore &&
-      personal.length <= numItems &&
-      announcements.length <= numItems;
-    const continueCursor = isDone
-      ? ""
-      : encodeCursor({
-          personal: nextPersonalCursor,
-          announcements: nextAnnouncementsCursor,
-        });
-
-    return {
-      page,
-      isDone,
-      continueCursor,
-      totalCount: page.length,
-      pageStatus: null,
-      splitCursor: null,
-    };
-  } catch (err) {
-    if (!(err instanceof Error && err.message.includes("Unauthenticated"))) {
-      console.error("getMyNotifications failure:", err);
-    }
-    return {
-      page: [],
-      isDone: true,
-      continueCursor: "",
-      totalCount: 0,
-      pageStatus: null,
-      splitCursor: null,
-    };
-  }
-};
-
-export const getMyNotifications = query({
-  args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({
-    page: v.array(
-      v.object({
-        _id: v.id("notifications"),
-        _creationTime: v.number(),
-        recipientId: v.string(),
-        type: notificationType,
-        title: v.string(),
-        message: v.string(),
-        isRead: v.boolean(),
-        createdAt: v.number(),
-        link: v.optional(v.string()),
-      })
-    ),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    totalCount: v.number(),
-    pageStatus: v.null(),
-    splitCursor: v.null(),
-  }),
-  handler: getMyNotificationsHandler,
-});
-
-/**
- * Handler for getting the notification archive.
- * @param ctx - Query context
- * @param args - Arguments including optional limit
- * @param args.limit - Maximum number of notifications to return (capped at 100)
- * @returns Promise<Notification[]>
- */
-export const getNotificationArchiveHandler = async (
-  ctx: QueryCtx,
-  args: { limit?: number }
-) => {
-  try {
-    const authUser = await getAuthUser(ctx);
-    if (!authUser) return [];
-    const userId = authUser.userId ?? authUser._id;
-
-    // Normalize and cap limit: default to 50, max 100
-    const MAX_LIMIT = 100;
-    const cappedLimit = Math.min(MAX_LIMIT, Math.max(0, args.limit ?? 50));
-
-    const personal = await ctx.db
-      .query("notifications")
-      .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", userId))
-      .order("desc")
-      .take(cappedLimit);
-
-    const announcements = await ctx.db
-      .query("notifications")
-      .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
-      .order("desc")
-      .take(cappedLimit);
-
-    const enrichedAnnouncements = await getAnnouncementsWithReadStatus(
-      ctx,
-      userId,
-      announcements
-    );
-
-    const merged = [...personal, ...enrichedAnnouncements];
-
-    return merged
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, cappedLimit)
-      .map(toLegacyNotification);
-  } catch (err) {
-    if (!(err instanceof Error && err.message.includes("Unauthenticated"))) {
-      console.error("getNotificationArchive failure:", err);
-    }
-    return [];
-  }
-};
-
-export const getNotificationArchive = query({
-  args: { limit: v.optional(v.number()) },
-  returns: v.array(
-    v.object({
-      _id: v.id("notifications"),
-      _creationTime: v.number(),
-      recipientId: v.string(),
-      type: notificationType,
-      title: v.string(),
-      message: v.string(),
-      isRead: v.boolean(),
-      createdAt: v.number(),
-      link: v.optional(v.string()),
-    })
-  ),
-  handler: getNotificationArchiveHandler,
-});
 
 /**
  * Handler for marking a notification as read.
@@ -563,6 +258,21 @@ export const markAllReadContinue = internalMutation({
 });
 
 /**
+ * Counts the caller's unread broadcasts (the latest {@link BROADCAST_WINDOW}
+ * with no receipt).
+ *
+ * @param ctx - Query context
+ * @param userId - The viewer
+ * @returns The number of unread broadcasts in the window
+ */
+async function countUnreadBroadcasts(
+  ctx: QueryCtx,
+  userId: string
+): Promise<number> {
+  return (await unreadBroadcastWindow(ctx, userId)).length;
+}
+
+/**
  * The caller's unread count for the bell: personal unread rows plus the
  * latest broadcasts they have no receipt for. Bounded: it reads at most
  * {@link UNREAD_CAP} + 1 personal rows and {@link BROADCAST_WINDOW} broadcasts,
@@ -582,21 +292,7 @@ export const getUnreadCountHandler = async (ctx: QueryCtx) => {
       q.eq("recipientId", userId).eq("isRead", false)
     )
     .take(UNREAD_CAP + 1);
-  const broadcasts = await ctx.db
-    .query("notifications")
-    .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
-    .order("desc")
-    .take(BROADCAST_WINDOW);
-  let unreadBroadcasts = 0;
-  for (const broadcast of broadcasts) {
-    const receipt = await ctx.db
-      .query("readReceipts")
-      .withIndex("by_user_notification", (q) =>
-        q.eq("userId", userId).eq("notificationId", broadcast._id)
-      )
-      .unique();
-    if (!receipt) unreadBroadcasts += 1;
-  }
+  const unreadBroadcasts = await countUnreadBroadcasts(ctx, userId);
   const total = personal.length + unreadBroadcasts;
   return { count: Math.min(total, UNREAD_CAP), capped: total > UNREAD_CAP };
 };
@@ -605,6 +301,112 @@ export const getUnreadCount = query({
   args: {},
   returns: v.object({ count: v.number(), capped: v.boolean() }),
   handler: getUnreadCountHandler,
+});
+
+/** One inbox chip's unread count, capped at {@link UNREAD_CAP}. */
+const unreadChipValidator = v.object({
+  count: v.number(),
+  capped: v.boolean(),
+});
+
+/** The unread count of every inbox chip. */
+const unreadCountsValidator = v.object({
+  all: unreadChipValidator,
+  bids: unreadChipValidator,
+  selling: unreadChipValidator,
+  account: unreadChipValidator,
+  admin: unreadChipValidator,
+});
+
+/**
+ * One chip's count and cap flag: the tally, capped at {@link UNREAD_CAP}.
+ *
+ * @param total - The unread rows the chip's read found
+ * @returns The chip's count and whether it passes the cap
+ */
+function chipOf(total: number): { count: number; capped: boolean } {
+  return {
+    count: Math.min(total, UNREAD_CAP),
+    capped: total > UNREAD_CAP,
+  };
+}
+
+/**
+ * The unread rows of one category, read through that category's own index so
+ * a full category never hides a newer one behind older rows. Reads at most
+ * {@link UNREAD_CAP} + 1 rows.
+ *
+ * @param ctx - Query context
+ * @param userId - The viewer
+ * @param category - The category to count
+ * @returns The unread rows found
+ */
+async function unreadInCategory(
+  ctx: QueryCtx,
+  userId: string,
+  category: NotificationCategory
+): Promise<Doc<"notifications">[]> {
+  return await ctx.db
+    .query("notifications")
+    .withIndex("by_recipientId_and_category_and_isRead_and_createdAt", (q) =>
+      q.eq("recipientId", userId).eq("category", category).eq("isRead", false)
+    )
+    .take(UNREAD_CAP + 1);
+}
+
+/**
+ * The unread count of each inbox chip. Every chip reads a bounded window: All
+ * reads at most {@link UNREAD_CAP} + 1 unread personal rows, each category reads
+ * its own unread rows the same way, and broadcasts come from the latest
+ * {@link BROADCAST_WINDOW}. Broadcasts count under All and Account, as the inbox
+ * lists them there. The admin chip is for admins only. A chip whose count
+ * passes the cap reports `capped`, and its count is the cap.
+ *
+ * @param ctx - Query context
+ * @returns The count and cap flag for each chip
+ */
+export const getUnreadCountsByCategoryHandler = async (ctx: QueryCtx) => {
+  const empty = { count: 0, capped: false };
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) {
+    return {
+      all: empty,
+      bids: empty,
+      selling: empty,
+      account: empty,
+      admin: empty,
+    };
+  }
+  const isAdmin = (await getCallerRole(ctx)) === "admin";
+
+  const unreadPersonal = await ctx.db
+    .query("notifications")
+    .withIndex("by_recipient", (q) =>
+      q.eq("recipientId", userId).eq("isRead", false)
+    )
+    .take(UNREAD_CAP + 1);
+  const unreadBroadcasts = await countUnreadBroadcasts(ctx, userId);
+  const [bids, selling, account, admin] = await Promise.all([
+    unreadInCategory(ctx, userId, "bids"),
+    unreadInCategory(ctx, userId, "selling"),
+    unreadInCategory(ctx, userId, "account"),
+    isAdmin ? unreadInCategory(ctx, userId, "admin") : Promise.resolve([]),
+  ]);
+
+  return {
+    all: chipOf(unreadPersonal.length + unreadBroadcasts),
+    bids: chipOf(bids.length),
+    selling: chipOf(selling.length),
+    account: chipOf(account.length + unreadBroadcasts),
+    admin: isAdmin ? chipOf(admin.length) : empty,
+  };
+};
+
+export const getUnreadCountsByCategory = query({
+  args: {},
+  returns: unreadCountsValidator,
+  handler: getUnreadCountsByCategoryHandler,
 });
 
 /** The inbox filters. */
@@ -654,18 +456,22 @@ const inboxRowValidator = v.object({
  * continue by `(createdAt, _id)`, so rows that share a timestamp are never
  * skipped or repeated.
  *
+ * With `unreadOnly`, the page holds only unread rows (the new-only view), read
+ * through the unread indexes, so the view is complete however far down the
+ * inbox its rows are.
+ *
  * @param ctx - Query context
  * @param args - The filter and pagination options
  * @param args.filter - Which rows to list
+ * @param args.unreadOnly - Only the unread rows
  * @param args.paginationOpts - Page size and the cursor from the last page
- * @param args.paginationOpts.numItems
- * @param args.paginationOpts.cursor
  * @returns The page, whether it is the last one, and the next cursor
  */
 export const listInboxHandler = async (
   ctx: QueryCtx,
   args: {
     filter: "all" | "bids" | "selling" | "account" | "admin";
+    unreadOnly?: boolean;
     paginationOpts: Infer<typeof paginationOptsValidator>;
   }
 ): Promise<{
@@ -685,16 +491,20 @@ export const listInboxHandler = async (
     Math.max(1, Math.floor(args.paginationOpts.numItems))
   );
   const cursor = decodeInboxCursor(args.paginationOpts.cursor);
+  const unread = args.unreadOnly === true;
   const personalStream: InboxStream =
     args.filter === "all"
-      ? { recipientId: userId }
-      : { recipientId: userId, category: args.filter };
+      ? { recipientId: userId, unread }
+      : { recipientId: userId, category: args.filter, unread };
   const withBroadcasts = args.filter === "all" || args.filter === "account";
 
   const personal = await streamHead(ctx, personalStream, cursor, numItems + 1);
-  const broadcasts = withBroadcasts
-    ? await streamHead(ctx, { recipientId: "all" }, cursor, numItems + 1)
-    : [];
+  let broadcasts: Doc<"notifications">[] = [];
+  if (withBroadcasts) {
+    broadcasts = unread
+      ? await unreadBroadcastHead(ctx, userId, cursor, numItems + 1)
+      : await streamHead(ctx, { recipientId: "all" }, cursor, numItems + 1);
+  }
   const merged = [...personal, ...broadcasts].sort(compareInboxRows);
   const pageRows = merged.slice(0, numItems);
   const hasMore = merged.length > numItems;
@@ -744,6 +554,8 @@ export const listInboxHandler = async (
 export const listInbox = query({
   args: {
     filter: inboxFilterValidator,
+    /** Only the unread rows: the bell-style "new" view. */
+    unreadOnly: v.optional(v.boolean()),
     // The pagination hook also sends `id` and `endCursor`; the handler reads
     // only `numItems` and `cursor`.
     paginationOpts: paginationOptsValidator,

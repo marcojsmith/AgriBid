@@ -875,7 +875,7 @@ describe("inbox authorisation and ordering", () => {
     expect(owner.page[0].card?.title).toBe("Massey 455");
     expect(owner.page[0].action).toEqual({
       label: "Bid again",
-      href: `/auction/${lotId}`,
+      href: `/auction/${lotId}?bid=next`,
     });
     const stranger = await t
       .withIdentity({ subject: STRANGER })
@@ -1374,51 +1374,6 @@ describe("wording, links and resolution by target", () => {
     expect(adminRows[0].action?.label).toBe("Already reviewed");
     const sellerRows = await listAs(t, SELLER);
     expect(sellerRows[0].resolution).toBe("withdrawn");
-  });
-});
-
-describe("legacy bell and archive queries", () => {
-  it("returns notify rows and broadcasts through getMyNotifications and getNotificationArchive", async () => {
-    const t = makeContext();
-    await seedMarket(t);
-    await t.run(async (ctx: MutationCtx) => {
-      await notify(ctx, {
-        recipientId: BIDDER_A,
-        kind: "outbid",
-        snapshot: { lotTitle: "John Deere 8R", amount: 410000 },
-        eventKey: "bell-outbid",
-        push: false,
-      });
-      await ctx.db.insert("notifications", {
-        recipientId: "all",
-        type: "info",
-        title: "Scheduled maintenance",
-        message: "The site is down on Sunday.",
-        link: "/",
-        isRead: false,
-        createdAt: Date.now(),
-        kind: "announcement",
-        category: "account",
-      });
-    });
-
-    const bell = await t
-      .withIdentity({ subject: BIDDER_A })
-      .query(api.notifications.getMyNotifications, {
-        paginationOpts: { numItems: 20, cursor: null },
-      });
-    const bellTitles = bell.page.map((row) => row.title);
-    expect(bellTitles).toContain("You've been outbid");
-    expect(bellTitles).toContain("Scheduled maintenance");
-    expect(bell.page[0]).not.toHaveProperty("kind");
-
-    const archive = await t
-      .withIdentity({ subject: BIDDER_A })
-      .query(api.notifications.getNotificationArchive, { limit: 20 });
-    const archiveTitles = archive.map((row) => row.title);
-    expect(archiveTitles).toContain("You've been outbid");
-    expect(archiveTitles).toContain("Scheduled maintenance");
-    expect(archive[0]).not.toHaveProperty("eventKey");
   });
 });
 
@@ -2146,6 +2101,422 @@ describe("held watched-lot pushes are rechecked and cleaned up (review round 2)"
     await placeBid(t, BIDDER_A, lotId, START_PRICE + 2 * MIN_INCREMENT);
     await placeBid(t, BIDDER_B, lotId, START_PRICE + 3 * MIN_INCREMENT);
     expect(await pendingFlushes()).toBe(1);
+  });
+});
+
+/**
+ * Inserts one notice straight into the table, with the category its kind has
+ * (or none, for a legacy row).
+ *
+ * @param t - The test context
+ * @param recipientId - Who the row is for ("all" for a broadcast)
+ * @param kind - The kind, or undefined for a legacy row
+ * @param isRead - Whether the row is already read
+ */
+async function insertCountRow(
+  t: Ctx,
+  recipientId: string,
+  kind: NotificationKind | undefined,
+  isRead = false
+): Promise<void> {
+  await t.run(async (ctx: MutationCtx) => {
+    await ctx.db.insert("notifications", {
+      recipientId,
+      type: "info",
+      title: "t",
+      message: "m",
+      link: "/x",
+      isRead,
+      createdAt: Date.now(),
+      ...(kind === undefined ? {} : { kind, category: categoryOf(kind) }),
+    });
+  });
+}
+
+describe("unread counts by category (N2b)", () => {
+  it("reads zero for every chip when signed out", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const counts = await t.query(
+      api.notifications.getUnreadCountsByCategory,
+      {}
+    );
+    const empty = { count: 0, capped: false };
+    expect(counts).toEqual({
+      all: empty,
+      bids: empty,
+      selling: empty,
+      account: empty,
+      admin: empty,
+    });
+  });
+
+  it("counts each chip from the rows its filter lists, broadcasts under All and Account", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    await insertCountRow(t, BIDDER_A, "outbid");
+    await insertCountRow(t, BIDDER_A, "outbid", true);
+    await insertCountRow(t, BIDDER_A, "watchedLotClosing");
+    await insertCountRow(t, BIDDER_A, "depositRefunded");
+    await insertCountRow(t, BIDDER_A, "reserveDecisionNeeded");
+    await insertCountRow(t, BIDDER_A, undefined);
+    await insertCountRow(t, "all", "announcement");
+    const counts = await t
+      .withIdentity({ subject: BIDDER_A })
+      .query(api.notifications.getUnreadCountsByCategory, {});
+    expect(counts.all).toEqual({ count: 6, capped: false });
+    expect(counts.bids).toEqual({ count: 2, capped: false });
+    expect(counts.selling).toEqual({ count: 1, capped: false });
+    expect(counts.account).toEqual({ count: 2, capped: false });
+    expect(counts.admin).toEqual({ count: 0, capped: false });
+  });
+
+  it("agrees with the unread total the bell shows", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    await insertCountRow(t, BIDDER_A, "outbid");
+    await insertCountRow(t, BIDDER_A, "depositRefunded");
+    await insertCountRow(t, "all", "announcement");
+    const viewer = t.withIdentity({ subject: BIDDER_A });
+    const counts = await viewer.query(
+      api.notifications.getUnreadCountsByCategory,
+      {}
+    );
+    const total = await viewer.query(api.notifications.getUnreadCount, {});
+    expect(counts.all.count).toBe(total.count);
+  });
+
+  it("counts the admin feed for admins only", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    await insertCountRow(t, ADMIN, "depositRefundRequested");
+    await insertCountRow(t, BIDDER_A, "depositRefundRequested");
+    const admin = await t
+      .withIdentity({ subject: ADMIN })
+      .query(api.notifications.getUnreadCountsByCategory, {});
+    const buyer = await t
+      .withIdentity({ subject: BIDDER_A })
+      .query(api.notifications.getUnreadCountsByCategory, {});
+    expect(admin.admin).toEqual({ count: 1, capped: false });
+    expect(buyer.admin).toEqual({ count: 0, capped: false });
+  });
+
+  it("caps each chip at 100 and reports it, reading a bounded window", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    for (let i = 0; i < 101; i++) {
+      await insertCountRow(t, STRANGER, "outbid");
+    }
+    const counts = await t
+      .withIdentity({ subject: STRANGER })
+      .query(api.notifications.getUnreadCountsByCategory, {});
+    expect(counts.bids).toEqual({ count: 100, capped: true });
+    expect(counts.all).toEqual({ count: 100, capped: true });
+    expect(counts.account).toEqual({ count: 0, capped: false });
+  });
+
+  it("counts a category from its own rows, even when older rows fill the cap", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    for (let i = 0; i < 101; i++) {
+      await insertCountRow(t, STRANGER, "outbid");
+    }
+    await insertCountRow(t, STRANGER, "reserveDecisionNeeded");
+    const counts = await t
+      .withIdentity({ subject: STRANGER })
+      .query(api.notifications.getUnreadCountsByCategory, {});
+    expect(counts.selling).toEqual({ count: 1, capped: false });
+    expect(counts.bids).toEqual({ count: 100, capped: true });
+    expect(counts.all).toEqual({ count: 100, capped: true });
+  });
+});
+
+describe("inbox page size (N2b)", () => {
+  it("returns up to 200 rows in one page, and says when more follow", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const base = Date.now();
+    await t.run(async (ctx: MutationCtx) => {
+      for (let i = 0; i < 205; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: STRANGER,
+          type: "info",
+          title: `Row ${String(i)}`,
+          message: "m",
+          isRead: false,
+          createdAt: base - i,
+        });
+      }
+    });
+    const page = await t
+      .withIdentity({ subject: STRANGER })
+      .query(api.notifications.listInbox, {
+        filter: "all",
+        paginationOpts: { numItems: 500, cursor: null },
+      });
+    expect(page.page).toHaveLength(200);
+    expect(page.isDone).toBe(false);
+    expect(page.page[0].title).toBe("Row 0");
+  });
+});
+
+describe("unread inbox list (N2b review)", () => {
+  /** Newest-first unread titles for `Unread 0` … `Unread 4`. */
+  const UNREAD_TITLES = Array.from(
+    { length: 5 },
+    (_, i) => `Unread ${String(i)}`
+  );
+
+  /**
+   * Walks the new-only view page by page and collects the titles in order.
+   *
+   * @param t - The test context
+   * @param subject - The viewer
+   * @param numItems - Rows per page
+   * @returns Every title the pages hold, in order
+   */
+  async function unreadTitlesByPage(
+    t: Ctx,
+    subject: string,
+    numItems: number
+  ): Promise<string[]> {
+    const viewer = t.withIdentity({ subject });
+    const titles: string[] = [];
+    let cursor: string | null = null;
+    for (let guard = 0; guard < 10; guard++) {
+      const page: {
+        page: { title: string }[];
+        isDone: boolean;
+        continueCursor: string;
+      } = await viewer.query(api.notifications.listInbox, {
+        filter: "all",
+        unreadOnly: true,
+        paginationOpts: { numItems, cursor },
+      });
+      titles.push(...page.page.map((row) => row.title));
+      if (page.isDone) return titles;
+      cursor = page.continueCursor;
+    }
+    return titles;
+  }
+
+  it("lists every unread row for the new-only view, however far down the inbox", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const base = Date.now();
+    await t.run(async (ctx: MutationCtx) => {
+      for (let i = 0; i < 25; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: STRANGER,
+          type: "info",
+          title: `Read ${String(i)}`,
+          message: "m",
+          isRead: true,
+          createdAt: base - i,
+        });
+      }
+      for (let i = 0; i < 5; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: STRANGER,
+          type: "info",
+          title: `Unread ${String(i)}`,
+          message: "m",
+          isRead: false,
+          createdAt: base - 1000 - i,
+        });
+      }
+    });
+    const page = await t
+      .withIdentity({ subject: STRANGER })
+      .query(api.notifications.listInbox, {
+        filter: "all",
+        unreadOnly: true,
+        paginationOpts: { numItems: 20, cursor: null },
+      });
+    expect(page.page.map((row) => row.title)).toEqual(UNREAD_TITLES);
+    expect(page.isDone).toBe(true);
+  });
+
+  it("lists a category's unread rows past its newer read ones", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const base = Date.now();
+    await t.run(async (ctx: MutationCtx) => {
+      for (let i = 0; i < 25; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: BIDDER_A,
+          type: "info",
+          title: `Read ${String(i)}`,
+          message: "m",
+          isRead: true,
+          createdAt: base - i,
+          kind: "outbid",
+          category: "bids",
+        });
+      }
+      for (let i = 0; i < 5; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: BIDDER_A,
+          type: "info",
+          title: `Unread ${String(i)}`,
+          message: "m",
+          isRead: false,
+          createdAt: base - 1000 - i,
+          kind: "outbid",
+          category: "bids",
+        });
+      }
+    });
+    const page = await t
+      .withIdentity({ subject: BIDDER_A })
+      .query(api.notifications.listInbox, {
+        filter: "bids",
+        unreadOnly: true,
+        paginationOpts: { numItems: 20, cursor: null },
+      });
+    expect(page.page.map((row) => row.title)).toEqual(UNREAD_TITLES);
+  });
+
+  it("pages the new view without repeating or dropping a row", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const base = Date.now();
+    await t.run(async (ctx: MutationCtx) => {
+      for (let i = 0; i < 5; i++) {
+        await ctx.db.insert("notifications", {
+          recipientId: STRANGER,
+          type: "info",
+          title: `Unread ${String(i)}`,
+          message: "m",
+          isRead: false,
+          createdAt: base - 1000 - i,
+        });
+      }
+    });
+    expect(await unreadTitlesByPage(t, STRANGER, 2)).toEqual(UNREAD_TITLES);
+  });
+
+  it("lists unread broadcasts in the new view and drops the ones the viewer has read", async () => {
+    const t = makeContext();
+    await seedMarket(t);
+    const readNotice = await t.run(async (ctx: MutationCtx) =>
+      ctx.db.insert("notifications", {
+        recipientId: "all",
+        type: "info",
+        title: "Read notice",
+        message: "m",
+        isRead: false,
+        createdAt: Date.now() - 2000,
+      })
+    );
+    await t.run(async (ctx: MutationCtx) => {
+      await ctx.db.insert("notifications", {
+        recipientId: "all",
+        type: "info",
+        title: "Unread notice",
+        message: "m",
+        isRead: false,
+        createdAt: Date.now() - 1000,
+      });
+    });
+    const viewer = t.withIdentity({ subject: BIDDER_A });
+    await viewer.mutation(api.notifications.markAsRead, {
+      notificationId: readNotice,
+    });
+    const page = await viewer.query(api.notifications.listInbox, {
+      filter: "all",
+      unreadOnly: true,
+      paginationOpts: { numItems: 20, cursor: null },
+    });
+    expect(page.page.map((row) => row.title)).toEqual(["Unread notice"]);
+  });
+});
+
+describe("outbid action follows the lot's state (N2b review)", () => {
+  it("offers View lot, not Bid again, once the lot's sale has closed", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { title: "Ended tractor" });
+    await t.run(async (ctx: MutationCtx) => {
+      await ctx.db.patch("auctions", world.auctionId, {
+        endTime: Date.now() - MINUTE,
+      });
+      await notify(ctx, {
+        recipientId: BIDDER_A,
+        kind: "outbid",
+        target: { type: "lot", lotId },
+        snapshot: { lotTitle: "Ended tractor", amount: 10100 },
+        eventKey: "outbid:ended",
+      });
+    });
+    const row = rowOf(await listAs(t, BIDDER_A), "outbid");
+    expect(row.action).toEqual({
+      label: "View lot",
+      href: `/auction/${lotId}`,
+    });
+  });
+
+  it("offers View lot once the lot has sold", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { title: "Sold tractor" });
+    await t.run(async (ctx: MutationCtx) => {
+      await ctx.db.patch("lots", lotId, { status: "sold" });
+      await notify(ctx, {
+        recipientId: BIDDER_A,
+        kind: "outbid",
+        target: { type: "lot", lotId },
+        snapshot: { lotTitle: "Sold tractor", amount: 10100 },
+        eventKey: "outbid:sold",
+      });
+    });
+    const row = rowOf(await listAs(t, BIDDER_A), "outbid");
+    expect(row.action).toEqual({
+      label: "View lot",
+      href: `/auction/${lotId}`,
+    });
+  });
+
+  it("offers View lot while the lot's sale is not published, to someone the lot is shown to", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { title: "Draft-sale tractor" });
+    await t.run(async (ctx: MutationCtx) => {
+      await ctx.db.patch("auctions", world.auctionId, { status: "draft" });
+      await notify(ctx, {
+        recipientId: SELLER,
+        kind: "outbid",
+        target: { type: "lot", lotId },
+        snapshot: { lotTitle: "Draft-sale tractor", amount: 10100 },
+        eventKey: "outbid:draft-sale",
+      });
+    });
+    const row = rowOf(await listAs(t, SELLER), "outbid");
+    expect(row.resolution).toBe("current");
+    expect(row.action).toEqual({
+      label: "View lot",
+      href: `/auction/${lotId}`,
+    });
+  });
+});
+
+describe("reserve and pay-by copy (N-9, N-10)", () => {
+  it("says the reserve was not met, with the top bid and the decision deadline", () => {
+    const text = defaultTextFor("reserveDecisionNeeded", {
+      lotTitle: "JCB 3CX",
+      amount: 138000,
+      decideBy: Date.UTC(2026, 10, 28, 7, 0),
+    });
+    expect(text.message).toBe(
+      "Reserve not met. Top bid R 138 000. Decide by Sat 28 Nov, 09:00."
+    );
+    expect(text.title).toBe("Decide on the top bid");
+  });
+
+  it("titles a pay-by reminder by its due day, including a weekday beyond tomorrow", () => {
+    expect(defaultTextFor("payByReminder", { dueLabel: "Monday" }).title).toBe(
+      "Payment due Monday"
+    );
   });
 });
 

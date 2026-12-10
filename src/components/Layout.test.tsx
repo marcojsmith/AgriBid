@@ -17,10 +17,6 @@ vi.mock("./Footer", () => ({
   Footer: () => <footer data-testid="mock-footer">Footer</footer>,
 }));
 
-vi.mock("./NotificationListener", () => ({
-  NotificationListener: () => <div data-testid="mock-notification-listener" />,
-}));
-
 vi.mock("./PresenceListener", () => ({
   PresenceListener: () => <div data-testid="mock-presence-listener" />,
 }));
@@ -231,16 +227,13 @@ describe("Layout", () => {
     expect(screen.getByTestId("child-content")).toBeInTheDocument();
   });
 
-  it("renders signed-in listeners and hides the footer on admin routes", () => {
+  it("renders the presence listener for signed-in users and hides the footer on admin routes", () => {
     mockUseAuth.mockReturnValue({ isSignedIn: true, isLoaded: true });
     mockUseUser.mockReturnValue({ user: { id: "user1" } });
     mockAdminSettings(undefined, undefined);
 
     renderLayout("/admin/fees");
 
-    expect(
-      screen.getByTestId("mock-notification-listener")
-    ).toBeInTheDocument();
     expect(screen.getByTestId("mock-presence-listener")).toBeInTheDocument();
     expect(screen.queryByTestId("mock-footer")).not.toBeInTheDocument();
   });

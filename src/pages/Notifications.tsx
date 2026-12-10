@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -21,12 +22,21 @@ import {
 } from "@/components/notifications/notificationView";
 import { useNotificationActions } from "@/components/notifications/useNotificationActions";
 import { useNow } from "@/hooks/useNow";
+import { useLastLoaded } from "@/hooks/useLastLoaded";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { buildTitle } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 /** The inbox filters. `admin` is shown only to admins. */
 type InboxFilter = "all" | "bids" | "selling" | "account" | "admin";
+
+/** The unread counts the server reports for the filter chips. */
+type UnreadCounts = FunctionReturnType<
+  typeof api.notifications.getUnreadCountsByCategory
+>;
+
+/** One chip's unread count. */
+type UnreadChip = UnreadCounts["all"];
 
 interface FilterOption {
   value: InboxFilter;
@@ -42,8 +52,10 @@ const FILTERS: readonly FilterOption[] = [
   { value: "admin", label: "Admin", adminOnly: true },
 ];
 
-/** Rows per page, and per "Show more". */
+/** Rows added per "Show more". */
 const PAGE_SIZE = 20;
+/** The longest list the inbox loads (the server reads at most this many). */
+const LIST_MAX = 200;
 
 /** Empty-state copy for the All feed (N-6). */
 const EMPTY_COPY =
@@ -52,6 +64,45 @@ const EMPTY_COPY =
 /** The filter chip look, the same as the Home category chips. */
 const CHIP =
   "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-body whitespace-nowrap transition-colors";
+
+/** No unread rows: the chip count before the counts load. */
+const NO_UNREAD: UnreadChip = { count: 0, capped: false };
+
+/**
+ * The unread count of one filter's chip.
+ *
+ * @param counts - The counts from the server, or undefined while loading
+ * @param filter - The filter
+ * @returns The chip's count and cap flag
+ */
+function chipCount(
+  counts: UnreadCounts | undefined,
+  filter: InboxFilter
+): UnreadChip {
+  if (counts === undefined) return NO_UNREAD;
+  switch (filter) {
+    case "all":
+      return counts.all;
+    case "bids":
+      return counts.bids;
+    case "selling":
+      return counts.selling;
+    case "account":
+      return counts.account;
+    case "admin":
+      return counts.admin;
+  }
+}
+
+/**
+ * How a count reads: the number, or "99+" at the cap.
+ *
+ * @param chip - The count and cap flag
+ * @returns The text to show
+ */
+function countText(chip: UnreadChip): string {
+  return chip.capped ? "99+" : String(chip.count);
+}
 
 interface RowsProps {
   /** The rows to list, in order. */
@@ -96,8 +147,13 @@ function RowList({ rows, now, emphasizedId, onOpen, onMarkRead }: RowsProps) {
 }
 
 /**
- * The inbox page: filters, the Today and Earlier groups in South African
- * time, the "new" count, Show more, Mark all as read and the empty state.
+ * The inbox page: filters with unread counts, the Today and Earlier groups in
+ * South African time, the "new" count for the filter on screen, Show more,
+ * Mark all as read and the empty state.
+ *
+ * The list is one read that grows with Show more, so the rows are always the
+ * exact top of the inbox, live updates included: no row is dropped between
+ * pages and none repeats.
  *
  * @returns The Notifications page
  */
@@ -106,6 +162,7 @@ export default function Notifications() {
   const isAdmin = profile?.profile?.role === "admin";
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   // Refreshed every minute, and on return to the tab, so the labels stay right.
   const now = useNow(60_000);
   const [lastVisit] = useState<number | null>(() => {
@@ -117,27 +174,36 @@ export default function Notifications() {
     if (storage) writeLastVisit(storage, Date.now());
   }, []);
 
-  const inbox = usePaginatedQuery(
-    api.notifications.listInbox,
-    { filter },
-    { initialNumItems: PAGE_SIZE }
-  );
-  const unread = useQuery(api.notifications.getUnreadCount, {});
+  const counts = useQuery(api.notifications.getUnreadCountsByCategory, {});
   const markAllRead = useMutation(api.notifications.markAllRead);
   const { openRow, markRead } = useNotificationActions();
 
-  const unreadCount = unread?.count ?? 0;
-  const unreadCapped = unread?.capped ?? false;
-  // The "new" view only applies while something is unread. Once the last row
-  // is read the full list returns, and the toggle still offers "Show all".
-  const newOnly = unreadOnly && unreadCount > 0;
-  // Pages can overlap after a live update, so de-duplicate by _id first.
-  const allRows = uniqueRowsById(inbox.results);
+  const shownCount = chipCount(counts, filter);
+  const allUnread = chipCount(counts, "all");
+  // The "new" view only applies while this filter has something unread. Once
+  // its last row is read the full list returns, and the toggle still offers
+  // "Show all".
+  const newOnly = unreadOnly && shownCount.count > 0;
+  // The new view is read on the server, so it holds every unread row of the
+  // filter, not only those among the newest rows. A filter's last list stays on
+  // screen while Show more or the new view loads, but never another filter's.
+  const inbox = useLastLoaded(
+    useQuery(api.notifications.listInbox, {
+      filter,
+      unreadOnly: newOnly,
+      paginationOpts: { numItems: limit, cursor: null },
+    }),
+    filter
+  );
+  // Overlapping live updates can repeat a row, so de-duplicate by _id first.
+  const allRows = uniqueRowsById(inbox?.page ?? []);
+  // Still filtered here, so the view stays right while a new read is pending.
   const visible = newOnly ? allRows.filter((row) => !row.isRead) : allRows;
   const emphasizedId = emphasizedRowId(visible);
   const grouped = groupInboxRows(visible, now);
   const since = sinceLabel(lastVisit, now);
   const filterLabel = FILTERS.find((option) => option.value === filter)?.label;
+  const canShowMore = inbox !== undefined && !inbox.isDone && limit < LIST_MAX;
 
   const handleMarkAll = async () => {
     try {
@@ -158,7 +224,7 @@ export default function Notifications() {
   };
 
   let body: ReactNode;
-  if (inbox.status === "LoadingFirstPage") {
+  if (inbox === undefined) {
     body = (
       <div className="py-16 text-center">
         <LoadingIndicator className="mx-auto" />
@@ -254,6 +320,7 @@ export default function Notifications() {
           {FILTERS.filter((option) => !option.adminOnly || isAdmin).map(
             (option) => {
               const selected = option.value === filter;
+              const chip = chipCount(counts, option.value);
               return (
                 <button
                   key={option.value}
@@ -262,6 +329,7 @@ export default function Notifications() {
                   onClick={() => {
                     setFilter(option.value);
                     setUnreadOnly(false);
+                    setLimit(PAGE_SIZE);
                   }}
                   className={cn(
                     CHIP,
@@ -271,6 +339,17 @@ export default function Notifications() {
                   )}
                 >
                   {option.label}
+                  {chip.count > 0 ? (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="text-meta text-muted-foreground"
+                      >
+                        {countText(chip)}
+                      </span>
+                      <span className="sr-only">{`, ${countText(chip)} unread`}</span>
+                    </>
+                  ) : null}
                 </button>
               );
             }
@@ -279,7 +358,7 @@ export default function Notifications() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
           <div className="flex flex-wrap items-center gap-x-2 text-sm">
-            {unreadCount > 0 ? (
+            {shownCount.count > 0 ? (
               <>
                 {/* Labelled by what is showing: "Show all" only while the new-only view is on. */}
                 <button
@@ -290,9 +369,7 @@ export default function Notifications() {
                   }}
                   className="inline-flex h-11 items-center rounded-md px-1 font-semibold text-primary hover:underline"
                 >
-                  {newOnly
-                    ? "Show all"
-                    : `${unreadCapped ? "99+" : String(unreadCount)} new`}
+                  {newOnly ? "Show all" : `${countText(shownCount)} new`}
                 </button>
                 {since && !newOnly ? (
                   <span className="text-meta text-muted-foreground">
@@ -302,7 +379,7 @@ export default function Notifications() {
               </>
             ) : null}
           </div>
-          {unreadCount > 0 ? (
+          {allUnread.count > 0 ? (
             <Button
               variant="outline"
               className="h-12 rounded-md px-4 text-sm font-semibold"
@@ -317,14 +394,13 @@ export default function Notifications() {
 
         {body}
 
-        {inbox.status === "CanLoadMore" || inbox.status === "LoadingMore" ? (
+        {canShowMore ? (
           <div className="flex justify-center pt-2">
             <Button
               variant="outline"
               className="h-12 rounded-md px-5"
-              disabled={inbox.status === "LoadingMore"}
               onClick={() => {
-                inbox.loadMore(PAGE_SIZE);
+                setLimit(Math.min(limit + PAGE_SIZE, LIST_MAX));
               }}
             >
               Show more

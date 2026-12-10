@@ -737,6 +737,14 @@ export default defineSchema({
       "category",
       "createdAt",
     ])
+    // Unread rows of one category: the chip counts read each category's own
+    // rows (not the oldest unread rows overall), and the new-only view pages it.
+    .index("by_recipientId_and_category_and_isRead_and_createdAt", [
+      "recipientId",
+      "category",
+      "isRead",
+      "createdAt",
+    ])
     .index("by_recipient_eventKey", ["recipientId", "eventKey"]),
 
   readReceipts: defineTable({

@@ -148,6 +148,17 @@ describe("NotificationDropdown", () => {
     expect(refs).not.toContain("notifications:getNotificationArchive");
   });
 
+  it("gives the bell a 44 px touch target", () => {
+    wire({
+      inbox: { page: [], isDone: true, continueCursor: "" },
+      unread: { count: 0, capped: false },
+    });
+    renderBell();
+    const bell = screen.getByRole("button", { name: "Notifications" });
+    expect(bell).toHaveClass("h-11", "w-11");
+    expect(bell).not.toHaveClass("h-10");
+  });
+
   it.each([
     [0, false, null, "Notifications"],
     [1, false, "1", "Notifications, 1 unread"],
