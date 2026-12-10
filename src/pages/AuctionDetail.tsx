@@ -1,6 +1,12 @@
 // app/src/pages/AuctionDetail.tsx
-import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
@@ -210,6 +216,29 @@ function LotPage({ id }: { id: string | undefined }) {
     minimum,
     window: lot ?? null,
   });
+
+  // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
+  // minimum, for a signed-in buyer who may bid now. It never places a bid: the
+  // sheet's own Confirm button does that.
+  const [searchParams] = useSearchParams();
+  const bidFromLink = searchParams.get("bid") === "next";
+  const openedFromLink = useRef(false);
+  const startBid = bid.startBid;
+  useEffect(() => {
+    if (!bidFromLink || openedFromLink.current) return;
+    if (!lot || !isAuthenticated || !liveWindow.isLive) return;
+    if (bidEligibility?.kind !== "ok") return;
+    openedFromLink.current = true;
+    startBid(minimum);
+  }, [
+    bidFromLink,
+    bidEligibility,
+    isAuthenticated,
+    lot,
+    liveWindow.isLive,
+    minimum,
+    startBid,
+  ]);
 
   const watchedSet = useMemo(
     () => new Set<string>(watchedIds ?? []),

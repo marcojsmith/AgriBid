@@ -17,7 +17,7 @@ import {
   vi,
   type Mock,
 } from "vitest";
-import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
 
 import { useUserProfile } from "@/hooks/useUserProfile";
@@ -25,7 +25,6 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import Notifications from "./Notifications";
 
 vi.mock("convex/react", () => ({
-  usePaginatedQuery: vi.fn(),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
 }));
@@ -34,7 +33,7 @@ vi.mock("convex/_generated/api", () => ({
   api: {
     notifications: {
       listInbox: "notifications:listInbox",
-      getUnreadCount: "notifications:getUnreadCount",
+      getUnreadCountsByCategory: "notifications:getUnreadCountsByCategory",
       markAsRead: "notifications:markAsRead",
       markAllRead: "notifications:markAllRead",
     },
@@ -88,40 +87,60 @@ function row(overrides: Record<string, unknown> = {}) {
 
 interface PagedSetup {
   results: unknown[];
+  /** "Exhausted" (the default) when the list has no more rows. */
   status?: string;
-  loadMore?: Mock;
 }
 
+/** One chip's unread count. */
+interface Chip {
+  count: number;
+  capped: boolean;
+}
+
+/** No unread rows. */
+const ZERO: Chip = { count: 0, capped: false };
+
 /**
- * Wires the paginated inbox and the unread count.
+ * Wires the inbox list and the unread counts. Every chip shows `unread`
+ * unless `chips` sets it, so a test can give the Bids chip its own count.
  *
- * @param paged - The rows and paging state
- * @param unread - The unread count
+ * @param paged - The rows and whether the list has more
+ * @param unread - The unread count of every chip
+ * @param chips - Per-chip overrides
  * @returns The spies
  */
 function wire(
   paged: PagedSetup,
-  unread: { count: number; capped: boolean } | undefined = {
-    count: 0,
-    capped: false,
-  }
+  unread: Chip = ZERO,
+  chips: Partial<Record<"bids" | "selling" | "account" | "admin", Chip>> = {}
 ) {
-  const loadMore = paged.loadMore ?? vi.fn();
   const markAsRead = vi.fn().mockResolvedValue(null);
   const markAllRead = vi.fn().mockResolvedValue(null);
-  (usePaginatedQuery as unknown as Mock).mockReturnValue({
-    results: paged.results,
-    status: paged.status ?? "Exhausted",
-    loadMore,
-    isLoading: false,
+  const counts = {
+    all: unread,
+    bids: unread,
+    selling: unread,
+    account: unread,
+    admin: ZERO,
+    ...chips,
+  };
+  const isDone = (paged.status ?? "Exhausted") === "Exhausted";
+  (useQuery as unknown as Mock).mockImplementation((ref: unknown) => {
+    if (ref === "notifications:getUnreadCountsByCategory") return counts;
+    if (ref === "notifications:listInbox") {
+      if (paged.status === "LoadingFirstPage") return undefined;
+      return {
+        page: paged.results,
+        isDone,
+        continueCursor: isDone ? "" : "more",
+      };
+    }
+    return undefined;
   });
-  (useQuery as unknown as Mock).mockImplementation((ref: unknown) =>
-    ref === "notifications:getUnreadCount" ? unread : undefined
-  );
   (useMutation as unknown as Mock).mockImplementation((ref: unknown) =>
     ref === "notifications:markAllRead" ? markAllRead : markAsRead
   );
-  return { loadMore, markAsRead, markAllRead };
+  return { markAsRead, markAllRead };
 }
 
 /**
@@ -226,17 +245,73 @@ describe("Notifications page", () => {
     expect(screen.getByRole("button", { name: "Admin" })).toBeInTheDocument();
   });
 
-  it("requests the chosen filter and keeps it when Show more is pressed", () => {
-    const { loadMore } = wire({ results: [row()], status: "CanLoadMore" });
+  it("requests the chosen filter and grows the same filter with Show more", () => {
+    wire({ results: [row()], status: "CanLoadMore" });
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Bids" }));
-    expect(usePaginatedQuery).toHaveBeenLastCalledWith(
-      "notifications:listInbox",
-      { filter: "bids" },
-      { initialNumItems: 20 }
-    );
+    expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
+      filter: "bids",
+      paginationOpts: { numItems: 20, cursor: null },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(loadMore).toHaveBeenCalledWith(20);
+    expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
+      filter: "bids",
+      paginationOpts: { numItems: 40, cursor: null },
+    });
+  });
+
+  it("stops offering Show more at the 200-row limit", () => {
+    wire({ results: [row()], status: "CanLoadMore" });
+    renderPage();
+    for (let i = 0; i < 9; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    }
+    expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
+      filter: "all",
+      paginationOpts: { numItems: 200, cursor: null },
+    });
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("starts the list again at 20 rows when the filter changes", () => {
+    wire({ results: [row()], status: "CanLoadMore" });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Selling" }));
+    expect(useQuery).toHaveBeenCalledWith("notifications:listInbox", {
+      filter: "selling",
+      paginationOpts: { numItems: 20, cursor: null },
+    });
+  });
+
+  it("shows each chip's unread count, hidden at zero and 99+ at the cap", () => {
+    wire({ results: [row()] }, ZERO, {
+      bids: { count: 2, capped: false },
+      selling: ZERO,
+      account: { count: 100, capped: true },
+    });
+    renderPage();
+    expect(
+      screen.getByRole("button", { name: "Bids, 2 unread" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Selling" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Account, 99+ unread" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
+  });
+
+  it("says how many are new in the filter on screen, not across the inbox", () => {
+    wire(
+      { results: [row({ _id: "u", isRead: false })] },
+      { count: 5, capped: false },
+      { bids: { count: 2, capped: false } }
+    );
+    renderPage();
+    expect(screen.getByRole("button", { name: "5 new" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Bids, 2 unread" }));
+    expect(screen.getByRole("button", { name: "2 new" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "5 new" })).toBeNull();
   });
 
   it("hides Show more when the inbox is exhausted", () => {
@@ -460,7 +535,7 @@ describe("Notifications page", () => {
       "aria-pressed",
       "true"
     );
-    fireEvent.click(screen.getByRole("button", { name: "Bids" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bids, 1 unread" }));
     expect(screen.getByText("Read one")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1 new" })).toBeInTheDocument();
   });

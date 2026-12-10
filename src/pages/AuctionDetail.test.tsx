@@ -385,6 +385,25 @@ describe("AuctionDetail (lot page)", () => {
     });
   });
 
+  it("a Bid again link opens the confirm sheet at the minimum and places no bid", async () => {
+    h.authed = true;
+    renderPage("/auction/l1?bid=next");
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    expect(clean(sheet.textContent)).toContain("R 400 000");
+    expect(h.mutations.placeBid).not.toHaveBeenCalled();
+  });
+
+  it("a Bid again link does not open the sheet for a signed-out visitor", () => {
+    h.authed = false;
+    renderPage("/auction/l1?bid=next");
+    expect(
+      screen.queryByRole("dialog", { name: "Confirm your bid" })
+    ).toBeNull();
+    expect(h.mutations.placeBid).not.toHaveBeenCalled();
+  });
+
   it("the confirm sheet works R 400 000 through to R 455 200", async () => {
     h.authed = true;
     renderPage();

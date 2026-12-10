@@ -215,6 +215,13 @@ describe("Header", () => {
     expect(screen.queryByText(/Login/i)).toBeNull();
   });
 
+  it("fits a 360 px phone: the header's My bids link waits for 400 px, the account menu keeps it", () => {
+    renderHeader();
+    const link = screen.getByRole("link", { name: "My bids" });
+    expect(link).toHaveClass("hidden", "min-[400px]:inline-flex");
+    expect(link).not.toHaveClass("inline-flex");
+  });
+
   it("signed out: shows Sign in and Register to bid", () => {
     auth.signedIn = false;
     renderHeader();

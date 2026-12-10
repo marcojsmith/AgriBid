@@ -21,7 +21,6 @@ import {
 
 import { Header } from "./header/Header";
 import { Footer } from "./Footer";
-import { NotificationListener } from "./NotificationListener";
 import { PresenceListener } from "./PresenceListener";
 
 interface LayoutProps {
@@ -165,12 +164,7 @@ export const Layout = ({ children }: LayoutProps) => {
       <BrandingProvider>
         <LayoutHelmet location={location} seoSettings={seoSettings} />
         <div className="min-h-screen flex flex-col bg-background text-foreground">
-          {isSignedIn && (
-            <>
-              <NotificationListener />
-              <PresenceListener />
-            </>
-          )}
+          {isSignedIn && <PresenceListener />}
           <Header />
           <main
             className={cn(
