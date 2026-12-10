@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { formatSastDate } from "@/lib/dates";
+
 import AuctionDetail from "./AuctionDetail";
 
 const HOUR = 3_600_000;
@@ -376,6 +378,61 @@ describe("AuctionDetail (lot page)", () => {
     expect(sheet).toBeVisible();
     expect(screen.queryByLabelText("Collect from")).toBeNull();
     expect(within(sheet).getByText(/^Collect from /)).toBeInTheDocument();
+  });
+
+  it("labels the transport sheet with the lot title and number, with no replacement character", () => {
+    renderPage();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Request a transport quote/ })[0]
+    );
+    const sheet = screen.getByRole("dialog", {
+      name: "Request a transport quote",
+    });
+    const label = clean(sheet.textContent);
+    expect(label).toContain("New Holland T6070 · Lot 3");
+    expect(sheet.textContent).not.toContain("�");
+  });
+
+  it("shares a sentence with the closing time, then the link", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", {
+      value: share,
+      configurable: true,
+    });
+    try {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Share" }));
+      await waitFor(() => {
+        expect(share).toHaveBeenCalledTimes(1);
+      });
+      const payload = share.mock.calls[0]?.[0] as { text: string; url: string };
+      expect(payload.text).toMatch(/^New Holland T6070 on AgriBid, closes /);
+      expect(payload.text.endsWith(formatSastDate(NOW + 51 * HOUR))).toBe(true);
+      expect(payload.text).not.toMatch(/ · /);
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
+    }
+  });
+
+  it("drops the closing time from the share sentence once the lot has ended", async () => {
+    setup({ auctionEndTime: NOW - HOUR });
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", {
+      value: share,
+      configurable: true,
+    });
+    try {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Share" }));
+      await waitFor(() => {
+        expect(share).toHaveBeenCalledTimes(1);
+      });
+      const payload = share.mock.calls[0]?.[0] as { text: string };
+      expect(payload.text).toMatch(/ on AgriBid$/);
+      expect(payload.text).not.toContain("closes");
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
+    }
   });
 
   it("registered: every bid goes through the confirm sheet, then the server", async () => {

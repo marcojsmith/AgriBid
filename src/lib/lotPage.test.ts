@@ -7,7 +7,9 @@ import {
   formatBidTime,
   isInExtension,
   lotKeyFacts,
+  lotLabel,
   lotPlace,
+  lotShareText,
   meterPhotoIndex,
   nextMinimumBid,
   premiumPct,
@@ -15,6 +17,52 @@ import {
   stickyModel,
   viewerState,
 } from "./lotPage";
+
+// Fixed instants (SAST is UTC+2): Tue 25 Nov 2025, 11:00 and Thu 20 Nov 2025, 10:00.
+const CLOSES_AT = Date.UTC(2025, 10, 25, 9, 0);
+const BEFORE_CLOSE = Date.UTC(2025, 10, 20, 8, 0);
+
+describe("lotLabel", () => {
+  it("joins the title and the lot number with a middle dot", () => {
+    expect(lotLabel("New Holland T6070", 3)).toBe("New Holland T6070 · Lot 3");
+  });
+
+  it("is the title alone when the lot has no number", () => {
+    expect(lotLabel("New Holland T6070", undefined)).toBe("New Holland T6070");
+  });
+});
+
+describe("lotShareText", () => {
+  it("names the closing time in South African time after the title", () => {
+    expect(
+      lotShareText({
+        title: "John Deere 8370RT",
+        closesAt: CLOSES_AT,
+        now: BEFORE_CLOSE,
+      })
+    ).toBe("John Deere 8370RT on AgriBid, closes Tue 25 Nov, 11:00");
+  });
+
+  it("is the title alone when the lot has no end time", () => {
+    expect(
+      lotShareText({
+        title: "John Deere 8370RT",
+        closesAt: undefined,
+        now: BEFORE_CLOSE,
+      })
+    ).toBe("John Deere 8370RT on AgriBid");
+  });
+
+  it("drops the closing time once the lot has closed", () => {
+    expect(
+      lotShareText({
+        title: "John Deere 8370RT",
+        closesAt: CLOSES_AT,
+        now: CLOSES_AT + 1,
+      })
+    ).toBe("John Deere 8370RT on AgriBid");
+  });
+});
 
 describe("lotKeyFacts", () => {
   it("joins every known fact", () => {
