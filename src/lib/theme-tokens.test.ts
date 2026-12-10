@@ -137,7 +137,6 @@ const ALLOWLIST: AllowEntry[] = [
   {
     match: "text-[10px]",
     files: [
-      "src/components/admin/AuditTab.tsx",
       "src/components/auction/AuctionCard.tsx",
       "src/components/auction/AuctionCardThumbnail.tsx",
       "src/pages/admin/AdminLots.tsx",

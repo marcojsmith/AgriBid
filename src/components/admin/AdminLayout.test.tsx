@@ -2,20 +2,13 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 
-import type * as UseAdminStatsModule from "@/hooks/useAdminStats";
-
 import { AdminLayout } from "./AdminLayout";
 
-vi.mock("convex/react", () => ({
-  useQuery: vi.fn(),
-}));
-
-const { mockLocationRef, mockUseAdminStats } = vi.hoisted(() => {
+const { mockLocationRef } = vi.hoisted(() => {
   return {
     mockLocationRef: {
       current: { pathname: "/admin", search: "", hash: "", state: null },
     },
-    mockUseAdminStats: vi.fn(),
   };
 });
 
@@ -26,26 +19,6 @@ vi.mock("react-router-dom", async () => {
     useLocation: () => mockLocationRef.current,
   };
 });
-
-vi.mock("@/hooks/useAdminStats", async (importOriginal) => {
-  const actual = await importOriginal<typeof UseAdminStatsModule>();
-  return {
-    ...actual,
-    useAdminStats: mockUseAdminStats,
-  };
-});
-
-const mockStats = {
-  totalLots: 150,
-  activeLots: 45,
-  pendingReview: 5,
-  totalUsers: 1000,
-  verifiedSellers: 200,
-  kycPending: 20,
-  status: "healthy" as const,
-  liveUsers: 25,
-  activeWatch: 10,
-};
 
 const renderWithRouter = (ui: React.ReactElement) => {
   return render(<BrowserRouter>{ui}</BrowserRouter>);
@@ -60,7 +33,7 @@ describe("AdminLayout", () => {
       hash: "",
       state: null,
     };
-    mockUseAdminStats.mockReturnValue(mockStats);
+    window.localStorage.clear();
   });
 
   it("renders default title and subtitle", () => {
@@ -100,40 +73,109 @@ describe("AdminLayout", () => {
         <div>Test Content</div>
       </AdminLayout>
     );
-    const nav = screen.getByRole("navigation");
+    const nav = screen.getByRole("navigation", { name: "Admin" });
     expect(nav).toBeInTheDocument();
     expect(screen.getAllByRole("link").length).toBeGreaterThan(0);
   });
 
-  it("renders stat cards when stats are provided", () => {
-    mockUseAdminStats.mockReturnValue(mockStats);
-    renderWithRouter(
-      <AdminLayout>
-        <div>Test Content</div>
-      </AdminLayout>
-    );
-    const statLabels = screen.getAllByText("Online Users");
-    expect(statLabels.length).toBeGreaterThan(0);
-  });
-
-  it("does not render stat cards when stats are null", () => {
-    mockUseAdminStats.mockReturnValue(null);
+  it("renders no KPI strip", () => {
     renderWithRouter(
       <AdminLayout>
         <div>Test Content</div>
       </AdminLayout>
     );
     expect(screen.queryByText("Online Users")).not.toBeInTheDocument();
+    expect(screen.queryByText("Growth")).not.toBeInTheDocument();
   });
 
-  it("does not render stat cards when stats are undefined", () => {
-    mockUseAdminStats.mockReturnValue(undefined);
+  it("shows Today and the five groups as buttons with aria-expanded", () => {
     renderWithRouter(
       <AdminLayout>
         <div>Test Content</div>
       </AdminLayout>
     );
-    expect(screen.queryByText("Online Users")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    for (const label of [
+      "Lots and sales",
+      "Money",
+      "People",
+      "Content",
+      "System",
+    ]) {
+      expect(screen.getByRole("button", { name: label })).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      );
+    }
+  });
+
+  it("expands a group in place and collapses the previous one", () => {
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    const money = screen.getByRole("button", { name: "Money" });
+    fireEvent.click(money);
+    expect(money).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Payouts" })).toBeVisible();
+    const people = screen.getByRole("button", { name: "People" });
+    fireEvent.click(people);
+    expect(money).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Payouts" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Seller bios" })).toBeVisible();
+  });
+
+  it("restores the last expanded group on Today", () => {
+    window.localStorage.setItem("agribid.admin.navGroup", "content");
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    expect(screen.getByRole("button", { name: "Content" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+  });
+
+  it("opens the page's group and highlights its link", () => {
+    mockLocationRef.current = {
+      pathname: "/admin/audit",
+      search: "",
+      hash: "",
+      state: null,
+    };
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    expect(screen.getByRole("button", { name: "System" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(screen.getByRole("link", { name: "Today" })).not.toHaveAttribute(
+      "aria-current"
+    );
+  });
+
+  it("links back to the marketplace", () => {
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    expect(
+      screen.getByRole("link", { name: "View marketplace" })
+    ).toHaveAttribute("href", "/");
   });
 
   it("renders Announce button when onAnnounce callback is provided", () => {
@@ -167,10 +209,10 @@ describe("AdminLayout", () => {
         <div>Test Content</div>
       </AdminLayout>
     );
-    const links = screen.getAllByRole("link");
-    const usersLink = links.find(
-      (link) => link.getAttribute("href") === "/admin/users"
-    );
+    const usersLink = screen.getByRole("link", {
+      name: "Users and verification",
+    });
+    expect(usersLink).toHaveAttribute("aria-current", "page");
     expect(usersLink).toHaveClass("bg-primary", "text-primary-foreground");
   });
 
@@ -221,7 +263,7 @@ describe("AdminLayout", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
-  it("highlights Dashboard when at /admin/dashboard", () => {
+  it("highlights Today when at /admin/dashboard", () => {
     mockLocationRef.current = {
       pathname: "/admin/dashboard",
       search: "",
@@ -233,20 +275,10 @@ describe("AdminLayout", () => {
         <div>Test Content</div>
       </AdminLayout>
     );
-    const links = screen.getAllByRole("link");
-    const dashboardLink = links.find(
-      (link) => link.getAttribute("href") === "/admin"
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute(
+      "aria-current",
+      "page"
     );
-    expect(dashboardLink).toHaveClass("bg-primary", "text-primary-foreground");
-  });
-
-  it("renders Management header in sidebar", () => {
-    renderWithRouter(
-      <AdminLayout>
-        <div>Test Content</div>
-      </AdminLayout>
-    );
-    expect(screen.getByText("Management")).toBeInTheDocument();
   });
 
   it("does not show the mobile nav drawer by default", () => {
@@ -295,6 +327,7 @@ describe("AdminLayout", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
     const overlay = screen.getByTestId("admin-mobile-nav-overlay");
     const { getByRole } = within(overlay);
+    fireEvent.click(getByRole("button", { name: "Lots and sales" }));
     fireEvent.click(getByRole("link", { name: "Moderation" }));
     expect(
       screen.queryByTestId("admin-mobile-nav-overlay")
@@ -330,6 +363,19 @@ describe("AdminLayout", () => {
     expect(
       screen.queryByTestId("admin-mobile-nav-overlay")
     ).not.toBeInTheDocument();
+  });
+
+  it("returns focus to the menu button when Escape closes the drawer", () => {
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    const menuButton = screen.getByRole("button", { name: "Open navigation" });
+    menuButton.focus();
+    fireEvent.click(menuButton);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(menuButton).toHaveFocus();
   });
 
   it("ignores other keys while the drawer is open", () => {
