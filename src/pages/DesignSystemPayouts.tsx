@@ -7,7 +7,6 @@ import { createRoot } from "react-dom/client";
 
 import t6070 from "@/assets/fixtures/nh-t6070.jpg";
 import type { PayoutRow } from "@/components/admin/payouts/payoutRow";
-import { AdminStatsContext } from "@/hooks/useAdminStats";
 import AdminFinance from "@/pages/admin/AdminFinance";
 
 import { fixtureClient, useFixtureAuth, type Answers } from "./fixtureClient";
@@ -152,15 +151,12 @@ function FrameView({ frame }: { frame: Frame }): ReactNode {
         client={fixtureClient(frame.answers)}
         useAuth={useFixtureAuth}
       >
-        {/* No stats: the compact Finance header does not show them. */}
-        <AdminStatsContext.Provider value={undefined}>
-          <MemoryRouter initialEntries={[frame.url]}>
-            <Routes>
-              <Route path="/admin/finance" element={<AdminFinance />} />
-              <Route path="*" element={null} />
-            </Routes>
-          </MemoryRouter>
-        </AdminStatsContext.Provider>
+        <MemoryRouter initialEntries={[frame.url]}>
+          <Routes>
+            <Route path="/admin/finance" element={<AdminFinance />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter>
       </ConvexProviderWithAuth>
     );
     return () => {

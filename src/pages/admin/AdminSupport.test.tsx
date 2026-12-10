@@ -2,8 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 
-import { AdminStatsContext } from "@/hooks/useAdminStats";
-
 import AdminSupport from "./AdminSupport";
 
 vi.mock("@/components/admin/SupportTab", () => ({
@@ -16,9 +14,7 @@ vi.mock("@/components/admin/TransportQuotesTab", () => ({
 it("defaults to the Support inbox and preserves the transport view", () => {
   render(
     <MemoryRouter initialEntries={["/admin/support"]}>
-      <AdminStatsContext.Provider value={null}>
-        <AdminSupport />
-      </AdminStatsContext.Provider>
+      <AdminSupport />
     </MemoryRouter>
   );
   expect(screen.getByRole("heading", { name: "Support inbox" })).toBeVisible();

@@ -699,7 +699,7 @@ export default defineSchema({
     deliveryTown: v.string(),
     deliveryProvince: provinceValidator,
     name: v.string(),
-    phone: v.string(), // normalised +27�, plain text (admin-only, rate-limit index)
+    phone: v.string(), // normalised with +27 prefix, plain text (admin-only, rate-limit index)
     notes: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("handled")),
     createdAt: v.number(),
