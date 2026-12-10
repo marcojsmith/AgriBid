@@ -24,6 +24,8 @@ import {
   INBOX_PAGE_MAX,
   resolveInboxRow,
   streamHead,
+  unreadBroadcastHead,
+  unreadBroadcastWindow,
   UNREAD_CAP,
   type InboxStream,
 } from "./lib/notificationInbox";
@@ -267,22 +269,7 @@ async function countUnreadBroadcasts(
   ctx: QueryCtx,
   userId: string
 ): Promise<number> {
-  const broadcasts = await ctx.db
-    .query("notifications")
-    .withIndex("by_recipient_createdAt", (q) => q.eq("recipientId", "all"))
-    .order("desc")
-    .take(BROADCAST_WINDOW);
-  let unreadBroadcasts = 0;
-  for (const broadcast of broadcasts) {
-    const receipt = await ctx.db
-      .query("readReceipts")
-      .withIndex("by_user_notification", (q) =>
-        q.eq("userId", userId).eq("notificationId", broadcast._id)
-      )
-      .unique();
-    if (!receipt) unreadBroadcasts += 1;
-  }
-  return unreadBroadcasts;
+  return (await unreadBroadcastWindow(ctx, userId)).length;
 }
 
 /**
@@ -331,43 +318,49 @@ const unreadCountsValidator = v.object({
   admin: unreadChipValidator,
 });
 
-/** The tallies behind the chips, before the cap is applied. */
-type ChipTally = Record<"all" | NotificationCategory, number>;
-
 /**
- * Adds one unread personal row to the tallies: every row counts under All,
- * and a categorised row also counts under its category. A legacy row with no
- * category appears under All only, as in the inbox.
+ * One chip's count and cap flag: the tally, capped at {@link UNREAD_CAP}.
  *
- * @param tally - The running tallies (mutated)
- * @param row - An unread personal row
+ * @param total - The unread rows the chip's read found
+ * @returns The chip's count and whether it passes the cap
  */
-function tallyPersonalRow(tally: ChipTally, row: Doc<"notifications">): void {
-  tally.all += 1;
-  switch (row.category) {
-    case "bids":
-      tally.bids += 1;
-      break;
-    case "selling":
-      tally.selling += 1;
-      break;
-    case "account":
-      tally.account += 1;
-      break;
-    case "admin":
-      tally.admin += 1;
-      break;
-    case undefined:
-      break;
-  }
+function chipOf(total: number): { count: number; capped: boolean } {
+  return {
+    count: Math.min(total, UNREAD_CAP),
+    capped: total > UNREAD_CAP,
+  };
 }
 
 /**
- * The unread count of each inbox chip. Reads the same bounded window as
- * {@link getUnreadCountHandler}: at most {@link UNREAD_CAP} + 1 unread personal
- * rows and {@link BROADCAST_WINDOW} broadcasts. Broadcasts count under All and
- * Account, as the inbox lists them there. The admin chip is for admins only.
- * A chip whose tally passes the cap reports `capped`, and its count is the cap.
+ * The unread rows of one category, read through that category's own index so
+ * a full category never hides a newer one behind older rows. Reads at most
+ * {@link UNREAD_CAP} + 1 rows.
+ *
+ * @param ctx - Query context
+ * @param userId - The viewer
+ * @param category - The category to count
+ * @returns The unread rows found
+ */
+async function unreadInCategory(
+  ctx: QueryCtx,
+  userId: string,
+  category: NotificationCategory
+): Promise<Doc<"notifications">[]> {
+  return await ctx.db
+    .query("notifications")
+    .withIndex("by_recipientId_and_category_and_isRead_and_createdAt", (q) =>
+      q.eq("recipientId", userId).eq("category", category).eq("isRead", false)
+    )
+    .take(UNREAD_CAP + 1);
+}
+
+/**
+ * The unread count of each inbox chip. Every chip reads a bounded window: All
+ * reads at most {@link UNREAD_CAP} + 1 unread personal rows, each category reads
+ * its own unread rows the same way, and broadcasts come from the latest
+ * {@link BROADCAST_WINDOW}. Broadcasts count under All and Account, as the inbox
+ * lists them there. The admin chip is for admins only. A chip whose count
+ * passes the cap reports `capped`, and its count is the cap.
  *
  * @param ctx - Query context
  * @returns The count and cap flag for each chip
@@ -387,41 +380,26 @@ export const getUnreadCountsByCategoryHandler = async (ctx: QueryCtx) => {
   }
   const isAdmin = (await getCallerRole(ctx)) === "admin";
 
-  const personal = await ctx.db
+  const unreadPersonal = await ctx.db
     .query("notifications")
     .withIndex("by_recipient", (q) =>
       q.eq("recipientId", userId).eq("isRead", false)
     )
     .take(UNREAD_CAP + 1);
   const unreadBroadcasts = await countUnreadBroadcasts(ctx, userId);
+  const [bids, selling, account, admin] = await Promise.all([
+    unreadInCategory(ctx, userId, "bids"),
+    unreadInCategory(ctx, userId, "selling"),
+    unreadInCategory(ctx, userId, "account"),
+    isAdmin ? unreadInCategory(ctx, userId, "admin") : Promise.resolve([]),
+  ]);
 
-  const tally: ChipTally = {
-    all: 0,
-    bids: 0,
-    selling: 0,
-    account: 0,
-    admin: 0,
-  };
-  for (const row of personal) tallyPersonalRow(tally, row);
-  tally.all += unreadBroadcasts;
-  tally.account += unreadBroadcasts;
-
-  /**
-   * Applies the cap to one tally.
-   *
-   * @param total - The tallied unread rows
-   * @returns The chip's count and cap flag
-   */
-  const chip = (total: number) => ({
-    count: Math.min(total, UNREAD_CAP),
-    capped: total > UNREAD_CAP,
-  });
   return {
-    all: chip(tally.all),
-    bids: chip(tally.bids),
-    selling: chip(tally.selling),
-    account: chip(tally.account),
-    admin: isAdmin ? chip(tally.admin) : empty,
+    all: chipOf(unreadPersonal.length + unreadBroadcasts),
+    bids: chipOf(bids.length),
+    selling: chipOf(selling.length),
+    account: chipOf(account.length + unreadBroadcasts),
+    admin: isAdmin ? chipOf(admin.length) : empty,
   };
 };
 
@@ -478,18 +456,22 @@ const inboxRowValidator = v.object({
  * continue by `(createdAt, _id)`, so rows that share a timestamp are never
  * skipped or repeated.
  *
+ * With `unreadOnly`, the page holds only unread rows (the new-only view), read
+ * through the unread indexes, so the view is complete however far down the
+ * inbox its rows are.
+ *
  * @param ctx - Query context
  * @param args - The filter and pagination options
  * @param args.filter - Which rows to list
+ * @param args.unreadOnly - Only the unread rows
  * @param args.paginationOpts - Page size and the cursor from the last page
- * @param args.paginationOpts.numItems
- * @param args.paginationOpts.cursor
  * @returns The page, whether it is the last one, and the next cursor
  */
 export const listInboxHandler = async (
   ctx: QueryCtx,
   args: {
     filter: "all" | "bids" | "selling" | "account" | "admin";
+    unreadOnly?: boolean;
     paginationOpts: Infer<typeof paginationOptsValidator>;
   }
 ): Promise<{
@@ -509,16 +491,20 @@ export const listInboxHandler = async (
     Math.max(1, Math.floor(args.paginationOpts.numItems))
   );
   const cursor = decodeInboxCursor(args.paginationOpts.cursor);
+  const unread = args.unreadOnly === true;
   const personalStream: InboxStream =
     args.filter === "all"
-      ? { recipientId: userId }
-      : { recipientId: userId, category: args.filter };
+      ? { recipientId: userId, unread }
+      : { recipientId: userId, category: args.filter, unread };
   const withBroadcasts = args.filter === "all" || args.filter === "account";
 
   const personal = await streamHead(ctx, personalStream, cursor, numItems + 1);
-  const broadcasts = withBroadcasts
-    ? await streamHead(ctx, { recipientId: "all" }, cursor, numItems + 1)
-    : [];
+  let broadcasts: Doc<"notifications">[] = [];
+  if (withBroadcasts) {
+    broadcasts = unread
+      ? await unreadBroadcastHead(ctx, userId, cursor, numItems + 1)
+      : await streamHead(ctx, { recipientId: "all" }, cursor, numItems + 1);
+  }
   const merged = [...personal, ...broadcasts].sort(compareInboxRows);
   const pageRows = merged.slice(0, numItems);
   const hasMore = merged.length > numItems;
@@ -568,6 +554,8 @@ export const listInboxHandler = async (
 export const listInbox = query({
   args: {
     filter: inboxFilterValidator,
+    /** Only the unread rows: the bell-style "new" view. */
+    unreadOnly: v.optional(v.boolean()),
     // The pagination hook also sends `id` and `endCursor`; the handler reads
     // only `numItems` and `cursor`.
     paginationOpts: paginationOptsValidator,
