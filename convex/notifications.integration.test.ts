@@ -2380,6 +2380,7 @@ describe("unread inbox list (N2b review)", () => {
   it("pages the new view without repeating or dropping a row", async () => {
     const t = makeContext();
     await seedMarket(t);
+    const base = Date.now();
     await t.run(async (ctx: MutationCtx) => {
       for (let i = 0; i < 5; i++) {
         await ctx.db.insert("notifications", {
@@ -2388,7 +2389,7 @@ describe("unread inbox list (N2b review)", () => {
           title: `Unread ${String(i)}`,
           message: "m",
           isRead: false,
-          createdAt: Date.now() - 1000 - i,
+          createdAt: base - 1000 - i,
         });
       }
     });
