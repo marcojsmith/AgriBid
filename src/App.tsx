@@ -175,8 +175,8 @@ function registerRoute(page: ReactElement): ReactElement {
  * - "/dashboard/listings" → MyListings (protected, allowedRole="any")
  * - "/dashboard/listings/:lotId/review" → ReviewTopBid (seller's 48-hour decision)
  * - "/dashboard/listings/:lotId/sale" → SaleDetails (seller payout and collection)
- * - "/admin/*" → Admin sub-routes (protected, allowedRole="admin")
- *   - /admin, /admin/dashboard, /admin/moderation
+ * - "/admin/*" → Admin sub-routes (protected, allowedRole="admin"; each page renders AdminLayout once)
+ *   - /admin (/admin/dashboard redirects to it), /admin/moderation
  *   - /admin/marketplace, /admin/lots, /admin/auctions, /admin/auctions/:id, /admin/users
  *   - /admin/finance, /admin/announcements, /admin/support
  *   - /admin/audit, /admin/settings, /admin/seo, /admin/faq, /admin/fees
@@ -263,10 +263,6 @@ function App() {
                 </RoleProtectedRoute>
               )}
             />
-            <Route element={<AdminRoute pageOwnsLayout />}>
-              <Route path="/admin/lots" element={<AdminLotReview />} />
-              <Route path="/admin/finance" element={<AdminFinance />} />
-            </Route>
             <Route
               path="/dashboard/listings/:lotId/review"
               element={withBoundary(
@@ -283,9 +279,14 @@ function App() {
                 </RoleProtectedRoute>
               )}
             />
+            <Route
+              path="/admin/dashboard"
+              element={<Navigate to="/admin" replace />}
+            />
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/admin/lots" element={<AdminLotReview />} />
+              <Route path="/admin/finance" element={<AdminFinance />} />
               <Route path="/admin/moderation" element={<AdminModeration />} />
               <Route path="/admin/marketplace" element={<AdminMarketplace />} />
               <Route path="/admin/auctions" element={<AdminAuctions />} />

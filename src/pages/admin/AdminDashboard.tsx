@@ -24,7 +24,7 @@ import { useLoadingTimeout } from "@/hooks/useLoadingTimeout";
  */
 export default function AdminDashboard() {
   return (
-    <AdminLayout title="Admin Overview" subtitle="Marketplace Control Centre">
+    <AdminLayout title="Today" subtitle="Marketplace control centre">
       <AdminDashboardContent />
     </AdminLayout>
   );

@@ -171,7 +171,7 @@ describe("AdminDashboard Page", () => {
 
     renderAdminDashboard();
 
-    expect(screen.getByText("Admin Overview")).toBeInTheDocument();
+    expect(screen.getByText("Today")).toBeInTheDocument();
 
     // Check for summary cards
     expect(screen.getByText("User Base")).toBeInTheDocument();
