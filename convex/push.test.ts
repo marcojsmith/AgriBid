@@ -87,6 +87,8 @@ async function remind(t: Ctx, userId: string, auctionId: Id<"auctions">) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // 10:00 SAST: outside the 21:00-06:00 quiet hours, whatever the real clock says.
+  vi.setSystemTime(Date.UTC(2026, 11, 9, 8, 0));
 });
 
 afterEach(() => {
