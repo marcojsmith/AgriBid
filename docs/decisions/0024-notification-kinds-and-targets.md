@@ -82,3 +82,13 @@ addresses or phone numbers into history.
 - **Legacy queries.** `getMyNotifications` and `getNotificationArchive` return only the legacy fields until N2 retires them, so rows written by `notify` do not fail their validators. The bell and the archive keep their current paging until N2 replaces them with `listInbox`.
 - **Publish numbering.** `publishAuctionContainer` reads the lots again after numbering, so each "approved in a sale" notice carries the final lot number. Report-hidden lots are skipped; publish already refuses them, so the skip is a guard.
 - **For N2.** Retire the duplicate `NotificationListener` toasts for won, sold, lost and unsold; the inbox rows now carry them.
+
+## Amendments (N2b, 2026-12-10)
+
+- **Inbox list is one growing read.** The page reads `listInbox` with `numItems` = 20, then 40, up to 200 on Show more (`INBOX_PAGE_MAX`), and drops the client cursor. A paged list lost a row when a live notice moved the page boundary (see LESSONS). The server keeps its `(createdAt, _id)` cursor for any caller that sends one.
+- **Filter chip counts.** `getUnreadCountsByCategory` returns `{ all, bids, selling, account, admin }`, each `{ count, capped }`. It reads the same bounded window as `getUnreadCount` (101 unread personal rows and the latest 100 broadcasts). Broadcasts count under All and Account, as the inbox lists them. The admin count is for admins only. A chip can undercount above 101 unread notices; a maintained counter per category is the fix if that matters.
+- **"N new" is the count of the filter on screen.** The new-only view filters the loaded rows, and its count is that filter's chip count.
+- **Legacy queries deleted.** `getMyNotifications` and `getNotificationArchive` are gone. `toLegacyNotification` stays for the admin announcement list.
+- **"Bid again" opens the sheet.** The outbid action links to `/auction/<id>?bid=next`. The lot page opens the confirm sheet once at the minimum, for a signed-in buyer with eligibility `ok` on a live lot. It never places a bid.
+- **Copy.** The reserve decision notice carries its deadline in a new snapshot field, `decideBy` (N-9). A pay-by `dueLabel` may be "today", "tomorrow" or a weekday name (N-10), so the title and the push match the date.
+- **Settled-lot toasts retired.** `NotificationListener` is removed. The inbox rows cover the sold outcome for the winner, the losing bidders and the seller, and the unsold outcome for the top bidder and the seller. **Gap:** a bidder who was not the top bidder, and a watcher, of a lot that sells for nothing now gets no notice (the old toast reached them). Closing it needs `bidNotSold` sent to every bidder; not done here.

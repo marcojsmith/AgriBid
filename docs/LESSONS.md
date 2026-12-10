@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-10 - A paged list drops a row when its first page grows live: a new notice pushes the page's last row onto page 2, but page 2 starts after the old last row, so that row never shows. For a list the user reads from the top, read one growing `take(n)` (Show more raises `n`); the paged form needs server split cursors to stay exact. The inbox does this (N2b).
 - 2026-12-01 - Report moderation can put an approved lot back into `pending_review` without changing its seller submission. Use `hiddenByFlagsAt` for its moderation wait and keep `submittedAt` for the submission guard.
 - 2026-12-09 - `src/hooks/useNow.ts` already existed on main with an `intervalMs` argument used by about twenty call sites. Search for a hook before writing one: a same-named replacement silently changes every caller's tick rate and breaks typed calls.
 - 2026-12-09 - In fake-timer tests, `vi.advanceTimersByTime` also advances the faked `Date`. Setting `vi.setSystemTime` before advancing counts the same minute twice.
@@ -65,6 +66,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-10 - `Layout` renders the site `Header` on every route, admin pages included, so a bell added to `AdminLayout` shows two bells. Before adding a header control to a page shell, check what `Layout.tsx` already renders.
 - 2026-12-01 - The dark theme is a `.dark` class, not `prefers-color-scheme`, and nothing set `color-scheme`. Native date and time inputs therefore drew a black calendar icon and a light picker on the dark card. `TextField` now sets `dark:[color-scheme:dark]` on its input, and any other native control in dark mode needs the same.
 - 2026-09 - `react-hooks/purity` errors on `Date.now()` in render; `react-hooks/set-state-in-effect` errors on prop-reset effects → lazy `useState(() => Date.now())`, and track failed image URLs (content-addressed) instead of a boolean reset.
 - 2026-09 - `MobileMenu` mounts regardless of auth state, so an authenticated `useQuery` at top level throws for logged-out users → put it in a child rendered inside `<Authenticated>`.
