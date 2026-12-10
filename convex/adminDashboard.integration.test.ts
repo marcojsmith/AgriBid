@@ -177,6 +177,7 @@ describe("access", () => {
   it.each([
     ["getTodayQueues", api.admin.dashboard.getTodayQueues],
     ["getLiveNow", api.admin.dashboard.getLiveNow],
+    ["getBidsToday", api.admin.dashboard.getBidsToday],
     ["getBusinessComparison", api.admin.dashboard.getBusinessComparison],
   ])("%s rejects a signed-out caller", async (_name, fn) => {
     const t = makeContext();
@@ -187,6 +188,7 @@ describe("access", () => {
   it.each([
     ["getTodayQueues", api.admin.dashboard.getTodayQueues],
     ["getLiveNow", api.admin.dashboard.getLiveNow],
+    ["getBidsToday", api.admin.dashboard.getBidsToday],
     ["getBusinessComparison", api.admin.dashboard.getBusinessComparison],
   ])("%s rejects a non-admin caller", async (_name, fn) => {
     const t = makeContext();
@@ -447,6 +449,37 @@ describe("getTodayQueues: lots awaiting review", () => {
     await insertLot(t, { status: "approved", submittedAt: CLOCK - 5 * DAY });
     expect((await queueOf(t, "lotReview")).count).toBe(0);
   });
+
+  it("caps on the rows it counted, so legacy lots never push the count past the limit", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      const lot = (submittedAt?: number) =>
+        ctx.db.insert("lots", {
+          title: "L",
+          make: "m",
+          model: "m",
+          year: 2020,
+          operatingHours: 1,
+          location: "x",
+          reservePrice: 1,
+          startingPrice: 1,
+          currentPrice: 1,
+          minIncrement: 1,
+          sellerId: SELLER,
+          status: "pending_review",
+          images: { additional: [] },
+          ...(submittedAt !== undefined && { submittedAt }),
+        });
+      for (let i = 0; i < 400; i++) await lot(CLOCK - i);
+      for (let i = 0; i < 200; i++) await lot();
+    });
+    const row = await queueOf(t, "lotReview");
+    // 400 timed lots, then the 100 legacy lots that fit under the 500 limit.
+    expect(row.count).toBe(500);
+    expect(row.capped).toBe(true);
+    expect(row.legacyUntimed).toBe(100);
+  });
 });
 
 describe("getTodayQueues: draft sales", () => {
@@ -668,9 +701,21 @@ describe("getTodayQueues: deposits, documents, reports and support", () => {
         updatedAt: CLOCK,
       });
     });
+    // A claim touched later keeps its claim time as its age.
+    await t.run(async (ctx) => {
+      await ctx.db.insert("registrationDeposits", {
+        amount: 5000,
+        createdAt: CLOCK - 9 * DAY,
+        userId: "u5",
+        reference: "DEP-5",
+        status: "paid_claimed",
+        paidClaimedAt: CLOCK - 6 * DAY,
+        updatedAt: CLOCK - 60_000,
+      });
+    });
     const claims = await queueOf(t, "depositClaims");
-    expect(claims.count).toBe(1);
-    expect(claims.oldestAt).toBe(CLOCK - 2 * DAY);
+    expect(claims.count).toBe(2);
+    expect(claims.oldestAt).toBe(CLOCK - 6 * DAY);
     const refunds = await queueOf(t, "depositRefunds");
     expect(refunds.count).toBe(1);
     expect(refunds.oldestAt).toBe(CLOCK - 4 * 60 * 60 * 1000);
@@ -714,6 +759,48 @@ describe("getTodayQueues: deposits, documents, reports and support", () => {
     const row = await queueOf(t, "buyerDocuments");
     expect(row.count).toBe(2);
     expect(row.oldestAt).toBe(CLOCK - 3 * DAY);
+  });
+
+  it("caps buyer documents on the documents read and counts the registrations in them", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["x"]));
+      const kinds = [
+        "id_front",
+        "id_back",
+        "passport_photo",
+        "proof_of_address",
+      ] as const;
+      // 126 registrations with four pending documents each: 504 documents.
+      for (let u = 0; u < 126; u++) {
+        const userId = `reg_${String(u)}`;
+        await ctx.db.insert("profiles", {
+          userId,
+          role: "buyer",
+          isVerified: false,
+          idType: "sa_id",
+          registrationSubmittedAt: CLOCK - DAY,
+          createdAt: CLOCK,
+          updatedAt: CLOCK,
+        });
+        for (const kind of kinds) {
+          await ctx.db.insert("registrationDocuments", {
+            userId,
+            kind,
+            storageId,
+            fileName: "scan.jpg",
+            fileSize: 1,
+            status: "pending",
+            uploadedAt: CLOCK - 1000 - u,
+          });
+        }
+      }
+    });
+    const row = await queueOf(t, "buyerDocuments");
+    expect(row.capped).toBe(true);
+    // 500 documents cover 125 whole registrations: the count is a floor.
+    expect(row.count).toBe(125);
   });
 
   it("counts pending About edits, lot reports and seller reports", async () => {
@@ -928,10 +1015,49 @@ describe("getLiveNow", () => {
     const t = makeContext();
     await seedUsers(t);
     const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
-    expect(live).toEqual({
-      closingSoon: [],
+    expect(live).toEqual({ closingSoon: [] });
+    const bids = await as(t, ADMIN).query(api.admin.dashboard.getBidsToday, {});
+    expect(bids).toEqual({
       bidsToday: { count: 0, capped: false },
       topLots: [],
+    });
+  });
+
+  it("does not read bids (those are in getBidsToday, so a bid does not re-run it)", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(Object.keys(live)).toEqual(["closingSoon"]);
+  });
+
+  it("reads at most 50 lots of a sale and says so", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const sale = await insertSale(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 51; i++) {
+        await ctx.db.insert("lots", {
+          title: "L",
+          make: "m",
+          model: "m",
+          year: 2020,
+          operatingHours: 1,
+          location: "x",
+          reservePrice: 1,
+          startingPrice: 1,
+          currentPrice: 1,
+          minIncrement: 1,
+          sellerId: SELLER,
+          status: "assigned",
+          auctionId: sale,
+          images: { additional: [] },
+        });
+      }
+    });
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    expect(live.closingSoon[0]).toMatchObject({
+      openLots: 50,
+      openLotsCapped: true,
     });
   });
 
@@ -1024,7 +1150,7 @@ describe("getLiveNow", () => {
     await insertBid(sast(2026, 12, 2, 9));
     await insertBid(sast(2026, 12, 2, 10), "valid");
     await insertBid(sast(2026, 12, 2, 11), "voided");
-    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getBidsToday, {});
     expect(live.bidsToday).toEqual({ count: 3, capped: false });
   });
 
@@ -1061,7 +1187,7 @@ describe("getLiveNow", () => {
       await bid(second, 5);
       await bid(third, 2);
     });
-    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getBidsToday, {});
     expect(live.bidsToday.count).toBe(35);
     expect(live.topLots).toHaveLength(2);
     expect(live.topLots[0]).toMatchObject({
@@ -1096,8 +1222,40 @@ describe("getLiveNow", () => {
         });
       }
     });
-    const live = await as(t, ADMIN).query(api.admin.dashboard.getLiveNow, {});
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getBidsToday, {});
     expect(live.bidsToday).toEqual({ count: 2000, capped: true });
+  });
+
+  it("ranks the newest bids once the read is cut off", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const sale = await insertSale(t);
+    const oldLot = await openLot(t, sale, { title: "Early lot" });
+    const newLot = await openLot(t, sale, { title: "Late lot" });
+    await t.run(async (ctx) => {
+      // 1,000 early bids on one lot, then 1,001 later bids on another: the
+      // 2,000 newest are 1,001 late and 999 early bids.
+      for (let i = 0; i < 1000; i++) {
+        await ctx.db.insert("bids", {
+          lotId: oldLot,
+          bidderId: BUYER,
+          amount: 1000 + i,
+          timestamp: sast(2026, 12, 2, 1),
+        });
+      }
+      for (let i = 0; i < 1001; i++) {
+        await ctx.db.insert("bids", {
+          lotId: newLot,
+          bidderId: BUYER,
+          amount: 1000 + i,
+          timestamp: sast(2026, 12, 2, 9),
+        });
+      }
+    });
+    const live = await as(t, ADMIN).query(api.admin.dashboard.getBidsToday, {});
+    expect(live.bidsToday.capped).toBe(true);
+    expect(live.topLots[0]).toMatchObject({ lotId: newLot, bidsToday: 1001 });
+    expect(live.topLots[1]).toMatchObject({ lotId: oldLot, bidsToday: 999 });
   });
 });
 
@@ -1226,13 +1384,6 @@ describe("getBusinessComparison", () => {
       commissionVat: 1_320,
     });
     await insertLot(t, { status: "unsold", settledAt: sast(2026, 12, 2, 8) });
-    // Settled after the cutoff: not yet in this month's figures.
-    await settleSold(t, {
-      settledAt: CLOCK + 1,
-      price: 999_999,
-      premium: 1,
-      commission: 1,
-    });
     // Last month, up to the same cutoff.
     await settleSold(t, {
       settledAt: sast(2026, 11, 1, 8),
@@ -1285,9 +1436,50 @@ describe("getBusinessComparison", () => {
       vatOnBuyerFees: 9_180,
       vatOnSellerFees: 6_120,
       lotsMissingFees: 0,
-      lotsMissingVat: 0,
+      lotsMissingBuyerVat: 0,
+      lotsMissingSellerVat: 0,
     });
     expect(result.fees.previous.total).toBe(82_000);
+  });
+
+  it("accepts a tick so the screen can move the last-month cutoff", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      { tick: 1 }
+    );
+    expect(result.period.current.to).toBe(CLOCK);
+  });
+
+  it("picks up a lot settled after the first read once the clock has moved on", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    const first = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(first.sales.current.lotsSold).toBe(0);
+    // A lot settles two hours later; the screen reads again with a new tick.
+    const later = CLOCK + 2 * 60 * 60 * 1000;
+    await settleSold(t, {
+      settledAt: CLOCK + 60 * 60 * 1000,
+      price: 50_000,
+      premium: 6_000,
+      commission: 4_000,
+      premiumVat: 900,
+      commissionVat: 600,
+    });
+    vi.setSystemTime(later);
+    const second = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      { tick: 2 }
+    );
+    expect(second.period.current.to).toBe(later);
+    expect(second.sales.current).toMatchObject({
+      lotsSold: 1,
+      soldValue: 50_000,
+    });
   });
 
   it("uses the stored fee rows, never today's percentages", async () => {
@@ -1351,16 +1543,50 @@ describe("getBusinessComparison", () => {
       vatOnBuyerFees: 0,
       vatOnSellerFees: 0,
       lotsMissingFees: 1,
-      lotsMissingVat: 2,
+      lotsMissingBuyerVat: 2,
+      lotsMissingSellerVat: 2,
     });
     expect(result.sales.current.soldValue).toBe(150_000);
+  });
+
+  it("adds the VAT it has on each side and counts the lots it lacks, per side", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    // Payment record but no payout record: buyer VAT known, seller VAT not.
+    await settleSold(t, {
+      settledAt: sast(2026, 12, 1, 9),
+      price: 100_000,
+      premium: 12_000,
+      commission: 8_000,
+      premiumVat: 1_800,
+    });
+    // Both records.
+    await settleSold(t, {
+      settledAt: sast(2026, 12, 1, 10),
+      price: 50_000,
+      premium: 6_000,
+      commission: 4_000,
+      premiumVat: 900,
+      commissionVat: 600,
+    });
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    if (!result.fees.available) throw new Error("fees should be available");
+    expect(result.fees.current).toMatchObject({
+      vatOnBuyerFees: 2_700,
+      vatOnSellerFees: 600,
+      lotsMissingBuyerVat: 0,
+      lotsMissingSellerVat: 1,
+    });
   });
 
   it("marks fees unavailable, not zero, when a period has more sold lots than it can read", async () => {
     const t = makeContext();
     await seedUsers(t);
     await t.run(async (ctx) => {
-      for (let i = 0; i < 301; i++) {
+      for (let i = 0; i < 201; i++) {
         await ctx.db.insert("lots", {
           title: "L",
           make: "m",
@@ -1384,7 +1610,40 @@ describe("getBusinessComparison", () => {
       {}
     );
     expect(result.sales.current.capped).toBe(true);
-    expect(result.sales.current.lotsSold).toBe(300);
+    expect(result.sales.current.lotsSold).toBe(200);
     expect(result.fees).toEqual({ available: false });
+  });
+
+  it("counts at most 200 unsold lots and says the figure is a floor", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 201; i++) {
+        await ctx.db.insert("lots", {
+          title: "L",
+          make: "m",
+          model: "m",
+          year: 2020,
+          operatingHours: 1,
+          location: "x",
+          reservePrice: 1,
+          startingPrice: 1,
+          currentPrice: 10,
+          minIncrement: 1,
+          sellerId: SELLER,
+          status: "unsold",
+          images: { additional: [] },
+          settledAt: sast(2026, 12, 1, 9),
+        });
+      }
+    });
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(result.sales.current.lotsUnsold).toBe(200);
+    expect(result.sales.current.capped).toBe(true);
+    // Fees depend only on the sold read, which was not cut off.
+    expect(result.fees).toMatchObject({ available: true });
   });
 });

@@ -11,6 +11,7 @@
 import type * as admin from "../admin.js";
 import type * as admin_categories from "../admin/categories.js";
 import type * as admin_dashboard from "../admin/dashboard.js";
+import type * as admin_dashboardBusiness from "../admin/dashboardBusiness.js";
 import type * as admin_dashboardReaders from "../admin/dashboardReaders.js";
 import type * as admin_equipmentMetadata from "../admin/equipmentMetadata.js";
 import type * as admin_faq from "../admin/faq.js";
@@ -157,6 +158,7 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   "admin/categories": typeof admin_categories;
   "admin/dashboard": typeof admin_dashboard;
+  "admin/dashboardBusiness": typeof admin_dashboardBusiness;
   "admin/dashboardReaders": typeof admin_dashboardReaders;
   "admin/equipmentMetadata": typeof admin_equipmentMetadata;
   "admin/faq": typeof admin_faq;

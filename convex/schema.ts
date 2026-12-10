@@ -534,7 +534,11 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_reference", ["reference"])
-    .index("by_status_and_updatedAt", ["status", "updatedAt"]),
+    .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    // Admin Today: the oldest claims and refund requests, by the time shown as
+    // their age (`updatedAt` moves for unrelated reasons).
+    .index("by_status_and_paidClaimedAt", ["status", "paidClaimedAt"])
+    .index("by_status_and_refundRequestedAt", ["status", "refundRequestedAt"]),
 
   // One payment record per won lot (manual EFT). The reference is permanent and
   // never collides with a registration deposit reference.

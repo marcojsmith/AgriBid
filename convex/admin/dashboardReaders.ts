@@ -57,18 +57,23 @@ const lotReview: QueueReader = async (ctx, now) => {
       .filter((q) => q.neq(q.field("hiddenByFlags"), true))
       .take(READ),
   ]);
+  // Count what fits under the limit, timed lots first, and report the legacy
+  // lots that are in that count (never more than were counted).
+  const timedCounted = timed.slice(0, QUEUE_LIMIT);
+  const legacyCounted = legacy.slice(0, QUEUE_LIMIT - timedCounted.length);
   const items: QueueItem[] = [
-    ...timed.map((lot) => ({
+    ...timedCounted.map((lot) => ({
       at: lot.submittedAt,
       dueAt:
         lot.submittedAt === undefined
           ? undefined
           : closeOfBusinessDay(lot.submittedAt, days),
     })),
-    ...legacy.map(() => ({})),
+    ...legacyCounted.map(() => ({})),
   ];
   return summariseQueue("lotReview", items, now, "day", {
-    legacyUntimed: Math.min(legacy.length, QUEUE_LIMIT),
+    capped: timed.length + legacy.length > QUEUE_LIMIT,
+    legacyUntimed: legacyCounted.length,
   });
 };
 
@@ -100,7 +105,9 @@ const draftSales: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Buyer payment claims waiting for the EFT to be checked, oldest claim first. *
+/**
+ * Buyer payment claims waiting for the EFT to be checked, oldest claim first.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -120,7 +127,9 @@ const buyerPayments: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Unpaid won lots past their pay-by time: a follow-up, apart from claims. *
+/**
+ * Unpaid won lots past their pay-by time: a follow-up, apart from claims.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -164,18 +173,29 @@ const sellerPayouts: QueueReader = async (ctx, now) => {
 };
 
 /**
- * Deposits in one waiting state, oldest first. The entry time is the claim or
- * request time, else the last update (which that status change set).
+ * Deposits in one waiting state, oldest first by the time shown as their age:
+ * the claim time or the refund request time. A row with none of that time
+ * (which sorts first in the index) falls back to its last update.
  *
  * @param status - The deposit status
  * @returns The reader
  */
 function depositsIn(status: "paid_claimed" | "refund_requested"): QueueReader {
   return async (ctx, now) => {
-    const rows = await ctx.db
-      .query("registrationDeposits")
-      .withIndex("by_status_and_updatedAt", (q) => q.eq("status", status))
-      .take(READ);
+    const rows =
+      status === "paid_claimed"
+        ? await ctx.db
+            .query("registrationDeposits")
+            .withIndex("by_status_and_paidClaimedAt", (q) =>
+              q.eq("status", status)
+            )
+            .take(READ)
+        : await ctx.db
+            .query("registrationDeposits")
+            .withIndex("by_status_and_refundRequestedAt", (q) =>
+              q.eq("status", status)
+            )
+            .take(READ);
     return summariseQueue(
       status === "paid_claimed" ? "depositClaims" : "depositRefunds",
       rows.map((deposit) => ({
@@ -230,7 +250,9 @@ const buyerDocuments: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Seller About edits waiting for approval. *
+/**
+ * Seller About edits waiting for approval.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -252,7 +274,9 @@ const sellerBios: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Pending lot reports. Two reports on one lot count twice. *
+/**
+ * Pending lot reports. Two reports on one lot count twice.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -270,7 +294,9 @@ const lotReports: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Pending reports about sellers. *
+/**
+ * Pending reports about sellers.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -288,7 +314,9 @@ const sellerReports: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Open support tickets, aged from when they were opened. *
+/**
+ * Open support tickets, aged from when they were opened.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
@@ -306,7 +334,9 @@ const supportTickets: QueueReader = async (ctx, now) => {
   );
 };
 
-/** Transport quote requests nobody has handled yet. *
+/**
+ * Transport quote requests nobody has handled yet.
+ *
  * @param ctx - Query context
  * @param now - The clock (ms)
  * @returns The queue row
