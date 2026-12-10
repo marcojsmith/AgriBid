@@ -13,17 +13,27 @@ export const PAY_BY_REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Payments reminded per run; a full batch asks the cron wrapper to rerun. */
 export const PAY_BY_REMINDER_BATCH = 100;
 
+/** Names the weekday of a SAST calendar day (UTC midnight of that date). */
+const weekdayFormatter = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  timeZone: "UTC",
+});
+
 /**
- * Whether a pay-by deadline falls on today or tomorrow in SAST, judged by the
- * local calendar day of each, so the title always matches the date shown.
+ * The due label for a pay-by deadline, judged by the SAST calendar day of
+ * each, so the title always matches the date shown: "today", "tomorrow", or
+ * the weekday name of the deadline's day for anything later (N-10).
  *
  * @param payBy - The deadline (ms)
  * @param now - The current time (ms)
- * @returns "today" when both fall on the same SAST day, otherwise "tomorrow"
+ * @returns "today", "tomorrow" or a weekday name such as "Monday"
  */
-export function dueLabelFor(payBy: number, now: number): "today" | "tomorrow" {
+export function dueLabelFor(payBy: number, now: number): string {
   const day = (ms: number) => Math.floor((ms + SAST_OFFSET_MS) / DAY_MS);
-  return day(payBy) === day(now) ? "today" : "tomorrow";
+  const daysAway = day(payBy) - day(now);
+  if (daysAway === 0) return "today";
+  if (daysAway === 1) return "tomorrow";
+  return weekdayFormatter.format(new Date(day(payBy) * DAY_MS));
 }
 
 /**

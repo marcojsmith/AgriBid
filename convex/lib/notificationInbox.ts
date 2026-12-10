@@ -17,8 +17,11 @@ import type {
   NotificationTarget,
 } from "./notificationSpecs";
 
-/** Most rows one inbox page returns. */
-export const INBOX_PAGE_MAX = 50;
+/**
+ * Most rows one inbox read returns. The inbox loads its list as one growing
+ * read (Show more asks for more rows), so this is the longest list it shows.
+ */
+export const INBOX_PAGE_MAX = 200;
 /** Unread rows counted before the count reports "more". */
 export const UNREAD_CAP = 100;
 /** Latest broadcasts considered for the unread count. */
@@ -323,7 +326,7 @@ export async function resolveInboxRow(
         card: { title: lot.title, thumbnailUrl: await thumbnailOf(ctx, lot) },
         action:
           row.kind === "outbid"
-            ? { label: "Bid again", href: `/auction/${lot._id}` }
+            ? { label: "Bid again", href: `/auction/${lot._id}?bid=next` }
             : row.kind === "reserveDecisionNeeded"
               ? { label: "Review top bid", href: `/auction/${lot._id}` }
               : row.kind === "lotReturned" || row.kind === "lotApprovedInSale"

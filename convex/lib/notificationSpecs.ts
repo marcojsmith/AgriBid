@@ -152,8 +152,13 @@ export const notificationSnapshotValidator = v.object({
   payBy: v.optional(v.number()),
   /** Closing time of the lot (ms). */
   closesAt: v.optional(v.number()),
-  /** Whether a pay-by reminder is due today or tomorrow (SAST). */
-  dueLabel: v.optional(v.union(v.literal("today"), v.literal("tomorrow"))),
+  /**
+   * When a pay-by payment is due, as the title says it: "today", "tomorrow"
+   * or the weekday name (SAST).
+   */
+  dueLabel: v.optional(v.string()),
+  /** Deadline for the seller to decide on a top bid below reserve (ms). */
+  decideBy: v.optional(v.number()),
   /** Support ticket subject. */
   subject: v.optional(v.string()),
 });
@@ -466,7 +471,7 @@ export function defaultTextFor(
     case "reserveDecisionNeeded":
       return {
         title: "Decide on the top bid",
-        message: `${lot} closed at ${amount}, below your reserve. Accept or decline within 48 hours.`,
+        message: `Reserve not met. Top bid ${amount}.${snapshot.decideBy === undefined ? "" : ` Decide by ${formatPayBy(snapshot.decideBy)}.`}`,
       };
     case "lotSold":
       return {
