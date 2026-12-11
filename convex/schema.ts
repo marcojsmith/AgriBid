@@ -354,10 +354,18 @@ export default defineSchema({
     bidderId: v.string(),
     amount: v.number(),
     timestamp: v.number(),
+    saleAssignedAt: v.optional(v.number()),
     status: v.optional(v.union(v.literal("valid"), v.literal("voided"))), // Bid integrity
   })
     .index("by_lot", ["lotId", "timestamp"])
     .index("by_lot_amount", ["lotId", "amount"])
+    .index("by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp", [
+      "lotId",
+      "saleAssignedAt",
+      "status",
+      "amount",
+      "timestamp",
+    ])
     .index("by_bidder", ["bidderId"])
     .index("by_bidder_lot", ["bidderId", "lotId"])
     .index("by_bidder_timestamp", ["bidderId", "timestamp"])
@@ -639,6 +647,11 @@ export default defineSchema({
     targetCount: v.optional(v.number()),
     timestamp: v.number(),
   })
+    .index("by_action_and_targetId_and_details", [
+      "action",
+      "targetId",
+      "details",
+    ])
     .index("by_timestamp", ["timestamp"])
     .index("by_adminId", ["adminId"]),
 

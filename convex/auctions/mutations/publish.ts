@@ -24,7 +24,7 @@ import {
   findWinningBid,
   isReserveMet,
   notifySale,
-  saleBidCutoff,
+  saleBidScope,
   scheduleLotOutcome,
 } from "../internal";
 
@@ -281,7 +281,8 @@ export const closeLotEarlyHandler = async (
     };
   }
 
-  const winningBid = await findWinningBid(ctx, lot._id, saleBidCutoff(lot));
+  const scope = await saleBidScope(ctx, lot);
+  const winningBid = await findWinningBid(ctx, lot._id, scope);
   const hasBids = winningBid !== undefined;
   const reserveMet =
     hasBids && isReserveMet(winningBid.amount, lot.reservePrice);
@@ -340,10 +341,10 @@ export const closeLotEarlyHandler = async (
     await calculateAndRecordFees(ctx, lot, winningAmount);
     if (winnerId !== undefined && winningAmount !== undefined) {
       await createLotPayment(ctx, lot, winnerId, winningAmount, settledAt);
-      await notifySale(ctx, lot, winningAmount, winnerId, settledAt);
+      await notifySale(ctx, lot, winningAmount, winnerId, settledAt, scope);
     }
   } else {
-    await scheduleLotOutcome(ctx, lot, settledAt, { status: "unsold" });
+    await scheduleLotOutcome(ctx, lot, settledAt, { status: "unsold" }, scope);
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

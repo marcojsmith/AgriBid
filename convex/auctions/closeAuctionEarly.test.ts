@@ -37,7 +37,7 @@ vi.mock("./internal", () => ({
   logAuctionSettlementActivity: vi.fn(),
   enterConsideration: vi.fn(),
   notifySale: vi.fn(),
-  saleBidCutoff: vi.fn(),
+  saleBidScope: vi.fn(),
   scheduleLotOutcome: vi.fn(),
 }));
 

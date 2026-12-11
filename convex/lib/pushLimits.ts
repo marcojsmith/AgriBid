@@ -39,13 +39,16 @@ export function isQuietHours(now: number): boolean {
  * Identifies the final outcome a held watched-lot push was queued for.
  * @param lotId - The lot that closed.
  * @param settledAt - The final settlement timestamp.
+ * @param assignedAt - The lot's assignment, when recorded.
  * @returns The push tag for this outcome.
  */
 export function lotOutcomePushTag(
   lotId: Id<"lots">,
-  settledAt: number
+  settledAt: number,
+  assignedAt?: number
 ): string {
-  return `lot-outcome:${lotId}:${String(settledAt)}`;
+  const tag = `lot-outcome:${lotId}:${String(settledAt)}`;
+  return assignedAt === undefined ? tag : `${tag}:${String(assignedAt)}`;
 }
 
 /**
@@ -188,7 +191,7 @@ async function stillCurrent(
       lot?.status !== status ||
       lot.hiddenByFlags === true ||
       lot.settledAt === undefined ||
-      tag !== lotOutcomePushTag(lotId, lot.settledAt) ||
+      tag !== lotOutcomePushTag(lotId, lot.settledAt, lot.saleAssignedAt) ||
       !(await lotOutcomePushAllows(ctx, userId))
     ) {
       return false;

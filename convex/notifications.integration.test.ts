@@ -157,7 +157,8 @@ async function placeBid(
   t: Ctx,
   subject: string,
   lotId: Id<"lots">,
-  amount: number
+  amount: number,
+  maxBid?: number
 ): Promise<void> {
   await t.run(async (ctx) => {
     const cooldown = await ctx.db
@@ -170,7 +171,11 @@ async function placeBid(
   });
   await t
     .withIdentity({ subject })
-    .mutation(api.auctions.mutations.bidding.placeBid, { lotId, amount });
+    .mutation(api.auctions.mutations.bidding.placeBid, {
+      lotId,
+      amount,
+      maxBid,
+    });
 }
 
 // The profile id of a user.
@@ -1590,7 +1595,7 @@ describe("final lot notices", () => {
       const t = makeContext();
       const world = await seedMarket(t);
       const lotId = await createLot(t, world, { reservePrice: 50_000 });
-      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      await placeBid(t, BIDDER_A, lotId, 30_000);
       await closeAndSettle(t, world.auctionId);
       const seller = t.withIdentity({ subject: SELLER });
       await seller.mutation(api.auctions.declineTopBid, { lotId });
@@ -1623,8 +1628,13 @@ describe("final lot notices", () => {
       await t.run(async (ctx) => {
         await ctx.db.patch("auctions", auctionId, { status: "published" });
       });
-      if (newBid)
+      if (newBid) {
+        await admin.mutation(api.auctions.adminUpdateLot, {
+          lotId,
+          updates: { currentPrice: START_PRICE },
+        });
         await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+      }
       await closeAndSettle(t, auctionId);
       const closed = await t.run(async (ctx) => ctx.db.get("lots", lotId));
       if (closed?.status === "under_consideration") {
@@ -1633,11 +1643,178 @@ describe("final lot notices", () => {
       await t.finishAllScheduledFunctions(vi.runAllTimers);
 
       expect(closed?.status).toBe(newBid ? "under_consideration" : "unsold");
+      if (newBid) {
+        expect(closed).toMatchObject({
+          winnerId: BIDDER_B,
+          currentPrice: START_PRICE + MIN_INCREMENT,
+        });
+      }
       expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(1);
       expect(await rowsFor(t, BIDDER_A, "watchedLotNotSold")).toHaveLength(1);
       expect(await rowsFor(t, BIDDER_B, "bidNotSold")).toHaveLength(
         newBid ? 1 : 0
       );
+    }
+  );
+
+  it.each([true, false])(
+    "does not sell a legacy overlapping relist with only a prior bid (assignment audit = %s)",
+    async (withAssignmentAudit) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world, { reservePrice: 50_000 });
+      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      const seller = t.withIdentity({ subject: SELLER });
+      const admin = t.withIdentity({ subject: ADMIN });
+      await admin.mutation(api.auctions.closeLotEarly, { lotId });
+      await seller.mutation(api.auctions.declineTopBid, { lotId });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      vi.setSystemTime(DAY_TIME + MINUTE);
+      const auctionId = await t.run(async (ctx) =>
+        ctx.db.insert("auctions", {
+          title: "Overlapping sale",
+          status: "draft",
+          startTime: DAY_TIME - MINUTE,
+          endTime: DAY_TIME + 10 * MINUTE,
+          createdBy: ADMIN,
+          createdAt: DAY_TIME - MINUTE,
+          updatedAt: Date.now(),
+        })
+      );
+      await admin.mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "approved" },
+      });
+      await admin.mutation(
+        api.auctions.mutations.assignment.assignLotToAuction,
+        {
+          lotId,
+          auctionId,
+        }
+      );
+      vi.setSystemTime(DAY_TIME + 2 * MINUTE);
+      await t.run(async (ctx) => {
+        await ctx.db.patch("auctions", auctionId, { status: "published" });
+        if (!withAssignmentAudit) {
+          const audit = await ctx.db
+            .query("auditLogs")
+            .withIndex("by_action_and_targetId_and_details", (q) =>
+              q.eq("action", "ADD_SALE_LOT").eq("targetId", auctionId)
+            )
+            .first();
+          if (!audit) throw new Error("Expected the assignment audit");
+          await ctx.db.delete("auditLogs", audit._id);
+        }
+        // An older deployment had entered consideration using the historic bid.
+        await ctx.db.patch("lots", lotId, {
+          saleAssignedAt: undefined,
+          status: "under_consideration",
+          considerationDeadline: DAY_TIME + 48 * 60 * MINUTE,
+          settledAt: Date.now(),
+          winnerId: BIDDER_A,
+        });
+      });
+
+      await expect(
+        seller.mutation(api.auctions.acceptTopBid, {
+          lotId,
+          expectedAmount: START_PRICE,
+        })
+      ).rejects.toThrow(/no valid bid left/i);
+      await seller.mutation(api.auctions.declineTopBid, { lotId });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      expect(
+        await t.run(async (ctx) => ctx.db.query("lotPayments").first())
+      ).toBeNull();
+      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+      expect(lot?.status).toBe("unsold");
+      expect(lot?.winnerId).toBeUndefined();
+      expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(1);
+      expect(await rowsFor(t, BIDDER_A, "watchedLotNotSold")).toHaveLength(1);
+    }
+  );
+
+  it("delivers a second outcome after re-adding a lot to the same published sale", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 50_000 });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "min_photos_per_lot",
+        value: 1,
+        updatedAt: Date.now(),
+      });
+      const front = await ctx.storage.store(
+        new Blob(["fixture"], { type: "image/jpeg" })
+      );
+      await ctx.db.patch("lots", lotId, {
+        images: { front, additional: [] },
+        province: "western_cape",
+        collectionAddress: "fixture",
+      });
+    });
+    await t
+      .withIdentity({ subject: BIDDER_B })
+      .mutation(api.watchlist.toggleWatchlist, { lotId });
+    const admin = t.withIdentity({ subject: ADMIN });
+    const seller = t.withIdentity({ subject: SELLER });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await admin.mutation(api.auctions.closeLotEarly, { lotId });
+    await seller.mutation(api.auctions.declineTopBid, { lotId });
+    // Leave both rounds' jobs queued until the same-millisecond re-add closes.
+    await admin.mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "approved" },
+    });
+    await admin.mutation(
+      api.auctions.mutations.assignment.addLotToPublishedSale,
+      { lotId, auctionId: world.auctionId }
+    );
+    await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+    await admin.mutation(api.auctions.closeLotEarly, { lotId });
+    await seller.mutation(api.auctions.declineTopBid, { lotId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(await rowsFor(t, BIDDER_B, "bidNotSold")).toHaveLength(1);
+    expect(await rowsFor(t, BIDDER_B, "watchedLotNotSold")).toHaveLength(1);
+    expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(1);
+    expect(await rowsFor(t, SELLER, "lotNotSold")).toHaveLength(2);
+  });
+
+  it.each([false, true])(
+    "notifies a proxy bid at the settlement millisecond (marked = %s)",
+    async (marked) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      if (marked) {
+        await t.run(async (ctx) => {
+          await ctx.db.patch("lots", lotId, { saleAssignedAt: DAY_TIME });
+        });
+      }
+      await placeBid(t, BIDDER_A, lotId, START_PRICE, 50_000);
+      const admin = t.withIdentity({ subject: ADMIN });
+      const bid = await t.run(async (ctx) => ctx.db.query("bids").first());
+      if (!bid) throw new Error("Expected first bid");
+      await admin.mutation(api.admin.mutations.voidBid, {
+        bidId: bid._id,
+        reason: "Void the manual bid",
+      });
+      await placeBid(t, BIDDER_B, lotId, START_PRICE + MIN_INCREMENT);
+      expect(
+        await t.run(async (ctx) => ctx.db.query("bids").order("desc").first())
+      ).toMatchObject({ bidderId: BIDDER_A, timestamp: DAY_TIME + 1 });
+
+      await admin.mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "unsold" },
+      });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(1);
+      expect(await rowsFor(t, BIDDER_A, "watchedLotNotSold")).toHaveLength(0);
     }
   );
 
@@ -1743,57 +1920,67 @@ describe("final lot notices", () => {
     expect(await queuedPushes(t)).toHaveLength(0);
   });
 
-  it("delivers beyond the first pages and the old 500-bid cap", async () => {
-    const t = makeContext();
-    const world = await seedMarket(t);
-    const lotId = await createLot(t, world);
-    await placeBid(t, BIDDER_A, lotId, START_PRICE + MIN_INCREMENT);
-    await t.run(async (ctx) => {
-      for (let i = 0; i < 505; i++) {
+  it.each([false, true])(
+    "delivers beyond the first pages and the old 500-bid cap (marked = %s)",
+    async (marked) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      const saleAssignedAt = marked ? DAY_TIME - 1_000 : undefined;
+      await t.run(async (ctx) => {
+        await ctx.db.patch("lots", lotId, { saleAssignedAt });
+      });
+      await placeBid(t, BIDDER_A, lotId, START_PRICE + MIN_INCREMENT);
+      await t.run(async (ctx) => {
+        for (let i = 0; i < 505; i++) {
+          await ctx.db.insert("bids", {
+            lotId,
+            bidderId: i === 504 ? BIDDER_B : `bidder-${String(i % 100)}`,
+            amount: START_PRICE,
+            timestamp: DAY_TIME - 1_000 + i,
+            saleAssignedAt,
+            status: marked ? "valid" : undefined,
+          });
+        }
+        for (let i = 0; i < 105; i++) {
+          await ctx.db.insert("watchlist", {
+            lotId,
+            userId: `watcher-${String(i)}`,
+          });
+        }
+        await ctx.db.insert("watchlist", { lotId, userId: BIDDER_B });
         await ctx.db.insert("bids", {
           lotId,
-          bidderId: i === 504 ? BIDDER_B : `bidder-${String(i % 100)}`,
+          bidderId: STRANGER,
           amount: START_PRICE,
-          timestamp: DAY_TIME - 1_000 + i,
+          timestamp: DAY_TIME,
+          saleAssignedAt,
+          status: "voided",
         });
-      }
-      for (let i = 0; i < 105; i++) {
-        await ctx.db.insert("watchlist", {
-          lotId,
-          userId: `watcher-${String(i)}`,
-        });
-      }
-      await ctx.db.insert("watchlist", { lotId, userId: BIDDER_B });
-      await ctx.db.insert("bids", {
-        lotId,
-        bidderId: STRANGER,
-        amount: START_PRICE,
-        timestamp: DAY_TIME,
-        status: "voided",
+        await ctx.db.insert("watchlist", { lotId, userId: STRANGER });
       });
-      await ctx.db.insert("watchlist", { lotId, userId: STRANGER });
-    });
 
-    await closeAndSettle(t, world.auctionId);
-    expect(await rowsFor(t, BIDDER_B, "lotLost")).toHaveLength(0);
-    vi.setSystemTime(DAY_TIME + 10);
-    await t
-      .withIdentity({ subject: ADMIN })
-      .mutation(api.watchlist.toggleWatchlist, { lotId });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+      await closeAndSettle(t, world.auctionId);
+      expect(await rowsFor(t, BIDDER_B, "lotLost")).toHaveLength(0);
+      vi.setSystemTime(DAY_TIME + 10);
+      await t
+        .withIdentity({ subject: ADMIN })
+        .mutation(api.watchlist.toggleWatchlist, { lotId });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-    const rows = await allRows(t);
-    expect(rows.filter((row) => row.kind === "lotLost")).toHaveLength(101);
-    expect(await rowsFor(t, BIDDER_B, "lotLost")).toHaveLength(1);
-    expect(await rowsFor(t, BIDDER_B, "watchedLotSold")).toHaveLength(0);
-    expect(await rowsFor(t, STRANGER, "lotLost")).toHaveLength(0);
-    expect(await rowsFor(t, STRANGER, "watchedLotSold")).toHaveLength(1);
-    expect(rows.filter((row) => row.kind === "watchedLotSold")).toHaveLength(
-      106
-    );
-    expect(await rowsFor(t, "watcher-104", "watchedLotSold")).toHaveLength(1);
-    expect(await rowsFor(t, ADMIN, "watchedLotSold")).toHaveLength(0);
-  });
+      const rows = await allRows(t);
+      expect(rows.filter((row) => row.kind === "lotLost")).toHaveLength(101);
+      expect(await rowsFor(t, BIDDER_B, "lotLost")).toHaveLength(1);
+      expect(await rowsFor(t, BIDDER_B, "watchedLotSold")).toHaveLength(0);
+      expect(await rowsFor(t, STRANGER, "lotLost")).toHaveLength(0);
+      expect(await rowsFor(t, STRANGER, "watchedLotSold")).toHaveLength(1);
+      expect(rows.filter((row) => row.kind === "watchedLotSold")).toHaveLength(
+        106
+      );
+      expect(await rowsFor(t, "watcher-104", "watchedLotSold")).toHaveLength(1);
+      expect(await rowsFor(t, ADMIN, "watchedLotSold")).toHaveLength(0);
+    }
+  );
 
   it("replays a queued sale without duplicating notices or exposing a hidden price", async () => {
     const t = makeContext();

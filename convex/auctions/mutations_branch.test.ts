@@ -134,7 +134,7 @@ vi.mock("./internal", () => ({
   calculateAndRecordFees: vi.fn(),
   logAuctionSettlementActivity: vi.fn(),
   notifySale: vi.fn(),
-  saleBidCutoff: vi.fn(),
+  saleBidScope: vi.fn(),
   scheduleLotOutcome: vi.fn(),
 }));
 

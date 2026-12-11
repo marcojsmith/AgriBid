@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-11 - Entering consideration overwrites `settledAt`, and a proxy bid’s timestamp can be one millisecond ahead of its commit. Use the assignment on new bids and assignment audits for older ones. Key outcome notices by assignment so a second close in the same sale gets its own notice (#478).
 - 2026-12-11 - A sale-scoped notification key only deduplicates delivery. Settlement ranking and the recipient scan must also use the lot’s assignment boundary. Keep push preparation out of the transaction that records the inbox page and advances its cursor (#478).
 - 2026-12-11 - A watched-lot push held by the 30-minute limit used to be stale whenever the lot closed. Final outcome pushes need to match the same settlement at flush time and still respect the watcher’s preference and quiet hours (#472).
 - 2026-12-10 - A post-read filter can discard the extra row that signals a truncated queue scan. Preserve the cap from the unfiltered rows, and disclose incomplete live-sale ranking whenever a bounded lot scan can hide an earlier close (PR #475).

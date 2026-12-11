@@ -176,7 +176,7 @@ export const assignLotToAuctionHandler = async (
   const lotNumber = await issueNextLotNumber(ctx, args.auctionId);
   await ctx.db.patch("lots", args.lotId, {
     auctionId: args.auctionId,
-    saleAssignedAt: Date.now(),
+    saleAssignedAt: Math.max(Date.now(), (lot.saleAssignedAt ?? 0) + 1),
     lotNumber,
     extendedEndTime: undefined,
     status: "assigned",

@@ -22,7 +22,7 @@ import {
   findWinningBid,
   formatNotificationRand,
   resolveConsideration,
-  saleBidCutoff,
+  saleBidScope,
 } from "../auctions/internal";
 import { notifyBestEffort, saleScope } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
@@ -96,10 +96,10 @@ export const voidBid = mutation({
       );
     }
 
-    const bidsFrom = saleBidCutoff(lot);
+    const scope = await saleBidScope(ctx, lot);
     if (lot.status === "under_consideration") {
       // The seller is deciding on the highest valid bid, not the latest one.
-      const top = await findWinningBid(ctx, lot._id, bidsFrom);
+      const top = await findWinningBid(ctx, lot._id, scope);
       if (top) {
         await ctx.db.patch("lots", lot._id, {
           currentPrice: top.amount,
@@ -143,18 +143,25 @@ export const voidBid = mutation({
       return { success: true };
     }
 
-    const latestValidBid = await ctx.db
-      .query("bids")
-      .withIndex("by_lot", (q) => {
-        const byLot = q.eq("lotId", bid.lotId);
-        return bidsFrom === undefined
-          ? byLot
-          : byLot.gte("timestamp", bidsFrom);
-      })
-      .order("desc")
-      .filter((q) => q.neq(q.field("status"), "voided"))
-      .filter((q) => q.neq(q.field("_id"), bid._id))
-      .first();
+    const latestValidBid =
+      scope.assignedAt !== undefined
+        ? await findWinningBid(ctx, lot._id, scope)
+        : await ctx.db
+            .query("bids")
+            .withIndex("by_lot", (q) => {
+              const byLot = q.eq("lotId", bid.lotId);
+              return scope.from === undefined
+                ? byLot
+                : byLot.gte("timestamp", scope.from);
+            })
+            .order("desc")
+            .filter((q) => q.neq(q.field("status"), "voided"))
+            .filter(
+              (q) =>
+                scope.afterCreationTime === undefined ||
+                q.gt(q.field("_creationTime"), scope.afterCreationTime)
+            )
+            .first();
 
     const newPrice = latestValidBid ? latestValidBid.amount : lot.startingPrice;
     const newWinnerId = latestValidBid ? latestValidBid.bidderId : null;
