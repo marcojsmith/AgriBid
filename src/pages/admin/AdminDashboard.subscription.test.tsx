@@ -1,10 +1,17 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import { ConvexProvider, type WatchQueryOptions } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { api } from "convex/_generated/api";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { fixtureClient } from "@/pages/fixtureClient";
 
@@ -46,19 +53,22 @@ it("mounts with the real Convex hook and keeps the same watches on an unrelated 
   expect(watchQuery).toHaveBeenCalledTimes(watches);
 });
 
-it("keeps a committed result during a pending retry after rendering a real watch update once", () => {
+function mockQueueWatch(initial?: TodayQueues) {
   const queue = getFunctionName(api.admin.dashboard.getTodayQueues);
   const client = fixtureClient({});
   const originalWatch = client.watchQuery.bind(client);
   const listeners = new Set<() => void>();
-  let latest: TodayQueues | undefined;
+  let latest: TodayQueues | Error | undefined = initial;
   vi.spyOn(client, "watchQuery").mockImplementation(
     (query, args?: { tick?: number }, options?: WatchQueryOptions) => {
       const watch = originalWatch(query, args ?? {}, options);
       if (getFunctionName(query) !== queue) return watch;
       return {
         ...watch,
-        localQueryResult: () => latest,
+        localQueryResult: () => {
+          if (latest instanceof Error) throw latest;
+          return latest;
+        },
         onUpdate: (onUpdate) => {
           listeners.add(onUpdate);
           return () => {
@@ -68,6 +78,27 @@ it("keeps a committed result during a pending retry after rendering a real watch
       };
     }
   );
+
+  function setResult(result: TodayQueues | Error | undefined) {
+    latest = result;
+  }
+
+  return {
+    client,
+    setResult,
+    publish(result: TodayQueues | Error) {
+      setResult(result);
+      for (const notify of listeners) notify();
+    },
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("keeps a committed result during a pending retry after rendering a real watch update once", () => {
+  const watch = mockQueueWatch();
   const liveRef = { current: null };
   const renders = vi.fn();
   const { result } = renderHook(
@@ -77,7 +108,7 @@ it("keeps a committed result during a pending retry after rendering a real watch
     },
     {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <ConvexProvider client={client}>{children}</ConvexProvider>
+        <ConvexProvider client={watch.client}>{children}</ConvexProvider>
       ),
     }
   );
@@ -85,16 +116,80 @@ it("keeps a committed result during a pending retry after rendering a real watch
   renders.mockClear();
   const ready = { allClear: true, queues: [], unavailable: [] };
   act(() => {
-    latest = ready;
-    for (const notify of listeners) notify();
+    watch.publish(ready);
   });
   expect(result.current.queueData).toBe(ready);
   expect(renders).toHaveBeenCalledTimes(1);
 
   act(() => {
-    latest = undefined;
+    watch.setResult(undefined);
     result.current.retryQueues();
   });
   expect(result.current.queues).toBeUndefined();
   expect(result.current.queueData).toBe(ready);
+});
+
+it("clears cached queue data on a real watch error and shows fresh data after retry", () => {
+  vi.useFakeTimers();
+  const now = Date.UTC(2026, 11, 2, 10);
+  vi.setSystemTime(now);
+  const watch = mockQueueWatch({ allClear: true, queues: [], unavailable: [] });
+  render(
+    <ConvexProvider client={watch.client}>
+      <MemoryRouter initialEntries={["/admin"]}>
+        <AdminDashboard />
+      </MemoryRouter>
+    </ConvexProvider>
+  );
+  const needsYou = within(screen.getByRole("region", { name: "Needs you" }));
+  expect(screen.getByText("All clear")).toBeInTheDocument();
+  expect(
+    needsYou.getByText("Nothing needs your attention.")
+  ).toBeInTheDocument();
+
+  act(() => {
+    watch.setResult(undefined);
+    vi.advanceTimersByTime(5 * 60_000);
+  });
+  expect(screen.getByText("All clear")).toBeInTheDocument();
+  expect(needsYou.queryByRole("status")).not.toBeInTheDocument();
+
+  act(() => {
+    watch.publish(new Error("Admin authorization required"));
+  });
+  const alert = within(needsYou.getByRole("alert"));
+  expect(alert.getByText("Needs you could not load")).toBeInTheDocument();
+  expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  expect(
+    needsYou.queryByText("Nothing needs your attention.")
+  ).not.toBeInTheDocument();
+
+  watch.setResult(undefined);
+  fireEvent.click(alert.getByRole("button", { name: "Retry Connection" }));
+  expect(
+    needsYou.getByRole("status", { name: "Loading Needs you" })
+  ).toBeInTheDocument();
+  expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+
+  act(() => {
+    watch.publish({
+      allClear: false,
+      queues: [
+        {
+          key: "lotReports",
+          count: 1,
+          capped: false,
+          oldestAt: now,
+          oldestDueAt: null,
+          overdueCount: 0,
+          dueTodayCount: 0,
+        },
+      ],
+      unavailable: [],
+    });
+  });
+  expect(
+    needsYou.getByRole("link", { name: /Review lot reports/ })
+  ).toBeInTheDocument();
+  expect(needsYou.queryByRole("alert")).not.toBeInTheDocument();
 });

@@ -52,19 +52,19 @@ function newTick(previous: number) {
   return Math.max(Date.now(), previous + 1);
 }
 
-// Convex drives renders. The fallback only changes when this hook has already
-// committed a fresh result, so it does not need a separate subscription.
+// Convex drives renders. The fallback changes only when a result or error
+// commits, so it does not need a separate subscription.
 const subscribeToLastResult = () => () => undefined;
 
 function useLastResult<T>(result: TodayResult<T>): T | undefined {
-  const current = result instanceof Error ? undefined : result;
   const last = useRef<T>(undefined);
   useLayoutEffect(() => {
-    if (current !== undefined) last.current = current;
-  }, [current]);
-  return useSyncExternalStore(
-    subscribeToLastResult,
-    () => current ?? last.current
+    if (result !== undefined) {
+      last.current = result instanceof Error ? undefined : result;
+    }
+  }, [result]);
+  return useSyncExternalStore(subscribeToLastResult, () =>
+    result instanceof Error ? undefined : (result ?? last.current)
   );
 }
 
