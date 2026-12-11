@@ -164,3 +164,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-11 · A timed-out Convex subscription can stay pending during retry. Restart the section's loading timer with the new subscription key even when the pending flag stays true.
 - 2026-12-11 · Convex's `useQueries` treats a new request object as a subscription change during render. Memoise the map using the actual query inputs and exercise the real hook against a watch stub. Key the loading state separately from the displayed data so a new subscription preserves keyboard focus.
+- 2026-12-11 · A tab can change visibility between render and effect setup. Register the listener and reconcile the current browser value with the value sampled during render. Key deadline rows within one list so a row stays mounted when its group changes.

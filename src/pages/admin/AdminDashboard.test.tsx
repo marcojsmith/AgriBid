@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useQueries } from "convex/react";
+import { useLayoutEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -303,9 +304,9 @@ describe("Admin Today", () => {
     expect(screen.getByText("2 000+").parentElement).toHaveTextContent(
       "2 000+ bids today"
     );
-    expect(
-      screen.getByRole("link", { name: /John Deere 8370RT/ })
-    ).toHaveTextContent("18+ bids");
+    const lot = screen.getByRole("link", { name: /John Deere 8370RT/ });
+    expect(lot).toHaveTextContent("18+ bids");
+    expect(lot).toHaveAttribute("href", "/auction/lot1");
     expect(
       screen.getByRole("heading", { name: "Top lots from the latest bids" })
     ).toBeInTheDocument();
@@ -508,6 +509,30 @@ describe("Admin Today", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("starts refreshing if the tab becomes visible before the listener attaches", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+
+    function DashboardBecomesVisible() {
+      useLayoutEffect(() => {
+        visibility.mockReturnValue("visible");
+      }, []);
+      return <AdminDashboard />;
+    }
+
+    render(
+      <MemoryRouter>
+        <DashboardBecomesVisible />
+      </MemoryRouter>
+    );
+    const attached = latestRequests();
+    expect(attached.queues?.args).not.toEqual({ tick: noon });
+    act(() => {
+      vi.advanceTimersByTime(6 * minute);
+    });
+    expect(latestRequests().queues?.args).not.toEqual(attached.queues?.args);
+  });
+
   it.each([
     {
       refresh: "a sale boundary",
@@ -548,6 +573,53 @@ describe("Admin Today", () => {
       expect(link).toHaveFocus();
     }
   );
+
+  it("keeps the queue link focused when a refreshed draft moves to Overdue", () => {
+    const draft = {
+      key: "draftSales",
+      count: 1,
+      capped: false,
+      oldestAt: noon + minute,
+      oldestDueAt: noon + minute,
+      overdueCount: 0,
+      dueTodayCount: 1,
+      readinessUnchecked: true,
+    };
+    const payout = {
+      ...draft,
+      key: "sellerPayouts",
+      dueTodayCount: 0,
+      readinessUnchecked: false,
+    };
+    vi.mocked(useQueries).mockReturnValue({
+      queues: { allClear: false, unavailable: [], queues: [draft, payout] },
+    });
+    showToday();
+    const work = within(screen.getByRole("region", { name: "Needs you" }));
+    const link = work.getByRole("link", { name: /Draft sales due to open/ });
+    expect(work.getByRole("heading", { name: "Due today" })).toBeVisible();
+    link.focus();
+
+    vi.mocked(useQueries).mockReturnValue({
+      queues: {
+        allClear: false,
+        unavailable: [],
+        queues: [{ ...draft, overdueCount: 1, dueTodayCount: 0 }, payout],
+      },
+    });
+    act(() => {
+      vi.advanceTimersByTime(5 * minute);
+    });
+    expect(work.getByRole("heading", { name: "Overdue" })).toBeVisible();
+    expect(
+      work.queryByRole("heading", { name: "Due today" })
+    ).not.toBeInTheDocument();
+    expect(work.getByRole("link", { name: /Draft sales due to open/ })).toBe(
+      link
+    );
+    expect(link).toHaveFocus();
+    expect(link).toHaveTextContent("1 overdue");
+  });
 
   it("resubscribes all reads and updates the date at SAST midnight", () => {
     vi.setSystemTime(Date.UTC(2026, 11, 2, 21, 59, 50));

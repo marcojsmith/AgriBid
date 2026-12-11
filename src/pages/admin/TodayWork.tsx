@@ -84,7 +84,7 @@ function WorkRow({
   const untimed = row?.legacyUntimed ?? 0;
 
   return (
-    <li>
+    <li className="border-b">
       <Link
         to={to}
         className="grid min-h-[53px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded px-1 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
@@ -208,24 +208,26 @@ export function TodayWork({
   const actionable = data.queues.filter((row) => row.count > 0 || row.capped);
   return (
     <>
-      {(["Overdue", "Due today", "Waiting"] as const).map((band) => {
-        const rows = actionable.filter((row) => queueBand(row) === band);
-        if (rows.length === 0) return null;
-        return (
-          <div key={band}>
-            <h3 className="px-1 pt-3 pb-1 font-sans text-meta font-medium text-muted-foreground">
-              {band}
-            </h3>
-            <ul className="divide-y border-b">
-              {rows.map((row) => (
-                <WorkRow key={row.key} queue={row.key} row={row} now={now} />
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      <ul>
+        {actionable.flatMap((row, index) => {
+          const band = queueBand(row);
+          const previous = index > 0 ? actionable.at(index - 1) : undefined;
+          const item = (
+            <WorkRow key={row.key} queue={row.key} row={row} now={now} />
+          );
+          if (previous && queueBand(previous) === band) return [item];
+          return [
+            <li key={band} role="presentation">
+              <h3 className="px-1 pt-3 pb-1 font-sans text-meta font-medium text-muted-foreground">
+                {band}
+              </h3>
+            </li>,
+            item,
+          ];
+        })}
+      </ul>
       {data.unavailable.length > 0 && (
-        <ul className="divide-y border-b" aria-label="Unavailable queues">
+        <ul aria-label="Unavailable queues">
           {data.unavailable.map((key) => (
             <WorkRow key={key} queue={key} now={now} />
           ))}

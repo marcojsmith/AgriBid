@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "convex/_generated/api";
@@ -44,11 +52,20 @@ function newTick(previous: number) {
   return Math.max(Date.now(), previous + 1);
 }
 
+// Convex drives renders. The fallback only changes when this hook has already
+// committed a fresh result, so it does not need a separate subscription.
+const subscribeToLastResult = () => () => undefined;
+
 function useLastResult<T>(result: TodayResult<T>): T | undefined {
-  const [last, setLast] = useState<T>();
-  if (result === undefined || result instanceof Error) return last;
-  if (result !== last) setLast(result);
-  return result;
+  const current = result instanceof Error ? undefined : result;
+  const last = useRef<T>(undefined);
+  useLayoutEffect(() => {
+    if (current !== undefined) last.current = current;
+  }, [current]);
+  return useSyncExternalStore(
+    subscribeToLastResult,
+    () => current ?? last.current
+  );
 }
 
 /**
@@ -66,6 +83,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   const [visible, setVisible] = useState(
     () => document.visibilityState === "visible"
   );
+  const wasVisible = useRef(visible);
   const [now, setNow] = useState(Date.now);
   const [boundaryTick, setBoundaryTick] = useState(now);
   const [workTick, setWorkTick] = useState(0);
@@ -147,11 +165,10 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   }, [liveRef]);
 
   useEffect(() => {
-    let wasVisible = document.visibilityState === "visible";
     const onVisibilityChange = () => {
       const isVisible = document.visibilityState === "visible";
-      if (isVisible === wasVisible) return;
-      wasVisible = isVisible;
+      if (isVisible === wasVisible.current) return;
+      wasVisible.current = isVisible;
       setVisible(isVisible);
       if (isVisible) {
         setNow(Date.now());
@@ -159,6 +176,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    onVisibilityChange();
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
