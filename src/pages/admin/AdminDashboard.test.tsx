@@ -77,12 +77,14 @@ describe("Admin Today", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(noon);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     vi.mocked(useQueries).mockReset();
     vi.mocked(useQueries).mockReturnValue({});
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -153,7 +155,7 @@ describe("Admin Today", () => {
     const work = within(screen.getByRole("region", { name: "Needs you" }));
     const links = work.getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/admin/lots?view=review",
+      "/admin/lots",
       "/admin/payments?status=awaiting",
       "/admin/auctions?status=draft",
       "/admin/payments?status=paid_claimed",
@@ -166,13 +168,95 @@ describe("Admin Today", () => {
       work.getByRole("heading", { name: "Due today" })
     ).toBeInTheDocument();
     expect(work.getByRole("heading", { name: "Waiting" })).toBeInTheDocument();
-    expect(work.getByText(/opening within 24 h/i)).toBeInTheDocument();
+    expect(work.getByText("Readiness unchecked")).toBeInTheDocument();
     expect(work.getByText("Waiting 5 hours")).toBeInTheDocument();
     expect(work.getByText("Waiting since Sat 28 Nov")).toBeInTheDocument();
     expect(work.getByText("500+")).toBeInTheDocument();
     expect(work.getByText("0+")).toBeInTheDocument();
     expect(work.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      opens: noon - day,
+      overdueCount: 1,
+      dueTodayCount: 0,
+      date: "Tue 1 Dec",
+      status: "1 overdue",
+    },
+    {
+      opens: noon + 2 * 60 * minute,
+      overdueCount: 0,
+      dueTodayCount: 1,
+      date: "Wed 2 Dec",
+      status: "Due today",
+    },
+  ])(
+    "labels a draft due $date with its date and unchecked readiness",
+    ({ opens, overdueCount, dueTodayCount, date, status }) => {
+      vi.mocked(useQueries).mockReturnValue({
+        queues: {
+          allClear: false,
+          unavailable: [],
+          queues: [
+            {
+              key: "draftSales",
+              count: 1,
+              capped: false,
+              oldestAt: opens,
+              oldestDueAt: opens,
+              overdueCount,
+              dueTodayCount,
+              readinessUnchecked: true,
+            },
+          ],
+        },
+      });
+      showToday();
+      const row = screen.getByRole("link", { name: /Draft sales due to open/ });
+      expect(row).toHaveTextContent(`Due ${date}`);
+      expect(row).toHaveTextContent(status);
+      expect(row).toHaveTextContent("Readiness unchecked");
+      expect(row).not.toHaveTextContent("Opening within 24 h");
+    }
+  );
+
+  it("marks capped queue deadline counts as lower bounds and uses the support tickets view", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: {
+        allClear: false,
+        unavailable: [],
+        queues: [
+          {
+            key: "lotReview",
+            count: 500,
+            capped: true,
+            oldestAt: noon - day,
+            oldestDueAt: noon - day,
+            overdueCount: 3,
+            dueTodayCount: 6,
+          },
+          {
+            key: "supportTickets",
+            count: 2,
+            capped: false,
+            oldestAt: noon - day,
+            oldestDueAt: null,
+            overdueCount: 0,
+            dueTodayCount: 0,
+          },
+        ],
+      },
+    });
+    showToday();
+    const row = screen.getByRole("link", { name: /Review lots/ });
+    expect(row).toHaveTextContent("3+ overdue");
+    expect(row).toHaveTextContent("6+ due today");
+    expect(screen.getAllByText("3+ overdue")).toHaveLength(2);
+    expect(
+      screen.getByRole("link", { name: /Answer support tickets/ })
+    ).toHaveAttribute("href", "/admin/support?view=tickets");
   });
 
   it("uses the server's all-clear flag and gives the next scheduled opening", () => {
@@ -221,7 +305,10 @@ describe("Admin Today", () => {
     );
     expect(
       screen.getByRole("link", { name: /John Deere 8370RT/ })
-    ).toHaveAttribute("href", "/auction/lot1");
+    ).toHaveTextContent("18+ bids");
+    expect(
+      screen.getByRole("heading", { name: "Top lots from the latest bids" })
+    ).toBeInTheDocument();
   });
 
   it("retries a failed section in place while the other sections keep their data", () => {
@@ -313,7 +400,7 @@ describe("Admin Today", () => {
     ).toBeInTheDocument();
   });
 
-  it("refreshes sales at caps and both Live now reads at openings and closes", () => {
+  it("refreshes sales at caps and all reads at openings and closes", () => {
     const tick = latestRequests;
     vi.mocked(useQueries).mockReturnValue({
       sales: {
@@ -330,19 +417,137 @@ describe("Admin Today", () => {
     });
     expect(tick().sales?.args).not.toEqual(initial.sales?.args);
     expect(tick().bids?.args).toEqual(initial.bids?.args);
+    expect(tick().queues?.args).toEqual(initial.queues?.args);
+    expect(tick().business?.args).toEqual(initial.business?.args);
     const capped = tick();
     act(() => {
       vi.advanceTimersByTime(20_000);
     });
     expect(tick().sales?.args).not.toEqual(capped.sales?.args);
     expect(tick().bids?.args).not.toEqual(capped.bids?.args);
+    expect(tick().queues?.args).not.toEqual(capped.queues?.args);
+    expect(tick().business?.args).not.toEqual(capped.business?.args);
     const opening = tick();
     act(() => {
       vi.advanceTimersByTime(20_000);
     });
     expect(tick().sales?.args).not.toEqual(opening.sales?.args);
     expect(tick().bids?.args).not.toEqual(opening.bids?.args);
+    expect(tick().queues?.args).not.toEqual(opening.queues?.args);
+    expect(tick().business?.args).not.toEqual(opening.business?.args);
   });
+
+  it("refreshes work and the business cutoff within five minutes without a known boundary", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      sales: { closingSoon: [] },
+      bids,
+      business,
+    });
+    showToday();
+    const before = latestRequests();
+    act(() => {
+      vi.advanceTimersByTime(5 * minute - 1);
+    });
+    expect(latestRequests()).toEqual(before);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const after = latestRequests();
+    expect(after.queues?.args).not.toEqual(before.queues?.args);
+    expect(after.business?.args).not.toEqual(before.business?.args);
+    expect(after.sales?.args).toEqual(before.sales?.args);
+    expect(after.bids?.args).toEqual(before.bids?.args);
+  });
+
+  it("cancels all timers when hidden and catches up once after crossing midnight and a close", () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 2, 21, 57));
+    const started = Date.now();
+    vi.mocked(useQueries).mockReturnValue({
+      queues: { allClear: true, queues: [], unavailable: [] },
+      sales: {
+        closingSoon: [{ ...sale, closesAt: started + 2 * minute }],
+        salesCapped: true,
+      },
+      bids,
+      business,
+    });
+    const { unmount } = showToday();
+    const before = latestRequests();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    act(() => {
+      visibility.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(10 * minute);
+    });
+    expect(latestRequests()).toEqual(before);
+
+    act(() => {
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const resumed = latestRequests();
+    expect(screen.getByText("Thu 3 Dec")).toBeInTheDocument();
+    for (const [current, previous] of [
+      [resumed.queues, before.queues],
+      [resumed.business, before.business],
+      [resumed.sales, before.sales],
+      [resumed.bids, before.bids],
+    ]) {
+      expect(current?.args).toEqual({ tick: started + 10 * minute });
+      expect(current?.args).not.toEqual(previous?.args);
+    }
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(1);
+    });
+    expect(latestRequests()).toEqual(resumed);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    {
+      refresh: "a sale boundary",
+      closesIn: 20_000,
+      salesCapped: false,
+      elapsed: 20_000,
+    },
+    {
+      refresh: "a capped-sales refresh",
+      closesIn: 2 * minute,
+      salesCapped: true,
+      elapsed: minute,
+    },
+  ])(
+    "retains the focused sale link during $refresh while the fresh read is pending",
+    ({ closesIn, salesCapped, elapsed }) => {
+      vi.mocked(useQueries).mockReturnValue({
+        sales: {
+          closingSoon: [{ ...sale, closesAt: noon + closesIn }],
+          salesCapped,
+        },
+        bids,
+      });
+      showToday();
+      const live = within(screen.getByRole("region", { name: "Live now" }));
+      const link = live.getByRole("link", { name: /Summer equipment sale/ });
+      link.focus();
+      vi.mocked(useQueries).mockReturnValue({ bids });
+      act(() => {
+        vi.advanceTimersByTime(elapsed);
+      });
+      expect(
+        live.queryByRole("status", { name: "Loading Live now" })
+      ).not.toBeInTheDocument();
+      expect(live.getByRole("link", { name: /Summer equipment sale/ })).toBe(
+        link
+      );
+      expect(link).toHaveFocus();
+    }
+  );
 
   it("resubscribes all reads and updates the date at SAST midnight", () => {
     vi.setSystemTime(Date.UTC(2026, 11, 2, 21, 59, 50));

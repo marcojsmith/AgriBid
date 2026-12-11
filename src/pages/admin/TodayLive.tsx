@@ -24,12 +24,13 @@ export function TodayLive({
   bids: TodayBids;
   now: number;
 }) {
+  const capped = bids.bidsToday.capped;
   return (
     <div className="divide-y border-b">
       <p className="py-3 tabular-nums">
         <strong>
           {formatNumber(bids.bidsToday.count)}
-          {bids.bidsToday.capped ? "+" : ""}
+          {capped ? "+" : ""}
         </strong>{" "}
         bids today
       </p>
@@ -82,7 +83,9 @@ export function TodayLive({
       {bids.topLots.length > 0 && (
         <div>
           <h3 className="px-1 pt-3 pb-1 font-sans text-meta font-medium text-muted-foreground">
-            Top lots by bids today
+            {capped
+              ? "Top lots from the latest bids"
+              : "Top lots by bids today"}
           </h3>
           <ul className="divide-y">
             {bids.topLots.map((lot) => (
@@ -104,8 +107,9 @@ export function TodayLive({
                     {lot.title}
                   </span>
                   <span className="shrink-0 text-meta font-semibold tabular-nums">
-                    {formatNumber(lot.bidsToday)}{" "}
-                    {lot.bidsToday === 1 ? "bid" : "bids"}
+                    {formatNumber(lot.bidsToday)}
+                    {capped ? "+" : ""}{" "}
+                    {lot.bidsToday === 1 && !capped ? "bid" : "bids"}
                   </span>
                 </Link>
               </li>

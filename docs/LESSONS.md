@@ -163,3 +163,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-09 · Tests that exercise a time-of-day rule must pin the clock. The watched-lot and sale-opening push quiet hours (21:00 to 06:00 SAST, N1) made five push tests fail whenever CI or a developer ran them at night, because they used the real clock and expected a push. Set `vi.setSystemTime` to a daytime SAST moment in the file's `beforeEach`.
 
 - 2026-12-11 · A timed-out Convex subscription can stay pending during retry. Restart the section's loading timer with the new subscription key even when the pending flag stays true.
+- 2026-12-11 · Convex's `useQueries` treats a new request object as a subscription change during render. Memoise the map using the actual query inputs and exercise the real hook against a watch stub. Key the loading state separately from the displayed data so a new subscription preserves keyboard focus.

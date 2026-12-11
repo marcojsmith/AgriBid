@@ -129,7 +129,7 @@ function AdminLayoutContent({
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-x-hidden bg-background">
+      <div className="flex-1 min-w-0 overflow-x-hidden bg-background">
         <div className="flex flex-col min-h-full">
           <div
             className={cn(
@@ -141,7 +141,7 @@ function AdminLayoutContent({
               <Button
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 md:h-9 md:w-9 rounded-md lg:hidden shrink-0"
+                className="size-11 rounded-md lg:hidden"
                 onClick={() => {
                   setIsMobileNavOpen(true);
                 }}
@@ -189,7 +189,7 @@ function AdminLayoutContent({
 
           <div className="flex-1 p-4 md:p-8 overflow-x-auto">{children}</div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

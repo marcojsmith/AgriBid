@@ -12,9 +12,9 @@ type Queue = TodayQueues["queues"][number];
 type QueueKey = Queue["key"];
 
 const destinations: Record<QueueKey, { label: string; to: string }> = {
-  lotReview: { label: "Review lots", to: "/admin/lots?view=review" },
+  lotReview: { label: "Review lots", to: "/admin/lots" },
   draftSales: {
-    label: "Review draft sales",
+    label: "Draft sales due to open",
     to: "/admin/auctions?status=draft",
   },
   buyerPayments: {
@@ -36,7 +36,7 @@ const destinations: Record<QueueKey, { label: string; to: string }> = {
   sellerReports: { label: "Review seller reports", to: "/admin/moderation" },
   supportTickets: {
     label: "Answer support tickets",
-    to: "/admin/support?view=tickets&status=open",
+    to: "/admin/support?view=tickets",
   },
   transportQuotes: {
     label: "Handle transport requests",
@@ -61,6 +61,10 @@ function waitLabel(at: number | null, now: number) {
   if (hours < 48)
     return `Waiting ${String(hours)} ${hours === 1 ? "hour" : "hours"}`;
   return `Waiting since ${formatSastWeekday(at)}`;
+}
+
+function formatCount(count: number, partial: boolean) {
+  return `${formatNumber(count)}${partial ? "+" : ""}`;
 }
 
 function WorkRow({
@@ -101,19 +105,19 @@ function WorkRow({
                     tone="urgent"
                     className="text-meta"
                   >
-                    {formatNumber(overdue)} overdue
+                    {formatCount(overdue, row.capped)} overdue
                   </SoftPill>
                 )}
                 {dueToday > 0 && (
                   <SoftPill icon={Clock} tone="warn" className="text-meta">
-                    {overdue > 0
-                      ? `${formatNumber(dueToday)} due today`
+                    {overdue > 0 || row.capped
+                      ? `${formatCount(dueToday, row.capped)} due today`
                       : "Due today"}
                   </SoftPill>
                 )}
                 <span>
                   {row.readinessUnchecked
-                    ? "Opening within 24 h"
+                    ? "Readiness unchecked"
                     : waitLabel(row.oldestAt, now)}
                 </span>
                 {untimed > 0 && row.oldestAt !== null && (
@@ -124,7 +128,7 @@ function WorkRow({
           </span>
         </span>
         <span className="font-semibold tabular-nums">
-          {row && `${formatNumber(row.count)}${row.capped ? "+" : ""}`}
+          {row && formatCount(row.count, row.capped)}
         </span>
         <ChevronRight
           aria-hidden="true"
@@ -154,14 +158,14 @@ export function TodayWorkSummary({ data }: { data: TodayQueues }) {
         <>
           <span className="inline-flex items-center gap-1 font-semibold text-urgent-fg">
             <TriangleAlert className="size-3.5" aria-hidden="true" />{" "}
-            {formatNumber(overdue)} overdue
+            {formatCount(overdue, partial)} overdue
           </span>
           <span aria-hidden="true">·</span>
         </>
       )}
       {total === 0 && partial
         ? "Work count unavailable"
-        : `${formatNumber(total)}${partial ? "+" : ""} open`}
+        : `${formatCount(total, partial)} open`}
     </p>
   );
 }

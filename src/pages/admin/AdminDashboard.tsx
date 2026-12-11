@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 
@@ -7,7 +7,6 @@ import { AdminLayout } from "@/components/admin/AdminLayout";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
 import { useLoadingTimeout } from "@/hooks/useLoadingTimeout";
-import { useNow } from "@/hooks/useNow";
 import { formatSastWeekday } from "@/lib/dates";
 
 import { sastDateKey } from "../../../convex/lib/sastDay";
@@ -46,8 +45,8 @@ function SectionHeading({
   );
 }
 
-function SectionContent({
-  children,
+function SectionStatus({
+  hasData,
   error,
   pending,
   active = true,
@@ -55,7 +54,7 @@ function SectionContent({
   retry,
   skeletonRows,
 }: {
-  children: ReactNode;
+  hasData: boolean;
   error: boolean;
   pending: boolean;
   active?: boolean;
@@ -68,14 +67,18 @@ function SectionContent({
     return (
       <AdminConnectionError
         title={`${title} could not load`}
-        description="Try again to refresh this section."
+        description={
+          hasData
+            ? "Showing the last update. Try refreshing this section."
+            : "Try again to refresh this section."
+        }
         onRetry={retry}
         iconSize="sm"
         className="mt-3 rounded-md motion-reduce:animate-none"
       />
     );
   }
-  if (!pending) return children;
+  if (hasData || !pending) return null;
 
   return (
     <div role="status" aria-label={`Loading ${title}`}>
@@ -112,12 +115,18 @@ function SectionContent({
 export default function AdminDashboard() {
   const liveRef = useRef<HTMLElement>(null);
   const dashboard = useTodayDashboard(liveRef);
-  const now = useNow(60_000);
-  const { queues, sales, bids, business } = dashboard;
-  const queueData = queues instanceof Error ? undefined : queues;
-  const liveData = sales instanceof Error ? undefined : sales;
-  const bidData = bids instanceof Error ? undefined : bids;
-  const businessData = business instanceof Error ? undefined : business;
+  const {
+    queues,
+    sales,
+    bids,
+    business,
+    queueData,
+    liveData,
+    bidData,
+    businessData,
+    now,
+    visible,
+  } = dashboard;
 
   return (
     <AdminLayout
@@ -126,32 +135,34 @@ export default function AdminDashboard() {
       titleDetail={queueData ? <TodayWorkSummary data={queueData} /> : null}
       headerAction={
         <time
-          dateTime={sastDateKey(dashboard.dayTick)}
+          dateTime={sastDateKey(now)}
           className="text-meta text-muted-foreground"
         >
-          {formatSastWeekday(dashboard.dayTick)}
+          {formatSastWeekday(now)}
         </time>
       }
     >
       <div className="grid gap-6 text-sm lg:grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] lg:gap-8">
         <section aria-labelledby="today-work">
           <SectionHeading id="today-work" title="Needs you" />
-          <SectionContent
-            key={dashboard.requestTicks.queues}
-            title="Needs you"
-            pending={queues === undefined}
-            error={queues instanceof Error}
-            retry={dashboard.retryQueues}
-            skeletonRows={4}
-          >
-            {queueData && (
-              <TodayWork
-                data={queueData}
-                now={now}
-                nextOpeningAt={liveData?.nextOpeningAt}
-              />
-            )}
-          </SectionContent>
+          {queueData && (
+            <TodayWork
+              data={queueData}
+              now={now}
+              nextOpeningAt={liveData?.nextOpeningAt}
+            />
+          )}
+          {visible && (
+            <SectionStatus
+              key={dashboard.requestTicks.queues}
+              title="Needs you"
+              hasData={queueData !== undefined}
+              pending={queues === undefined}
+              error={queues instanceof Error}
+              retry={dashboard.retryQueues}
+              skeletonRows={4}
+            />
+          )}
         </section>
         <div className="min-w-0 space-y-6">
           <section aria-labelledby="today-live" ref={liveRef}>
@@ -160,19 +171,21 @@ export default function AdminDashboard() {
               title="Live now"
               link={{ to: "/admin/marketplace", text: "Live monitor" }}
             />
-            <SectionContent
-              key={dashboard.requestTicks.live}
-              title="Live now"
-              pending={sales === undefined || bids === undefined}
-              error={sales instanceof Error || bids instanceof Error}
-              active={dashboard.liveActive}
-              retry={dashboard.retryLive}
-              skeletonRows={2}
-            >
-              {liveData && bidData && (
-                <TodayLive sales={liveData} bids={bidData} now={now} />
-              )}
-            </SectionContent>
+            {liveData && bidData && (
+              <TodayLive sales={liveData} bids={bidData} now={now} />
+            )}
+            {visible && (
+              <SectionStatus
+                key={dashboard.requestTicks.live}
+                title="Live now"
+                hasData={liveData !== undefined && bidData !== undefined}
+                pending={sales === undefined || bids === undefined}
+                error={sales instanceof Error || bids instanceof Error}
+                active={dashboard.liveActive}
+                retry={dashboard.retryLive}
+                skeletonRows={2}
+              />
+            )}
           </section>
           <section aria-labelledby="today-business">
             <SectionHeading
@@ -180,16 +193,18 @@ export default function AdminDashboard() {
               title="Business"
               link={{ to: "/admin/finance", text: "Finance" }}
             />
-            <SectionContent
-              key={dashboard.requestTicks.business}
-              title="Business"
-              pending={business === undefined}
-              error={business instanceof Error}
-              retry={dashboard.retryBusiness}
-              skeletonRows={3}
-            >
-              {businessData && <TodayBusiness data={businessData} />}
-            </SectionContent>
+            {businessData && <TodayBusiness data={businessData} />}
+            {visible && (
+              <SectionStatus
+                key={dashboard.requestTicks.business}
+                title="Business"
+                hasData={businessData !== undefined}
+                pending={business === undefined}
+                error={business instanceof Error}
+                retry={dashboard.retryBusiness}
+                skeletonRows={3}
+              />
+            )}
           </section>
         </div>
       </div>

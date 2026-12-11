@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
  */
 
 vi.mock("./components/Layout", () => ({
-  Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Layout: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 /** Records every role the route table asks for, so a test can prove the guard is there. */
 const guard = vi.hoisted(() => ({ roles: [] as (string | undefined)[] }));
@@ -84,7 +84,7 @@ const ADMIN_ROUTES = [
 
 describe("admin routes render one layout", () => {
   it.each(ADMIN_ROUTES)(
-    "%s has one nav landmark, one menu button and one h1",
+    "%s has one main, one nav landmark, one menu button and one h1",
     async (route) => {
       render(
         <MemoryRouter initialEntries={[route]}>
@@ -97,6 +97,7 @@ describe("admin routes render one layout", () => {
         { timeout: LAZY_PAGE_TIMEOUT }
       );
       expect(screen.getAllByRole("navigation")).toHaveLength(1);
+      expect(screen.getAllByRole("main")).toHaveLength(1);
       expect(
         screen.getAllByRole("button", { name: "Open navigation" })
       ).toHaveLength(1);
@@ -104,6 +105,17 @@ describe("admin routes render one layout", () => {
     },
     LAZY_PAGE_TIMEOUT + 5_000
   );
+
+  it("keeps the menu button at 44 px wherever the drawer is shown", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <App />
+      </MemoryRouter>
+    );
+    const menu = await screen.findByRole("button", { name: "Open navigation" });
+    expect(menu).toHaveClass("size-11");
+    expect(menu).not.toHaveClass("md:w-9", "md:h-9");
+  });
 
   it.each(ADMIN_ROUTES)(
     "%s is behind the admin role guard",

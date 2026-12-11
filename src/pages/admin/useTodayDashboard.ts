@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "convex/_generated/api";
@@ -34,6 +34,7 @@ export type TodayBids = TodayReads["bids"];
 export type TodayBusiness = TodayReads["business"];
 
 const MINUTE_MS = 60_000;
+const WORK_REFRESH_MS = 5 * MINUTE_MS;
 
 function nextMidnight(now: number) {
   return (parseSastDateKey(sastDateKey(now)) ?? now) + DAY_MS;
@@ -43,10 +44,18 @@ function newTick(previous: number) {
   return Math.max(Date.now(), previous + 1);
 }
 
+function useLastResult<T>(result: TodayResult<T>): T | undefined {
+  const [last, setLast] = useState<T>();
+  if (result === undefined || result instanceof Error) return last;
+  if (result !== last) setLast(result);
+  return result;
+}
+
 /**
  * Keeps the four Today reads independent and refreshes time-sensitive results
- * at SAST midnight, sale openings and known closes. Capped sales also refresh
- * each minute while the Live now section is near the viewport.
+ * at SAST midnight, sale openings and known closes. Work and Business also
+ * refresh every five minutes, and capped Live sales refresh every minute near
+ * the viewport. The dashboard pauses its timers while the tab is hidden.
  * @param liveRef - The live section to observe.
  * @returns The query results, date and per-section retry controls.
  */
@@ -54,38 +63,66 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   const [liveActive, setLiveActive] = useState(
     () => typeof IntersectionObserver === "undefined"
   );
-  const [dayTick, setDayTick] = useState(() => Date.now());
+  const [visible, setVisible] = useState(
+    () => document.visibilityState === "visible"
+  );
+  const [now, setNow] = useState(Date.now);
+  const [boundaryTick, setBoundaryTick] = useState(now);
+  const [workTick, setWorkTick] = useState(0);
   const [queuesTick, setQueuesTick] = useState(0);
   const [businessTick, setBusinessTick] = useState(0);
   const [liveTick, setLiveTick] = useState(0);
   const [salesPollTick, setSalesPollTick] = useState(0);
-  const boundaryTick = Math.max(dayTick, liveTick);
+  const workRequestTick = Math.max(boundaryTick, workTick);
+  const queuesRequestTick = Math.max(workRequestTick, queuesTick);
+  const businessRequestTick = Math.max(workRequestTick, businessTick);
+  const bidsRequestTick = Math.max(boundaryTick, liveTick);
+  const salesRequestTick = Math.max(bidsRequestTick, salesPollTick);
 
-  // Convex reports errors per query here. The keys and validators below
-  // correspond to TodayReads, but the hook itself returns untyped values.
-  const reads = useQueries({
-    queues: {
-      query: dashboard.getTodayQueues,
-      args: { tick: Math.max(dayTick, queuesTick) },
-    },
-    business: {
-      query: dashboard.getBusinessComparison,
-      args: { tick: Math.max(dayTick, businessTick) },
-    },
-    ...(liveActive && {
-      sales: {
-        query: dashboard.getLiveNow,
-        args: { tick: Math.max(boundaryTick, salesPollTick) },
+  // useQueries compares the request map by identity before subscribing.
+  const requests = useMemo(
+    () => ({
+      queues: {
+        query: dashboard.getTodayQueues,
+        args: { tick: queuesRequestTick },
       },
-      bids: { query: dashboard.getBidsToday, args: { tick: boundaryTick } },
+      business: {
+        query: dashboard.getBusinessComparison,
+        args: { tick: businessRequestTick },
+      },
+      ...(liveActive && {
+        sales: {
+          query: dashboard.getLiveNow,
+          args: { tick: salesRequestTick },
+        },
+        bids: {
+          query: dashboard.getBidsToday,
+          args: { tick: bidsRequestTick },
+        },
+      }),
     }),
-  }) as { [Key in keyof TodayReads]: TodayResult<TodayReads[Key]> };
-  const sales = reads.sales instanceof Error ? undefined : reads.sales;
-  const salesCapped = sales?.salesCapped === true;
+    [
+      queuesRequestTick,
+      businessRequestTick,
+      liveActive,
+      salesRequestTick,
+      bidsRequestTick,
+    ]
+  );
+  // The keys and validators correspond to TodayReads. Convex reports read
+  // errors per key, but its hook does not infer the result types.
+  const reads = useQueries(requests) as {
+    [Key in keyof TodayReads]: TodayResult<TodayReads[Key]>;
+  };
+  const queueData = useLastResult(reads.queues);
+  const businessData = useLastResult(reads.business);
+  const liveData = useLastResult(reads.sales);
+  const bidData = useLastResult(reads.bids);
+  const salesCapped = liveData?.salesCapped === true;
   const nextBoundary = Math.min(
     ...[
-      sales?.nextOpeningAt,
-      ...(sales?.closingSoon.map((sale) => sale.closesAt) ?? []),
+      liveData?.nextOpeningAt,
+      ...(liveData?.closingSoon.map((sale) => sale.closesAt) ?? []),
     ].filter((at): at is number => typeof at === "number" && at > boundaryTick)
   );
 
@@ -97,7 +134,9 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
         const entry = entries.at(0);
         if (!entry) return;
         setLiveActive(entry.isIntersecting);
-        if (entry.isIntersecting) setLiveTick(newTick);
+        if (entry.isIntersecting && document.visibilityState === "visible") {
+          setLiveTick(newTick);
+        }
       },
       { rootMargin: "600px 0px" }
     );
@@ -108,60 +147,93 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   }, [liveRef]);
 
   useEffect(() => {
-    const midnight = nextMidnight(dayTick);
-    const refresh = () => {
-      if (Date.now() >= midnight) setDayTick(Date.now());
+    let wasVisible = document.visibilityState === "visible";
+    const onVisibilityChange = () => {
+      const isVisible = document.visibilityState === "visible";
+      if (isVisible === wasVisible) return;
+      wasVisible = isVisible;
+      setVisible(isVisible);
+      if (isVisible) {
+        setNow(Date.now());
+        setBoundaryTick(newTick);
+      }
     };
-    const timer = setTimeout(refresh, Math.max(0, midnight - Date.now()));
-    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [dayTick]);
+  }, []);
 
   useEffect(() => {
-    if (!liveActive || nextBoundary >= nextMidnight(dayTick)) return;
+    if (!visible) return;
+    const displayTimer = setInterval(() => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    }, MINUTE_MS);
+    return () => {
+      clearInterval(displayTimer);
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const allAt = Math.min(nextMidnight(boundaryTick), nextBoundary);
+    const workAt = workRequestTick + WORK_REFRESH_MS;
+    const salesAt =
+      liveActive && salesCapped ? salesRequestTick + MINUTE_MS : Infinity;
+    const refreshAt = Math.min(allAt, workAt, salesAt);
+
     const timer = setTimeout(
       () => {
-        setLiveTick(newTick);
+        if (document.visibilityState !== "visible") return;
+        const current = Date.now();
+        setNow(current);
+        // One refresh suffices when a boundary coincides with a periodic read.
+        if (current >= allAt) {
+          setBoundaryTick(newTick);
+        } else {
+          if (current >= workAt) setWorkTick(newTick);
+          if (current >= salesAt) setSalesPollTick(newTick);
+        }
       },
-      Math.max(0, nextBoundary - Date.now())
+      Math.max(0, refreshAt - Date.now())
     );
     return () => {
       clearTimeout(timer);
     };
-  }, [dayTick, liveActive, nextBoundary]);
-
-  useEffect(() => {
-    if (!liveActive || !salesCapped) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") setSalesPollTick(newTick);
-    }, MINUTE_MS);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [liveActive, salesCapped]);
+  }, [
+    visible,
+    boundaryTick,
+    nextBoundary,
+    workRequestTick,
+    liveActive,
+    salesCapped,
+    salesRequestTick,
+  ]);
 
   return {
     ...reads,
-    dayTick,
-    liveActive,
+    queueData,
+    businessData,
+    liveData,
+    bidData,
+    now,
+    visible,
+    liveActive: visible && liveActive,
     requestTicks: {
-      queues: Math.max(dayTick, queuesTick),
-      business: Math.max(dayTick, businessTick),
-      live: boundaryTick,
+      queues: queuesRequestTick,
+      business: businessRequestTick,
+      live: salesRequestTick,
     },
     retryQueues: () => {
-      setQueuesTick((previous) => newTick(Math.max(previous, dayTick)));
+      setQueuesTick((previous) => newTick(Math.max(previous, workRequestTick)));
     },
     retryBusiness: () => {
-      setBusinessTick((previous) => newTick(Math.max(previous, dayTick)));
+      setBusinessTick((previous) =>
+        newTick(Math.max(previous, workRequestTick))
+      );
     },
     retryLive: () => {
-      setLiveTick((previous) =>
-        newTick(Math.max(previous, dayTick, salesPollTick))
-      );
+      setLiveTick((previous) => newTick(Math.max(previous, salesRequestTick)));
     },
   };
 }
