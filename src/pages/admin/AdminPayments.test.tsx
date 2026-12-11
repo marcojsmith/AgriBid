@@ -132,10 +132,13 @@ function setList(
   );
 }
 
-/** Renders the page inside a router. */
-function renderPage(): void {
+/**
+ * Renders the page inside a router.
+ * @param url - The starting page and optional status.
+ */
+function renderPage(url = "/admin/payments"): void {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <AdminPayments />
     </MemoryRouter>
   );
@@ -156,6 +159,16 @@ describe("AdminPayments", () => {
       status: "paid_claimed",
     });
     expect(screen.getByRole("radio", { name: "Paid, to check" })).toBeChecked();
+  });
+
+  it("opens the awaiting queue from the Today link", () => {
+    renderPage("/admin/payments?status=awaiting");
+    expect(
+      screen.getByRole("radio", { name: "Awaiting payment" })
+    ).toBeChecked();
+    expect(listQuery).toHaveBeenLastCalledWith("pay:list", {
+      status: "awaiting",
+    });
   });
 
   it("shows the lot, buyer, reference, amount and deposit credit", () => {

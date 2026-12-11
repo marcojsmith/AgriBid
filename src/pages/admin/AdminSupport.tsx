@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { SupportTab } from "@/components/admin/SupportTab";
@@ -10,14 +10,17 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
  * @returns The staff Support page.
  */
 export default function AdminSupport() {
-  const [view, setView] = useState<"tickets" | "transport">("tickets");
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "transport" ? "transport" : "tickets";
   return (
     <AdminLayout title="Support inbox" compact>
       <SegmentedControl
         ariaLabel="Support view"
         className="mb-4"
         value={view}
-        onChange={setView}
+        onChange={(next) => {
+          setParams({ view: next }, { replace: true });
+        }}
         options={[
           { value: "tickets", label: "Tickets" },
           { value: "transport", label: "Transport quotes" },

@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { MemoryRouter } from "react-router-dom";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
@@ -90,8 +91,19 @@ const received = {
 };
 
 const listQuery = vi.fn();
-const mutations: Record<string, Mock> = {};
+const mutations = {
+  "reg:received": vi.fn(),
+  "reg:refunded": vi.fn(),
+};
 let found: unknown;
+
+function renderPage(url = "/admin/deposits") {
+  return render(
+    <MemoryRouter initialEntries={[url]}>
+      <AdminDeposits />
+    </MemoryRouter>
+  );
+}
 
 /**
  * Sets what the paginated list returns.
@@ -115,10 +127,13 @@ describe("AdminDeposits", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     found = undefined;
-    for (const key of ["reg:received", "reg:refunded"]) {
-      mutations[key] = vi.fn().mockResolvedValue({ success: true });
+    for (const mutate of Object.values(mutations)) {
+      mutate.mockReset().mockResolvedValue({ success: true });
     }
-    (useMutation as Mock).mockImplementation((ref: string) => mutations[ref]);
+    (useMutation as Mock).mockImplementation((ref: keyof typeof mutations) => {
+      const { [ref]: mutate } = mutations;
+      return mutate;
+    });
     (useQuery as Mock).mockImplementation((_ref: string, args: unknown) =>
       args === "skip" ? undefined : found
     );
@@ -126,7 +141,7 @@ describe("AdminDeposits", () => {
   });
 
   it("defaults to the Paid claimed tab and switches tabs", () => {
-    render(<AdminDeposits />);
+    renderPage();
     expect(
       screen.getByRole("heading", { name: "Deposits" })
     ).toBeInTheDocument();
@@ -148,14 +163,24 @@ describe("AdminDeposits", () => {
     }
   });
 
+  it("opens refund requests from the Today link", () => {
+    renderPage("/admin/deposits?status=refund_requested");
+    expect(
+      screen.getByRole("radio", { name: "Refund requested" })
+    ).toBeChecked();
+    expect(listQuery).toHaveBeenLastCalledWith("reg:list", {
+      status: "refund_requested",
+    });
+  });
+
   it("shows a loading indicator and an empty state", () => {
     setList([], "LoadingFirstPage");
-    const { unmount } = render(<AdminDeposits />);
+    const { unmount } = renderPage();
     expect(screen.queryByText("No deposits here")).not.toBeInTheDocument();
     unmount();
 
     setList([]);
-    render(<AdminDeposits />);
+    renderPage();
     expect(screen.getByText("No deposits here")).toBeInTheDocument();
   });
 
@@ -166,7 +191,7 @@ describe("AdminDeposits", () => {
       status: "CanLoadMore",
       loadMore,
     });
-    render(<AdminDeposits />);
+    renderPage();
     expect(screen.getByText("u1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(loadMore).toHaveBeenCalledWith(50);
@@ -174,7 +199,7 @@ describe("AdminDeposits", () => {
 
   it("searches by reference and shows the match or an empty result", () => {
     found = { ...received };
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.change(screen.getByLabelText("Search by reference"), {
       target: { value: " ab-2r9xm " },
     });
@@ -190,7 +215,7 @@ describe("AdminDeposits", () => {
 
   it("says when no deposit matches the reference", () => {
     found = null;
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.change(screen.getByLabelText("Search by reference"), {
       target: { value: "AB-NOPE9" },
     });
@@ -200,7 +225,7 @@ describe("AdminDeposits", () => {
   });
 
   it("marks a deposit received with the default amount", async () => {
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mark received" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByLabelText("Amount received (R)")).toHaveValue(
@@ -225,7 +250,7 @@ describe("AdminDeposits", () => {
   });
 
   it("blocks an amount below the deposit", () => {
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mark received" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Amount received (R)"), {
@@ -247,7 +272,7 @@ describe("AdminDeposits", () => {
     mutations["reg:received"].mockRejectedValue(
       new Error("Amount is less than the deposit.")
     );
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mark received" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm received" }));
     await waitFor(() => {
@@ -259,7 +284,7 @@ describe("AdminDeposits", () => {
   });
 
   it("can cancel the received dialog", () => {
-    render(<AdminDeposits />);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mark received" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mutations["reg:received"]).not.toHaveBeenCalled();
@@ -267,7 +292,7 @@ describe("AdminDeposits", () => {
 
   it("confirms a refund with the amount that came in", async () => {
     setList([received]);
-    render(<AdminDeposits />);
+    renderPage();
     expect(
       screen.queryByRole("button", { name: "Mark received" })
     ).not.toBeInTheDocument();
@@ -294,7 +319,7 @@ describe("AdminDeposits", () => {
         refundableAmount: 3735,
       },
     ]);
-    render(<AdminDeposits />);
+    renderPage();
     expect(screen.getByText(/Requested /)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: refundName(3735) }));
     const dialog = screen.getByRole("dialog");
@@ -313,7 +338,7 @@ describe("AdminDeposits", () => {
     setList([
       { ...received, status: "refunded", refundedAt: Date.UTC(2026, 10, 22) },
     ]);
-    render(<AdminDeposits />);
+    renderPage();
     expect(
       screen.queryByRole("button", { name: /Mark/ })
     ).not.toBeInTheDocument();
@@ -322,7 +347,7 @@ describe("AdminDeposits", () => {
 
   it("shows a dash when a deposit has no relevant date yet", () => {
     setList([{ ...claimed, status: "awaiting", paidClaimedAt: undefined }]);
-    render(<AdminDeposits />);
+    renderPage();
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 });

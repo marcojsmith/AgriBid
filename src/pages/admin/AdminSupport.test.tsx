@@ -11,6 +11,16 @@ vi.mock("@/components/admin/TransportQuotesTab", () => ({
   TransportQuotesTab: () => <p>Transport quote queue</p>,
 }));
 
+it("opens transport quotes from the Today link", () => {
+  render(
+    <MemoryRouter initialEntries={["/admin/support?view=transport"]}>
+      <AdminSupport />
+    </MemoryRouter>
+  );
+  expect(screen.getByRole("radio", { name: "Transport quotes" })).toBeChecked();
+  expect(screen.getByText("Transport quote queue")).toBeVisible();
+});
+
 it("defaults to the Support inbox and preserves the transport view", () => {
   render(
     <MemoryRouter initialEntries={["/admin/support"]}>

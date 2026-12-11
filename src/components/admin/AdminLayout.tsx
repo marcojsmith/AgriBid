@@ -14,6 +14,7 @@ interface AdminLayoutProps {
   title?: string;
   subtitle?: string;
   compact?: boolean;
+  titleDetail?: ReactNode;
   headerAction?: ReactNode;
   onAnnounce?: () => void;
 }
@@ -41,6 +42,7 @@ export function AdminLayout(props: AdminLayoutProps) {
  * @param props.title - Header title
  * @param props.subtitle - Header subtitle
  * @param props.compact - Hide the header icon and subtitle for focused admin screens.
+ * @param props.titleDetail - Optional detail below a compact title.
  * @param props.headerAction - Optional page action in the header.
  * @param props.onAnnounce - Announcement callback
  * @returns The layout content element for admin pages
@@ -51,6 +53,7 @@ function AdminLayoutContent({
   subtitle = "Global Marketplace Oversight",
   onAnnounce,
   compact = false,
+  titleDetail,
   headerAction,
 }: AdminLayoutProps) {
   const location = useLocation();
@@ -126,7 +129,7 @@ function AdminLayoutContent({
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-x-hidden bg-background">
+      <div className="flex-1 min-w-0 overflow-x-hidden bg-background">
         <div className="flex flex-col min-h-full">
           <div
             className={cn(
@@ -138,7 +141,7 @@ function AdminLayoutContent({
               <Button
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 md:h-9 md:w-9 rounded-md lg:hidden shrink-0"
+                className="size-11 rounded-md lg:hidden"
                 onClick={() => {
                   setIsMobileNavOpen(true);
                 }}
@@ -150,7 +153,8 @@ function AdminLayoutContent({
                 <h1
                   className={cn(
                     "text-xl font-semibold tracking-tight flex items-center gap-2",
-                    compact && "font-sans"
+                    compact && "font-sans",
+                    titleDetail !== undefined && "text-section font-[650]"
                   )}
                 >
                   {!compact && (
@@ -158,6 +162,7 @@ function AdminLayoutContent({
                   )}
                   <span className="truncate">{title}</span>
                 </h1>
+                {titleDetail}
                 {!compact && (
                   <p className="text-muted-foreground text-xs font-medium">
                     {subtitle}
@@ -184,7 +189,7 @@ function AdminLayoutContent({
 
           <div className="flex-1 p-4 md:p-8 overflow-x-auto">{children}</div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
