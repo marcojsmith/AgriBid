@@ -359,6 +359,7 @@ export default defineSchema({
   })
     .index("by_lot", ["lotId", "timestamp"])
     .index("by_lot_amount", ["lotId", "amount"])
+    .index("by_lotId_and_saleAssignedAt", ["lotId", "saleAssignedAt"])
     .index("by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp", [
       "lotId",
       "saleAssignedAt",

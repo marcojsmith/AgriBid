@@ -10,6 +10,7 @@ import {
   closeLotEarly,
 } from "./publish";
 import type { Doc, Id } from "../../_generated/dataModel";
+import type { findWinningBid as FindWinningBid } from "../internal";
 import type { MutationCtx } from "../../_generated/server";
 
 vi.mock("../../_generated/server", () => ({
@@ -93,7 +94,7 @@ const {
   calculateAndRecordFees: vi.fn().mockResolvedValue(undefined),
   logAuctionSettlementActivity: vi.fn().mockResolvedValue(undefined),
   enterConsideration: vi.fn().mockResolvedValue(undefined),
-  findWinningBid: vi.fn().mockResolvedValue(undefined),
+  findWinningBid: vi.fn<typeof FindWinningBid>().mockResolvedValue(undefined),
   isReserveMet: vi.fn().mockReturnValue(false),
 }));
 
@@ -108,7 +109,10 @@ vi.mock("../internal", () => ({
   findWinningBid,
   isReserveMet,
   notifySale: vi.fn(),
-  saleBidScope: vi.fn(),
+  rankForSettlement: async (ctx: MutationCtx, lot: { _id: Id<"lots"> }) => ({
+    scope: {},
+    winningBid: await findWinningBid(ctx, lot._id, undefined),
+  }),
   scheduleLotOutcome: vi.fn(),
 }));
 
@@ -553,8 +557,9 @@ describe("Publish Mutations", () => {
         title: "Test",
       });
       vi.mocked(findWinningBid).mockResolvedValue({
-        _id: "bid1",
-        lotId: "a1",
+        _id: "bid1" as Id<"bids">,
+        _creationTime: 100,
+        lotId: "a1" as Id<"lots">,
         bidderId: "u2",
         amount: 1500,
         timestamp: 100,
@@ -614,8 +619,9 @@ describe("Publish Mutations", () => {
         reservePrice: 1000,
       });
       vi.mocked(findWinningBid).mockResolvedValue({
-        _id: "bid2",
-        lotId: "a1",
+        _id: "bid2" as Id<"bids">,
+        _creationTime: 110,
+        lotId: "a1" as Id<"lots">,
         bidderId: "u3",
         amount: 1500,
         timestamp: 110,
@@ -638,8 +644,9 @@ describe("Publish Mutations", () => {
         reservePrice: 2000,
       });
       vi.mocked(findWinningBid).mockResolvedValue({
-        _id: "bid1",
-        lotId: "a1",
+        _id: "bid1" as Id<"bids">,
+        _creationTime: 100,
+        lotId: "a1" as Id<"lots">,
         bidderId: "u2",
         amount: 1500,
         timestamp: 100,
@@ -666,8 +673,9 @@ describe("Publish Mutations", () => {
         reservePrice: 1000,
       });
       vi.mocked(findWinningBid).mockResolvedValue({
-        _id: "bid2",
-        lotId: "a1",
+        _id: "bid2" as Id<"bids">,
+        _creationTime: 110,
+        lotId: "a1" as Id<"lots">,
         bidderId: "u3",
         amount: 1200,
         timestamp: 110,

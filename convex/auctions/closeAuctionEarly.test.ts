@@ -30,16 +30,22 @@ vi.mock("../lib/lotPayments", () => ({
   createLotPayment: vi.fn(),
 }));
 
-vi.mock("./internal", () => ({
-  findWinningBid: vi.fn(),
-  isReserveMet: vi.fn(),
-  calculateAndRecordFees: vi.fn(),
-  logAuctionSettlementActivity: vi.fn(),
-  enterConsideration: vi.fn(),
-  notifySale: vi.fn(),
-  saleBidScope: vi.fn(),
-  scheduleLotOutcome: vi.fn(),
-}));
+vi.mock("./internal", () => {
+  const findWinningBid = vi.fn<typeof internal.findWinningBid>();
+  return {
+    findWinningBid,
+    isReserveMet: vi.fn(),
+    calculateAndRecordFees: vi.fn(),
+    logAuctionSettlementActivity: vi.fn(),
+    enterConsideration: vi.fn(),
+    notifySale: vi.fn(),
+    rankForSettlement: async (ctx: MutationCtx, lot: { _id: Id<"lots"> }) => ({
+      scope: {},
+      winningBid: await findWinningBid(ctx, lot._id, undefined),
+    }),
+    scheduleLotOutcome: vi.fn(),
+  };
+});
 
 interface MockCtx {
   db: {

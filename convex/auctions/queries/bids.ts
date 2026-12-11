@@ -206,9 +206,15 @@ export const getLotBidsHandler = async (
 
   // Bidder ids identify accounts: only admins receive them.
   const page = bids.map((bid: Doc<"bids">) => {
-    const { bidderId, ...rest } = bid;
+    const { _id, _creationTime, lotId, bidderId, amount, timestamp, status } =
+      bid;
     return {
-      ...rest,
+      _id,
+      _creationTime,
+      lotId,
+      amount,
+      timestamp,
+      status,
       ...(isAdmin ? { bidderId } : {}),
       bidderName: bidderNames.get(bidderId) ?? "Anonymous",
     };

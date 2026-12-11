@@ -223,6 +223,8 @@ export default function AdminLots() {
           toast.success(
             `Lot closed successfully. Awarded to highest bidder for ${formatCurrency(result.winningAmount)}`
           );
+        } else if (result.finalStatus === "pending_review") {
+          toast.info("Lot moved to admin review to check the bids.");
         } else if (result.finalStatus === "under_consideration") {
           toast.success(
             "Lot closed. Reserve price not met—the seller has 48 hours to accept the top bid"

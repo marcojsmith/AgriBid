@@ -1736,6 +1736,185 @@ describe("final lot notices", () => {
     }
   );
 
+  it.each(["scheduled", "manual"] as const)(
+    "puts an auditless legacy relist with a prior proxy bid into review (%s)",
+    async (entry) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("bids", {
+          lotId,
+          bidderId: BIDDER_A,
+          amount: 30_000,
+          timestamp: DAY_TIME + 1,
+          status: "valid",
+        });
+        await ctx.db.patch("lots", lotId, {
+          settledAt: DAY_TIME,
+          winnerId: BIDDER_A,
+        });
+      });
+      vi.setSystemTime(DAY_TIME + MINUTE);
+      if (entry === "scheduled") await closeAndSettle(t, world.auctionId);
+      else
+        await t
+          .withIdentity({ subject: ADMIN })
+          .mutation(api.auctions.closeLotEarly, { lotId });
+      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+      expect(lot).toMatchObject({ status: "pending_review" });
+      expect(lot?.winnerId).toBeUndefined();
+      expect(
+        await t.run(async (ctx) => ctx.db.query("lotPayments").first())
+      ).toBeNull();
+    }
+  );
+
+  it("ranks a legacy bid committed in the same millisecond as the assignment audit", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: BIDDER_A,
+        amount: 30_000,
+        timestamp: DAY_TIME + 1,
+      });
+      await ctx.db.insert("auditLogs", {
+        adminId: ADMIN,
+        action: "ADD_SALE_LOT",
+        targetId: world.auctionId,
+        details: JSON.stringify({ lotId, lotNumber: 4 }),
+        timestamp: DAY_TIME,
+      });
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: BIDDER_B,
+        amount: START_PRICE,
+        timestamp: DAY_TIME,
+      });
+      await ctx.db.patch("lots", lotId, { settledAt: DAY_TIME });
+    });
+    vi.setSystemTime(DAY_TIME + MINUTE);
+    await closeAndSettle(t, world.auctionId);
+    expect(
+      await t.run(async (ctx) => ctx.db.query("lotPayments").first())
+    ).toMatchObject({ buyerId: BIDDER_B, bid: START_PRICE });
+  });
+
+  it.each(["scheduled", "container", "seller"] as const)(
+    "isolates a 201-bid legacy relist so the other lot and sale close (%s)",
+    async (entry) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const relist = await createLot(t, world);
+      const normal = await createLot(t, world, { lotNumber: 5 });
+      await t.run(async (ctx) => {
+        await ctx.db.insert("bids", {
+          lotId: relist,
+          bidderId: BIDDER_A,
+          amount: 50_000,
+          timestamp: DAY_TIME - 1,
+        });
+        await ctx.db.insert("auditLogs", {
+          adminId: ADMIN,
+          action: "ADD_SALE_LOT",
+          targetId: world.auctionId,
+          details: JSON.stringify({ lotId: relist, lotNumber: 4 }),
+          timestamp: DAY_TIME,
+        });
+        for (let i = 0; i < 201; i++) {
+          await ctx.db.insert("bids", {
+            lotId: relist,
+            bidderId: BIDDER_A,
+            amount: START_PRICE + i,
+            timestamp: DAY_TIME + i,
+          });
+        }
+        if (entry === "seller") {
+          await ctx.db.patch("lots", relist, {
+            status: "under_consideration",
+            winnerId: BIDDER_A,
+            considerationDeadline: DAY_TIME + 60 * MINUTE,
+          });
+        }
+      });
+      await placeBid(t, BIDDER_B, normal, START_PRICE);
+      vi.setSystemTime(DAY_TIME + MINUTE);
+      if (entry === "seller") {
+        await expect(
+          t
+            .withIdentity({ subject: SELLER })
+            .mutation(api.auctions.acceptTopBid, {
+              lotId: relist,
+              expectedAmount: START_PRICE + 200,
+            })
+        ).resolves.toEqual({ status: "pending_review", expired: false });
+      }
+      if (entry === "container") {
+        await t
+          .withIdentity({ subject: ADMIN })
+          .mutation(api.auctions.mutations.adminCrud.closeAuctionContainer, {
+            auctionId: world.auctionId,
+          });
+      } else {
+        await closeAndSettle(t, world.auctionId);
+      }
+      const state = await t.run(async (ctx) => ({
+        review: await ctx.db.get("lots", relist),
+        sold: await ctx.db.get("lots", normal),
+        sale: await ctx.db.get("auctions", world.auctionId),
+        payments: await ctx.db.query("lotPayments").collect(),
+        audit: await ctx.db
+          .query("auditLogs")
+          .withIndex("by_action_and_targetId_and_details", (q) =>
+            q.eq("action", "LOT_SETTLEMENT_REVIEW").eq("targetId", relist)
+          )
+          .first(),
+      }));
+      expect(state.review).toMatchObject({ status: "pending_review" });
+      expect(state.review?.winnerId).toBeUndefined();
+      expect(state.review?.auctionId).toBeUndefined();
+      expect(state.sold).toMatchObject({ status: "sold", winnerId: BIDDER_B });
+      expect(state.sale?.status).toBe("closed");
+      expect(state.payments.map((payment) => payment.lotId)).toEqual([normal]);
+      expect(state.audit?.details).toContain("too many bids");
+    }
+  );
+
+  it.each(["public history", "admin history", "admin monitor"] as const)(
+    "keeps marked bids out of the strict response metadata (%s)",
+    async (entry) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      await t.run(async (ctx) =>
+        ctx.db.patch("lots", lotId, { saleAssignedAt: DAY_TIME })
+      );
+      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      const paginationOpts = { numItems: 10, cursor: null };
+      const admin = t.withIdentity({ subject: ADMIN });
+      const result =
+        entry === "admin monitor"
+          ? await admin.query(api.admin.getRecentBids, { paginationOpts })
+          : await (entry === "admin history" ? admin : t).query(
+              api.auctions.getLotBids,
+              { lotId, paginationOpts }
+            );
+      expect(result.page).toHaveLength(1);
+      expect(result.page[0]).toMatchObject({
+        lotId,
+        amount: START_PRICE,
+        status: "valid",
+      });
+      expect(result.page[0]).not.toHaveProperty("saleAssignedAt");
+      if (entry === "public history")
+        expect(result.page[0]).not.toHaveProperty("bidderId");
+      else expect(result.page[0]).toHaveProperty("bidderId", BIDDER_A);
+    }
+  );
+
   it("delivers a second outcome after re-adding a lot to the same published sale", async () => {
     const t = makeContext();
     const world = await seedMarket(t);
@@ -1849,6 +2028,34 @@ describe("final lot notices", () => {
       ).toMatchObject({ status: "unsold", settledAt: DAY_TIME });
     }
   );
+
+  it("notifies watchers after End Unsold when legacy bidders cannot be verified", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: BIDDER_A,
+        amount: START_PRICE,
+        timestamp: DAY_TIME + 1,
+      });
+      await ctx.db.patch("lots", lotId, { settledAt: DAY_TIME });
+    });
+    await t
+      .withIdentity({ subject: STRANGER })
+      .mutation(api.watchlist.toggleWatchlist, { lotId });
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "unsold" },
+      });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(await rowsFor(t, STRANGER, "watchedLotNotSold")).toHaveLength(1);
+    expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(0);
+  });
 
   it("treats a bidder whose last valid bid is voided as a watcher", async () => {
     const t = makeContext();
