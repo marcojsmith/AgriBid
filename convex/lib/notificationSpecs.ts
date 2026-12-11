@@ -478,7 +478,7 @@ export function defaultTextFor(
     case "bidNotSold":
       return {
         title: "Not sold",
-        message: `${lot} was not sold: ${snapshot.reason ?? "the top bid was not accepted"}.`,
+        message: `${lot} was not sold${snapshot.reason === undefined ? "" : `: ${snapshot.reason}`}.`,
       };
     case "saleOpening":
       return {

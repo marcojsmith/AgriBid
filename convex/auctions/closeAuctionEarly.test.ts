@@ -37,6 +37,7 @@ vi.mock("./internal", () => ({
   logAuctionSettlementActivity: vi.fn(),
   enterConsideration: vi.fn(),
   notifySale: vi.fn(),
+  saleBidCutoff: vi.fn(),
   scheduleLotOutcome: vi.fn(),
 }));
 
@@ -148,7 +149,8 @@ describe("closeLotEarly mutation", () => {
     );
     expect(internal.findWinningBid).toHaveBeenCalledWith(
       mockCtx as unknown as MutationCtx,
-      lotId
+      lotId,
+      undefined
     );
   });
 

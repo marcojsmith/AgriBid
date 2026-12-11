@@ -6,7 +6,7 @@
  * bid. Runs the real mutations against an in-memory Convex backend.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "../_generated/api";
@@ -547,6 +547,7 @@ describe("declineTopBid", () => {
     expect(await readFees(t, lotId)).toHaveLength(0);
     expect((await readCounters(t)).soldCount).toBe(0);
     expect(await auditActions(t)).toContain("CONSIDERATION_DECLINED");
+    await flushOutcomeNotices(t);
     expect((await notificationsFor(t, BIDDER_A)).map((n) => n.title)).toContain(
       "Not sold"
     );
@@ -581,6 +582,15 @@ describe("declineTopBid", () => {
     expect(await auditActions(t)).toContain("CONSIDERATION_EXPIRED");
   });
 });
+
+async function flushOutcomeNotices(t: TestContext): Promise<void> {
+  vi.useFakeTimers();
+  try {
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 describe("guards around a lot under consideration", () => {
   it("refuses bids once the lot is closed early, even inside the sale window", async () => {
@@ -786,6 +796,7 @@ describe("expiry job", () => {
     expect((await readLot(t, lotId)).winnerId).toBeUndefined();
     expect(await readFees(t, lotId)).toHaveLength(0);
     expect(await auditActions(t)).toContain("CONSIDERATION_EXPIRED");
+    await flushOutcomeNotices(t);
     expect((await notificationsFor(t, BIDDER_A)).map((n) => n.title)).toContain(
       "Not sold"
     );

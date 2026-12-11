@@ -21,10 +21,10 @@ import { requireAdmin, getAuthUser, resolveUserId } from "../lib/auth";
 import {
   findWinningBid,
   formatNotificationRand,
-  notify,
   resolveConsideration,
+  saleBidCutoff,
 } from "../auctions/internal";
-import { saleScope } from "../lib/notify";
+import { notifyBestEffort, saleScope } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
 import { adjustBidCount } from "../lib/lotCounters";
 import { getLotPaymentByLot } from "../lib/lotPayments";
@@ -96,9 +96,10 @@ export const voidBid = mutation({
       );
     }
 
+    const bidsFrom = saleBidCutoff(lot);
     if (lot.status === "under_consideration") {
       // The seller is deciding on the highest valid bid, not the latest one.
-      const top = await findWinningBid(ctx, lot._id);
+      const top = await findWinningBid(ctx, lot._id, bidsFrom);
       if (top) {
         await ctx.db.patch("lots", lot._id, {
           currentPrice: top.amount,
@@ -106,7 +107,7 @@ export const voidBid = mutation({
         });
         if (top.bidderId !== lot.winnerId) {
           // A different bidder is now the one the seller is deciding on.
-          await notify(ctx, {
+          await notifyBestEffort(ctx, {
             recipientId: top.bidderId,
             kind: "bidWithSeller",
             target: { type: "lot", lotId: lot._id },
@@ -144,7 +145,12 @@ export const voidBid = mutation({
 
     const latestValidBid = await ctx.db
       .query("bids")
-      .withIndex("by_lot", (q) => q.eq("lotId", bid.lotId))
+      .withIndex("by_lot", (q) => {
+        const byLot = q.eq("lotId", bid.lotId);
+        return bidsFrom === undefined
+          ? byLot
+          : byLot.gte("timestamp", bidsFrom);
+      })
       .order("desc")
       .filter((q) => q.neq(q.field("status"), "voided"))
       .filter((q) => q.neq(q.field("_id"), bid._id))

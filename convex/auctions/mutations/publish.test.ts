@@ -108,6 +108,7 @@ vi.mock("../internal", () => ({
   findWinningBid,
   isReserveMet,
   notifySale: vi.fn(),
+  saleBidCutoff: vi.fn(),
   scheduleLotOutcome: vi.fn(),
 }));
 

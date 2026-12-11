@@ -117,6 +117,8 @@ export default defineSchema({
     // Deadline (ms) of the seller's decision while `under_consideration`.
     considerationDeadline: v.optional(v.number()),
     auctionId: v.optional(v.id("auctions")),
+    // Bids before this assignment belong to an earlier sale of the same lot.
+    saleAssignedAt: v.optional(v.number()),
     // Sequential number within the parent sale, assigned on auction assignment
     // from a monotonic per-auction counter. Stable; cleared when `auctionId` is.
     lotNumber: v.optional(v.number()),

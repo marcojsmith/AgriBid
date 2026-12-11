@@ -521,20 +521,21 @@ export const listInboxHandler = async (
             .unique()) !== null
         : row.isRead;
     const resolved = await resolveInboxRow(ctx, row, { userId, isAdmin });
+    const withdrawn = resolved.resolution === "withdrawn";
     page.push({
       _id: row._id,
       _creationTime: row._creationTime,
       recipientId: row.recipientId,
-      type: row.type,
-      title: row.title,
-      message: row.message,
-      link: row.link,
+      type: withdrawn ? ("info" as const) : row.type,
+      title: withdrawn ? "Notice unavailable" : row.title,
+      message: withdrawn ? "This notice is no longer available." : row.message,
+      link: withdrawn ? undefined : row.link,
       isRead,
       createdAt: row.createdAt,
-      kind: row.kind,
+      kind: withdrawn ? undefined : row.kind,
       category: row.category,
-      target: row.target,
-      snapshot: row.snapshot,
+      target: withdrawn ? undefined : row.target,
+      snapshot: withdrawn ? undefined : row.snapshot,
       ...resolved,
     });
   }

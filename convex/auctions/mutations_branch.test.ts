@@ -134,6 +134,7 @@ vi.mock("./internal", () => ({
   calculateAndRecordFees: vi.fn(),
   logAuctionSettlementActivity: vi.fn(),
   notifySale: vi.fn(),
+  saleBidCutoff: vi.fn(),
   scheduleLotOutcome: vi.fn(),
 }));
 
@@ -543,7 +544,8 @@ describe("Mutations Branch Coverage Expansion", () => {
       expect(result.winnerId).toBe("u1");
       expect(internal.findWinningBid).toHaveBeenCalledWith(
         mockCtx as unknown as MutationCtx,
-        "a1"
+        "a1",
+        undefined
       );
     });
 

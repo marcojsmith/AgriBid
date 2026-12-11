@@ -95,7 +95,7 @@ Last updated: 2026-12-11
 
 ## Done (last 10)
 
-- 2026-12-11 · Lot outcome notices (v0.62.0, [#478](https://github.com/marcojsmith/AgriBid/pull/478)) reach bidders and watchers after the final decision, with scheduled pages and the existing watched-lot push limits. Deploy the Convex functions and notification kinds. No new index or data migration is needed.
+- 2026-12-11 · Lot outcome notices (v0.62.0, [#478](https://github.com/marcojsmith/AgriBid/pull/478)) cover scheduled closes, seller decisions and admin End Unsold. Settlement and bidder notices use the current assignment, the inbox redacts withdrawn rows, and push failures leave inbox delivery intact. Deploy the Convex functions, notification kinds and optional assignment timestamp. No new index or data migration is needed.
 - 2026-12-11 · Admin Today (AD3, v0.61.0, [#477](https://github.com/marcojsmith/AgriBid/pull/477)) groups work by deadline, shows live sales and bids, and compares month-to-date business figures. Review fixes cover real Convex subscriptions, visibility changes during mount, keyboard focus when refreshed work moves between deadline groups and a single main landmark. Query errors clear the affected section's cached data. See the [changelog](CHANGELOG.md#unreleased) for the backend contract gaps and deployment prerequisite.
 - 2026-12-09: External PR review bot dropped from the flow (owner decision). Reviews are now read-only Claude review agents on `git diff origin/main...HEAD` (Sonnet standard, Opus crucial); merges are gated by `Lint`, `Type check`, `Test`, `Build` only (docs PR, no version bump).
 - 2026-12-02: New app icon, a cream tractor on brand green (#463) (v0.55.1).

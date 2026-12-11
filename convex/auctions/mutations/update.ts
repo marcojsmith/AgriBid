@@ -36,6 +36,7 @@ import {
 } from "../../lots/mutations/helpers";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { scheduleLotOutcome } from "../internal";
 
 /** Shown when an admin tries to set a lot to sold by hand. */
 export const SOLD_ONLY_BY_SALE_MESSAGE =
@@ -376,6 +377,8 @@ export const adminUpdateLotHandler = async (
   // Draft and not-approved lots reach review only through the seller's
   // submit (photos, category, address checks); an admin can't skip them.
   assertAdminStatusChangeAllowed(oldStatus, newStatus);
+  const unsoldAt =
+    newStatus === "unsold" && oldStatus !== "unsold" ? Date.now() : undefined;
 
   const { clearProvince, coldStartVideo, ...fieldUpdates } = args.updates;
   // Town and province come only from the collection address once the lot
@@ -390,9 +393,15 @@ export const adminUpdateLotHandler = async (
     hiddenByFlags?: boolean;
     currentPrice?: number;
     minIncrement?: number;
+    settledAt?: number;
+    winnerId?: string;
   } = {
     ...fieldUpdates,
   };
+  if (unsoldAt !== undefined) {
+    patchData.settledAt = unsoldAt;
+    patchData.winnerId = undefined;
+  }
   // `null` removes the video (patching with `undefined` unsets the field).
   if (coldStartVideo !== undefined) {
     patchData.coldStartVideo = coldStartVideo ?? undefined;
@@ -432,6 +441,9 @@ export const adminUpdateLotHandler = async (
     auctionId: lot.auctionId,
     hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
   });
+  if (unsoldAt !== undefined) {
+    await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
+  }
 
   await logAudit(ctx, {
     action: "UPDATE_AUCTION",
@@ -605,7 +617,17 @@ export const bulkUpdateLotsHandler = async (
         currentPrice?: number;
         minIncrement?: number;
         hiddenByFlags?: boolean;
+        settledAt?: number;
+        winnerId?: string;
       } = { ...args.updates };
+      const unsoldAt =
+        newStatus === "unsold" && oldStatus !== "unsold"
+          ? Date.now()
+          : undefined;
+      if (unsoldAt !== undefined) {
+        patchData.settledAt = unsoldAt;
+        patchData.winnerId = undefined;
+      }
       if (
         args.updates.startingPrice !== undefined &&
         (lot.status === "draft" || lot.status === "pending_review")
@@ -635,6 +657,9 @@ export const bulkUpdateLotsHandler = async (
         auctionId: lot.auctionId,
         hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
       });
+      if (unsoldAt !== undefined) {
+        await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
+      }
     } else {
       skipped.push(id);
     }

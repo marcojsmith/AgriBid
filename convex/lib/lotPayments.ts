@@ -15,7 +15,7 @@ import { PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
-import { notify } from "./notify";
+import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
@@ -172,7 +172,7 @@ export async function createLotPayment(
   const current = await ctx.db.get("lotPayments", paymentId);
 
   if (current?.status !== "confirmed") {
-    await notify(ctx, {
+    await notifyBestEffort(ctx, {
       recipientId: winnerId,
       kind: "lotWon",
       target: { type: "payment", paymentId, lotId: lot._id },
@@ -294,7 +294,7 @@ export async function notifyPaymentConfirmed(
     lotId: payment.lotId,
   };
   const snapshot = { lotTitle: lot?.title, lotNumber: lot?.lotNumber };
-  await notify(ctx, {
+  await notifyBestEffort(ctx, {
     recipientId: payment.buyerId,
     kind: "lotPaymentConfirmed",
     target,
@@ -302,7 +302,7 @@ export async function notifyPaymentConfirmed(
     eventKey: `payment:${payment._id}`,
     onExisting: "refreshIfChanged",
   });
-  await notify(ctx, {
+  await notifyBestEffort(ctx, {
     recipientId: payment.sellerId,
     kind: "buyerPaid",
     target,

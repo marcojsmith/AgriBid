@@ -24,6 +24,7 @@ import {
   findWinningBid,
   isReserveMet,
   notifySale,
+  saleBidCutoff,
   scheduleLotOutcome,
 } from "../internal";
 
@@ -280,7 +281,7 @@ export const closeLotEarlyHandler = async (
     };
   }
 
-  const winningBid = await findWinningBid(ctx, lot._id);
+  const winningBid = await findWinningBid(ctx, lot._id, saleBidCutoff(lot));
   const hasBids = winningBid !== undefined;
   const reserveMet =
     hasBids && isReserveMet(winningBid.amount, lot.reservePrice);

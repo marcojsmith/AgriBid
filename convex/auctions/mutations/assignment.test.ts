@@ -122,6 +122,7 @@ describe("Lot assignment mutations", () => {
       expect(result.success).toBe(true);
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         auctionId: "a1",
+        saleAssignedAt: expect.any(Number) as number,
         lotNumber: 7,
         status: "assigned",
         resolvedBuyerPremiumPct: 0.12,
@@ -242,6 +243,7 @@ describe("Lot assignment mutations", () => {
       expect(result.success).toBe(true);
       expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "l1", {
         auctionId: "a1",
+        saleAssignedAt: expect.any(Number) as number,
         lotNumber: 7,
         status: "assigned",
         resolvedBuyerPremiumPct: 0.05,

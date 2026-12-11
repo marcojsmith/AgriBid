@@ -55,6 +55,11 @@ export async function lotOutcomePushAllows(
   userId: string
 ): Promise<boolean> {
   if (!(await isWatchAlertsEnabled(ctx))) return false;
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .first();
+  if (!profile) return false;
   const prefs = await ctx.db
     .query("userPreferences")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
