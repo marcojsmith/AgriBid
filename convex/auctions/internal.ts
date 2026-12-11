@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
 import { internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -6,6 +6,7 @@ import { updateCounter, logAudit } from "../admin_utils";
 import { logActivity } from "../userActivity";
 import { deleteOwnedLotFiles } from "../lib/uploads";
 import { formatNotificationRand, notify, saleScope } from "../lib/notify";
+import { lotOutcomePushTag } from "../lib/pushLimits";
 import { createLotPayment } from "../lib/lotPayments";
 import { sellerPercentFee } from "../lib/buyerTotal";
 import {
@@ -375,25 +376,59 @@ export async function logAuctionSettlementActivity(
 
 export { formatNotificationRand, notify };
 
-/** Most bids read when telling the other bidders a lot was lost. */
-const LOST_NOTICE_BID_CAP = 500;
+const OUTCOME_PAGE_SIZE = 100;
+const lotOutcomeValidator = v.union(
+  v.object({
+    status: v.literal("sold"),
+    winnerId: v.string(),
+    amount: v.number(),
+  }),
+  v.object({ status: v.literal("unsold"), reason: v.optional(v.string()) })
+);
+type LotOutcome = Infer<typeof lotOutcomeValidator>;
 
 /**
- * Tells the seller their lot sold, and every other bidder that they lost it.
- * Bidders who did not win are told once each; the winner gets the payment
- * notice from `createLotPayment` instead. Bounded to the first
- * {@link LOST_NOTICE_BID_CAP} bids on the lot.
+ * Queues a final outcome with the lot details from the sale that just closed.
+ * @param ctx - Mutation context.
+ * @param lot - The lot before any sale fields are cleared.
+ * @param settledAt - The final settlement timestamp.
+ * @param outcome - The result of the sale.
+ */
+export async function scheduleLotOutcome(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  settledAt: number,
+  outcome: LotOutcome
+): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.auctions.internal.notifyLotOutcome, {
+    lotId: lot._id,
+    auctionId: lot.auctionId,
+    sellerId: lot.sellerId,
+    lotTitle: lot.title,
+    lotNumber: lot.lotNumber,
+    settledAt,
+    outcome,
+    audience: "bidders",
+    cursor: null,
+  });
+}
+
+/**
+ * Tells the seller their lot sold and queues the bidder and watcher notices.
+ * The winner gets the payment notice from `createLotPayment`.
  *
  * @param ctx - The mutation context.
  * @param lot - The lot that sold.
  * @param amount - The winning bid.
  * @param winnerId - The buyer who won.
+ * @param settledAt - The final settlement timestamp.
  */
 export async function notifySale(
   ctx: MutationCtx,
   lot: Doc<"lots">,
   amount: number,
-  winnerId: string
+  winnerId: string,
+  settledAt: number
 ): Promise<void> {
   const target = { type: "lot" as const, lotId: lot._id };
   const snapshot = { lotTitle: lot.title, lotNumber: lot.lotNumber, amount };
@@ -404,29 +439,14 @@ export async function notifySale(
     snapshot,
     eventKey: `sold:${lot._id}:${saleScope(lot.auctionId)}`,
   });
-  // The losers are told by a scheduled job: reading every bid here could push
-  // a large settlement batch past Convex's read limits.
-  await ctx.scheduler.runAfter(0, internal.auctions.internal.notifyLotLost, {
-    lotId: lot._id,
-    auctionId: lot.auctionId,
+  await scheduleLotOutcome(ctx, lot, settledAt, {
+    status: "sold",
     winnerId,
     amount,
   });
 }
 
-/**
- * Tells every bidder who did not win a sold lot that they lost it. Runs from
- * the scheduler after settlement, so its reads stay bounded on their own
- * transaction. Bids are read up to {@link LOST_NOTICE_BID_CAP}.
- *
- * @param ctx - The mutation context.
- * @param args - The lot, its sale, the winner and the winning bid.
- * @param args.lotId - The lot that sold.
- * @param args.auctionId - The sale the lot sold in (scopes the notice key).
- * @param args.winnerId - The buyer who won (not told).
- * @param args.amount - The winning bid, for the notice.
- * @returns Null.
- */
+/** Continues sold-lot jobs already queued when the paging worker is deployed. */
 export const notifyLotLost = internalMutation({
   args: {
     lotId: v.id("lots"),
@@ -437,31 +457,115 @@ export const notifyLotLost = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const lot = await ctx.db.get("lots", args.lotId);
-    if (!lot) return null;
-    const target = { type: "lot" as const, lotId: lot._id };
+    if (lot?.status === "sold" && lot.auctionId === args.auctionId) {
+      await scheduleLotOutcome(ctx, lot, lot.settledAt ?? Date.now(), {
+        status: "sold",
+        winnerId: args.winnerId,
+        amount: args.amount,
+      });
+    }
+    return null;
+  },
+});
+
+/** Writes one page of final notices and schedules the next cursor. */
+export const notifyLotOutcome = internalMutation({
+  args: {
+    lotId: v.id("lots"),
+    auctionId: v.optional(v.id("auctions")),
+    sellerId: v.string(),
+    lotTitle: v.string(),
+    lotNumber: v.optional(v.number()),
+    settledAt: v.number(),
+    outcome: lotOutcomeValidator,
+    audience: v.union(v.literal("bidders"), v.literal("watchers")),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { lotId, settledAt, outcome, audience, cursor } = args;
+    const sold = outcome.status === "sold";
+    const forBidders = audience === "bidders";
+    const lot = await ctx.db.get("lots", lotId);
+    const current =
+      lot?.status === outcome.status &&
+      lot.settledAt === settledAt &&
+      lot.hiddenByFlags !== true &&
+      (!sold || lot.auctionId === args.auctionId);
+    const target = { type: "lot" as const, lotId };
     const snapshot = {
-      lotTitle: lot.title,
-      lotNumber: lot.lotNumber,
-      amount: args.amount,
+      lotTitle: args.lotTitle,
+      lotNumber: args.lotNumber,
+      amount:
+        forBidders && sold && current && lot.currentPrice === outcome.amount
+          ? outcome.amount
+          : undefined,
+      reason: forBidders && !sold ? outcome.reason : undefined,
     };
-    const bids = await ctx.db
-      .query("bids")
-      .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-      .take(LOST_NOTICE_BID_CAP);
-    const losers = new Set<string>();
-    for (const bid of bids) {
-      if (bid.status !== "voided" && bid.bidderId !== args.winnerId) {
-        losers.add(bid.bidderId);
+    const kind = forBidders
+      ? sold
+        ? "lotLost"
+        : "bidNotSold"
+      : sold
+        ? "watchedLotSold"
+        : "watchedLotNotSold";
+    // The bidder pass writes this same key before the watcher pass starts.
+    const eventKey = `${sold ? "lost" : "not-sold"}:${lotId}:${saleScope(args.auctionId)}`;
+    const options = {
+      cursor,
+      numItems: OUTCOME_PAGE_SIZE,
+      maximumRowsRead: OUTCOME_PAGE_SIZE,
+    };
+    const result = forBidders
+      ? await ctx.db
+          .query("bids")
+          .withIndex("by_lot", (q) =>
+            q.eq("lotId", lotId).lte("timestamp", settledAt)
+          )
+          .paginate(options)
+      : await ctx.db
+          .query("watchlist")
+          // Creation times can be fractional within the settlement millisecond.
+          .withIndex("by_lot", (q) =>
+            q.eq("lotId", lotId).lt("_creationTime", settledAt + 1)
+          )
+          .paginate(options);
+
+    const recipients = new Set<string>();
+    for (const entry of result.page) {
+      if ("bidderId" in entry) {
+        if (entry.status !== "voided") recipients.add(entry.bidderId);
+      } else {
+        recipients.add(entry.userId);
       }
     }
-    for (const bidderId of losers) {
+    for (const recipientId of recipients) {
+      if (
+        recipientId === args.sellerId ||
+        (sold && recipientId === outcome.winnerId)
+      )
+        continue;
       await notify(ctx, {
-        recipientId: bidderId,
-        kind: "lotLost",
+        recipientId,
+        kind,
         target,
         snapshot,
-        eventKey: `lost:${lot._id}:${saleScope(args.auctionId)}`,
+        eventKey,
+        push: !forBidders && current,
+        pushTag: lotOutcomePushTag(lotId, settledAt),
       });
+    }
+
+    if (forBidders || !result.isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.auctions.internal.notifyLotOutcome,
+        {
+          ...args,
+          audience: result.isDone ? "watchers" : audience,
+          cursor: result.isDone ? null : result.continueCursor,
+        }
+      );
     }
     return null;
   },
@@ -562,7 +666,8 @@ export type ConsiderationOutcome = "accepted" | "declined" | "expired";
  * - `declined` / `expired`: the lot becomes `unsold` (winner cleared, back in
  *   the reassignment pool like any unsold lot).
  *
- * Notifies the top bidder and the seller and audits the outcome.
+ * Notifies the top bidder and the seller, queues the remaining outcome notices,
+ * and audits the outcome.
  *
  * @param ctx - The mutation context.
  * @param lotId - The lot to resolve.
@@ -653,7 +758,7 @@ export async function resolveConsideration(
 
   const target = { type: "lot" as const, lotId: lot._id };
   if (finalStatus === "sold" && topBid) {
-    await notifySale(ctx, lot, topBid.amount, topBid.bidderId);
+    await notifySale(ctx, lot, topBid.amount, topBid.bidderId, now);
   } else {
     const reason =
       outcome === "expired"
@@ -679,6 +784,7 @@ export async function resolveConsideration(
       },
       eventKey: `not-sold:${lot._id}:${saleScope(lot.auctionId)}`,
     });
+    await scheduleLotOutcome(ctx, lot, now, { status: "unsold", reason });
   }
 
   await logAudit(ctx, {
@@ -820,7 +926,9 @@ export async function settleLot(
       winningBid.amount,
       now
     );
-    await notifySale(ctx, lot, winningBid.amount, winningBid.bidderId);
+    await notifySale(ctx, lot, winningBid.amount, winningBid.bidderId, now);
+  } else {
+    await scheduleLotOutcome(ctx, lot, now, { status: "unsold" });
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

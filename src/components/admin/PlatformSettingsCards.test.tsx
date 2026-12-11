@@ -358,7 +358,7 @@ describe("PlatformSettingsCards", () => {
     render(<PlatformSettingsCards />);
     fireEvent.click(
       screen.getByRole("switch", {
-        name: "Watched-lot alerts (outbid, closing in 1 hour)",
+        name: "Enable watched-lot alerts",
       })
     );
     fireEvent.click(

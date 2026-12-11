@@ -107,6 +107,8 @@ vi.mock("../internal", () => ({
   enterConsideration,
   findWinningBid,
   isReserveMet,
+  notifySale: vi.fn(),
+  scheduleLotOutcome: vi.fn(),
 }));
 
 const createMockProfile = (userId: string, role: string) => ({

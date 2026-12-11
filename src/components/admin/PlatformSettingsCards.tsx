@@ -659,7 +659,7 @@ function PushRemindersForm({ settings }: { settings: PlatformSettings }) {
 }
 
 /**
- * Watched-lot alerts switch (outbid and closing in 1 hour).
+ * Platform switch for watched-lot alerts.
  *
  * @param props - Component props
  * @param props.settings - Stored settings
@@ -673,7 +673,7 @@ function WatchAlertsForm({ settings }: { settings: PlatformSettings }) {
     <SettingsSection
       id="watch-alerts"
       title="Watched-lot alerts"
-      description="Push and in-app alerts to people who watch a lot: outbid, and 1 hour before close."
+      description="Outbid and closing-soon alerts, plus push for lot results. Lot results always appear in the inbox."
       error={null}
       unchanged={enabled === settings.watchAlertsEnabled}
       saveLabel="Save watched-lot alerts"
@@ -686,9 +686,7 @@ function WatchAlertsForm({ settings }: { settings: PlatformSettings }) {
           checked={enabled}
           onCheckedChange={setEnabled}
         />
-        <Label htmlFor="watch-alerts-enabled">
-          Watched-lot alerts (outbid, closing in 1 hour)
-        </Label>
+        <Label htmlFor="watch-alerts-enabled">Enable watched-lot alerts</Label>
       </div>
     </SettingsSection>
   );

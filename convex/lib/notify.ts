@@ -13,6 +13,7 @@ import {
   type NotificationTarget,
 } from "./notificationSpecs";
 import {
+  lotOutcomePushAllows,
   pushMessagesForUser,
   pushSwitchAllows,
   type PushPayload,
@@ -227,10 +228,12 @@ async function pushMessagesFor(
     case "inAppOnly":
       return [];
     case "watchedLots": {
-      if (!(await pushSwitchAllows(ctx, userId, "notificationsWatchedLots"))) {
-        return [];
-      }
       if (isQuietHours(Date.now())) return [];
+      const allowed =
+        kind === "watchedLotSold" || kind === "watchedLotNotSold"
+          ? await lotOutcomePushAllows(ctx, userId)
+          : await pushSwitchAllows(ctx, userId, "notificationsWatchedLots");
+      if (!allowed) return [];
       if (target?.type === "lot") {
         return await throttledPushMessages(
           ctx,

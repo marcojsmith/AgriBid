@@ -23,6 +23,8 @@ import {
   enterConsideration,
   findWinningBid,
   isReserveMet,
+  notifySale,
+  scheduleLotOutcome,
 } from "../internal";
 
 /**
@@ -337,7 +339,10 @@ export const closeLotEarlyHandler = async (
     await calculateAndRecordFees(ctx, lot, winningAmount);
     if (winnerId !== undefined && winningAmount !== undefined) {
       await createLotPayment(ctx, lot, winnerId, winningAmount, settledAt);
+      await notifySale(ctx, lot, winningAmount, winnerId, settledAt);
     }
+  } else {
+    await scheduleLotOutcome(ctx, lot, settledAt, { status: "unsold" });
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

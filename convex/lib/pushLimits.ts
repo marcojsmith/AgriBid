@@ -4,6 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { PushMessage } from "./pushDelivery";
 import type { NotificationKind } from "./notificationSpecs";
 import {
+  lotOutcomePushAllows,
   pushMessagesForUser,
   pushSwitchAllows,
   type PushPayload,
@@ -32,6 +33,19 @@ const LEADER_SCAN_LIMIT = 50;
 export function isQuietHours(now: number): boolean {
   const hour = new Date(now + SAST_OFFSET_MS).getUTCHours();
   return hour >= QUIET_START_HOUR || hour < QUIET_END_HOUR;
+}
+
+/**
+ * Identifies the final outcome a held watched-lot push was queued for.
+ * @param lotId - The lot that closed.
+ * @param settledAt - The final settlement timestamp.
+ * @returns The push tag for this outcome.
+ */
+export function lotOutcomePushTag(
+  lotId: Id<"lots">,
+  settledAt: number
+): string {
+  return `lot-outcome:${lotId}:${String(settledAt)}`;
 }
 
 /**
@@ -150,23 +164,43 @@ async function currentLeaderId(
 }
 
 /**
- * Whether a held push is still worth sending: the lot is still open for
- * bidding, the user still has that push type switched on, and for an outbid the
- * user has not led again since.
+ * Whether a held push still matches the lot's current bidding state or final
+ * outcome, and the user still has that push type switched on.
  *
  * @param ctx - Mutation context
  * @param userId - The recipient
  * @param lotId - The lot
  * @param kind - The held notification's kind
+ * @param tag - The held notification's push tag
  * @returns True when the push should be sent
  */
 async function stillCurrent(
   ctx: MutationCtx,
   userId: string,
   lotId: Id<"lots">,
-  kind: NotificationKind
+  kind: NotificationKind,
+  tag: string
 ): Promise<boolean> {
   const lot = await ctx.db.get("lots", lotId);
+  if (kind === "watchedLotSold" || kind === "watchedLotNotSold") {
+    const status = kind === "watchedLotSold" ? "sold" : "unsold";
+    if (
+      lot?.status !== status ||
+      lot.hiddenByFlags === true ||
+      lot.settledAt === undefined ||
+      tag !== lotOutcomePushTag(lotId, lot.settledAt) ||
+      !(await lotOutcomePushAllows(ctx, userId))
+    ) {
+      return false;
+    }
+    const watch = await ctx.db
+      .query("watchlist")
+      .withIndex("by_user_lot", (q) =>
+        q.eq("userId", userId).eq("lotId", lotId)
+      )
+      .first();
+    return watch !== null;
+  }
   if (lot?.status !== "assigned") return false;
   const sale = lot.auctionId
     ? await ctx.db.get("auctions", lot.auctionId)
@@ -220,7 +254,7 @@ export async function flushThrottled(
   const { kind, ...payload } = held;
   if (
     isQuietHours(now) ||
-    !(await stillCurrent(ctx, args.userId, args.lotId, kind))
+    !(await stillCurrent(ctx, args.userId, args.lotId, kind, payload.tag))
   ) {
     await ctx.db.delete("pushThrottle", row._id);
     return;

@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-11 - A watched-lot push held by the 30-minute limit used to be stale whenever the lot closed. Final outcome pushes need to match the same settlement at flush time and still respect the watcher’s preference and quiet hours (#472).
 - 2026-12-10 - A post-read filter can discard the extra row that signals a truncated queue scan. Preserve the cap from the unfiltered rows, and disclose incomplete live-sale ranking whenever a bounded lot scan can hide an earlier close (PR #475).
 - 2026-12-10 - A Convex `.filter()` before `.take(n)` can scan more than n documents, and a bounded ledger read can silently drop rows. Apply post-read filters to bounded index results, mark incomplete counts, and read one extra ledger row to detect truncation (PR #475).
 - 2026-12-10 - A live query that reads a time range ending at `Date.now()` never sees a later write: the new row lies outside the range it subscribed to, so the query is not re-run (the month-to-date business figures went stale this way). Read the range open at the top and keep `now` only as the displayed cutoff; a settlement stamps "now", so nothing future-dated exists.

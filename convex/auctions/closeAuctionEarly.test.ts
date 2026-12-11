@@ -36,6 +36,8 @@ vi.mock("./internal", () => ({
   calculateAndRecordFees: vi.fn(),
   logAuctionSettlementActivity: vi.fn(),
   enterConsideration: vi.fn(),
+  notifySale: vi.fn(),
+  scheduleLotOutcome: vi.fn(),
 }));
 
 interface MockCtx {
