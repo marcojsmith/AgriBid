@@ -1479,7 +1479,8 @@ describe("final lot notices", () => {
 
       const kind = outcome === "sold" ? "watchedLotSold" : "watchedLotNotSold";
       const [notice] = await rowsFor(t, STRANGER, kind);
-      expect(notice?.message).toBe(
+      expect(notice).toBeDefined();
+      expect(notice.message).toBe(
         outcome === "sold"
           ? "John Deere 8R sold."
           : "John Deere 8R did not sell."
@@ -1541,13 +1542,13 @@ describe("final lot notices", () => {
       } else {
         expect(await rowsFor(t, SELLER, "lotNotSold")).toHaveLength(1);
         for (const bidder of [BIDDER_A, BIDDER_B]) {
-          const [notice] = await rowsFor(t, bidder, "bidNotSold");
-          expect(notice?.snapshot?.reason).toBe(
+          const notices = await rowsFor(t, bidder, "bidNotSold");
+          expect(notices).toHaveLength(1);
+          expect(notices[0].snapshot?.reason).toBe(
             decision === "expire"
               ? "the seller's 48 hours to decide passed"
               : "the top bid was not accepted"
           );
-          expect(await rowsFor(t, bidder, "bidNotSold")).toHaveLength(1);
           expect(await rowsFor(t, bidder, "watchedLotNotSold")).toHaveLength(0);
         }
         const inbox = await listAs(t, STRANGER);
@@ -1640,7 +1641,8 @@ describe("final lot notices", () => {
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const [lost] = await rowsFor(t, BIDDER_B, "lotLost");
-    expect(lost?.snapshot).toEqual({ lotTitle: "John Deere 8R", lotNumber: 4 });
+    expect(lost).toBeDefined();
+    expect(lost.snapshot).toEqual({ lotTitle: "John Deere 8R", lotNumber: 4 });
     expect(lost.message).toBe("John Deere 8R sold.");
 
     // A pre-deploy job can safely replay the same sale through the new worker.
