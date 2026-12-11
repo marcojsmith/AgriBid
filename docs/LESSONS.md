@@ -161,3 +161,5 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-08 · A compound cursor that seeks only by `createdAt` skips rows that share a timestamp across a page boundary, because `lt("createdAt", t)` drops the rest of the group. Seek by `(createdAt, _id)`: read the timestamp group whole, filter by `_id`, and never cut a group at a page edge. The inbox keyset (ADR 0024) does this.
 
 - 2026-12-09 · Tests that exercise a time-of-day rule must pin the clock. The watched-lot and sale-opening push quiet hours (21:00 to 06:00 SAST, N1) made five push tests fail whenever CI or a developer ran them at night, because they used the real clock and expected a push. Set `vi.setSystemTime` to a daytime SAST moment in the file's `beforeEach`.
+
+- 2026-12-11 · A timed-out Convex subscription can stay pending during retry. Restart the section's loading timer with the new subscription key even when the pending flag stays true.

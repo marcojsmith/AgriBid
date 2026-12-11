@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
@@ -183,7 +183,10 @@ function PaymentItem({
  * @returns The payments page
  */
 export default function AdminPayments() {
-  const [status, setStatus] = useState<PaymentStatus>("paid_claimed");
+  const [params, setParams] = useSearchParams();
+  const tab =
+    TABS.find((entry) => entry.value === params.get("status")) ?? TABS[0];
+  const status = tab.value;
   const [target, setTarget] = useState<PaymentRow | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Ticks so a payment tips into "Overdue" while the page stays open.
@@ -206,7 +209,6 @@ export default function AdminPayments() {
   );
   const confirmPayment = useMutation(api.admin.lotPayments.confirmLotPayment);
 
-  const tab = TABS.find((t) => t.value === status) ?? TABS[0];
   const loading = list.status === "LoadingFirstPage";
 
   // Another admin may confirm the row while the dialog is open: it then leaves
@@ -238,7 +240,9 @@ export default function AdminPayments() {
         <SegmentedControl
           ariaLabel="Payment status"
           value={status}
-          onChange={setStatus}
+          onChange={(next) => {
+            setParams({ status: next }, { replace: true });
+          }}
           options={TABS}
         />
       </div>

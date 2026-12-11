@@ -37,6 +37,7 @@ vi.mock("react-router-dom", async () => {
 });
 vi.mock("convex/react", () => ({
   useQuery: vi.fn(() => undefined),
+  useQueries: vi.fn(() => ({})),
   usePaginatedQuery: vi.fn(() => ({
     results: [],
     status: "LoadingFirstPage",

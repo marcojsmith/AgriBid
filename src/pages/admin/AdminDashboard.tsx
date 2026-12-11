@@ -1,227 +1,198 @@
-import { useQuery } from "convex/react";
-import { api } from "convex/_generated/api";
-import {
-  ShieldCheck,
-  Hammer,
-  Users,
-  Megaphone,
-  MessageSquare,
-  DollarSign,
-  TrendingUp,
-  AlertCircle,
-} from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { AdminConnectionError } from "@/components/admin/AdminConnectionError";
-import { SummaryCard } from "@/components/admin/SummaryCard";
+import { AdminLayout } from "@/components/admin/AdminLayout";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { formatCurrency } from "@/lib/currency";
+import { Button } from "@/components/ui/button";
 import { useLoadingTimeout } from "@/hooks/useLoadingTimeout";
+import { useNow } from "@/hooks/useNow";
+import { formatSastWeekday } from "@/lib/dates";
 
-/**
- * Renders the Admin Dashboard overview with summary cards for all management areas.
- * @returns The admin dashboard page component
- */
-export default function AdminDashboard() {
+import { sastDateKey } from "../../../convex/lib/sastDay";
+import { TodayBusiness } from "./TodayBusiness";
+import { TodayLive } from "./TodayLive";
+import { TodayWork, TodayWorkSummary } from "./TodayWork";
+import { useTodayDashboard } from "./useTodayDashboard";
+
+function SectionHeading({
+  id,
+  title,
+  link,
+}: {
+  id: string;
+  title: string;
+  link?: { to: string; text: string };
+}) {
   return (
-    <AdminLayout title="Today" subtitle="Marketplace control centre">
-      <AdminDashboardContent />
-    </AdminLayout>
+    <div className="flex min-h-11 items-center justify-between border-b">
+      <h2 id={id} className="font-sans text-base font-[650]">
+        {title}
+      </h2>
+      {link && (
+        <Button
+          variant="ghost"
+          asChild
+          className="min-h-11 px-1 text-meta text-primary"
+        >
+          <Link to={link.to}>
+            {link.text}
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function SectionContent({
+  children,
+  error,
+  pending,
+  active = true,
+  title,
+  retry,
+  skeletonRows,
+}: {
+  children: ReactNode;
+  error: boolean;
+  pending: boolean;
+  active?: boolean;
+  title: string;
+  retry: () => void;
+  skeletonRows: number;
+}) {
+  const timedOut = useLoadingTimeout(active && pending);
+  if (error || timedOut) {
+    return (
+      <AdminConnectionError
+        title={`${title} could not load`}
+        description="Try again to refresh this section."
+        onRetry={retry}
+        iconSize="sm"
+        className="mt-3 rounded-md motion-reduce:animate-none"
+      />
+    );
+  }
+  if (!pending) return children;
+
+  return (
+    <div role="status" aria-label={`Loading ${title}`}>
+      {active && (
+        <div className="flex items-center gap-2 py-2 text-meta text-muted-foreground">
+          <span aria-hidden="true" className="motion-reduce:hidden">
+            <LoadingIndicator size="sm" />
+          </span>
+          Loading…
+        </div>
+      )}
+      <div
+        aria-hidden="true"
+        className="divide-y border-b motion-safe:animate-pulse"
+      >
+        {Array.from({ length: skeletonRows }, (_, index) => (
+          <div
+            key={index}
+            className="flex h-11 items-center justify-between gap-4 px-1"
+          >
+            <span className="h-3 w-2/5 rounded bg-muted" />
+            <span className="h-3 w-1/6 rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
 /**
- * Display the admin dashboard grid of summary cards for Real-Time, auctions, moderation, users, financials, support, communication and system.
- *
- * While required stats are being fetched, displays a centred loading indicator. If any required dataset is missing after loading, shows an error message prompting the user to refresh or contact support.
- *
- * @returns The dashboard JSX element when data is available; a centred loading indicator while data is being fetched; or an error message UI if required data is missing.
+ * Renders the admin Today screen with actionable work, live bids and business results.
+ * @returns The Today page in the shared admin shell.
  */
-function AdminDashboardContent() {
-  const adminStats = useQuery(api.admin.getAdminStats);
-  const financialStats = useQuery(api.admin.getFinancialStats, {});
-  const announcementStats = useQuery(api.admin.getAnnouncementStats);
-  const supportStats = useQuery(api.admin.getSupportStats);
-
-  const isLoading =
-    adminStats === undefined ||
-    financialStats === undefined ||
-    announcementStats === undefined ||
-    supportStats === undefined;
-
-  const allStatsAvailable = [
-    adminStats,
-    financialStats,
-    announcementStats,
-    supportStats,
-  ].every((s) => s != null);
-
-  const hasTimedOut = useLoadingTimeout(isLoading);
-
-  if (isLoading) {
-    return (
-      <div className="h-96 flex flex-col items-center justify-center space-y-6">
-        {!hasTimedOut ? (
-          <>
-            <LoadingIndicator size="lg" />
-            <p className="text-muted-foreground font-medium animate-pulse">
-              Aggregating marketplace intelligence...
-            </p>
-          </>
-        ) : (
-          <AdminConnectionError
-            title="Dashboard Timeout"
-            description="We're having trouble retrieving the latest metrics. This usually happens during peak load or maintenance windows."
-          />
-        )}
-      </div>
-    );
-  }
-
-  if (!allStatsAvailable) {
-    return (
-      <div className="h-96 flex flex-col items-center justify-center text-center space-y-4">
-        <AdminConnectionError
-          title="Data Retrieval Error"
-          description="The marketplace data could not be fully loaded. Please try again or contact system administrators."
-        />
-      </div>
-    );
-  }
+export default function AdminDashboard() {
+  const liveRef = useRef<HTMLElement>(null);
+  const dashboard = useTodayDashboard(liveRef);
+  const now = useNow(60_000);
+  const { queues, sales, bids, business } = dashboard;
+  const queueData = queues instanceof Error ? undefined : queues;
+  const liveData = sales instanceof Error ? undefined : sales;
+  const bidData = bids instanceof Error ? undefined : bids;
+  const businessData = business instanceof Error ? undefined : business;
 
   return (
-    <div className="space-y-6">
-      {adminStats.status === "partial" && (
-        <div className="flex items-center gap-2 p-3 bg-warning/10 border border-warning/20 text-warning rounded-md text-sm font-medium">
-          <AlertCircle className="h-4 w-4" />
-          Some statistics are currently partial or cached. Some metrics may not
-          be fully accurate.
+    <AdminLayout
+      compact
+      title="Today"
+      titleDetail={queueData ? <TodayWorkSummary data={queueData} /> : null}
+      headerAction={
+        <time
+          dateTime={sastDateKey(dashboard.dayTick)}
+          className="text-meta text-muted-foreground"
+        >
+          {formatSastWeekday(dashboard.dayTick)}
+        </time>
+      }
+    >
+      <div className="grid gap-6 text-sm lg:grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] lg:gap-8">
+        <section aria-labelledby="today-work">
+          <SectionHeading id="today-work" title="Needs you" />
+          <SectionContent
+            key={dashboard.requestTicks.queues}
+            title="Needs you"
+            pending={queues === undefined}
+            error={queues instanceof Error}
+            retry={dashboard.retryQueues}
+            skeletonRows={4}
+          >
+            {queueData && (
+              <TodayWork
+                data={queueData}
+                now={now}
+                nextOpeningAt={liveData?.nextOpeningAt}
+              />
+            )}
+          </SectionContent>
+        </section>
+        <div className="min-w-0 space-y-6">
+          <section aria-labelledby="today-live" ref={liveRef}>
+            <SectionHeading
+              id="today-live"
+              title="Live now"
+              link={{ to: "/admin/marketplace", text: "Live monitor" }}
+            />
+            <SectionContent
+              key={dashboard.requestTicks.live}
+              title="Live now"
+              pending={sales === undefined || bids === undefined}
+              error={sales instanceof Error || bids instanceof Error}
+              active={dashboard.liveActive}
+              retry={dashboard.retryLive}
+              skeletonRows={2}
+            >
+              {liveData && bidData && (
+                <TodayLive sales={liveData} bids={bidData} now={now} />
+              )}
+            </SectionContent>
+          </section>
+          <section aria-labelledby="today-business">
+            <SectionHeading
+              id="today-business"
+              title="Business"
+              link={{ to: "/admin/finance", text: "Finance" }}
+            />
+            <SectionContent
+              key={dashboard.requestTicks.business}
+              title="Business"
+              pending={business === undefined}
+              error={business instanceof Error}
+              retry={dashboard.retryBusiness}
+              skeletonRows={3}
+            >
+              {businessData && <TodayBusiness data={businessData} />}
+            </SectionContent>
+          </section>
         </div>
-      )}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        {/* User Base Card (Combined with Real-Time) */}
-        <SummaryCard
-          title="User Base"
-          icon={<Users className="h-5 w-5" />}
-          stats={[
-            {
-              label: "Currently Connected",
-              value: adminStats.liveUsers,
-              color: "text-success",
-            },
-            { label: "Registered Users", value: adminStats.totalUsers },
-            {
-              label: "Verified Sellers",
-              value: adminStats.verifiedSellers,
-              color: "text-primary",
-            },
-            {
-              label: "KYC Pending",
-              value: adminStats.kycPending,
-              color: adminStats.kycPending > 0 ? "text-warning" : undefined,
-            },
-          ]}
-          link="/admin/users"
-          linkLabel="Manage Accounts"
-        />
-
-        {/* Lots Card */}
-        <SummaryCard
-          title="Lots"
-          icon={<Hammer className="h-5 w-5" />}
-          stats={[
-            {
-              label: "Active Live",
-              value: adminStats.activeLots,
-              color: "text-primary",
-            },
-            { label: "Active Watch", value: adminStats.activeWatch },
-            { label: "Total Created", value: adminStats.totalLots },
-          ]}
-          link="/admin/lots?view=all"
-          linkLabel="Manage Inventory"
-        />
-
-        {/* Moderation Card */}
-        <SummaryCard
-          title="Moderation"
-          icon={<ShieldCheck className="h-5 w-5" />}
-          stats={[
-            {
-              label: "Pending Review",
-              value: adminStats.pendingReview,
-              color:
-                adminStats.pendingReview > 0 ? "text-warning" : "text-success",
-            },
-            { label: "KYC Queue", value: adminStats.kycPending },
-          ]}
-          link="/admin/moderation"
-          linkLabel="Review Queue"
-        />
-
-        {/* Finance Card */}
-        <SummaryCard
-          title="Financials"
-          icon={<DollarSign className="h-5 w-5" />}
-          stats={[
-            {
-              label: "Total Volume",
-              value: formatCurrency(financialStats.totalSalesVolume),
-            },
-            {
-              label: "Fees Collected",
-              value: formatCurrency(financialStats.totalFeesCollected),
-              color: "text-success",
-            },
-          ]}
-          link="/admin/finance"
-          linkLabel="View Ledger"
-        />
-
-        {/* Support Card */}
-        <SummaryCard
-          title="Support"
-          icon={<MessageSquare className="h-5 w-5" />}
-          stats={[
-            {
-              label: "Open Tickets",
-              value: supportStats.open,
-              color:
-                supportStats.open > 0 ? "text-destructive" : "text-success",
-            },
-            { label: "Resolved", value: supportStats.resolved },
-          ]}
-          link="/admin/support"
-          linkLabel="View Tickets"
-        />
-
-        {/* Communication Card */}
-        <SummaryCard
-          title="Communication"
-          icon={<Megaphone className="h-5 w-5" />}
-          stats={[
-            { label: "Announcements", value: announcementStats.total },
-            {
-              label: "Last 7 Days",
-              value: announcementStats.recent,
-              color: "text-primary",
-            },
-          ]}
-          link="/admin/announcements"
-          linkLabel="Broadcast Update"
-        />
-
-        {/* System Card */}
-        <SummaryCard
-          title="System"
-          icon={<TrendingUp className="h-5 w-5" />}
-          stats={[
-            { label: "Version", value: `v${import.meta.env.VITE_APP_VERSION}` },
-          ]}
-          link="/admin/settings"
-          linkLabel="Configuration"
-        />
       </div>
-    </div>
+    </AdminLayout>
   );
 }

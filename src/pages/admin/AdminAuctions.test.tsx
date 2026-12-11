@@ -13,6 +13,17 @@ vi.mock("@/components/admin/AdminLayout", () => ({
 }));
 
 describe("admin sales list", () => {
+  it("opens Draft sales from the Today link", () => {
+    readPage.mockReturnValue({ status: "Exhausted", results: [] });
+    render(
+      <MemoryRouter initialEntries={["/admin/auctions?status=draft"]}>
+        <AdminAuctions />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("radio", { name: "Draft" })).toBeChecked();
+    expect(screen.getByText("No draft sales.")).toBeVisible();
+  });
+
   it("shows capped counts, next dates and links that open the builder", () => {
     readPage.mockReturnValue({
       status: "Exhausted",

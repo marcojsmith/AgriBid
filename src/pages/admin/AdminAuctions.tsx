@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, Plus } from "lucide-react";
 
 import { AdminLayout } from "@/components/admin/AdminLayout";
@@ -24,8 +23,10 @@ const statuses = [
  */
 export default function AdminAuctions() {
   const now = useNow();
-  const [status, setStatus] =
-    useState<(typeof statuses)[number]["value"]>("published");
+  const [params, setParams] = useSearchParams();
+  const status =
+    statuses.find((entry) => entry.value === params.get("status"))?.value ??
+    "published";
   const sales = usePaginatedQuery(
     api.auctions.queries.saleBuilder.listSales,
     { status },
@@ -38,7 +39,9 @@ export default function AdminAuctions() {
         <SegmentedControl
           options={statuses}
           value={status}
-          onChange={setStatus}
+          onChange={(next) => {
+            setParams({ status: next }, { replace: true });
+          }}
           ariaLabel="Sale status"
         />
         <Button asChild size="sm">

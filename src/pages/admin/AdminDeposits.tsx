@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
@@ -88,7 +89,10 @@ type Action =
  * @returns The deposits page
  */
 export default function AdminDeposits() {
-  const [status, setStatus] = useState<DepositStatus>("paid_claimed");
+  const [params, setParams] = useSearchParams();
+  const status =
+    TABS.find((tab) => tab.value === params.get("status"))?.value ??
+    "paid_claimed";
   const [search, setSearch] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const [amount, setAmount] = useState("");
@@ -154,7 +158,7 @@ export default function AdminDeposits() {
           ariaLabel="Deposit status"
           value={status}
           onChange={(next) => {
-            setStatus(next);
+            setParams({ status: next }, { replace: true });
             setSearch("");
           }}
           options={TABS}
