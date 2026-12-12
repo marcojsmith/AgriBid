@@ -14,7 +14,7 @@ Last updated: 2026-12-12
 
 ## In progress
 
-- Branch `fix/proxy-assignment-followups-478` (draft PR, v0.62.1; follow-ups to #478, ADR 0026): standing proxies belong to the sale assignment they were given in (new `proxy_bids.saleAssignedAt` and index; run `bunx convex deploy`, no migration). A stamped lot's pre-stamp proxy rows are filtered as one bounded set and refuse bids above 100 rows; assigning a lot clears them and is refused above 100. Re-arming a proxy from an earlier assignment replaces its row, so ties follow this sale's arming order. Voiding a bid on a live assigned lot whose ranking cannot be verified is refused, and the transaction rolls back. Forced End Unsold notifies only assigned or under-consideration lots, and demo and import bids carry the lot's assignment. Not merged or deployed.
+- Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. The production build deploys the Convex functions automatically. No migration is needed. The new history appears the next time the weekly showcase reset runs, if enabled. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
 
 - Branch `chore/cleanup-bundle-1` (0.60.1): preserve the current page and an unspent bid-again marker through header sign-in, validate callbacks, recognise the current admin by Clerk subject in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment.
 
@@ -97,6 +97,7 @@ Last updated: 2026-12-12
 
 ## Done (last 10)
 
+- 2026-12-12 · Proxy assignment follow-ups to #478 (v0.62.1, [#479](https://github.com/marcojsmith/AgriBid/pull/479); ADR 0026) merged and deployed. The production `proxy_bids` index and query were verified. No data migration.
 - 2026-12-11 · Lot outcome notices (v0.62.0, [#478](https://github.com/marcojsmith/AgriBid/pull/478)) cover scheduled closes, seller decisions and admin End Unsold. Ranking and notices use the bid assignment, withdrawn rows are redacted, and push preparation runs separately. Ambiguous legacy lots return to admin review before any payment, and their sales can still close. Deploy the optional assignment fields and three indexes listed in ADR 0024. No data migration is needed.
 - 2026-12-11 · Admin Today (AD3, v0.61.0, [#477](https://github.com/marcojsmith/AgriBid/pull/477)) groups work by deadline, shows live sales and bids, and compares month-to-date business figures. Review fixes cover real Convex subscriptions, visibility changes during mount, keyboard focus when refreshed work moves between deadline groups and a single main landmark. Query errors clear the affected section's cached data. See the [changelog](CHANGELOG.md#unreleased) for the backend contract gaps and deployment prerequisite.
 - 2026-12-09: External PR review bot dropped from the flow (owner decision). Reviews are now read-only Claude review agents on `git diff origin/main...HEAD` (Sonnet standard, Opus crucial); merges are gated by `Lint`, `Type check`, `Test`, `Build` only (docs PR, no version bump).
@@ -128,9 +129,10 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 - Dev server: `bun run dev` (HTTPS, cert in git-ignored `certs/`; regeneration in `AGENTS.md`)
 - Convex backend: `bunx convex dev`
-- Seed data: `bunx convex run seed`
+- Seed data (local): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
+- Showcase reset: `bunx convex run seed:weeklyReset '{}'`. Import and production steps: [`runbooks/import-wbt.md`](./runbooks/import-wbt.md).
 - Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (`agribid-local` Docker on the owner's PC, public at `https://agribid-convex.duckdns.org`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
-- Showcase bootstrap needs `seed.weeklyReset` run once when there are no Clerk sign-ins.
+- Showcase bootstrap needs `seed:weeklyReset` run once when there are no Clerk sign-ins.
 
 ## Open questions
 

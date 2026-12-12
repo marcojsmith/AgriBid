@@ -14,7 +14,7 @@ The demo shows real data from webuytractors.shop (owned by the AgriBid owner): t
 - Lots with a terms/viewing/notice title, no real title or no usable photo are skipped. The source's "missing image" placeholder is ignored.
 - Photos are downloaded, resized to at most 1600 px JPEG with `sharp` and uploaded to Convex file storage through `wbtImport:generateUploadUrl`. Lots hold the storage ids, lead photo first (at most 10).
 - Sold lots keep the real winning price (excluding VAT and premium) and get ONE valid bid row from a synthetic demo bidder, so the bid history, winner and fee ledger are consistent. The bid counter is set to the source's real bid count. Unsold lots keep the best unmet bid as their price and have no bid rows. No other bids are invented for closed sales.
-- Live lots open at the source opening bid. `weeklyReset` adds short bid histories and watchers (`mock-*` users) to about 12 live lots so the featured lot, bid counts and watching counts are populated. Only good machines are decorated: tractors first, then the dearest lots, with at least 4 photos and no "non runner", "spares" or "scrap" in the title or description, so the most-engaged (featured) lot is a good showcase.
+- Live lots open at the source opening bid. `weeklyReset` adds short bid histories and watchers (`mock-*` users) to about 12 live lots so the featured lot, bid counts and watching counts are populated. The featured lot (the first pick) gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`) ending at the opening bid plus eight increments, and 6 demo watchers; the other decorated lots keep their 2 to 4 bids. Only good machines are decorated: tractors first, then the dearest lots, with at least 4 photos and no "non runner", "spares" or "scrap" in the title or description, so the most-engaged (featured) lot is a good showcase.
 - Unknown year and hours are stored as `0` (hidden in the UI, ignored by year and hours filters); an unknown make is stored as an empty string (the lot title is shown). Province is set only when it is unambiguous from the town.
 - Every lot snapshots the 12% auction premium with `premiumSource: "auction"` and the 5% seller commission. The seeded fee rows stay inactive.
 - The seller is a synthetic profile "We Buy Tractors" (`wbt-seller`, dealer, VAT registered; owner decision 2026-11-30: "We Buy Tractors is a dealer"). No phone, e-mail or address is stored; company details are never seeded. Imported lots snapshot the dealer type. A deployment imported before 0.48.4 needs `bunx convex run wbtImport:markShowcaseSellerDealer '{}'` once (re-run with the returned `cursor` until `done`; idempotent).
@@ -60,6 +60,17 @@ Lots with no `seedId` (created by real users) and every other sale are never del
 ## What `seed:weeklyReset` does now
 
 It deletes nothing. It re-applies the insert-if-absent reference seed, then re-times every sale that has an `auctions.seedId` to its place on the timeline, resets bidding on the live and upcoming sales (only `mock-*` bids and watches are removed; a lot a real person has bid on is left alone), shifts closed sales' settle times and re-adds the demo bids. Photos and the catalogue are never touched. With nothing imported it only runs the reference seed. Work is scheduled in batches of 100 lots per sale to stay inside Convex mutation limits.
+
+## Catalogue check and data gaps (2026-12-12)
+
+Opus checked the imported D3b catalogue against the original goal (South African locations, photos and rand prices): 597 lots and 2 191 photo URLs meet it where a location is supplied. The one repeated source placeholder is already filtered.
+
+Recorded as data gaps. They are not bugs, and no code fills them:
+
+- Some lots have no town or province in the source. They stay blank, and province is never guessed.
+- The live sale's reserve is unknown. It stays unset, and no reserve is invented.
+
+This change adds no showcase state transition. Relist and live under-consideration cases stay in test fixtures.
 
 ## Rollback
 

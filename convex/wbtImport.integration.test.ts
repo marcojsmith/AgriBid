@@ -13,7 +13,13 @@ import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 import { MS_PER_DAY } from "./constants";
-import { buildLotInput, type RawLot } from "./lib/wbtImport";
+import {
+  FEATURED_DEMO_BID_COUNT,
+  buildLotInput,
+  type RawLot,
+} from "./lib/wbtImport";
+import { bidCounterName } from "./lib/lotCounters";
+import { getCounter } from "./admin_utils";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -1032,6 +1038,132 @@ describe("wbtDemo", () => {
       )
     );
     expect(biddedTitles).toEqual(["John Deere 6130"]);
+  });
+
+  it("gives only the featured lot 8 demo bids ending at start + 8 increments", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 30);
+    const assignedAt = 1_800_000_000_000;
+    await t.run(async (ctx) => {
+      for (const lot of await ctx.db.query("lots").collect()) {
+        await ctx.db.patch("lots", lot._id, { saleAssignedAt: assignedAt });
+      }
+    });
+
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(12);
+
+    const lots = await t.run((ctx) => ctx.db.query("lots").collect());
+    const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+    const watchers = await t.run((ctx) => ctx.db.query("watchlist").collect());
+    const bidsOn = (lotId: Id<"lots">) =>
+      bids.filter((bid) => bid.lotId === lotId);
+    const watchersOn = (lotId: Id<"lots">) =>
+      watchers.filter((row) => row.lotId === lotId);
+
+    const decorated = lots.filter((lot) => bidsOn(lot._id).length > 0);
+    const featured = decorated.filter(
+      (lot) => bidsOn(lot._id).length === FEATURED_DEMO_BID_COUNT
+    );
+    expect(featured).toHaveLength(1);
+    const [top] = featured;
+    expect(FEATURED_DEMO_BID_COUNT).toBe(8);
+
+    const featuredAmounts = bidsOn(top._id)
+      .map((bid) => bid.amount)
+      .sort((a, b) => a - b);
+    expect(featuredAmounts).toEqual(
+      Array.from(
+        { length: 8 },
+        (_, k) => top.startingPrice + top.minIncrement * (k + 1)
+      )
+    );
+    expect(top.currentPrice).toBe(top.startingPrice + 8 * top.minIncrement);
+    for (const bid of bidsOn(top._id)) {
+      expect(bid.saleAssignedAt).toBe(assignedAt);
+      expect(bid.bidderId.startsWith("mock-")).toBe(true);
+    }
+    expect(watchersOn(top._id)).toHaveLength(6);
+
+    // The other eleven lots keep the default plan for positions 1 to 11
+    // (2 + position % 3 bids), so the spread of counts is unchanged.
+    const otherCounts = decorated
+      .filter((lot) => lot._id !== top._id)
+      .map((lot) => bidsOn(lot._id).length)
+      .sort((a, b) => a - b);
+    expect(otherCounts).toEqual([2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4]);
+  });
+
+  it("seedLiveDemo creates no notifications, lot fees or lot payments", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 30);
+    const countRows = () =>
+      t.run(async (ctx) => ({
+        notifications: (await ctx.db.query("notifications").collect()).length,
+        lotFees: (await ctx.db.query("lotFees").collect()).length,
+        lotPayments: (await ctx.db.query("lotPayments").collect()).length,
+      }));
+
+    const before = await countRows();
+    await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale });
+    expect(await countRows()).toEqual(before);
+  });
+
+  it("repeated reset and reseed keeps one featured history with no duplicates", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 30);
+    const end = Date.now() + 6 * MS_PER_DAY;
+    // Demo bids on 12 lots: 8 on the featured lot, then 3, 4, 2, 3, 4, 2, 3,
+    // 4, 2, 3 and 4 (positions 1 to 11). Watchers are not counted here.
+    const expectedBidRows = 8 + 34;
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      // The weekly reset re-times the sale, which resets every open lot
+      // (scheduleRetime and retimeBatch run the same reset as the cron).
+      await t.mutation(internal.wbtDemo.retimeBatch, {
+        auctionId: sale,
+        role: "live",
+        startTime: Date.now() - 2 * MS_PER_DAY,
+        endTime: end,
+        status: "published",
+        afterLotNumber: 0,
+      });
+      expect(
+        await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+      ).toBe(12);
+
+      const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+      expect(bids).toHaveLength(expectedBidRows);
+      expect(
+        new Set(bids.map((bid) => `${bid.lotId}|${bid.amount.toString()}`)).size
+      ).toBe(bids.length);
+
+      const watchers = await t.run((ctx) =>
+        ctx.db.query("watchlist").collect()
+      );
+      expect(
+        new Set(watchers.map((row) => `${row.userId}|${row.lotId}`)).size
+      ).toBe(watchers.length);
+
+      // The bid counter of every decorated lot matches its bid rows.
+      const lots = await t.run((ctx) => ctx.db.query("lots").collect());
+      for (const lot of lots) {
+        const rows = bids.filter((bid) => bid.lotId === lot._id);
+        if (rows.length === 0) continue;
+        const counter = await t.run((ctx) =>
+          getCounter(ctx, bidCounterName(lot._id))
+        );
+        expect(counter?.total).toBe(rows.length);
+      }
+      const featuredRows = lots
+        .map((lot) => ({
+          lot,
+          count: bids.filter((bid) => bid.lotId === lot._id).length,
+        }))
+        .filter((entry) => entry.count === FEATURED_DEMO_BID_COUNT);
+      expect(featuredRows).toHaveLength(1);
+    }
   });
 
   it("decorates a few live lots with demo bids and watchers, then resets them", async () => {
