@@ -117,7 +117,7 @@ The seed entry points are Convex functions, run from the project root with `bunx
   1. On the local deployment only, set `NODE_ENV=development` and `ALLOW_DEV_SEED=true` (`bunx convex env set ALLOW_DEV_SEED true`). The CLI has no signed-in admin, so `runSeed` accepts only this dev path or a `SEED_SECRET` passed as `providedSeed`.
   2. `runSeed` promotes the mock seller `mock-seller@farm.com`, so that profile must exist first. Run `seed:weeklyReset` once (it creates the profile) or sign in once as that user.
   3. `bunx convex run seed:runSeed '{}'`
-- **Showcase (weekly reset):** `bunx convex run seed:weeklyReset '{}'` re-applies the reference seed and re-times the imported webuytractors.shop sales. It deletes nothing. Importing the catalogue and the production steps are in the [import runbook](docs/runbooks/import-wbt.md).
+- **Showcase (weekly reset):** `bunx convex run seed:weeklyReset '{}'` re-applies the reference seed and re-times the imported webuytractors.shop sales. It removes demo (`mock-*`) bids and watches before rebuilding the demo activity. It preserves lots, photos and sales. Importing the catalogue and the production steps are in the [import runbook](docs/runbooks/import-wbt.md).
 
 ---
 

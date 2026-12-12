@@ -14,7 +14,7 @@ Last updated: 2026-12-12
 
 ## In progress
 
-- Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. No schema, timing, import, profile, catalogue or frontend change; nothing to deploy. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
+- Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. The production build deploys the Convex functions automatically. No migration is needed. The new history appears the next time the weekly showcase reset runs, if enabled. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
 
 - Branch `chore/cleanup-bundle-1` (0.60.1): preserve the current page and an unspent bid-again marker through header sign-in, validate callbacks, recognise the current admin by Clerk subject in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment.
 
