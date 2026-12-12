@@ -429,6 +429,7 @@ describe("Bidding Coverage", () => {
           _creationTime: Date.now(),
         }),
       });
+      mockCtx.db.get = vi.fn().mockResolvedValue({ _id: "l1" });
 
       const result = await getMyProxyBidHandler(
         mockCtx as unknown as QueryCtx,

@@ -341,6 +341,8 @@ export const seedLiveDemo = internalMutation({
           amount: bid.amount,
           timestamp: now - bid.agoMs,
           status: "valid",
+          // Demo bids belong to the lot's current assignment, like real bids.
+          saleAssignedAt: lot.saleAssignedAt,
         });
       }
       await ctx.db.patch("lots", lot._id, {

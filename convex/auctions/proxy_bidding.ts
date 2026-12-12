@@ -54,7 +54,92 @@ export interface HandleNewBidResult {
 }
 
 /**
- * Handler for getting the current user's proxy bid.
+ * Whether a standing proxy counts for the lot's current sale assignment (ADR
+ * 0026). A row stamped with an assignment counts only for that assignment. A
+ * row from before stamping counts for a stamped lot only if its owner wrote it
+ * during that assignment, and for a legacy lot with no stamp it always counts.
+ *
+ * @param proxy - The proxy row.
+ * @param proxy.saleAssignedAt - The assignment the row was given in, if stamped.
+ * @param proxy.updatedAt - When the row was last written.
+ * @param lot - The lot.
+ * @param lot.saleAssignedAt - The lot's current assignment, if stamped.
+ * @returns True when the proxy is standing for the lot's current assignment.
+ */
+export function isStandingForAssignment(
+  proxy: { saleAssignedAt?: number; updatedAt: number },
+  lot: { saleAssignedAt?: number }
+): boolean {
+  if (proxy.saleAssignedAt !== undefined) {
+    return proxy.saleAssignedAt === lot.saleAssignedAt;
+  }
+  return (
+    lot.saleAssignedAt === undefined || proxy.updatedAt >= lot.saleAssignedAt
+  );
+}
+
+/**
+ * Most rows from before stamping that one lot may carry. Ranking and assignment
+ * read one more row than this, so an overflow is seen and refused rather than
+ * silently truncated (ADR 0026).
+ */
+export const UNSTAMPED_PROXY_LIMIT = 100;
+
+/**
+ * Reads every proxy row on a lot that predates the assignment stamp, in one
+ * bounded indexed read ordered by maximum bid. A larger set is refused, never
+ * truncated, because a partial set could drop a valid instruction or delete the
+ * wrong rows.
+ *
+ * @param ctx - The mutation context.
+ * @param lotId - The lot.
+ * @returns The unstamped rows, highest maximum first.
+ */
+export async function readUnstampedProxyRows(
+  ctx: MutationCtx,
+  lotId: Id<"lots">
+): Promise<Doc<"proxy_bids">[]> {
+  const rows = await ctx.db
+    .query("proxy_bids")
+    .withIndex("by_lotId_and_saleAssignedAt_and_maxBid", (q) =>
+      q.eq("lotId", lotId).eq("saleAssignedAt", undefined)
+    )
+    .order("desc")
+    .take(UNSTAMPED_PROXY_LIMIT + 1);
+  if (rows.length > UNSTAMPED_PROXY_LIMIT) {
+    throw new ConvexError(
+      `This lot has more than ${String(UNSTAMPED_PROXY_LIMIT)} proxy instructions from before sale tagging. They cannot be ranked or cleared safely. An admin must review the lot.`
+    );
+  }
+  return rows;
+}
+
+/**
+ * Deletes the lot's pre-stamp proxy rows that do not stand for the assignment
+ * the lot is receiving. Runs inside the assignment mutation. The read is bounded
+ * and fails closed, so a partial set is never deleted.
+ *
+ * @param ctx - The mutation context.
+ * @param lotId - The lot being assigned.
+ * @param assignedAt - The assignment stamp the lot is about to receive.
+ */
+export async function clearObsoleteUnstampedProxies(
+  ctx: MutationCtx,
+  lotId: Id<"lots">,
+  assignedAt: number
+): Promise<void> {
+  const rows = await readUnstampedProxyRows(ctx, lotId);
+  for (const row of rows) {
+    if (!isStandingForAssignment(row, { saleAssignedAt: assignedAt })) {
+      await ctx.db.delete("proxy_bids", row._id);
+    }
+  }
+}
+
+/**
+ * Handler for getting the current user's proxy bid on the lot's current sale
+ * assignment. An instruction from an earlier assignment is not standing any
+ * more, so it reads as no proxy.
  * @param ctx - The query context.
  * @param args - The arguments for the query.
  * @param args.lotId - The ID of the lot.
@@ -68,12 +153,15 @@ export const getMyProxyBidHandler = async (
   if (!authUser) return null;
   const userId = authUser.userId ?? authUser._id;
 
-  return await ctx.db
+  const proxy = await ctx.db
     .query("proxy_bids")
     .withIndex("by_bidder_lot", (q) =>
       q.eq("bidderId", userId).eq("lotId", args.lotId)
     )
     .unique();
+  if (!proxy) return null;
+  const lot = await ctx.db.get("lots", args.lotId);
+  return lot && isStandingForAssignment(proxy, lot) ? proxy : null;
 };
 
 /**
@@ -90,6 +178,7 @@ export const getMyProxyBid = query({
       bidderId: v.string(),
       maxBid: v.number(),
       updatedAt: v.number(),
+      saleAssignedAt: v.optional(v.number()),
     })
   ),
   handler: getMyProxyBidHandler,
@@ -196,17 +285,25 @@ async function validateBid(
 }
 
 /**
- * Creates or updates a proxy bid for a user.
+ * Creates or replaces a user's proxy bid on a lot, stamped with the lot's
+ * current sale assignment, so the owner has one instruction per lot.
+ *
+ * A row from the same assignment is patched in place, keeping its place in the
+ * tie-break. A row from any other assignment (an earlier sale, or a pre-stamp
+ * row) is deleted and inserted instead. Patching it would keep its old
+ * `_creationTime`, which ranks a re-arm by an earlier sale's order (ADR 0026).
  * @param ctx - The mutation context.
  * @param lotId - The ID of the lot.
  * @param bidderId - The ID of the bidder.
  * @param maxBid - The maximum bid amount.
+ * @param saleAssignedAt - The lot's current assignment (undefined for legacy lots).
  */
 async function upsertProxyBid(
   ctx: MutationCtx,
   lotId: Id<"lots">,
   bidderId: string,
-  maxBid: number
+  maxBid: number,
+  saleAssignedAt: number | undefined
 ) {
   const existingProxy = await ctx.db
     .query("proxy_bids")
@@ -215,19 +312,23 @@ async function upsertProxyBid(
     )
     .unique();
 
-  if (existingProxy) {
+  if (existingProxy && existingProxy.saleAssignedAt === saleAssignedAt) {
     await ctx.db.patch("proxy_bids", existingProxy._id, {
       maxBid,
       updatedAt: Date.now(),
     });
-  } else {
-    await ctx.db.insert("proxy_bids", {
-      lotId,
-      bidderId,
-      maxBid,
-      updatedAt: Date.now(),
-    });
+    return;
   }
+  if (existingProxy) {
+    await ctx.db.delete("proxy_bids", existingProxy._id);
+  }
+  await ctx.db.insert("proxy_bids", {
+    lotId,
+    bidderId,
+    maxBid,
+    updatedAt: Date.now(),
+    saleAssignedAt,
+  });
 }
 
 /**
@@ -288,12 +389,12 @@ function getValidatedAutoBid(
  * Resolves all active proxy bids for a lot after a new bid is placed.
  *
  * Reads at most 10 proxy bids per call using a bounded `.take()` on the
- * `by_lot_maxBid` index ordered descending by maxBid. This bound is safe
- * because we only need the top two proxy bids by maxBid to compute the
- * winning auto-bid amount; any ties are resolved by `_creationTime` which
- * is sorted in memory after the bounded read. The bound of 10 provides
- * ample margin for ties while preventing unbounded scans on lots with
- * many proxy bidders.
+ * lot-and-assignment index, ordered descending by maxBid within the lot's
+ * current sale assignment. Standing instructions from an
+ * earlier assignment are outside that range, so they never rank (ADR 0026).
+ * This bound is safe because we only need the top two proxy bids by maxBid to
+ * compute the winning auto-bid amount; any ties are resolved by
+ * `_creationTime` which is sorted in memory after the bounded read.
  *
  * @param ctx - The mutation context.
  * @param lotId - The ID of the lot.
@@ -316,14 +417,26 @@ async function resolveProxyBids(
   }
   const minIncrement = getMinIncrement(lot);
 
-  // Bounded read: we only need top 2 by maxBid, but read 10 to handle ties.
-  // The bound is documented above and defends against unbounded scans.
+  // Bounded reads: we only need top 2 by maxBid, but read 10 to handle ties.
+  // The bound is documented above and defends against unbounded scans. Rows
+  // stamped with this assignment come from the index. On a stamped lot, the
+  // bounded pre-stamp read (up to UNSTAMPED_PROXY_LIMIT rows, failing closed
+  // above it) is filtered as a whole before any candidate is chosen, so stale
+  // rows cannot push a valid instruction out of the top set.
   const proxyBidLimit = 10;
-  const allProxyBids = await ctx.db
+  const assignedAt = lot.saleAssignedAt;
+  const assignmentRows = await ctx.db
     .query("proxy_bids")
-    .withIndex("by_lot_maxBid", (q) => q.eq("lotId", lotId))
+    .withIndex("by_lotId_and_saleAssignedAt_and_maxBid", (q) =>
+      q.eq("lotId", lotId).eq("saleAssignedAt", assignedAt)
+    )
     .order("desc")
     .take(proxyBidLimit);
+  const unstampedRows =
+    assignedAt === undefined ? [] : await readUnstampedProxyRows(ctx, lotId);
+  const allProxyBids = [...assignmentRows, ...unstampedRows].filter((proxy) =>
+    isStandingForAssignment(proxy, lot)
+  );
 
   // Sort by maxBid descending, then by creationTime ascending (earliest bidder wins tie)
   const sortedProxies = allProxyBids.sort((a, b) => {
@@ -470,7 +583,7 @@ export async function handleNewBid(
 
   // 2. Proxy Bid Update
   if (maxBid !== undefined) {
-    await upsertProxyBid(ctx, lotId, bidderId, maxBid);
+    await upsertProxyBid(ctx, lotId, bidderId, maxBid, lot.saleAssignedAt);
   }
 
   // 3. Manual Bid Placement

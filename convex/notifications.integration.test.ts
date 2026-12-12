@@ -1452,6 +1452,32 @@ describe("sale-scoped keys and scheduled lost notices (fix round)", () => {
   });
 });
 
+/**
+ * Forces a lot to `unsold` as an admin, through the single-lot or bulk path.
+ *
+ * @param t - Test context
+ * @param route - Which admin action to use
+ * @param lotId - The lot to force
+ */
+async function forceUnsold(
+  t: Ctx,
+  route: "single" | "bulk",
+  lotId: Id<"lots">
+): Promise<void> {
+  const admin = t.withIdentity({ subject: ADMIN });
+  if (route === "single") {
+    await admin.mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "unsold" },
+    });
+    return;
+  }
+  await admin.mutation(api.auctions.bulkUpdateLots, {
+    lotIds: [lotId],
+    updates: { status: "unsold" },
+  });
+}
+
 describe("final lot notices", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -2056,6 +2082,55 @@ describe("final lot notices", () => {
     expect(await rowsFor(t, STRANGER, "watchedLotNotSold")).toHaveLength(1);
     expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(0);
   });
+
+  it.each(["single", "bulk"] as const)(
+    "still notifies after End Unsold forced on an assigned lot (%s)",
+    async (route) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      await t
+        .withIdentity({ subject: STRANGER })
+        .mutation(api.watchlist.toggleWatchlist, { lotId });
+
+      await forceUnsold(t, route, lotId);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      expect(await rowsFor(t, STRANGER, "watchedLotNotSold")).toHaveLength(1);
+      expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(1);
+    }
+  );
+
+  it.each(["single", "bulk"] as const)(
+    "does not re-notify when End Unsold is forced on an out-of-sale lot with a stale settle marker (%s)",
+    async (route) => {
+      const t = makeContext();
+      const world = await seedMarket(t);
+      const lotId = await createLot(t, world);
+      await placeBid(t, BIDDER_A, lotId, START_PRICE);
+      await t
+        .withIdentity({ subject: STRANGER })
+        .mutation(api.watchlist.toggleWatchlist, { lotId });
+      // The lot has left its sale. Its settle marker is left over from that sale.
+      await t.run(async (ctx) => {
+        await ctx.db.patch("lots", lotId, {
+          status: "approved",
+          auctionId: undefined,
+          lotNumber: undefined,
+          settledAt: DAY_TIME,
+        });
+      });
+
+      await forceUnsold(t, route, lotId);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+      expect(lot?.status).toBe("unsold");
+      expect(await rowsFor(t, STRANGER, "watchedLotNotSold")).toHaveLength(0);
+      expect(await rowsFor(t, BIDDER_A, "bidNotSold")).toHaveLength(0);
+    }
+  );
 
   it("treats a bidder whose last valid bid is voided as a watcher", async () => {
     const t = makeContext();

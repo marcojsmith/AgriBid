@@ -12,6 +12,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import { CONSIDERATION_WINDOW_MS, SETTLEMENT_BATCH_SIZE } from "../constants";
 import { cronSettingKey } from "../cronRegistry";
+import { getBidCount } from "../lib/lotCounters";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 
@@ -723,6 +724,132 @@ describe("guards around a lot under consideration", () => {
     expect(lot.winnerId).toBeUndefined();
     expect(await readFees(t, lotId)).toHaveLength(0);
     expect(await auditActions(t)).toContain("CONSIDERATION_DECLINED");
+  });
+});
+
+describe("voiding a bid on a live legacy lot whose ranking is ambiguous", () => {
+  // A legacy lot with a previous close and no assignment audit: its bids cannot
+  // be verified to belong to this sale.
+  async function seedAmbiguousLot(t: TestContext) {
+    const world = await seedWorld(t);
+    const lotId = await createLot(t, world);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { settledAt: Date.now() - 1_000 });
+    });
+    await placeBid(t, BIDDER_B, lotId, START_PRICE);
+    await placeBid(t, BIDDER_A, lotId, TOP_BID);
+    const top = await t.run(async (ctx) =>
+      ctx.db
+        .query("bids")
+        .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
+        .order("desc")
+        .first()
+    );
+    if (!top) throw new Error("no bids");
+    return { world, lotId, topBidId: top._id };
+  }
+
+  // Voiding the top bid is refused, so nothing is written for it.
+  async function voidTopBid(
+    t: TestContext,
+    topBidId: Id<"bids">
+  ): Promise<unknown> {
+    return await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.mutations.voidBid, {
+        bidId: topBidId,
+        reason: "shill bid",
+      });
+  }
+
+  it("refuses the void with an actionable error", async () => {
+    const t = createTestContext();
+    const { topBidId } = await seedAmbiguousLot(t);
+
+    await expect(voidTopBid(t, topBidId)).rejects.toThrow(
+      /Voiding this bid was refused[\s\S]*end the lot as Unsold[\s\S]*settlement review/
+    );
+  });
+
+  it("rolls back the refused void: bid status, bid count, price and winner are unchanged", async () => {
+    const t = createTestContext();
+    const { lotId, topBidId } = await seedAmbiguousLot(t);
+
+    await expect(voidTopBid(t, topBidId)).rejects.toThrow(/was refused/);
+
+    const bid = await t.run(async (ctx) => ctx.db.get("bids", topBidId));
+    expect(bid?.status).toBe("valid");
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("assigned");
+    expect(lot.currentPrice).toBe(TOP_BID);
+    expect(lot.winnerId).toBe(BIDDER_A);
+    expect(await t.run(async (ctx) => getBidCount(ctx, lotId))).toBe(2);
+  });
+
+  it("writes no VOID_BID audit row for a refused void", async () => {
+    const t = createTestContext();
+    const { topBidId } = await seedAmbiguousLot(t);
+
+    await expect(voidTopBid(t, topBidId)).rejects.toThrow(/was refused/);
+
+    const rows = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").collect()).filter(
+        (entry) => entry.action === "VOID_BID"
+      )
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("sends the lot to admin review when the sale settles, with the refused bid still valid", async () => {
+    const t = createTestContext();
+    const { world, lotId, topBidId } = await seedAmbiguousLot(t);
+    await expect(voidTopBid(t, topBidId)).rejects.toThrow(/was refused/);
+
+    await closeAndSettle(t, world.auctionId);
+
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("pending_review");
+    expect(lot.winnerId).toBeUndefined();
+    expect(
+      await t.run(async (ctx) => ctx.db.query("lotPayments").first())
+    ).toBeNull();
+  });
+});
+
+describe("voiding a bid on a live lot whose ranking is verified", () => {
+  it("moves the lot to the next highest valid bid and updates the count", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await createLot(t, world);
+    // Stamped with its assignment, so the ranking can be verified.
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { saleAssignedAt: Date.now() - 1_000 });
+    });
+    await placeBid(t, BIDDER_B, lotId, START_PRICE);
+    await placeBid(t, BIDDER_A, lotId, TOP_BID);
+    const top = await t.run(async (ctx) =>
+      ctx.db
+        .query("bids")
+        .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
+        .order("desc")
+        .first()
+    );
+    if (!top) throw new Error("no bids");
+
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.mutations.voidBid, {
+        bidId: top._id,
+        reason: "shill bid",
+      });
+
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("assigned");
+    expect(lot.currentPrice).toBe(START_PRICE);
+    expect(lot.winnerId).toBe(BIDDER_B);
+    const voided = await t.run(async (ctx) => ctx.db.get("bids", top._id));
+    expect(voided?.status).toBe("voided");
+    expect(await t.run(async (ctx) => getBidCount(ctx, lotId))).toBe(1);
   });
 });
 

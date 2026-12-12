@@ -274,6 +274,18 @@ function assertAdminStatusChangeAllowed(
 }
 
 /**
+ * Whether a forced End Unsold ends a sale that bidders or watchers were part
+ * of. Only a lot in a sale (or awaiting the seller's decision) has outcome
+ * notices to send; any other lot's stale settle marker must not re-notify.
+ *
+ * @param oldStatus - The lot's status before the admin change.
+ * @returns True when the lot was assigned or under consideration.
+ */
+function endsSaleAsUnsold(oldStatus: Doc<"lots">["status"]): boolean {
+  return oldStatus === "assigned" || oldStatus === "under_consideration";
+}
+
+/**
  * Handler for admin-initiated lot updates.
  *
  * @param ctx - Mutation context
@@ -441,7 +453,7 @@ export const adminUpdateLotHandler = async (
     auctionId: lot.auctionId,
     hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
   });
-  if (unsoldAt !== undefined) {
+  if (unsoldAt !== undefined && endsSaleAsUnsold(oldStatus)) {
     await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
   }
 
@@ -657,7 +669,7 @@ export const bulkUpdateLotsHandler = async (
         auctionId: lot.auctionId,
         hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
       });
-      if (unsoldAt !== undefined) {
+      if (unsoldAt !== undefined && endsSaleAsUnsold(oldStatus)) {
         await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
       }
     } else {

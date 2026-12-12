@@ -301,6 +301,40 @@ describe("wbtImport", () => {
     expect(bids[0].amount).toBe(50000);
   });
 
+  it("tags the winning bid of a re-imported sold lot with the lot's sale assignment", async () => {
+    const t = createTestContext();
+    const sale = await makeSale(t, "closed", "wbt:auction:2", 1);
+    const closed = { role: "closed" as const, seedId: "wbt:auction:2" };
+    const lots = [
+      buildLotInput(
+        raw({
+          lotStatus: "sold",
+          price: 50000,
+          openingBid: 40000,
+          bidCount: 3,
+        }),
+        closed,
+        0,
+        1,
+        1,
+        []
+      ),
+    ];
+    await t.mutation(internal.wbtImport.upsertLots, { auctionId: sale, lots });
+    const assignedAt = 1_800_000_000_000;
+    await t.run(async (ctx) => {
+      const lot = await ctx.db.query("lots").first();
+      if (!lot) throw new Error("lot missing");
+      await ctx.db.patch("lots", lot._id, { saleAssignedAt: assignedAt });
+    });
+
+    await t.mutation(internal.wbtImport.upsertLots, { auctionId: sale, lots });
+
+    const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+    expect(bids).toHaveLength(1);
+    expect(bids[0].saleAssignedAt).toBe(assignedAt);
+  });
+
   it("records closed outcomes from real prices with one winning bid", async () => {
     const t = createTestContext();
     const sale = await makeSale(t, "closed", "wbt:auction:2", 1);
@@ -940,6 +974,30 @@ describe("wbtDemo", () => {
     }
     return sale;
   }
+
+  it("tags demo bids with the lot's current sale assignment", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 3);
+    const assignedAt = 1_800_000_000_000;
+    await t.run(async (ctx) => {
+      const lots = await ctx.db.query("lots").collect();
+      for (const lot of lots) {
+        if (lot.auctionId !== sale) continue;
+        await ctx.db.patch("lots", lot._id, { saleAssignedAt: assignedAt });
+      }
+    });
+
+    const decorated = await t.mutation(internal.wbtDemo.seedLiveDemo, {
+      auctionId: sale,
+    });
+
+    expect(decorated).toBeGreaterThan(0);
+    const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+    expect(bids.length).toBeGreaterThan(0);
+    for (const bid of bids) {
+      expect(bid.saleAssignedAt).toBe(assignedAt);
+    }
+  });
 
   it("only decorates good machines: 4+ photos and no non-runner or spares", async () => {
     const t = createTestContext();
