@@ -21,7 +21,7 @@ const SWITCHES = [
   {
     key: "notificationsWatchedLots",
     label: "Watched lots",
-    text: "You've been outbid. Closing in 1 hour.",
+    text: "Outbid, closing in 1 hour and lot results.",
     paused: "watchAlertsEnabled",
     pausedText: "Alerts for watched lots are paused right now.",
   },

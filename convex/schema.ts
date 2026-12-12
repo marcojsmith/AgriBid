@@ -117,6 +117,8 @@ export default defineSchema({
     // Deadline (ms) of the seller's decision while `under_consideration`.
     considerationDeadline: v.optional(v.number()),
     auctionId: v.optional(v.id("auctions")),
+    // Bids before this assignment belong to an earlier sale of the same lot.
+    saleAssignedAt: v.optional(v.number()),
     // Sequential number within the parent sale, assigned on auction assignment
     // from a monotonic per-auction counter. Stable; cleared when `auctionId` is.
     lotNumber: v.optional(v.number()),
@@ -352,10 +354,19 @@ export default defineSchema({
     bidderId: v.string(),
     amount: v.number(),
     timestamp: v.number(),
+    saleAssignedAt: v.optional(v.number()),
     status: v.optional(v.union(v.literal("valid"), v.literal("voided"))), // Bid integrity
   })
     .index("by_lot", ["lotId", "timestamp"])
     .index("by_lot_amount", ["lotId", "amount"])
+    .index("by_lotId_and_saleAssignedAt", ["lotId", "saleAssignedAt"])
+    .index("by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp", [
+      "lotId",
+      "saleAssignedAt",
+      "status",
+      "amount",
+      "timestamp",
+    ])
     .index("by_bidder", ["bidderId"])
     .index("by_bidder_lot", ["bidderId", "lotId"])
     .index("by_bidder_timestamp", ["bidderId", "timestamp"])
@@ -637,6 +648,11 @@ export default defineSchema({
     targetCount: v.optional(v.number()),
     timestamp: v.number(),
   })
+    .index("by_action_and_targetId_and_details", [
+      "action",
+      "targetId",
+      "details",
+    ])
     .index("by_timestamp", ["timestamp"])
     .index("by_adminId", ["adminId"]),
 

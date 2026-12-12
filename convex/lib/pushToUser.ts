@@ -1,5 +1,6 @@
 import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
+import { isWatchAlertsEnabled } from "../admin/platformSettings";
 import type { PushMessage } from "./pushDelivery";
 
 /** Push subscriptions read per user, to bound a single call. */
@@ -40,6 +41,36 @@ export async function pushSwitchAllows(
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .first();
   return prefs?.[key] !== false;
+}
+
+/**
+ * Whether a watched-lot result can push, including the platform pause and
+ * the legacy opt-out that still shows the Watched lots switch as off.
+ * @param ctx - Mutation context.
+ * @param userId - The recipient.
+ * @returns True when watched-lot results may push.
+ */
+export async function lotOutcomePushAllows(
+  ctx: MutationCtx,
+  userId: string
+): Promise<boolean> {
+  if (!(await isWatchAlertsEnabled(ctx))) return false;
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .first();
+  if (!profile) return false;
+  const prefs = await ctx.db
+    .query("userPreferences")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .first();
+  const ending = prefs?.notificationsWatchlistEnding;
+  return (
+    prefs?.notificationsWatchedLots !== false &&
+    (prefs?.notificationsBidOutbid !== false ||
+      ending === undefined ||
+      ending === "1h")
+  );
 }
 
 /**

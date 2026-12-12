@@ -33,6 +33,7 @@ const FORBIDDEN_KEYS = [
   "bidderId",
   "collectionAddress",
   "rejectionReason",
+  "saleAssignedAt",
 ];
 /** Raw ids that must never appear in a public query result. */
 const FORBIDDEN_VALUES = [
@@ -99,6 +100,7 @@ async function seed(t: TestContext): Promise<{
       sellerId: SELLER,
       images: { additional: [] },
       auctionId,
+      saleAssignedAt: NOW - 3 * HOUR,
       // Private per-lot address (ciphertext); must never reach a public query.
       collectionAddress: "iv.ciphertext-of-the-street-address",
     } satisfies Partial<Doc<"lots">>;
@@ -126,6 +128,7 @@ async function seed(t: TestContext): Promise<{
       bidderId: BIDDER,
       amount: 800,
       timestamp: NOW - HOUR,
+      saleAssignedAt: NOW - 3 * HOUR,
       status: "valid",
     });
     await ctx.db.insert("watchlist", { userId: OTHER, lotId });

@@ -1,13 +1,21 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
 import { internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { updateCounter, logAudit } from "../admin_utils";
 import { logActivity } from "../userActivity";
 import { deleteOwnedLotFiles } from "../lib/uploads";
-import { formatNotificationRand, notify, saleScope } from "../lib/notify";
+import {
+  formatNotificationRand,
+  notify,
+  notifyBestEffort,
+  saleScope,
+  sendPushFor,
+} from "../lib/notify";
+import { lotOutcomePushTag } from "../lib/pushLimits";
 import { createLotPayment } from "../lib/lotPayments";
 import { sellerPercentFee } from "../lib/buyerTotal";
+import { adjustLotStatusCounters } from "../lots/mutations/helpers";
 import {
   deleteAuctionEngagementScores,
   removeLotWatchData,
@@ -23,6 +31,7 @@ import {
   resolveSellerCommission,
 } from "../lib/sellerCommission";
 import {
+  AUTO_BID_TIMESTAMP_OFFSET,
   DRAFT_RETENTION_MS,
   CLEANUP_BATCH_SIZE,
   DRAFT_RETENTION_DAYS,
@@ -53,28 +62,234 @@ export const AUCTION_SELLER_FEE_NAME = "Auction Seller Commission";
 /** Ledger/display name of the platform default buyer premium. */
 export const PLATFORM_BUYER_FEE_NAME = "Buyer Premium";
 
+const MAX_LEGACY_ASSIGNMENTS = 16;
+const MAX_LEGACY_RANKING_BIDS = 200;
+const assignedBidIndex =
+  "by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp";
+const bidCreationIndex = "by_lotId_and_saleAssignedAt";
+
+class SettlementReviewRequired extends Error {}
+
+/** Identifies the current bid assignment or the boundary for older bids. */
+export interface SaleBidScope {
+  assignedAt?: number;
+  from?: number;
+  afterCreationTime?: number;
+}
+
+function latestLegacyAudit(
+  rows: Doc<"auditLogs">[]
+): Doc<"auditLogs"> | undefined {
+  if (rows.length > MAX_LEGACY_ASSIGNMENTS) {
+    throw new SettlementReviewRequired(
+      "This lot's earlier assignments need to be checked before settlement."
+    );
+  }
+  return rows.length === 0
+    ? undefined
+    : rows.reduce((newest, row) =>
+        row._creationTime > newest._creationTime ? row : newest
+      );
+}
+
 /**
- * Find the highest valid (non-voided) bid for a lot using the by_lot_amount
- * index in descending order. Tie-breaks by earlier timestamp.
+ * Resolves the lot's assignment. For legacy lots, the assignment audit keeps
+ * the boundary even after `settledAt` is overwritten on entry to consideration.
+ * @param ctx - Mutation context.
+ * @param lot - The lot before settlement.
+ * @returns The current assignment or the legacy bid window.
+ */
+export async function saleBidScope(
+  ctx: MutationCtx,
+  lot: Doc<"lots">
+): Promise<SaleBidScope> {
+  if (lot.saleAssignedAt !== undefined)
+    return { assignedAt: lot.saleAssignedAt };
+  const previousClose = lot.status === "assigned" ? lot.settledAt : undefined;
+  if (lot.auctionId === undefined) {
+    if (previousClose !== undefined || lot.status === "under_consideration") {
+      throw new SettlementReviewRequired(
+        "The legacy assignment could not be verified."
+      );
+    }
+    return {};
+  }
+
+  // Assignment logs use JSON in this key order. The prefix tolerates draft
+  // renumbering and limits the index read to this lot in this sale.
+  const prefix = `{"lotId":${JSON.stringify(lot._id)},"lotNumber":`;
+  const assignments = await ctx.db
+    .query("auditLogs")
+    .withIndex("by_action_and_targetId_and_details", (q) =>
+      q
+        .eq("action", "ADD_SALE_LOT")
+        .eq("targetId", lot.auctionId)
+        .gte("details", prefix)
+        .lt("details", `${prefix}\uffff`)
+    )
+    .take(MAX_LEGACY_ASSIGNMENTS + 1);
+  const latest = latestLegacyAudit(assignments);
+  if (
+    latest &&
+    (previousClose === undefined || latest._creationTime >= previousClose)
+  ) {
+    return { afterCreationTime: latest._creationTime };
+  }
+  // Imported lots can lack assignment audits. A previous seller decision is
+  // still evidence that bids before it belong to an earlier sale.
+  const [sale, formerDecisions] = await Promise.all([
+    ctx.db.get("auctions", lot.auctionId),
+    Promise.all(
+      ["CONSIDERATION_DECLINED", "CONSIDERATION_EXPIRED"].map((action) =>
+        ctx.db
+          .query("auditLogs")
+          .withIndex("by_action_and_targetId_and_details", (q) =>
+            q.eq("action", action).eq("targetId", lot._id)
+          )
+          .take(MAX_LEGACY_ASSIGNMENTS + 1)
+      )
+    ),
+  ]);
+  const earlier = latestLegacyAudit(formerDecisions.flat());
+  if (
+    earlier &&
+    (previousClose === undefined || earlier._creationTime >= previousClose)
+  ) {
+    return { afterCreationTime: earlier._creationTime };
+  }
+  if (previousClose !== undefined) {
+    throw new SettlementReviewRequired(
+      "The legacy relist has no verified assignment boundary."
+    );
+  }
+  if (
+    sale?._creationTime !== undefined &&
+    (await ctx.db
+      .query("bids")
+      .withIndex(bidCreationIndex, (q) =>
+        q
+          .eq("lotId", lot._id)
+          .eq("saleAssignedAt", undefined)
+          .lt("_creationTime", sale._creationTime)
+      )
+      .first())
+  ) {
+    throw new SettlementReviewRequired(
+      "The legacy bid history predates this sale without a verified assignment."
+    );
+  }
+  return { from: sale?.startTime };
+}
+
+async function findIndexedWinningBid(
+  ctx: MutationCtx,
+  lotId: Id<"lots">,
+  assignedAt: number | undefined,
+  status: "valid" | undefined
+): Promise<Doc<"bids"> | undefined> {
+  const top = await ctx.db
+    .query("bids")
+    .withIndex(assignedBidIndex, (q) =>
+      q.eq("lotId", lotId).eq("saleAssignedAt", assignedAt).eq("status", status)
+    )
+    .order("desc")
+    .first();
+  if (!top) return undefined;
+  return (
+    (await ctx.db
+      .query("bids")
+      .withIndex(assignedBidIndex, (q) =>
+        q
+          .eq("lotId", lotId)
+          .eq("saleAssignedAt", assignedAt)
+          .eq("status", status)
+          .eq("amount", top.amount)
+      )
+      .first()) ?? undefined
+  );
+}
+
+/**
+ * Finds the highest valid bid in the assignment, breaking ties by timestamp.
  *
  * @param ctx - The mutation context.
  * @param lotId - The lot to find the winning bid for.
+ * @param scope - The exact assignment or a legacy time window.
  * @returns The highest valid bid document, or undefined if none.
  */
 export async function findWinningBid(
   ctx: MutationCtx,
-  lotId: Id<"lots">
+  lotId: Id<"lots">,
+  scope: SaleBidScope = {}
 ): Promise<Doc<"bids"> | undefined> {
+  if (scope.assignedAt !== undefined) {
+    return await findIndexedWinningBid(ctx, lotId, scope.assignedAt, "valid");
+  }
+
   let highestValidBid: Doc<"bids"> | undefined;
   let highestAmount = -Infinity;
   let earliestTimestamp = Infinity;
+  let reads = 0;
 
-  for await (const bid of ctx.db
-    .query("bids")
-    .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
-    .order("desc")) {
-    if (bid.status === "voided") continue;
-    if (bid.amount < highestAmount) break;
+  const committedAfter = scope.afterCreationTime;
+  const bids =
+    committedAfter === undefined
+      ? ctx.db.query("bids").withIndex("by_lot", (q) => {
+          const byLot = q.eq("lotId", lotId);
+          return scope.from === undefined
+            ? byLot
+            : byLot.gte("timestamp", scope.from);
+        })
+      : ctx.db
+          .query("bids")
+          .withIndex(bidCreationIndex, (q) =>
+            q
+              .eq("lotId", lotId)
+              .eq("saleAssignedAt", undefined)
+              .gt("_creationTime", committedAfter)
+          );
+  for await (const bid of bids) {
+    if (++reads > MAX_LEGACY_RANKING_BIDS) {
+      // The amount index is safe for a busy legacy lot if no earlier bids
+      // exist in the unmarked bid history.
+      const from = scope.from;
+      const prior =
+        committedAfter !== undefined
+          ? await ctx.db
+              .query("bids")
+              .withIndex(bidCreationIndex, (q) =>
+                q
+                  .eq("lotId", lotId)
+                  .eq("saleAssignedAt", undefined)
+                  .lte("_creationTime", committedAfter)
+              )
+              .first()
+          : from !== undefined
+            ? await ctx.db
+                .query("bids")
+                .withIndex("by_lot", (q) =>
+                  q.eq("lotId", lotId).lt("timestamp", from)
+                )
+                .first()
+            : null;
+      if (prior) {
+        throw new SettlementReviewRequired(
+          "This legacy relist has too many bids to rank safely."
+        );
+      }
+      const [valid, unstated] = await Promise.all([
+        findIndexedWinningBid(ctx, lotId, undefined, "valid"),
+        findIndexedWinningBid(ctx, lotId, undefined, undefined),
+      ]);
+      if (!valid) return unstated;
+      if (!unstated) return valid;
+      return unstated.amount > valid.amount ||
+        (unstated.amount === valid.amount &&
+          unstated.timestamp < valid.timestamp)
+        ? unstated
+        : valid;
+    }
+    if (bid.saleAssignedAt !== undefined || bid.status === "voided") continue;
 
     if (
       bid.amount > highestAmount ||
@@ -87,6 +302,59 @@ export async function findWinningBid(
   }
 
   return highestValidBid;
+}
+
+/**
+ * Ranks a lot or returns it to admin review when its bid history is ambiguous.
+ * @param ctx - Mutation context.
+ * @param lot - The lot to settle.
+ * @param now - When review was requested.
+ * @returns The scoped bid ranking, or null after the lot was moved to review.
+ */
+export async function rankForSettlement(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  now: number
+): Promise<{
+  scope: SaleBidScope;
+  winningBid: Doc<"bids"> | undefined;
+} | null> {
+  try {
+    const scope = await saleBidScope(ctx, lot);
+    return { scope, winningBid: await findWinningBid(ctx, lot._id, scope) };
+  } catch (error) {
+    if (!(error instanceof SettlementReviewRequired)) throw error;
+    await ctx.db.patch("lots", lot._id, {
+      status: "pending_review",
+      submittedAt: now,
+      auctionId: undefined,
+      lotNumber: undefined,
+      winnerId: undefined,
+      considerationDeadline: undefined,
+      currentPrice: lot.startingPrice,
+      reviewedAt: undefined,
+      reviewedBy: undefined,
+      reviewDecision: undefined,
+    });
+    await adjustLotStatusCounters(ctx, lot.status, "pending_review");
+    await syncAuctionLotCount(ctx, lot, {
+      status: "pending_review",
+      auctionId: undefined,
+      hiddenByFlags: lot.hiddenByFlags,
+    });
+    await logAudit(ctx, {
+      action: "LOT_SETTLEMENT_REVIEW",
+      targetId: lot._id,
+      targetType: "lot",
+      system: true,
+      details: JSON.stringify({
+        auctionId: lot.auctionId,
+        lotNumber: lot.lotNumber,
+        reason: error.message,
+      }),
+    });
+    return null;
+  }
 }
 
 /**
@@ -375,58 +643,116 @@ export async function logAuctionSettlementActivity(
 
 export { formatNotificationRand, notify };
 
-/** Most bids read when telling the other bidders a lot was lost. */
-const LOST_NOTICE_BID_CAP = 500;
+const OUTCOME_PAGE_SIZE = 100;
+const lotOutcomeValidator = v.union(
+  v.object({
+    status: v.literal("sold"),
+    winnerId: v.string(),
+    amount: v.number(),
+  }),
+  v.object({ status: v.literal("unsold"), reason: v.optional(v.string()) })
+);
+type LotOutcome = Infer<typeof lotOutcomeValidator>;
+
+function outcomeKey(
+  prefix: string,
+  lotId: Id<"lots">,
+  auctionId: Id<"auctions"> | undefined,
+  assignedAt: number | undefined
+): string {
+  const key = `${prefix}:${lotId}:${saleScope(auctionId)}`;
+  return assignedAt === undefined ? key : `${key}:${String(assignedAt)}`;
+}
 
 /**
- * Tells the seller their lot sold, and every other bidder that they lost it.
- * Bidders who did not win are told once each; the winner gets the payment
- * notice from `createLotPayment` instead. Bounded to the first
- * {@link LOST_NOTICE_BID_CAP} bids on the lot.
+ * Queues a final outcome with the lot details from the sale that just closed.
+ * @param ctx - Mutation context.
+ * @param lot - The lot before any sale fields are cleared.
+ * @param settledAt - The final settlement timestamp.
+ * @param outcome - The result of the sale.
+ * @param scope - The bid scope already resolved during settlement, when available.
+ */
+export async function scheduleLotOutcome(
+  ctx: MutationCtx,
+  lot: Doc<"lots">,
+  settledAt: number,
+  outcome: LotOutcome,
+  scope?: SaleBidScope
+): Promise<void> {
+  try {
+    const bidScope =
+      scope ??
+      (await saleBidScope(ctx, lot).catch((error: unknown) => {
+        // A forced unsold outcome can still notify watchers when bidder
+        // membership cannot be verified from the legacy history.
+        if (error instanceof SettlementReviewRequired) return undefined;
+        throw error;
+      }));
+    await ctx.scheduler.runAfter(
+      0,
+      internal.auctions.internal.notifyLotOutcome,
+      {
+        lotId: lot._id,
+        auctionId: lot.auctionId,
+        sellerId: lot.sellerId,
+        lotTitle: lot.title,
+        lotNumber: lot.lotNumber,
+        bidsFrom: bidScope?.from,
+        bidsAfterCreationTime: bidScope?.afterCreationTime,
+        saleAssignedAt: bidScope?.assignedAt,
+        settledAt,
+        outcome,
+        audience: bidScope ? "bidders" : "watchers",
+        cursor: null,
+      }
+    );
+  } catch (error) {
+    console.error(`Could not queue outcome notices for lot ${lot._id}`, error);
+  }
+}
+
+/**
+ * Tells the seller their lot sold and queues the bidder and watcher notices.
+ * The winner gets the payment notice from `createLotPayment`.
  *
  * @param ctx - The mutation context.
  * @param lot - The lot that sold.
  * @param amount - The winning bid.
  * @param winnerId - The buyer who won.
+ * @param settledAt - The final settlement timestamp.
+ * @param scope - The bid scope used to select the winner.
  */
 export async function notifySale(
   ctx: MutationCtx,
   lot: Doc<"lots">,
   amount: number,
-  winnerId: string
+  winnerId: string,
+  settledAt: number,
+  scope?: SaleBidScope
 ): Promise<void> {
   const target = { type: "lot" as const, lotId: lot._id };
   const snapshot = { lotTitle: lot.title, lotNumber: lot.lotNumber, amount };
-  await notify(ctx, {
+  await notifyBestEffort(ctx, {
     recipientId: lot.sellerId,
     kind: "lotSold",
     target,
     snapshot,
-    eventKey: `sold:${lot._id}:${saleScope(lot.auctionId)}`,
+    eventKey: outcomeKey("sold", lot._id, lot.auctionId, lot.saleAssignedAt),
   });
-  // The losers are told by a scheduled job: reading every bid here could push
-  // a large settlement batch past Convex's read limits.
-  await ctx.scheduler.runAfter(0, internal.auctions.internal.notifyLotLost, {
-    lotId: lot._id,
-    auctionId: lot.auctionId,
-    winnerId,
-    amount,
-  });
+  await scheduleLotOutcome(
+    ctx,
+    lot,
+    settledAt,
+    {
+      status: "sold",
+      winnerId,
+      amount,
+    },
+    scope
+  );
 }
 
-/**
- * Tells every bidder who did not win a sold lot that they lost it. Runs from
- * the scheduler after settlement, so its reads stay bounded on their own
- * transaction. Bids are read up to {@link LOST_NOTICE_BID_CAP}.
- *
- * @param ctx - The mutation context.
- * @param args - The lot, its sale, the winner and the winning bid.
- * @param args.lotId - The lot that sold.
- * @param args.auctionId - The sale the lot sold in (scopes the notice key).
- * @param args.winnerId - The buyer who won (not told).
- * @param args.amount - The winning bid, for the notice.
- * @returns Null.
- */
+/** Continues sold-lot jobs already queued when the paging worker is deployed. */
 export const notifyLotLost = internalMutation({
   args: {
     lotId: v.id("lots"),
@@ -437,31 +763,231 @@ export const notifyLotLost = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const lot = await ctx.db.get("lots", args.lotId);
-    if (!lot) return null;
-    const target = { type: "lot" as const, lotId: lot._id };
+    if (lot?.status === "sold" && lot.auctionId === args.auctionId) {
+      await scheduleLotOutcome(ctx, lot, lot.settledAt ?? Date.now(), {
+        status: "sold",
+        winnerId: args.winnerId,
+        amount: args.amount,
+      });
+    }
+    return null;
+  },
+});
+
+/** Writes one page of final notices and schedules the next cursor. */
+export const notifyLotOutcome = internalMutation({
+  args: {
+    lotId: v.id("lots"),
+    auctionId: v.optional(v.id("auctions")),
+    sellerId: v.string(),
+    lotTitle: v.string(),
+    lotNumber: v.optional(v.number()),
+    bidsFrom: v.optional(v.number()),
+    bidsAfterCreationTime: v.optional(v.number()),
+    saleAssignedAt: v.optional(v.number()),
+    settledAt: v.number(),
+    outcome: lotOutcomeValidator,
+    audience: v.union(v.literal("bidders"), v.literal("watchers")),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { lotId, settledAt, outcome, audience, cursor } = args;
+    const sold = outcome.status === "sold";
+    const forBidders = audience === "bidders";
+    const lot = await ctx.db.get("lots", lotId);
+    const current =
+      lot?.status === outcome.status &&
+      lot.settledAt === settledAt &&
+      lot.saleAssignedAt === args.saleAssignedAt &&
+      lot.hiddenByFlags !== true &&
+      (!sold || lot.auctionId === args.auctionId);
+    const target = { type: "lot" as const, lotId };
     const snapshot = {
-      lotTitle: lot.title,
-      lotNumber: lot.lotNumber,
-      amount: args.amount,
+      lotTitle: args.lotTitle,
+      lotNumber: args.lotNumber,
+      amount:
+        forBidders && sold && current && lot.currentPrice === outcome.amount
+          ? outcome.amount
+          : undefined,
+      reason: forBidders && !sold ? outcome.reason : undefined,
     };
-    const bids = await ctx.db
-      .query("bids")
-      .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-      .take(LOST_NOTICE_BID_CAP);
-    const losers = new Set<string>();
-    for (const bid of bids) {
-      if (bid.status !== "voided" && bid.bidderId !== args.winnerId) {
-        losers.add(bid.bidderId);
+    const kind = forBidders
+      ? sold
+        ? "lotLost"
+        : "bidNotSold"
+      : sold
+        ? "watchedLotSold"
+        : "watchedLotNotSold";
+    // The bidder pass writes this same key before the watcher pass starts.
+    const eventKey = outcomeKey(
+      sold ? "lost" : "not-sold",
+      lotId,
+      args.auctionId,
+      args.saleAssignedAt
+    );
+    const options = {
+      cursor,
+      numItems: OUTCOME_PAGE_SIZE,
+      maximumRowsRead: OUTCOME_PAGE_SIZE,
+    };
+    const committedAfter = args.bidsAfterCreationTime;
+    const result = forBidders
+      ? args.saleAssignedAt !== undefined
+        ? await ctx.db
+            .query("bids")
+            .withIndex(assignedBidIndex, (q) =>
+              q
+                .eq("lotId", lotId)
+                .eq("saleAssignedAt", args.saleAssignedAt)
+                .eq("status", "valid")
+            )
+            .filter((q) => q.lt(q.field("_creationTime"), settledAt + 1))
+            .paginate(options)
+        : committedAfter !== undefined
+          ? await ctx.db
+              .query("bids")
+              .withIndex(bidCreationIndex, (q) =>
+                q
+                  .eq("lotId", lotId)
+                  .eq("saleAssignedAt", undefined)
+                  .gt("_creationTime", committedAfter)
+                  .lt("_creationTime", settledAt + 1)
+              )
+              .paginate(options)
+          : await ctx.db
+              .query("bids")
+              .withIndex("by_lot", (q) => {
+                const byLot = q.eq("lotId", lotId);
+                const lastTimestamp = settledAt + AUTO_BID_TIMESTAMP_OFFSET;
+                return args.bidsFrom === undefined
+                  ? byLot.lte("timestamp", lastTimestamp)
+                  : byLot
+                      .gte("timestamp", args.bidsFrom)
+                      .lte("timestamp", lastTimestamp);
+              })
+              .filter((q) =>
+                q.and(
+                  q.eq(q.field("saleAssignedAt"), undefined),
+                  q.lt(q.field("_creationTime"), settledAt + 1)
+                )
+              )
+              .paginate(options)
+      : await ctx.db
+          .query("watchlist")
+          // Creation times can be fractional within the settlement millisecond.
+          .withIndex("by_lot", (q) =>
+            q.eq("lotId", lotId).lt("_creationTime", settledAt + 1)
+          )
+          .paginate(options);
+
+    const recipients = new Set<string>();
+    for (const entry of result.page) {
+      if ("bidderId" in entry) {
+        if (entry.status !== "voided") recipients.add(entry.bidderId);
+      } else {
+        recipients.add(entry.userId);
       }
     }
-    for (const bidderId of losers) {
-      await notify(ctx, {
-        recipientId: bidderId,
-        kind: "lotLost",
+    const pushNoticeIds: Id<"notifications">[] = [];
+    for (const recipientId of recipients) {
+      if (
+        recipientId === args.sellerId ||
+        (sold && recipientId === outcome.winnerId)
+      )
+        continue;
+      const noticeId = await notify(ctx, {
+        recipientId,
+        kind,
         target,
         snapshot,
-        eventKey: `lost:${lot._id}:${saleScope(args.auctionId)}`,
+        eventKey,
+        push: false,
       });
+      if (!forBidders && current && noticeId !== null)
+        pushNoticeIds.push(noticeId);
+    }
+
+    if (forBidders || !result.isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.auctions.internal.notifyLotOutcome,
+        {
+          ...args,
+          audience: result.isDone ? "watchers" : audience,
+          cursor: result.isDone ? null : result.continueCursor,
+        }
+      );
+    }
+    // Push has its own transaction and can never undo this page or its cursor.
+    if (pushNoticeIds.length > 0) {
+      try {
+        await ctx.scheduler.runAfter(
+          0,
+          internal.auctions.internal.pushLotOutcome,
+          {
+            lotId,
+            settledAt,
+            saleAssignedAt: args.saleAssignedAt,
+            status: outcome.status,
+            noticeIds: pushNoticeIds,
+          }
+        );
+      } catch (error) {
+        console.error(`Could not queue outcome pushes for lot ${lotId}`, error);
+      }
+    }
+    return null;
+  },
+});
+
+/** Prepares push for a committed watcher page without affecting inbox delivery. */
+export const pushLotOutcome = internalMutation({
+  args: {
+    lotId: v.id("lots"),
+    settledAt: v.number(),
+    saleAssignedAt: v.optional(v.number()),
+    status: v.union(v.literal("sold"), v.literal("unsold")),
+    noticeIds: v.array(v.id("notifications")),
+  },
+  returns: v.null(),
+  handler: async (
+    ctx,
+    { lotId, settledAt, saleAssignedAt, status, noticeIds }
+  ) => {
+    const lot = await ctx.db.get("lots", lotId);
+    if (
+      lot?.status !== status ||
+      lot.settledAt !== settledAt ||
+      lot.saleAssignedAt !== saleAssignedAt ||
+      lot.hiddenByFlags === true
+    )
+      return null;
+    const kind = status === "sold" ? "watchedLotSold" : "watchedLotNotSold";
+    const tag = lotOutcomePushTag(lotId, settledAt, saleAssignedAt);
+    try {
+      for (const noticeId of noticeIds) {
+        const row = await ctx.db.get("notifications", noticeId);
+        if (
+          row?.kind !== kind ||
+          row.target?.type !== "lot" ||
+          row.target.lotId !== lotId ||
+          row.link === undefined
+        )
+          continue;
+        await sendPushFor(
+          ctx,
+          { kind, recipientId: row.recipientId, target: row.target },
+          {
+            title: row.title,
+            body: row.message,
+            url: row.link,
+            tag,
+          }
+        );
+      }
+    } catch (error) {
+      console.error(`Could not prepare outcome pushes for lot ${lotId}`, error);
     }
     return null;
   },
@@ -521,7 +1047,7 @@ export async function enterConsideration(
     lotNumber: lot.lotNumber,
     amount: winningBid.amount,
   };
-  await notify(ctx, {
+  await notifyBestEffort(ctx, {
     recipientId: lot.sellerId,
     kind: "reserveDecisionNeeded",
     // The seller's copy says when the decision is due (N-9).
@@ -529,7 +1055,7 @@ export async function enterConsideration(
     target,
     eventKey: `decide:${lot._id}:${saleScope(lot.auctionId)}`,
   });
-  await notify(ctx, {
+  await notifyBestEffort(ctx, {
     recipientId: winningBid.bidderId,
     kind: "bidWithSeller",
     target,
@@ -557,12 +1083,13 @@ export type ConsiderationOutcome = "accepted" | "declined" | "expired";
  *
  * - `accepted`: the lot becomes `sold` to the current top valid bid at its
  *   amount; the sold counters move and fees are settled once via
- *   {@link calculateAndRecordFees}. If no valid bid is left (all voided) the
- *   lot becomes `unsold` instead.
+ *   {@link calculateAndRecordFees}. An ambiguous legacy ranking queues the lot
+ *   for admin review. With no valid bids left, the acceptance is rejected.
  * - `declined` / `expired`: the lot becomes `unsold` (winner cleared, back in
  *   the reassignment pool like any unsold lot).
  *
- * Notifies the top bidder and the seller and audits the outcome.
+ * Notifies the top bidder and the seller, queues the remaining outcome notices,
+ * and audits the outcome.
  *
  * @param ctx - The mutation context.
  * @param lotId - The lot to resolve.
@@ -582,12 +1109,15 @@ export async function resolveConsideration(
   actor: ConsiderationActor,
   now: number,
   expectedAmount?: number
-): Promise<"sold" | "unsold" | null> {
+): Promise<"sold" | "unsold" | "pending_review" | null> {
   const lot = await ctx.db.get("lots", lotId);
   if (lot?.status !== "under_consideration") return null;
 
-  const topBid =
-    outcome === "accepted" ? await findWinningBid(ctx, lot._id) : undefined;
+  const ranking =
+    outcome === "accepted" ? await rankForSettlement(ctx, lot, now) : undefined;
+  if (ranking === null) return "pending_review";
+  const scope = ranking?.scope;
+  const topBid = ranking?.winningBid;
   const bidderId = lot.winnerId ?? undefined;
   if (outcome === "accepted" && !topBid) {
     // Every bid was voided: there is nothing to accept. Fail loudly instead of
@@ -653,22 +1183,13 @@ export async function resolveConsideration(
 
   const target = { type: "lot" as const, lotId: lot._id };
   if (finalStatus === "sold" && topBid) {
-    await notifySale(ctx, lot, topBid.amount, topBid.bidderId);
+    await notifySale(ctx, lot, topBid.amount, topBid.bidderId, now, scope);
   } else {
     const reason =
       outcome === "expired"
         ? "the seller's 48 hours to decide passed"
         : "the top bid was not accepted";
-    if (bidderId) {
-      await notify(ctx, {
-        recipientId: bidderId,
-        kind: "bidNotSold",
-        target,
-        snapshot: { lotTitle: lot.title, lotNumber: lot.lotNumber, reason },
-        eventKey: `not-sold:${lot._id}:${saleScope(lot.auctionId)}`,
-      });
-    }
-    await notify(ctx, {
+    await notifyBestEffort(ctx, {
       recipientId: lot.sellerId,
       kind: "lotNotSold",
       target,
@@ -677,8 +1198,14 @@ export async function resolveConsideration(
         lotNumber: lot.lotNumber,
         reason: outcome === "expired" ? reason : undefined,
       },
-      eventKey: `not-sold:${lot._id}:${saleScope(lot.auctionId)}`,
+      eventKey: outcomeKey(
+        "not-sold",
+        lot._id,
+        lot.auctionId,
+        lot.saleAssignedAt
+      ),
     });
+    await scheduleLotOutcome(ctx, lot, now, { status: "unsold", reason });
   }
 
   await logAudit(ctx, {
@@ -776,8 +1303,10 @@ export async function settleLot(
   ctx: MutationCtx,
   lot: Doc<"lots">,
   now: number
-): Promise<"sold" | "unsold" | "under_consideration"> {
-  const winningBid = await findWinningBid(ctx, lot._id);
+): Promise<"sold" | "unsold" | "under_consideration" | "pending_review"> {
+  const ranking = await rankForSettlement(ctx, lot, now);
+  if (!ranking) return "pending_review";
+  const { scope, winningBid } = ranking;
   const hasBids = winningBid !== undefined;
   const reserveMet =
     hasBids && isReserveMet(winningBid.amount, lot.reservePrice);
@@ -820,7 +1349,16 @@ export async function settleLot(
       winningBid.amount,
       now
     );
-    await notifySale(ctx, lot, winningBid.amount, winningBid.bidderId);
+    await notifySale(
+      ctx,
+      lot,
+      winningBid.amount,
+      winningBid.bidderId,
+      now,
+      scope
+    );
+  } else {
+    await scheduleLotOutcome(ctx, lot, now, { status: "unsold" }, scope);
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

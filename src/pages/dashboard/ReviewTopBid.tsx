@@ -93,6 +93,11 @@ export default function ReviewTopBid() {
           lotId: row.lotId,
           expectedAmount: amount,
         });
+        if (result.status === "pending_review") {
+          showToast("This lot needs an admin to review the bids.");
+          void navigate(LISTINGS_PATH);
+          return;
+        }
         showToast(
           result.expired ? EXPIRED_MESSAGE : `Sold for ${formatRand(amount)}.`
         );

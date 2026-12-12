@@ -13,6 +13,7 @@ import {
   type NotificationTarget,
 } from "./notificationSpecs";
 import {
+  lotOutcomePushAllows,
   pushMessagesForUser,
   pushSwitchAllows,
   type PushPayload,
@@ -175,6 +176,22 @@ export async function notify(
 }
 
 /**
+ * Attempts a settlement notice without failing the settlement on a delivery error.
+ * @param ctx - Mutation context.
+ * @param args - Notice to write.
+ */
+export async function notifyBestEffort(
+  ctx: MutationCtx,
+  args: NotifyArgs
+): Promise<void> {
+  try {
+    await notify(ctx, args);
+  } catch (error) {
+    console.error(`Could not deliver ${args.kind} notice`, error);
+  }
+}
+
+/**
  * Sends (or collects) a notice's push, applying the kind's policy, quiet hours
  * and the per-lot limit.
  *
@@ -182,9 +199,9 @@ export async function notify(
  * @param args - The notice being written
  * @param payload - The push text and link
  */
-async function sendPushFor(
+export async function sendPushFor(
   ctx: MutationCtx,
-  args: NotifyArgs,
+  args: Pick<NotifyArgs, "kind" | "recipientId" | "target" | "collectPushInto">,
   payload: PushPayload
 ): Promise<void> {
   const messages = await pushMessagesFor(
@@ -227,10 +244,12 @@ async function pushMessagesFor(
     case "inAppOnly":
       return [];
     case "watchedLots": {
-      if (!(await pushSwitchAllows(ctx, userId, "notificationsWatchedLots"))) {
-        return [];
-      }
       if (isQuietHours(Date.now())) return [];
+      const allowed =
+        kind === "watchedLotSold" || kind === "watchedLotNotSold"
+          ? await lotOutcomePushAllows(ctx, userId)
+          : await pushSwitchAllows(ctx, userId, "notificationsWatchedLots");
+      if (!allowed) return [];
       if (target?.type === "lot") {
         return await throttledPushMessages(
           ctx,

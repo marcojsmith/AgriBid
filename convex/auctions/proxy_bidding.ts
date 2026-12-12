@@ -6,6 +6,7 @@ import { getAuthUser } from "../lib/auth";
 import { canUserBid } from "../lib/bidGuard";
 import { adjustBidCount } from "../lib/lotCounters";
 import {
+  AUTO_BID_TIMESTAMP_OFFSET,
   SOFT_CLOSE_THRESHOLD_MS,
   PRICE_THRESHOLD_FOR_INCREMENT,
   SMALL_INCREMENT_AMOUNT,
@@ -13,8 +14,6 @@ import {
 } from "../constants";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-
-const AUTO_BID_TIMESTAMP_OFFSET = 1; // Ensure auto-bid is chronologically after the manual bid
 
 /**
  * Inserts a valid bid and bumps the lot's `bids:<lotId>` counter in the same
@@ -26,6 +25,7 @@ const AUTO_BID_TIMESTAMP_OFFSET = 1; // Ensure auto-bid is chronologically after
  * @param bid.bidderId - The bidder's user id
  * @param bid.amount - The bid amount
  * @param bid.timestamp - The bid timestamp
+ * @param bid.saleAssignedAt - The lot's current assignment, when known.
  */
 async function insertValidBid(
   ctx: MutationCtx,
@@ -34,6 +34,7 @@ async function insertValidBid(
     bidderId: string;
     amount: number;
     timestamp: number;
+    saleAssignedAt?: number;
   }
 ): Promise<void> {
   await ctx.db.insert("bids", { ...bid, status: "valid" });
@@ -375,6 +376,7 @@ async function resolveProxyBids(
         bidderId: highestProxy.bidderId,
         amount: validatedAmount,
         timestamp: Date.now() + AUTO_BID_TIMESTAMP_OFFSET,
+        saleAssignedAt: lot.saleAssignedAt,
       });
 
       await ctx.db.patch("lots", lotId, {
@@ -415,6 +417,7 @@ async function resolveProxyBids(
         bidderId: highestProxy.bidderId,
         amount: validatedAmount,
         timestamp: Date.now() + AUTO_BID_TIMESTAMP_OFFSET,
+        saleAssignedAt: lot.saleAssignedAt,
       });
 
       await ctx.db.patch("lots", lotId, {
@@ -477,6 +480,7 @@ export async function handleNewBid(
     bidderId,
     amount: bidAmount,
     timestamp: now,
+    saleAssignedAt: lot.saleAssignedAt,
   });
 
   // 4. Update Lot Price and handle Soft Close

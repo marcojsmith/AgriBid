@@ -13,7 +13,7 @@ vi.mock("../_generated/api", () => ({
     auctions: {
       settleExpiredLots: "mock-settle-expired-lots",
       internal: {
-        notifyLotLost: "mock-notify-lot-lost",
+        notifyLotOutcome: "mock-notify-lot-outcome",
       },
     },
   },
@@ -321,6 +321,34 @@ describe("settleExpiredLots mutation", () => {
 });
 
 describe("findWinningBid helper", () => {
+  it("ranks a new assignment without accessing the lot-wide bid history", async () => {
+    const winner = {
+      bidderId: "current-bidder",
+      amount: 100,
+      timestamp: 1_000,
+    };
+    const indexed = {
+      order: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue(winner),
+    };
+    const withIndex = vi.fn((index: string) => {
+      if (
+        index !==
+        "by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp"
+      ) {
+        throw new Error(`Read outside the current assignment: ${index}`);
+      }
+      return indexed;
+    });
+    const ctx = {
+      db: { query: vi.fn().mockReturnValue({ withIndex }) },
+    } as unknown as MutationCtx;
+    const scope = { assignedAt: 1_000, from: 1_000 };
+    await expect(
+      findWinningBid(ctx, "lot1" as Id<"lots">, scope)
+    ).resolves.toBe(winner);
+  });
+
   it("should return undefined for no bids", async () => {
     const mockDb = {
       query: vi.fn().mockReturnValue({

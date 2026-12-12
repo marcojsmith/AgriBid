@@ -279,7 +279,7 @@ export const OwnerLotSummaryValidator = v.object({
 
 /**
  * Validator for a bid object, including enriched bidder name. `bidderId` is
- * present only for the lot's seller and admins.
+ * present only for admins.
  */
 export const BidValidator = v.object({
   _id: v.id("bids"),

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import type { MutationCtx } from "../_generated/server";
-import type { Id, Doc } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { settleExpiredLotsHandler, cleanupDraftsHandler } from "./internal";
 
 // Every lot file counts as this lot's own upload here; the ownership rules
@@ -180,14 +180,8 @@ describe("Internal Mutations Branch Coverage", () => {
       }
       if (table === "bids") {
         const q = mockQuery();
-        const orderedBids = [...bids].sort(
-          (a, b) => (b.amount as number) - (a.amount as number)
-        );
-        q.order = vi.fn(() =>
-          createAsyncIterable(orderedBids as Doc<"bids">[])
-        );
         q.collect = vi.fn().mockResolvedValue(bids);
-        return q;
+        return Object.assign(q, createAsyncIterable(bids));
       }
       return mockQuery();
     });

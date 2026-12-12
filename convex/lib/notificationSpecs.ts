@@ -16,6 +16,8 @@ export const notificationKindValidator = v.union(
   // Buyer: bids and won lots (inbox category "bids").
   v.literal("outbid"),
   v.literal("watchedLotClosing"),
+  v.literal("watchedLotSold"),
+  v.literal("watchedLotNotSold"),
   v.literal("lotWon"),
   v.literal("lotPaymentConfirmed"),
   v.literal("paymentClaimed"),
@@ -55,6 +57,8 @@ export type NotificationKind = Infer<typeof notificationKindValidator>;
 export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   "outbid",
   "watchedLotClosing",
+  "watchedLotSold",
+  "watchedLotNotSold",
   "lotWon",
   "lotPaymentConfirmed",
   "paymentClaimed",
@@ -170,6 +174,8 @@ export type NotificationSnapshot = Infer<typeof notificationSnapshotValidator>;
 const CATEGORY: Record<NotificationKind, NotificationCategory> = {
   outbid: "bids",
   watchedLotClosing: "bids",
+  watchedLotSold: "bids",
+  watchedLotNotSold: "bids",
   lotWon: "bids",
   lotPaymentConfirmed: "bids",
   paymentClaimed: "bids",
@@ -216,6 +222,8 @@ export type PushPolicy =
 const PUSH_POLICY: Record<NotificationKind, PushPolicy> = {
   outbid: "watchedLots",
   watchedLotClosing: "watchedLots",
+  watchedLotSold: "watchedLots",
+  watchedLotNotSold: "watchedLots",
   lotWon: "lotsWon",
   lotPaymentConfirmed: "lotsWon",
   paymentClaimed: "inAppOnly",
@@ -258,6 +266,8 @@ export function pushPolicyOf(kind: NotificationKind): PushPolicy {
 const SEVERITY: Record<NotificationKind, NotificationSeverity | "support"> = {
   outbid: "info",
   watchedLotClosing: "info",
+  watchedLotSold: "info",
+  watchedLotNotSold: "info",
   lotWon: "success",
   lotPaymentConfirmed: "success",
   paymentClaimed: "info",
@@ -423,6 +433,10 @@ export function defaultTextFor(
         title: "Closing in 1 hour",
         message: `${lot} closes at ${formatSastTime(snapshot.closesAt ?? 0)}. Tap to see the lot.`,
       };
+    case "watchedLotSold":
+      return { title: "Lot sold", message: `${lot} sold.` };
+    case "watchedLotNotSold":
+      return { title: "Lot not sold", message: `${lot} did not sell.` };
     case "lotWon": {
       const label =
         snapshot.lotNumber === undefined
@@ -456,12 +470,15 @@ export function defaultTextFor(
     case "lotLost":
       return {
         title: "You didn't win this lot",
-        message: `${lot} sold for ${amount}.`,
+        message:
+          snapshot.amount === undefined
+            ? `${lot} sold.`
+            : `${lot} sold for ${amount}.`,
       };
     case "bidNotSold":
       return {
         title: "Not sold",
-        message: `${lot} was not sold: ${snapshot.reason ?? "the top bid was not accepted"}.`,
+        message: `${lot} was not sold${snapshot.reason === undefined ? "" : `: ${snapshot.reason}`}.`,
       };
     case "saleOpening":
       return {
@@ -575,6 +592,8 @@ export function defaultLinkFor(
   switch (kind) {
     case "outbid":
     case "watchedLotClosing":
+    case "watchedLotSold":
+    case "watchedLotNotSold":
     case "bidWithSeller":
     case "lotLost":
     case "bidNotSold":

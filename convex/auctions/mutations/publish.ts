@@ -21,8 +21,10 @@ import {
   calculateAndRecordFees,
   logAuctionSettlementActivity,
   enterConsideration,
-  findWinningBid,
   isReserveMet,
+  notifySale,
+  rankForSettlement,
+  scheduleLotOutcome,
 } from "../internal";
 
 /**
@@ -278,14 +280,17 @@ export const closeLotEarlyHandler = async (
     };
   }
 
-  const winningBid = await findWinningBid(ctx, lot._id);
+  const settledAt = Date.now();
+  const ranking = await rankForSettlement(ctx, lot, settledAt);
+  if (!ranking) return { success: true, finalStatus: "pending_review" };
+  const { scope, winningBid } = ranking;
   const hasBids = winningBid !== undefined;
   const reserveMet =
     hasBids && isReserveMet(winningBid.amount, lot.reservePrice);
 
   if (hasBids && !reserveMet) {
     // Bids but the reserve was not met: the seller decides within 48 hours.
-    await enterConsideration(ctx, lot, winningBid, Date.now());
+    await enterConsideration(ctx, lot, winningBid, settledAt);
     const authUser = await getAuthUser(ctx);
     await logAudit(ctx, {
       action: "auction_early_closure",
@@ -322,7 +327,6 @@ export const closeLotEarlyHandler = async (
     finalStatus = "unsold";
   }
 
-  const settledAt = Date.now();
   await ctx.db.patch("lots", lot._id, {
     status: finalStatus,
     winnerId,
@@ -337,7 +341,10 @@ export const closeLotEarlyHandler = async (
     await calculateAndRecordFees(ctx, lot, winningAmount);
     if (winnerId !== undefined && winningAmount !== undefined) {
       await createLotPayment(ctx, lot, winnerId, winningAmount, settledAt);
+      await notifySale(ctx, lot, winningAmount, winnerId, settledAt, scope);
     }
+  } else {
+    await scheduleLotOutcome(ctx, lot, settledAt, { status: "unsold" }, scope);
   }
 
   await logAuctionSettlementActivity(ctx, lot, finalStatus, winnerId);

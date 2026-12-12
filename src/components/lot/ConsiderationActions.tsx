@@ -87,7 +87,9 @@ export function ConsiderationActions({
     try {
       if (pending === "accept") {
         const result = await acceptTopBid({ lotId, expectedAmount: amount });
-        if (result.expired) {
+        if (result.status === "pending_review") {
+          toast.info("This lot needs an admin to review the bids.");
+        } else if (result.expired) {
           toast.info("The 48 hours had passed, so the lot was not sold.");
         } else {
           toast.success(`Sold for ${formatRand(amount)}`);

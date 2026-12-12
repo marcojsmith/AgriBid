@@ -11,7 +11,11 @@ import type { MutationCtx } from "../../_generated/server";
  * already passed, so the lot was settled as not sold instead of the decision.
  */
 const decisionResult = v.object({
-  status: v.union(v.literal("sold"), v.literal("unsold")),
+  status: v.union(
+    v.literal("sold"),
+    v.literal("unsold"),
+    v.literal("pending_review")
+  ),
   expired: v.boolean(),
 });
 
@@ -35,7 +39,7 @@ async function decide(
   lotId: Id<"lots">,
   outcome: "accepted" | "declined",
   expectedAmount?: number
-): Promise<{ status: "sold" | "unsold"; expired: boolean }> {
+): Promise<{ status: "sold" | "unsold" | "pending_review"; expired: boolean }> {
   const auth = await getAuthWithProfile(ctx);
   if (!auth) throw new ConvexError("Not authenticated");
 
@@ -96,7 +100,8 @@ async function decide(
 
 /**
  * Seller (or admin) accepts the top bid of an `under_consideration` lot: the
- * lot becomes `sold` to the top bidder at that bid and fees are settled once.
+ * lot becomes `sold` to the top bidder and fees are settled once. An ambiguous
+ * legacy ranking sends the lot to admin review before charging either party.
  */
 export const acceptTopBid = mutation({
   args: { lotId: v.id("lots"), expectedAmount: v.number() },

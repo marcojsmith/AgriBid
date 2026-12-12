@@ -151,7 +151,13 @@ export const getRecentBids = query({
         }
       }
       return {
-        ...bid,
+        _id: bid._id,
+        _creationTime: bid._creationTime,
+        lotId: bid.lotId,
+        bidderId: bid.bidderId,
+        amount: bid.amount,
+        timestamp: bid.timestamp,
+        status: bid.status,
         auctionTitle,
         auctionLookupStatus,
       };
