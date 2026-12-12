@@ -4,31 +4,32 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 
 ## Index
 
-| #    | Title                                                                             | Date       |
-| ---- | --------------------------------------------------------------------------------- | ---------- |
-| 0001 | [Clerk over Better Auth](0001-clerk-over-betterauth.md)                           | 2026-09    |
-| 0002 | [Stable userId identity bridge](0002-stable-userid-identity-bridge.md)            | undated    |
-| 0003 | [Auction container and lots split](0003-auction-container-and-lots.md)            | 2026-09-16 |
-| 0004 | [Derived lot liveness](0004-derived-lot-liveness.md)                              | 2026-09-16 |
-| 0005 | [Fee snapshot at lot assignment](0005-fee-snapshot-at-assignment.md)              | 2026-09-16 |
-| 0006 | [AES-256-GCM PII encryption](0006-pii-encryption-aes-gcm.md)                      | undated    |
-| 0007 | [Verified-only bidding](0007-verified-only-bidding.md)                            | undated    |
-| 0008 | [Scalar buyerId/sellerId conversations](0008-scalar-conversation-participants.md) | 2026-09    |
-| 0009 | [Weekly showcase reset](0009-weekly-showcase-reset.md)                            | 2026-09    |
-| 0010 | [Permanent strictTypeChecked lint](0010-strict-type-checked-lint.md)              | 2026-09-12 |
-| 0011 | [Route-based admin portal](0011-route-based-admin-portal.md)                      | undated    |
-| 0012 | [Convex file storage for images](0012-convex-file-storage-images.md)              | undated    |
-| 0013 | [Hierarchical equipment catalog](0013-hierarchical-equipment-catalog.md)          | 2026-03    |
-| 0014 | [Keep CORS helpers without consumers](0014-keep-cors-helpers.md)                  | 2026-09    |
-| 0015 | [One design system](0015-design-system.md)                                        | 2026-11    |
-| 0016 | [Production backend on self-hosted Convex](0016-self-hosted-convex-prod.md)       | 2026-11    |
-| 0017 | [VAT only on AgriBid's fees](0017-vat-only-on-agribid-fees.md)                    | 2026-11-29 |
-| 0018 | [Per-lot encrypted collection address](0018-per-lot-collection-address.md)        | 2026-11-29 |
-| 0019 | [Help ticket threads and Messages retirement](0019-help-ticket-threads.md)        | 2026-11-30 |
-| 0020 | [South African business days for lot review](0020-south-african-business-days.md) | 2026-12-01 |
-| 0021 | [Seller payout records](0021-seller-payout-records.md)                            | 2026-12-01 |
-| 0022 | [Draft ordering and published sale safeguards](0022-sale-builder-publication.md)  | 2026-12-01 |
-| 0023 | [Admin payout queue order](0023-admin-payout-queue-order.md)                      | 2026-12-01 |
+| #    | Title                                                                                  | Date       |
+| ---- | -------------------------------------------------------------------------------------- | ---------- |
+| 0001 | [Clerk over Better Auth](0001-clerk-over-betterauth.md)                                | 2026-09    |
+| 0002 | [Stable userId identity bridge](0002-stable-userid-identity-bridge.md)                 | undated    |
+| 0003 | [Auction container and lots split](0003-auction-container-and-lots.md)                 | 2026-09-16 |
+| 0004 | [Derived lot liveness](0004-derived-lot-liveness.md)                                   | 2026-09-16 |
+| 0005 | [Fee snapshot at lot assignment](0005-fee-snapshot-at-assignment.md)                   | 2026-09-16 |
+| 0006 | [AES-256-GCM PII encryption](0006-pii-encryption-aes-gcm.md)                           | undated    |
+| 0007 | [Verified-only bidding](0007-verified-only-bidding.md)                                 | undated    |
+| 0008 | [Scalar buyerId/sellerId conversations](0008-scalar-conversation-participants.md)      | 2026-09    |
+| 0009 | [Weekly showcase reset](0009-weekly-showcase-reset.md)                                 | 2026-09    |
+| 0010 | [Permanent strictTypeChecked lint](0010-strict-type-checked-lint.md)                   | 2026-09-12 |
+| 0011 | [Route-based admin portal](0011-route-based-admin-portal.md)                           | undated    |
+| 0012 | [Convex file storage for images](0012-convex-file-storage-images.md)                   | undated    |
+| 0013 | [Hierarchical equipment catalog](0013-hierarchical-equipment-catalog.md)               | 2026-03    |
+| 0014 | [Keep CORS helpers without consumers](0014-keep-cors-helpers.md)                       | 2026-09    |
+| 0015 | [One design system](0015-design-system.md)                                             | 2026-11    |
+| 0016 | [Production backend on self-hosted Convex](0016-self-hosted-convex-prod.md)            | 2026-11    |
+| 0017 | [VAT only on AgriBid's fees](0017-vat-only-on-agribid-fees.md)                         | 2026-11-29 |
+| 0018 | [Per-lot encrypted collection address](0018-per-lot-collection-address.md)             | 2026-11-29 |
+| 0019 | [Help ticket threads and Messages retirement](0019-help-ticket-threads.md)             | 2026-11-30 |
+| 0020 | [South African business days for lot review](0020-south-african-business-days.md)      | 2026-12-01 |
+| 0021 | [Seller payout records](0021-seller-payout-records.md)                                 | 2026-12-01 |
+| 0022 | [Draft ordering and published sale safeguards](0022-sale-builder-publication.md)       | 2026-12-01 |
+| 0023 | [Admin payout queue order](0023-admin-payout-queue-order.md)                           | 2026-12-01 |
+| 0026 | [Standing proxy bids belong to one sale assignment](0026-proxy-bids-per-assignment.md) | 2026-12-12 |
 
 ## Template
 

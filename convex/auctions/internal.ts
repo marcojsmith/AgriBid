@@ -304,6 +304,37 @@ export async function findWinningBid(
   return highestValidBid;
 }
 
+/** A lot's bid ranking, or why its bid history cannot be verified. */
+export type SettlementRanking =
+  | { ok: true; scope: SaleBidScope; winningBid: Doc<"bids"> | undefined }
+  | { ok: false; reason: string };
+
+/**
+ * Ranks a lot's bids without changing the lot. Use this wherever a read must
+ * not move the lot, such as voiding a bid while the sale is live. Settlement
+ * uses {@link rankForSettlement}, which sends an unverifiable lot to review.
+ *
+ * @param ctx - Mutation context.
+ * @param lot - The lot to rank.
+ * @returns The scoped ranking, or the reason it cannot be verified.
+ */
+export async function tryRankForSettlement(
+  ctx: MutationCtx,
+  lot: Doc<"lots">
+): Promise<SettlementRanking> {
+  try {
+    const scope = await saleBidScope(ctx, lot);
+    return {
+      ok: true,
+      scope,
+      winningBid: await findWinningBid(ctx, lot._id, scope),
+    };
+  } catch (error) {
+    if (!(error instanceof SettlementReviewRequired)) throw error;
+    return { ok: false, reason: error.message };
+  }
+}
+
 /**
  * Ranks a lot or returns it to admin review when its bid history is ambiguous.
  * @param ctx - Mutation context.
@@ -319,42 +350,40 @@ export async function rankForSettlement(
   scope: SaleBidScope;
   winningBid: Doc<"bids"> | undefined;
 } | null> {
-  try {
-    const scope = await saleBidScope(ctx, lot);
-    return { scope, winningBid: await findWinningBid(ctx, lot._id, scope) };
-  } catch (error) {
-    if (!(error instanceof SettlementReviewRequired)) throw error;
-    await ctx.db.patch("lots", lot._id, {
-      status: "pending_review",
-      submittedAt: now,
-      auctionId: undefined,
-      lotNumber: undefined,
-      winnerId: undefined,
-      considerationDeadline: undefined,
-      currentPrice: lot.startingPrice,
-      reviewedAt: undefined,
-      reviewedBy: undefined,
-      reviewDecision: undefined,
-    });
-    await adjustLotStatusCounters(ctx, lot.status, "pending_review");
-    await syncAuctionLotCount(ctx, lot, {
-      status: "pending_review",
-      auctionId: undefined,
-      hiddenByFlags: lot.hiddenByFlags,
-    });
-    await logAudit(ctx, {
-      action: "LOT_SETTLEMENT_REVIEW",
-      targetId: lot._id,
-      targetType: "lot",
-      system: true,
-      details: JSON.stringify({
-        auctionId: lot.auctionId,
-        lotNumber: lot.lotNumber,
-        reason: error.message,
-      }),
-    });
-    return null;
+  const ranking = await tryRankForSettlement(ctx, lot);
+  if (ranking.ok) {
+    return { scope: ranking.scope, winningBid: ranking.winningBid };
   }
+  await ctx.db.patch("lots", lot._id, {
+    status: "pending_review",
+    submittedAt: now,
+    auctionId: undefined,
+    lotNumber: undefined,
+    winnerId: undefined,
+    considerationDeadline: undefined,
+    currentPrice: lot.startingPrice,
+    reviewedAt: undefined,
+    reviewedBy: undefined,
+    reviewDecision: undefined,
+  });
+  await adjustLotStatusCounters(ctx, lot.status, "pending_review");
+  await syncAuctionLotCount(ctx, lot, {
+    status: "pending_review",
+    auctionId: undefined,
+    hiddenByFlags: lot.hiddenByFlags,
+  });
+  await logAudit(ctx, {
+    action: "LOT_SETTLEMENT_REVIEW",
+    targetId: lot._id,
+    targetType: "lot",
+    system: true,
+    details: JSON.stringify({
+      auctionId: lot.auctionId,
+      lotNumber: lot.lotNumber,
+      reason: ranking.reason,
+    }),
+  });
+  return null;
 }
 
 /**

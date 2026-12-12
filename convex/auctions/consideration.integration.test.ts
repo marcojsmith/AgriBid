@@ -726,6 +726,88 @@ describe("guards around a lot under consideration", () => {
   });
 });
 
+describe("voiding a bid on a live legacy lot whose ranking is ambiguous", () => {
+  // A legacy lot with a previous close and no assignment audit: its bids cannot
+  // be verified to belong to this sale.
+  async function seedAmbiguousLot(t: TestContext) {
+    const world = await seedWorld(t);
+    const lotId = await createLot(t, world);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { settledAt: Date.now() - 1_000 });
+    });
+    await placeBid(t, BIDDER_B, lotId, START_PRICE);
+    await placeBid(t, BIDDER_A, lotId, TOP_BID);
+    const top = await t.run(async (ctx) =>
+      ctx.db
+        .query("bids")
+        .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
+        .order("desc")
+        .first()
+    );
+    if (!top) throw new Error("no bids");
+    return { world, lotId, topBidId: top._id };
+  }
+
+  it("keeps the lot in its sale and keeps the void", async () => {
+    const t = createTestContext();
+    const { world, lotId, topBidId } = await seedAmbiguousLot(t);
+
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.mutations.voidBid, {
+        bidId: topBidId,
+        reason: "shill bid",
+      });
+
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("assigned");
+    expect(lot.auctionId).toBe(world.auctionId);
+    const bid = await t.run(async (ctx) => ctx.db.get("bids", topBidId));
+    expect(bid?.status).toBe("voided");
+  });
+
+  it("audits that settlement will need admin review", async () => {
+    const t = createTestContext();
+    const { lotId, topBidId } = await seedAmbiguousLot(t);
+
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.mutations.voidBid, {
+        bidId: topBidId,
+        reason: "shill bid",
+      });
+
+    const row = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").collect()).find(
+        (entry) => entry.action === "VOID_BID"
+      )
+    );
+    expect(row?.details).toMatch(/admin review/);
+    expect(row?.details).toMatch(/shill bid/);
+    expect((await readLot(t, lotId)).winnerId).toBe(BIDDER_A);
+  });
+
+  it("sends the lot to admin review when the sale settles", async () => {
+    const t = createTestContext();
+    const { world, lotId, topBidId } = await seedAmbiguousLot(t);
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.mutations.voidBid, {
+        bidId: topBidId,
+        reason: "shill bid",
+      });
+
+    await closeAndSettle(t, world.auctionId);
+
+    const lot = await readLot(t, lotId);
+    expect(lot.status).toBe("pending_review");
+    expect(lot.winnerId).toBeUndefined();
+    expect(
+      await t.run(async (ctx) => ctx.db.query("lotPayments").first())
+    ).toBeNull();
+  });
+});
+
 describe("authorisation", () => {
   it("rejects signed-out callers", async () => {
     const t = createTestContext();

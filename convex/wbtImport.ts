@@ -448,6 +448,8 @@ export const upsertLots = internalMutation({
           amount: input.currentPrice,
           timestamp: settledAt - 60_000,
           status: "valid",
+          // Same assignment as the lot it belongs to (undefined for a new lot).
+          saleAssignedAt: existing?.saleAssignedAt,
         });
       }
       if (existing && !closed) {

@@ -677,6 +677,7 @@ describe("Proxy Bidding Coverage", () => {
       };
 
       mockCtx.db.query.mockReturnValue(createMockQuery([proxyBid]));
+      mockCtx.db.get.mockResolvedValue({ _id: "l1", saleAssignedAt: 1000 });
 
       const result = await getMyProxyBidHandler(
         mockCtx as unknown as QueryCtx,
@@ -684,6 +685,36 @@ describe("Proxy Bidding Coverage", () => {
       );
 
       expect(result).toEqual(proxyBid);
+    });
+
+    it("should hide a proxy stamped with an earlier sale assignment", async () => {
+      vi.mocked(getAuthUser).mockResolvedValue({
+        userId: "u1",
+        _id: "u1",
+        email: "test@example.com",
+      });
+
+      mockCtx.db.query.mockReturnValue(
+        createMockQuery([
+          {
+            _id: "p1",
+            _creationTime: Date.now(),
+            lotId: "l1",
+            bidderId: "u1",
+            maxBid: 2000,
+            updatedAt: Date.now(),
+            saleAssignedAt: 500,
+          },
+        ])
+      );
+      mockCtx.db.get.mockResolvedValue({ _id: "l1", saleAssignedAt: 1000 });
+
+      const result = await getMyProxyBidHandler(
+        mockCtx as unknown as QueryCtx,
+        { lotId: "l1" as Id<"lots"> }
+      );
+
+      expect(result).toBeNull();
     });
 
     it("should fallback to _id if userId is missing", async () => {

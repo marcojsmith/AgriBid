@@ -380,15 +380,23 @@ export default defineSchema({
     lastBidAt: v.number(),
   }).index("by_userId", ["userId"]),
 
+  // A standing proxy is scoped to the lot's sale assignment it was given in
+  // (`lots.saleAssignedAt`, ADR 0026). Rows without the field belong to legacy
+  // lots that have no assignment stamp; they never count for a stamped lot.
   proxy_bids: defineTable({
     lotId: v.id("lots"),
     bidderId: v.string(),
     maxBid: v.number(),
     updatedAt: v.number(),
+    saleAssignedAt: v.optional(v.number()),
   })
     .index("by_lot", ["lotId"])
     .index("by_bidder_lot", ["bidderId", "lotId"])
-    .index("by_lot_maxBid", ["lotId", "maxBid", "updatedAt"]),
+    .index("by_lotId_and_saleAssignedAt_and_maxBid", [
+      "lotId",
+      "saleAssignedAt",
+      "maxBid",
+    ]),
 
   // Application Profiles (Links Auth User to App Metadata)
   profiles: defineTable({

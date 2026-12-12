@@ -23,6 +23,7 @@ import {
   formatNotificationRand,
   rankForSettlement,
   resolveConsideration,
+  tryRankForSettlement,
 } from "../auctions/internal";
 import { notifyBestEffort, saleScope } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
@@ -96,10 +97,26 @@ export const voidBid = mutation({
       );
     }
 
-    const ranking =
-      lot.status === "assigned" || lot.status === "under_consideration"
-        ? await rankForSettlement(ctx, lot, Date.now())
+    // A live sale keeps its lot and its place in the sale whatever the bids
+    // say. Its ranking is read without moving the lot; if it cannot be verified,
+    // the void stands and settlement sends the lot to admin review.
+    const liveRanking =
+      lot.status === "assigned"
+        ? await tryRankForSettlement(ctx, lot)
         : undefined;
+    if (liveRanking?.ok === false) {
+      await logAudit(ctx, {
+        action: "VOID_BID",
+        targetId: args.bidId,
+        targetType: "bid",
+        details: `Reason: ${args.reason}. Lot still assigned; its bid ranking could not be verified (${liveRanking.reason}), so settlement will send it to admin review.`,
+      });
+      return { success: true };
+    }
+    const ranking =
+      lot.status === "under_consideration"
+        ? await rankForSettlement(ctx, lot, Date.now())
+        : liveRanking;
     if (ranking === null || lot.status === "pending_review") {
       await logAudit(ctx, {
         action: "VOID_BID",
