@@ -810,27 +810,45 @@ export interface DemoBid {
 }
 
 /**
- * Plans a short ascending bid history for a live demo lot: 2 to 4 bids from
- * rotating demo bidders, each one increment above the last, spread over the
- * last two days.
+ * How many demo bids the featured (most engaged) live lot gets. Every other
+ * decorated lot keeps the default plan of 2 to 4 bids.
+ */
+export const FEATURED_DEMO_BID_COUNT = 8;
+
+/**
+ * Plans an ascending bid history for a live demo lot: from rotating demo
+ * bidders, each one increment above the last, spread over the last two days.
+ * By default it is 2 to 4 bids (`2 + seed % 3`); pass `count` for a longer
+ * history such as {@link FEATURED_DEMO_BID_COUNT}.
+ *
+ * Consecutive bids always come from different demo bidders. Bidders repeat
+ * only once a plan is longer than the six demo bidders.
  *
  * @param startingPrice - The lot's opening price
  * @param minIncrement - The lot's increment
  * @param seed - Any stable number (e.g. the lot's position) to vary the plan
+ * @param count - Optional number of bids (a positive whole number)
  * @returns The bids, oldest first
+ * @throws RangeError if `count` is given and is not a positive whole number
  */
 export function planDemoBids(
   startingPrice: number,
   minIncrement: number,
-  seed: number
+  seed: number,
+  count?: number
 ): DemoBid[] {
-  const count = 2 + (seed % 3);
+  const bidCount = count ?? 2 + (seed % 3);
+  if (!Number.isInteger(bidCount) || bidCount < 1) {
+    throw new RangeError(
+      `Demo bid count must be a positive whole number, got ${String(bidCount)}`
+    );
+  }
   const bids: DemoBid[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < bidCount; i++) {
     bids.push({
       bidderId: DEMO_BIDDER_IDS[(seed + i) % DEMO_BIDDER_IDS.length],
       amount: startingPrice + minIncrement * (i + 1),
-      agoMs: Math.round(((count - i) * 2 * MS_PER_DAY) / (count + 1)),
+      agoMs: Math.round(((bidCount - i) * 2 * MS_PER_DAY) / (bidCount + 1)),
     });
   }
   return bids;

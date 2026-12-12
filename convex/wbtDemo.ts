@@ -25,6 +25,7 @@ import {
 } from "./lib/lotCounters";
 import {
   DEMO_BIDDER_IDS,
+  FEATURED_DEMO_BID_COUNT,
   WBT_SEED_PREFIX,
   countLotImages,
   isDemoBidder,
@@ -327,12 +328,15 @@ export const seedLiveDemo = internalMutation({
         .first();
       if (existing) continue;
 
-      // The best machine (position 0) gets the longest history (4 bids) and
-      // the most watchers, so it is the most engaged lot.
+      // The best machine (position 0) gets the longest history
+      // (FEATURED_DEMO_BID_COUNT bids) and the most watchers, so it is the most
+      // engaged lot. Its bidder rotation keeps the seed it always had (2).
+      const featured = position === 0;
       const plan = planDemoBids(
         lot.startingPrice,
         lot.minIncrement,
-        position === 0 ? 2 : position
+        featured ? 2 : position,
+        featured ? FEATURED_DEMO_BID_COUNT : undefined
       );
       for (const bid of plan) {
         await ctx.db.insert("bids", {

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { MS_PER_DAY } from "../constants";
 import { PROVINCE_LABELS } from "./provinces";
 import {
+  DEMO_BIDDER_IDS,
+  FEATURED_DEMO_BID_COUNT,
   WBT_SEED_PREFIX,
   assignLotNumbers,
   auctionSeedId,
@@ -530,6 +532,62 @@ describe("demo bidders", () => {
     expect(bids[0].amount).toBe(102500);
     expect(new Set(bids.map((b) => b.bidderId)).size).toBe(bids.length);
     expect(bids[0].agoMs).toBeGreaterThan(bids[bids.length - 1].agoMs);
+  });
+
+  it("keeps the default bid count of 2 + seed % 3 for every seed", () => {
+    for (let seed = 0; seed < 9; seed++) {
+      const bids = planDemoBids(100000, 2500, seed);
+      expect(bids).toHaveLength(2 + (seed % 3));
+      expect(bids[bids.length - 1].amount).toBe(100000 + bids.length * 2500);
+    }
+  });
+
+  it("plans an explicit count: the featured lot gets 8 bids to start + 8 increments", () => {
+    expect(FEATURED_DEMO_BID_COUNT).toBe(8);
+    const bids = planDemoBids(100000, 2500, 2, FEATURED_DEMO_BID_COUNT);
+    expect(bids).toHaveLength(8);
+    expect(bids[0].amount).toBe(102500);
+    expect(bids[7].amount).toBe(100000 + 8 * 2500);
+    bids.forEach((bid, i) => {
+      expect(bid.amount).toBe(100000 + (i + 1) * 2500);
+    });
+  });
+
+  it("spaces an explicit count over the last two days, oldest first", () => {
+    const bids = planDemoBids(100000, 2500, 2, FEATURED_DEMO_BID_COUNT);
+    const agos = bids.map((bid) => bid.agoMs);
+    // Strictly decreasing: sorted newest-first and no two bids at the same time.
+    expect(agos).toEqual([...agos].sort((a, b) => b - a));
+    expect(new Set(agos).size).toBe(agos.length);
+    expect(Math.max(...agos)).toBeLessThanOrEqual(2 * MS_PER_DAY);
+    expect(Math.min(...agos)).toBeGreaterThan(0);
+  });
+
+  it("uses only demo bidders with consecutive bidders always distinct", () => {
+    for (const count of [1, 2, 3, 4, 6, 8, 12]) {
+      for (let seed = 0; seed < 6; seed++) {
+        const bids = planDemoBids(100000, 2500, seed, count);
+        expect(bids).toHaveLength(count);
+        for (const bid of bids) {
+          expect(DEMO_BIDDER_IDS).toContain(bid.bidderId);
+        }
+        // Walk the plan once: no bid may repeat the bidder before it.
+        const repeats = bids.reduce(
+          (acc, bid) => ({
+            previous: bid.bidderId,
+            repeated: acc.repeated || bid.bidderId === acc.previous,
+          }),
+          { previous: "", repeated: false }
+        );
+        expect(repeats.repeated).toBe(false);
+      }
+    }
+  });
+
+  it("rejects a bid count that is not a positive whole number", () => {
+    expect(() => planDemoBids(100000, 2500, 1, 0)).toThrow(RangeError);
+    expect(() => planDemoBids(100000, 2500, 1, 1.5)).toThrow(RangeError);
+    expect(() => planDemoBids(100000, 2500, 1, Number.NaN)).toThrow(RangeError);
   });
 
   it("spreads demo positions across the sale", () => {
