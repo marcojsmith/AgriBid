@@ -334,3 +334,214 @@ describe("standing proxy bids and sale assignments", () => {
     });
   });
 });
+
+/**
+ * Inserts proxy rows written before proxies were stamped with their assignment.
+ *
+ * @param t - Test context
+ * @param lotId - The lot the rows belong to
+ * @param rows - Bidder, maximum and write time for each row
+ */
+async function insertUnstampedProxies(
+  t: Ctx,
+  lotId: Id<"lots">,
+  rows: { bidderId: string; maxBid: number; updatedAt: number }[]
+): Promise<void> {
+  await t.run(async (ctx) => {
+    for (const row of rows) {
+      await ctx.db.insert("proxy_bids", { lotId, ...row });
+    }
+  });
+}
+
+/**
+ * Reads the lot's current assignment stamp, failing if the lot is unstamped.
+ *
+ * @param t - Test context
+ * @param lotId - The assigned lot
+ * @returns The lot's `saleAssignedAt`
+ */
+async function currentAssignment(t: Ctx, lotId: Id<"lots">): Promise<number> {
+  const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+  if (lot?.saleAssignedAt === undefined) {
+    throw new Error("Expected the lot to be stamped with its assignment");
+  }
+  return lot.saleAssignedAt;
+}
+
+/**
+ * Reads every proxy row on the lot.
+ *
+ * @param t - Test context
+ * @param lotId - The lot
+ * @returns The proxy rows
+ */
+async function proxyRows(t: Ctx, lotId: Id<"lots">) {
+  return await t.run(async (ctx) =>
+    ctx.db
+      .query("proxy_bids")
+      .withIndex("by_lot", (q) => q.eq("lotId", lotId))
+      .collect()
+  );
+}
+
+describe("unstamped proxy rows on a stamped lot", () => {
+  it("ranks a valid unstamped proxy below eleven stale higher rows", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    await assignAndPublish(t, lotId, world.firstSale);
+    const stamp = await currentAssignment(t, lotId);
+    const stale = Array.from({ length: 11 }, (_, index) => ({
+      bidderId: `user_stale_${String(index)}`,
+      maxBid: 5000 + index,
+      updatedAt: stamp - MINUTE,
+    }));
+    await insertUnstampedProxies(t, lotId, [
+      ...stale,
+      { bidderId: DAVE, maxBid: 300, updatedAt: stamp + 1 },
+    ]);
+
+    await placeBid(t, CAROL, lotId, START_PRICE + MIN_INCREMENT);
+
+    const { lot } = await read(t, lotId);
+    expect(lot?.winnerId).toBe(DAVE);
+    expect(lot?.currentPrice).toBe(START_PRICE + 2 * MIN_INCREMENT);
+  });
+
+  it("still ranks when there are exactly 100 unstamped rows", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    await assignAndPublish(t, lotId, world.firstSale);
+    const stamp = await currentAssignment(t, lotId);
+    const stale = Array.from({ length: 99 }, (_, index) => ({
+      bidderId: `user_stale_${String(index)}`,
+      maxBid: 5000 + index,
+      updatedAt: stamp - MINUTE,
+    }));
+    await insertUnstampedProxies(t, lotId, [
+      ...stale,
+      { bidderId: DAVE, maxBid: 300, updatedAt: stamp + 1 },
+    ]);
+
+    await placeBid(t, CAROL, lotId, START_PRICE + MIN_INCREMENT);
+
+    const { lot } = await read(t, lotId);
+    expect(lot?.winnerId).toBe(DAVE);
+  });
+
+  it("refuses the bid, changing nothing, when more than 100 unstamped rows overflow", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    await assignAndPublish(t, lotId, world.firstSale);
+    const stamp = await currentAssignment(t, lotId);
+    const overflow = Array.from({ length: 101 }, (_, index) => ({
+      bidderId: `user_overflow_${String(index)}`,
+      maxBid: 5000 + index,
+      updatedAt: stamp - MINUTE,
+    }));
+    await insertUnstampedProxies(t, lotId, overflow);
+
+    await expect(
+      placeBid(t, CAROL, lotId, START_PRICE + MIN_INCREMENT)
+    ).rejects.toThrow(/more than 100 proxy instructions[\s\S]*admin/);
+
+    const { lot, bids } = await read(t, lotId);
+    expect(bids).toHaveLength(0);
+    expect(lot?.currentPrice).toBe(START_PRICE);
+    expect(lot?.winnerId).toBeUndefined();
+  });
+});
+
+describe("assigning a lot clears older unstamped proxy rows", () => {
+  it("deletes the lot's unstamped rows as it is assigned", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    await insertUnstampedProxies(t, lotId, [
+      { bidderId: BOB, maxBid: 500, updatedAt: Date.now() - MINUTE },
+      { bidderId: CAROL, maxBid: 600, updatedAt: Date.now() - MINUTE },
+      { bidderId: DAVE, maxBid: 700, updatedAt: Date.now() - MINUTE },
+    ]);
+
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.auctions.mutations.assignment.assignLotToAuction, {
+        lotId,
+        auctionId: world.firstSale,
+      });
+
+    expect(await proxyRows(t, lotId)).toHaveLength(0);
+    const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+    expect(lot).toMatchObject({
+      status: "assigned",
+      auctionId: world.firstSale,
+    });
+  });
+
+  it("assigns nothing and deletes nothing when more than 100 unstamped rows overflow", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    const overflow = Array.from({ length: 101 }, (_, index) => ({
+      bidderId: `user_overflow_${String(index)}`,
+      maxBid: 5000 + index,
+      updatedAt: Date.now() - MINUTE,
+    }));
+    await insertUnstampedProxies(t, lotId, overflow);
+
+    await expect(
+      t
+        .withIdentity({ subject: ADMIN })
+        .mutation(api.auctions.mutations.assignment.assignLotToAuction, {
+          lotId,
+          auctionId: world.firstSale,
+        })
+    ).rejects.toThrow(/more than 100 proxy instructions/);
+
+    expect(await proxyRows(t, lotId)).toHaveLength(101);
+    const lot = await t.run(async (ctx) => ctx.db.get("lots", lotId));
+    expect(lot).toMatchObject({ status: "approved" });
+    expect(lot?.auctionId).toBeUndefined();
+  });
+});
+
+describe("re-arming a proxy from an earlier sale", () => {
+  it("replaces the old row, so an earlier arm in this sale wins the tie", async () => {
+    const t = makeContext();
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    // BOB's instruction from the first sale, written before CAROL's arm below.
+    await assignAndPublish(t, lotId, world.firstSale);
+    await placeBid(t, BOB, lotId, START_PRICE + MIN_INCREMENT, 1000);
+    await endAsUnsold(t, lotId, world.firstSale);
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "approved" },
+      });
+    await assignAndPublish(t, lotId, world.secondSale);
+    const [oldRow] = await proxyRows(t, lotId);
+    const TIE_MAX = 50_000;
+
+    // CAROL arms first in this sale; DAVE then bids; BOB re-arms the same max.
+    await placeBid(t, CAROL, lotId, START_PRICE + 2 * MIN_INCREMENT, TIE_MAX);
+    await placeBid(t, DAVE, lotId, START_PRICE + 3 * MIN_INCREMENT);
+    await placeBid(t, BOB, lotId, START_PRICE + 5 * MIN_INCREMENT, TIE_MAX);
+
+    const { lot } = await read(t, lotId);
+    expect(lot).toMatchObject({ winnerId: CAROL, currentPrice: TIE_MAX });
+    const bobRows = (await proxyRows(t, lotId)).filter(
+      (row) => row.bidderId === BOB
+    );
+    expect(bobRows).toHaveLength(1);
+    expect(bobRows[0]).toMatchObject({
+      maxBid: TIE_MAX,
+      saleAssignedAt: lot?.saleAssignedAt,
+    });
+    expect(bobRows[0]?._id).not.toBe(oldRow._id);
+  });
+});

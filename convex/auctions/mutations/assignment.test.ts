@@ -68,6 +68,31 @@ function profileQuery(profile: unknown) {
   };
 }
 
+/**
+ * Builds the `proxy_bids` chain the unstamped-row cleanup reads (bounded, ordered).
+ * @param rows - The rows the bounded read returns.
+ * @returns A chainable query mock.
+ */
+function proxyQuery(rows: unknown[]) {
+  return {
+    withIndex: vi.fn().mockReturnValue({
+      order: vi.fn().mockReturnValue({
+        take: vi.fn().mockResolvedValue(rows),
+      }),
+    }),
+  };
+}
+
+/**
+ * Routes `db.query` by table: `proxy_bids` gets an empty cleanup read, and any
+ * other table gets the given chain.
+ * @param other - The chain for every table except `proxy_bids`.
+ * @returns A query implementation keyed by table name.
+ */
+function queryRouter(other: unknown) {
+  return (table: string) => (table === "proxy_bids" ? proxyQuery([]) : other);
+}
+
 const approvedLot = {
   _id: "l1",
   sellerId: "u1",
@@ -95,7 +120,7 @@ describe("Lot assignment mutations", () => {
         get: vi.fn(),
         patch: vi.fn().mockResolvedValue(undefined),
         insert: vi.fn().mockResolvedValue("id"),
-        query: vi.fn().mockReturnValue(profileQuery(null)),
+        query: vi.fn(queryRouter(profileQuery(null))),
       },
     };
   });
@@ -193,8 +218,10 @@ describe("Lot assignment mutations", () => {
     });
 
     it("snapshots the seller's VAT status and type from their profile", async () => {
-      mockCtx.db.query.mockReturnValue(
-        profileQuery({ vatRegistered: false, sellerType: "private_farmer" })
+      mockCtx.db.query.mockImplementation(
+        queryRouter(
+          profileQuery({ vatRegistered: false, sellerType: "private_farmer" })
+        )
       );
       mockCtx.db.get
         .mockResolvedValueOnce(approvedLot)

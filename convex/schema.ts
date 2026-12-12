@@ -381,8 +381,11 @@ export default defineSchema({
   }).index("by_userId", ["userId"]),
 
   // A standing proxy is scoped to the lot's sale assignment it was given in
-  // (`lots.saleAssignedAt`, ADR 0026). Rows without the field belong to legacy
-  // lots that have no assignment stamp; they never count for a stamped lot.
+  // (`lots.saleAssignedAt`, ADR 0026). Rows without the field were written before
+  // stamping. On a legacy lot with no stamp they rank. On a stamped lot one ranks
+  // only if its owner wrote it at or after the assignment (`updatedAt`). Assigning
+  // a lot deletes its unstamped rows that no longer stand, and re-arming replaces
+  // a row from another assignment instead of patching it.
   proxy_bids: defineTable({
     lotId: v.id("lots"),
     bidderId: v.string(),

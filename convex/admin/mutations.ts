@@ -98,20 +98,17 @@ export const voidBid = mutation({
     }
 
     // A live sale keeps its lot and its place in the sale whatever the bids
-    // say. Its ranking is read without moving the lot; if it cannot be verified,
-    // the void stands and settlement sends the lot to admin review.
+    // say. Its ranking is read without moving the lot. If it cannot be verified,
+    // the void is refused: throwing rolls back the bid status, the bid count and
+    // the lot's price and winner, so nothing changes.
     const liveRanking =
       lot.status === "assigned"
         ? await tryRankForSettlement(ctx, lot)
         : undefined;
     if (liveRanking?.ok === false) {
-      await logAudit(ctx, {
-        action: "VOID_BID",
-        targetId: args.bidId,
-        targetType: "bid",
-        details: `Reason: ${args.reason}. Lot still assigned; its bid ranking could not be verified (${liveRanking.reason}), so settlement will send it to admin review.`,
-      });
-      return { success: true };
+      throw new ConvexError(
+        `Voiding this bid was refused: the lot is still live in its sale and its bid ranking cannot be verified. ${liveRanking.reason} To end it now, end the lot as Unsold; otherwise wait for settlement review when the sale closes.`
+      );
     }
     const ranking =
       lot.status === "under_consideration"

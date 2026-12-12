@@ -14,7 +14,7 @@ Last updated: 2026-12-12
 
 ## In progress
 
-- Branch `fix/proxy-assignment-followups-478` (draft PR, v0.62.1; follow-ups to #478, ADR 0026): standing proxies belong to the sale assignment they were given in (new `proxy_bids.saleAssignedAt` and index; run `bunx convex deploy`, no migration), voiding a bid on a live assigned legacy lot keeps the lot in its sale and sends it to review at settlement, forced End Unsold notifies only assigned or under-consideration lots, and demo and import bids carry the lot's assignment. Not merged or deployed.
+- Branch `fix/proxy-assignment-followups-478` (draft PR, v0.62.1; follow-ups to #478, ADR 0026): standing proxies belong to the sale assignment they were given in (new `proxy_bids.saleAssignedAt` and index; run `bunx convex deploy`, no migration). A stamped lot's pre-stamp proxy rows are filtered as one bounded set and refuse bids above 100 rows; assigning a lot clears them and is refused above 100. Re-arming a proxy from an earlier assignment replaces its row, so ties follow this sale's arming order. Voiding a bid on a live assigned lot whose ranking cannot be verified is refused, and the transaction rolls back. Forced End Unsold notifies only assigned or under-consideration lots, and demo and import bids carry the lot's assignment. Not merged or deployed.
 
 - Branch `chore/cleanup-bundle-1` (0.60.1): preserve the current page and an unspent bid-again marker through header sign-in, validate callbacks, recognise the current admin by Clerk subject in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment.
 

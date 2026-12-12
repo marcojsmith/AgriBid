@@ -16,6 +16,7 @@ import {
   syncAuctionLotCount,
 } from "../../lib/lotCounters";
 import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
+import { clearObsoleteUnstampedProxies } from "../proxy_bidding";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { getCounter, logAudit, updateCounter } from "../../admin_utils";
@@ -173,10 +174,15 @@ export const assignLotToAuctionHandler = async (
     .withIndex("by_userId", (q) => q.eq("userId", lot.sellerId))
     .unique();
 
+  // Standing proxies from earlier assignments are cleared before the lot takes
+  // its new stamp. The read fails closed, so nothing is deleted on overflow.
+  const assignedAt = Math.max(Date.now(), (lot.saleAssignedAt ?? 0) + 1);
+  await clearObsoleteUnstampedProxies(ctx, args.lotId, assignedAt);
+
   const lotNumber = await issueNextLotNumber(ctx, args.auctionId);
   await ctx.db.patch("lots", args.lotId, {
     auctionId: args.auctionId,
-    saleAssignedAt: Math.max(Date.now(), (lot.saleAssignedAt ?? 0) + 1),
+    saleAssignedAt: assignedAt,
     lotNumber,
     extendedEndTime: undefined,
     status: "assigned",

@@ -328,7 +328,7 @@ Automated proxy bidding configurations.
 
 - `by_lot`: Find proxy bids by lot
 - `by_bidder_lot`: Find proxy bid by bidder + lot
-- `by_lot_maxBid`: Sort proxy bids by max bid for a lot
+- `by_lotId_and_saleAssignedAt_and_maxBid`: Rank a lot's standing proxies by max bid within one sale assignment (ADR 0026)
 
 ---
 
