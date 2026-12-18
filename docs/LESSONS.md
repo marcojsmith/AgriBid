@@ -111,6 +111,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-18 - React DOM requires the exact installed React version. Update `react` and `react-dom` together, including patch releases, and verify both Bun lockfile resolutions ([#441](https://github.com/marcojsmith/AgriBid/pull/441)).
 - 2026-12-18 - The Vite advisory lists 8.2.5 as patched, but npm has no 8.2.5 release. Verify that the recommended version is installable and audit the resulting lockfile. [Vite advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)
 
 - 2026-11 - Self-hosted Convex: the CLI errors when `CONVEX_DEPLOY_KEY` (or a `CONVEX_DEPLOYMENT` in `.env.local`) is set alongside `CONVEX_SELF_HOSTED_URL`/`CONVEX_SELF_HOSTED_ADMIN_KEY` → remove the deploy key in Vercel, and run self-hosted CLI commands from a checkout with no `.env.local` (ADR 0016).
