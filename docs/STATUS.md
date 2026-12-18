@@ -14,6 +14,8 @@ Last updated: 2026-12-18
 
 ## In progress
 
+- Branch `fix/dependency-security-advisories` (v0.62.4) prepared for review. Vite 8.2.6 and Convex 1.52.0 resolve the reported [Vite](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) and [ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) findings.
+
 - Branch `feat/powered-by-agribid-label` (0.62.3): the footer's copyright row gets a "Powered by AgriBid" link to the public repository, so people who reuse the code can find its source. The link stays when the site is renamed. Frontend only; nothing to deploy.
 
 - Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. The production build deploys the Convex functions automatically. No migration is needed. The new history appears the next time the weekly showcase reset runs, if enabled. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
