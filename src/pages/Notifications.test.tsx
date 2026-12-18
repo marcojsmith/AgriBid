@@ -382,12 +382,13 @@ describe("Notifications page", () => {
       account: { count: 100, capped: true },
     });
     renderPage();
+    // jsdom versions differ on whitespace before the comma in the chip name.
     expect(
-      screen.getByRole("button", { name: "Bids, 2 unread" })
+      screen.getByRole("button", { name: /^Bids\s*, 2 unread$/ })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Selling" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Account, 99+ unread" })
+      screen.getByRole("button", { name: /^Account\s*, 99\+ unread$/ })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
   });
@@ -400,7 +401,9 @@ describe("Notifications page", () => {
     );
     renderPage();
     expect(screen.getByRole("button", { name: "5 new" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Bids, 2 unread" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Bids\s*, 2 unread$/ })
+    );
     expect(screen.getByRole("button", { name: "2 new" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "5 new" })).toBeNull();
   });
@@ -626,7 +629,9 @@ describe("Notifications page", () => {
       "aria-pressed",
       "true"
     );
-    fireEvent.click(screen.getByRole("button", { name: "Bids, 1 unread" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Bids\s*, 1 unread$/ })
+    );
     expect(screen.getByText("Read one")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1 new" })).toBeInTheDocument();
   });
