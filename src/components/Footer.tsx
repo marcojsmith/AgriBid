@@ -15,6 +15,12 @@ const FOOTER_LINKS = [
   { name: "Help", href: "/faq" },
 ] as const;
 
+/**
+ * The public AgriBid repository. The "Powered by" credit always points here,
+ * even when a reuser renames the site, so people can find the source.
+ */
+const AGRIBID_REPO_URL = "https://github.com/marcojsmith/AgriBid";
+
 const LINK_CLASS =
   "inline-flex min-h-11 items-center rounded-sm text-sm text-muted-foreground transition-colors hover:text-primary md:min-h-8";
 
@@ -127,9 +133,19 @@ export const Footer = () => {
           </nav>
         </div>
 
-        <p className="mt-6 border-t border-border pt-5 text-meta text-muted-foreground">
-          &copy; {new Date().getFullYear()} {brand}
-        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 border-t border-border pt-5 text-meta text-muted-foreground">
+          <p>
+            &copy; {new Date().getFullYear()} {brand}
+          </p>
+          <a
+            href={AGRIBID_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-sm hover:text-primary md:min-h-8"
+          >
+            Powered by AgriBid
+          </a>
+        </div>
       </div>
     </footer>
   );

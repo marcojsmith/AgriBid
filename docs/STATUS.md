@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-18
 
 ## How to keep this file useful
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-12
 - One line per item; link to a track, issue or PR instead of copying detail.
 
 ## In progress
+
+- Branch `feat/powered-by-agribid-label` (0.62.3): the footer's copyright row gets a "Powered by AgriBid" link to the public repository, so people who reuse the code can find its source. The link stays when the site is renamed. Frontend only; nothing to deploy.
 
 - Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. The production build deploys the Convex functions automatically. No migration is needed. The new history appears the next time the weekly showcase reset runs, if enabled. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
 
