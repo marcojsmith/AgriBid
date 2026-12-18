@@ -101,6 +101,7 @@ Last updated: 2026-12-18
 
 ## Done (last 10)
 
+- 2026-12-18 · [#441](https://github.com/marcojsmith/AgriBid/pull/441) updates React and React DOM together to 19.3.1 and `@types/react` to 19.3.4 (v0.62.7).
 - 2026-12-18 · [#409](https://github.com/marcojsmith/AgriBid/pull/409) updates React Router DOM from 7.13.1 to 7.18.7 (v0.62.6).
 - 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-12-12 · Proxy assignment follow-ups to #478 (v0.62.1, [#479](https://github.com/marcojsmith/AgriBid/pull/479); ADR 0026) merged and deployed. The production `proxy_bids` index and query were verified. No data migration.
