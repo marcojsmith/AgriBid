@@ -71,6 +71,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-18 - jsdom 31.3.0 loads on newer Node releases, but its Undici dependency stops Vitest before DOM tests run on Node 22.14.0. Check the Node engine intersection across lint, test and build dependencies, and pin CI to the exact oldest version the project declares. [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-09 - Vitest 4 asymmetric matchers (`expect.any`, `stringContaining`, `arrayContaining`, `objectContaining`) return `any`; as object-literal properties they trip `no-unsafe-assignment` → cast the property value (`as unknown` / `as Record<string, unknown>`).
 - 2026-09 - `vi.fn()` implementation params are contextually `any` for the linter → annotate them explicitly; mock `useQuery` with `(...args: unknown[])`, never `any[]`.
 - 2026-09 - `@ts-expect-error` covers only the next line; Prettier-wrapped dynamic imports orphan it (TS2578) → wrap in one typed loader helper.

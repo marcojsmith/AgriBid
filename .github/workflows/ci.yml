@@ -13,12 +13,19 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Exercise the oldest version allowed by package.json, including DOM tests.
+  CI_NODE_VERSION: "22.22.2"
+
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.CI_NODE_VERSION }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.9"
@@ -30,6 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.CI_NODE_VERSION }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.9"
@@ -41,11 +51,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.CI_NODE_VERSION }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.9"
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      - run: bun run test --run
 
   build:
     name: Build
@@ -53,6 +66,9 @@ jobs:
     needs: [lint, type-check, test]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.CI_NODE_VERSION }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.9"

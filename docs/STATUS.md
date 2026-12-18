@@ -101,6 +101,7 @@ Last updated: 2026-12-18
 
 ## Done (last 10)
 
+- 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-12-12 · Proxy assignment follow-ups to #478 (v0.62.1, [#479](https://github.com/marcojsmith/AgriBid/pull/479); ADR 0026) merged and deployed. The production `proxy_bids` index and query were verified. No data migration.
 - 2026-12-11 · Lot outcome notices (v0.62.0, [#478](https://github.com/marcojsmith/AgriBid/pull/478)) cover scheduled closes, seller decisions and admin End Unsold. Ranking and notices use the bid assignment, withdrawn rows are redacted, and push preparation runs separately. Ambiguous legacy lots return to admin review before any payment, and their sales can still close. Deploy the optional assignment fields and three indexes listed in ADR 0024. No data migration is needed.
 - 2026-12-11 · Admin Today (AD3, v0.61.0, [#477](https://github.com/marcojsmith/AgriBid/pull/477)) groups work by deadline, shows live sales and bids, and compares month-to-date business figures. Review fixes cover real Convex subscriptions, visibility changes during mount, keyboard focus when refreshed work moves between deadline groups and a single main landmark. Query errors clear the affected section's cached data. See the [changelog](CHANGELOG.md#unreleased) for the backend contract gaps and deployment prerequisite.
