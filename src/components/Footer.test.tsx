@@ -153,6 +153,28 @@ describe("Footer", () => {
     ).toBeInTheDocument();
   });
 
+  it("credits AgriBid with a link to the repository in a new tab", () => {
+    renderFooter();
+    const credit = screen.getByRole("link", { name: "Powered by AgriBid" });
+    expect(credit).toHaveAttribute(
+      "href",
+      "https://github.com/marcojsmith/AgriBid"
+    );
+    expect(credit).toHaveAttribute("target", "_blank");
+    expect(credit).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("keeps the credit when the site is rebranded", () => {
+    vi.mocked(useBranding).mockReturnValue({
+      appName: "Farm Auctions",
+      businessInfo,
+    });
+    renderFooter();
+    expect(
+      screen.getByRole("link", { name: "Powered by AgriBid" })
+    ).toHaveAttribute("href", "https://github.com/marcojsmith/AgriBid");
+  });
+
   it("shows no legal links while none are published", () => {
     renderFooter();
     expect(

@@ -14,6 +14,10 @@ Last updated: 2026-12-18
 
 ## In progress
 
+- Branch `fix/dependency-security-advisories` (v0.62.4) prepared for review. Vite 8.2.6 and Convex 1.52.0 resolve the reported [Vite](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) and [ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) findings.
+
+- Branch `feat/powered-by-agribid-label` (0.62.3): the footer's copyright row gets a "Powered by AgriBid" link to the public repository, so people who reuse the code can find its source. The link stays when the site is renamed. Frontend only; nothing to deploy.
+
 - Branch `chore/showcase-seed-busy-lot` (v0.62.2, draft PR for Opus review): the showcase's featured live lot gets 8 demo bids (`FEATURED_DEMO_BID_COUNT`, ending at the opening bid plus eight increments). The other decorated lots and the six watchers are unchanged, and repeated reset cycles create no duplicates. The production build deploys the Convex functions automatically. No migration is needed. The new history appears the next time the weekly showcase reset runs, if enabled. README and the import runbook name the real seed commands (`seed:runSeed` locally, `seed:weeklyReset` for the showcase). Data gaps (missing town and province, unknown live reserve) are recorded in the runbook and left unfilled.
 
 - Branch `chore/cleanup-bundle-1` (0.60.1): preserve the current page and an unspent bid-again marker through header sign-in, validate callbacks, recognise the current admin by Clerk subject in audit logs, and remove unused admin stats and a re-export. Schema comment only; no deployment.
@@ -97,7 +101,7 @@ Last updated: 2026-12-18
 
 ## Done (last 10)
 
-- 2026-12-18 · Pin jsdom 26.1.0 for the declared Node 22 range (v0.62.3, [#408](https://github.com/marcojsmith/AgriBid/pull/408)). See [ADR 0027](decisions/0027-jsdom-node-compatibility.md) for the separate Vitest minimum.
+- 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-12-12 · Proxy assignment follow-ups to #478 (v0.62.1, [#479](https://github.com/marcojsmith/AgriBid/pull/479); ADR 0026) merged and deployed. The production `proxy_bids` index and query were verified. No data migration.
 - 2026-12-11 · Lot outcome notices (v0.62.0, [#478](https://github.com/marcojsmith/AgriBid/pull/478)) cover scheduled closes, seller decisions and admin End Unsold. Ranking and notices use the bid assignment, withdrawn rows are redacted, and push preparation runs separately. Ambiguous legacy lots return to admin review before any payment, and their sales can still close. Deploy the optional assignment fields and three indexes listed in ADR 0024. No data migration is needed.
 - 2026-12-11 · Admin Today (AD3, v0.61.0, [#477](https://github.com/marcojsmith/AgriBid/pull/477)) groups work by deadline, shows live sales and bids, and compares month-to-date business figures. Review fixes cover real Convex subscriptions, visibility changes during mount, keyboard focus when refreshed work moves between deadline groups and a single main landmark. Query errors clear the affected section's cached data. See the [changelog](CHANGELOG.md#unreleased) for the backend contract gaps and deployment prerequisite.

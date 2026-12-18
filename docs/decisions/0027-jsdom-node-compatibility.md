@@ -1,32 +1,33 @@
-# 0027 - jsdom compatibility with Node 22
+# 0027 - Node.js support and jsdom 31
 
 Date: 2026-12-18 | Status: Accepted
 
 ## Context
 
-The project declares Node `>=22`. The jsdom 31.3.0 update in [PR #408](https://github.com/marcojsmith/AgriBid/pull/408)
-requires Node `^22.22.2 || ^24.15.0 || >=26.0.0`. Its Undici dependency fails
-to load on Node 22.14.0, before Vitest can run any DOM tests.
+AgriBid declared Node `>=22`, and GitHub Actions used the runner's default
+Node version. The locked Vite and Vitest versions require at least 22.12.0
+on Node 22. ESLint requires at least 22.13.0 on that line. The installed
+`eslint-plugin-jsdoc` 65.4.8 already requires `^22.22.2 || >=24.15.0`.
+The previous declaration also included Node 23 and 25, which Vitest 5.0.5
+excludes. [Vitest 5 migration guide](https://vitest.dev/guide/migration/)
 
-jsdom 27.0.0 and 27.0.1 advertise Node `>=20`. Their resolved CSS dependencies
-fail to load on Node 22.0.0 with `ERR_REQUIRE_ESM`. jsdom 27.1 through 29 specify
-a Node 22 minimum of 22.12 or 22.13. jsdom 26.1.0 is the newest release that
-loaded and created a DOM on Node 22.0.0 with its resolved dependencies.
-[jsdom 27.0.1 release notes](https://github.com/jsdom/jsdom/releases/tag/27.0.1)
+jsdom 31.3.0 declares `^22.22.2 || ^24.15.0 || >=26.0.0`. On Node 22.14.0, its
+Undici dependency fails during import before Vitest can start a DOM worker.
 
 ## Decision
 
-Pin the test-only jsdom dependency to 26.1.0 and keep the Node engine declaration
-at `>=22`. Verify the resolved dependency directly on Node 22.0.0 and run the
-existing DOM suites on Node 22.12.0 and 22.14.0.
+Support `^22.22.2 || ^24.15.0 || ^26.0.0` and update jsdom to 31.3.0. These
+are the three current Node LTS lines, and their minimum versions satisfy the
+locked tooling, including Vite, Vitest, ESLint, `eslint-plugin-jsdoc`, and
+jsdom. The caret ranges confine support to those major versions.
+[Node.js releases](https://nodejs.org/en/about/previous-releases)
 
-Run API and Convex tests in the Node environment. Convex storage tests need
-`Blob.arrayBuffer()`, which jsdom 26 does not implement. Keep jsdom for DOM tests.
-Lock jsdom's `ws` dependency to 8.23.3, which includes the fix for
-[GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+Use exactly Node 22.22.2 for CI lint, type check, test and build jobs. When a
+dependency raises the required Node version, update `engines.node`, the README
+prerequisite and the CI pin together.
 
 ## Consequences
 
-The test environment moves from jsdom 28.1.0 to 26.1.0. The installed Vitest 5
-and Vite 8 still require Node 22.12.0 or later within the Node 22 line, so Node
-22.0.0 can verify jsdom itself while the test runner has its own minimum.
+Developers on older Node 22 or 24 releases need to update their Node
+installation. The supported majors match the Node versions available on
+Vercel. [Vercel Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)

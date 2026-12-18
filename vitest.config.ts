@@ -1,38 +1,15 @@
 // app/vitest.config.ts
 import path from "path";
 
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-
-const exclude = ["**/node_modules/**", ".claude/worktrees/**"];
-const serverTests = configDefaults.include.flatMap((pattern) => [
-  `api/${pattern}`,
-  `convex/${pattern}`,
-]);
 
 export default defineConfig({
   plugins: [react()],
   test: {
+    environment: "jsdom",
     globals: true,
-    exclude,
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: "dom",
-          environment: "jsdom",
-          exclude: [...exclude, ...serverTests],
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: "server",
-          environment: "node",
-          include: serverTests,
-        },
-      },
-    ],
+    exclude: ["**/node_modules/**", ".claude/worktrees/**"],
     setupFiles: ["./src/test/setup.ts"],
     env: {
       ALLOW_DOCUMENT_DEV_FALLBACK: "true",

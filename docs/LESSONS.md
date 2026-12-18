@@ -71,7 +71,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
-- 2026-12-18 - jsdom 31.3.0 can pass CI on a newer Node while its Undici dependency crashes before Vitest runs any tests on Node 22.14.0. Test DOM dependency changes on the lowest declared Node with a direct jsdom smoke check and run existing DOM suites on the lowest Node supported by Vitest (see [ADR 0027](decisions/0027-jsdom-node-compatibility.md)).
+- 2026-12-18 - jsdom 31.3.0 loads on newer Node releases, but its Undici dependency stops Vitest before DOM tests run on Node 22.14.0. Check the Node engine intersection across lint, test and build dependencies, and pin CI to the exact oldest version the project declares. [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-09 - Vitest 4 asymmetric matchers (`expect.any`, `stringContaining`, `arrayContaining`, `objectContaining`) return `any`; as object-literal properties they trip `no-unsafe-assignment` → cast the property value (`as unknown` / `as Record<string, unknown>`).
 - 2026-09 - `vi.fn()` implementation params are contextually `any` for the linter → annotate them explicitly; mock `useQuery` with `(...args: unknown[])`, never `any[]`.
 - 2026-09 - `@ts-expect-error` covers only the next line; Prettier-wrapped dynamic imports orphan it (TS2578) → wrap in one typed loader helper.
@@ -110,6 +110,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-09 - Deleting code that contradicts an explicit task constraint (CORS helpers) had to be reverted → re-read constraints in the originating task file before "dead code" removals.
 
 ## Build/CI
+
+- 2026-12-18 - The Vite advisory lists 8.2.5 as patched, but npm has no 8.2.5 release. Verify that the recommended version is installable and audit the resulting lockfile. [Vite advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)
 
 - 2026-11 - Self-hosted Convex: the CLI errors when `CONVEX_DEPLOY_KEY` (or a `CONVEX_DEPLOYMENT` in `.env.local`) is set alongside `CONVEX_SELF_HOSTED_URL`/`CONVEX_SELF_HOSTED_ADMIN_KEY` → remove the deploy key in Vercel, and run self-hosted CLI commands from a checkout with no `.env.local` (ADR 0016).
 - 2026-11 - Vercel masks sensitive env values in build logs, so `convex deploy` prints "Deploying to [REDACTED]" for a sensitive `CONVEX_SELF_HOSTED_URL` → confirm the target from the backend log (`deploy2/finish_push`) and the built bundle, not the Vercel log.

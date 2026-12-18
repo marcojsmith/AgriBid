@@ -77,7 +77,7 @@ The stack with versions, the repository map and how a request flows through the 
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (Latest LTS)
+- [Node.js](https://nodejs.org/) 22.22.2 or later in 22.x, 24.15.0 or later in 24.x, or 26.x. CI runs on 22.22.2.
 - [Bun](https://bun.sh/) (Recommended package manager)
 - A [Convex](https://www.convex.dev/) account
 
