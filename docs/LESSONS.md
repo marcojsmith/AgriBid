@@ -111,7 +111,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
-- 2026-12-19 - `@vercel/og` 1.4.0 loads under Node and renders the home, lot and sale JPEGs with the checked-in WOFF fonts. Exercise the real `ImageResponse` and Sharp path when upgrading the renderer so tests catch missing WASM assets as well as layout errors.
+- 2026-12-19 - Under Node, `@vercel/og` 1.4.0 uses Sharp to rasterize Satori's SVG output and falls back to Resvg WASM if Sharp cannot be imported. `api/_lib/og.test.ts` exercises the Sharp path with the checked-in WOFF fonts and verifies the JPEG format and dimensions for home, lot, sale and fallback cards. The Resvg WASM path needs a separate check with Sharp unavailable.
 - 2026-12-19 - Bun 1.3.11 ignores nested dependency overrides. Keep compatible versions in `bun.lock` when a transitive dependency has multiple active major versions and verify the result with a frozen install and both audit scopes.
 
 - 2026-12-18 - React DOM requires the exact installed React version. Update `react` and `react-dom` together, including patch releases, and verify both Bun lockfile resolutions ([#441](https://github.com/marcojsmith/AgriBid/pull/441)).
