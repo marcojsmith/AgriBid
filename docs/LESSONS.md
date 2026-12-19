@@ -111,6 +111,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-19 - `@vercel/og` 1.4.0 loads under Node and renders the home, lot and sale JPEGs with the checked-in WOFF fonts. Exercise the real `ImageResponse` and Sharp path when upgrading the renderer so tests catch missing WASM assets as well as layout errors.
+- 2026-12-19 - Bun 1.3.11 ignores nested dependency overrides. Keep compatible versions in `bun.lock` when a transitive dependency has multiple active major versions and verify the result with a frozen install and both audit scopes.
+
 - 2026-12-18 - React DOM requires the exact installed React version. Update `react` and `react-dom` together, including patch releases, and verify both Bun lockfile resolutions ([#441](https://github.com/marcojsmith/AgriBid/pull/441)).
 - 2026-12-18 - The Vite advisory lists 8.2.5 as patched, but npm has no 8.2.5 release. Verify that the recommended version is installable and audit the resulting lockfile. [Vite advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)
 

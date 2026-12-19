@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## How to keep this file useful
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-18
 - One line per item; link to a track, issue or PR instead of copying detail.
 
 ## In progress
+
+- Branch `fix/dependency-security-advisories-1` (v0.62.8) is ready for independent review. The production audit is clear and the critical `cross-spawn` advisory is resolved. Two moderate advisories remain on the `minimatch` 10.x line required by TypeScript ESLint: [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [incorrect literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). The patched releases for both are in 11.x.
 
 - Branch `fix/dependency-security-advisories` (v0.62.4) prepared for review. Vite 8.2.6 and Convex 1.52.0 resolve the reported [Vite](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) and [ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) findings.
 
