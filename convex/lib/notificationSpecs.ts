@@ -9,6 +9,7 @@
 
 import { v, type Infer } from "convex/values";
 
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../constants";
 import { formatRandToCent } from "./money";
 
 /** Every kind of notification the app writes. */
@@ -22,6 +23,7 @@ export const notificationKindValidator = v.union(
   v.literal("lotPaymentConfirmed"),
   v.literal("paymentClaimed"),
   v.literal("payByReminder"),
+  v.literal("payByExtended"),
   v.literal("bidWithSeller"),
   v.literal("lotLost"),
   v.literal("bidNotSold"),
@@ -63,6 +65,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   "lotPaymentConfirmed",
   "paymentClaimed",
   "payByReminder",
+  "payByExtended",
   "bidWithSeller",
   "lotLost",
   "bidNotSold",
@@ -180,6 +183,7 @@ const CATEGORY: Record<NotificationKind, NotificationCategory> = {
   lotPaymentConfirmed: "bids",
   paymentClaimed: "bids",
   payByReminder: "bids",
+  payByExtended: "bids",
   bidWithSeller: "bids",
   lotLost: "bids",
   bidNotSold: "bids",
@@ -228,6 +232,7 @@ const PUSH_POLICY: Record<NotificationKind, PushPolicy> = {
   lotPaymentConfirmed: "lotsWon",
   paymentClaimed: "inAppOnly",
   payByReminder: "lotsWon",
+  payByExtended: "lotsWon",
   supportReply: "anySupportSwitch",
   saleOpening: "inAppOnly",
   bidWithSeller: "inAppOnly",
@@ -272,6 +277,7 @@ const SEVERITY: Record<NotificationKind, NotificationSeverity | "support"> = {
   lotPaymentConfirmed: "success",
   paymentClaimed: "info",
   payByReminder: "warning",
+  payByExtended: "info",
   bidWithSeller: "info",
   lotLost: "info",
   bidNotSold: "info",
@@ -374,6 +380,16 @@ export function formatPayBy(ms: number): string {
 }
 
 /**
+ * A deadline's day without its time, in SAST, e.g. `Thu 26 Nov`.
+ *
+ * @param ms - Epoch milliseconds
+ * @returns The text
+ */
+export function formatPayByDay(ms: number): string {
+  return formatPayBy(ms).split(",")[0] ?? "";
+}
+
+/**
  * The pay-by lock-screen text: the lot and the deadline, with no rand amount
  * (owner decision D-1). The in-app row keeps the amount.
  *
@@ -450,7 +466,7 @@ export function defaultTextFor(
     case "paymentClaimed":
       return {
         title: "Payment claimed",
-        message: `We're checking your payment for ${lotShortLabel(snapshot)}. You'll get a notice when it's confirmed.`,
+        message: `We're checking your payment for ${lotShortLabel(snapshot)}. ${PAYMENT_CONFIRMATION_WAIT_TEXT}`,
       };
     case "lotPaymentConfirmed":
       return {
@@ -461,6 +477,11 @@ export function defaultTextFor(
       return {
         title: `Payment due ${snapshot.dueLabel ?? "tomorrow"}`,
         message: `Pay ${amount} for ${lotShortLabel(snapshot)} by ${formatPayBy(snapshot.payBy ?? 0)}.`,
+      };
+    case "payByExtended":
+      return {
+        title: "You have more time to pay",
+        message: `Pay ${amount} for ${lotShortLabel(snapshot)} by ${formatPayByDay(snapshot.payBy ?? 0)}.`,
       };
     case "bidWithSeller":
       return {
@@ -604,6 +625,7 @@ export function defaultLinkFor(
     case "lotWon":
     case "lotPaymentConfirmed":
     case "payByReminder":
+    case "payByExtended":
     case "paymentClaimed":
       return "/dashboard/bids";
     case "lotApprovedInSale":

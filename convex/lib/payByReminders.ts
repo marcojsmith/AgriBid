@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import { notify } from "./notify";
 import { payByPushBody } from "./notificationSpecs";
+import { isQuietHours } from "./pushLimits";
 
 /** Milliseconds in a day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,6 +19,17 @@ const weekdayFormatter = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   timeZone: "UTC",
 });
+
+/**
+ * Whether a deadline is the last millisecond of a South African day, as an
+ * admin's extended pay-by date is.
+ *
+ * @param payBy - The deadline (ms)
+ * @returns True at 23:59:59.999 SAST
+ */
+function isEndOfSastDay(payBy: number): boolean {
+  return (payBy + 1 + SAST_OFFSET_MS) % DAY_MS === 0;
+}
 
 /**
  * The due label for a pay-by deadline, judged by the SAST calendar day of
@@ -43,6 +55,9 @@ export function dueLabelFor(payBy: number, now: number): string {
  * the push unless the buyer switched "Lots you win" off, then stamps
  * `reminderSentAt` so the reminder never repeats.
  *
+ * A deadline at the end of a day (an admin's extension) enters the window at
+ * midnight, so its reminder waits for the quiet hours to end.
+ *
  * Payments already past their deadline are not reminded ("due tomorrow" would
  * be wrong), and a buyer who claimed to have paid is left alone.
  *
@@ -65,7 +80,11 @@ export async function sendPayByRemindersHandler(
     )
     .take(PAY_BY_REMINDER_BATCH);
 
+  const quiet = isQuietHours(now);
+  let sent = 0;
   for (const payment of due) {
+    if (quiet && isEndOfSastDay(payment.payBy)) continue;
+    sent += 1;
     const lot = await ctx.db.get("lots", payment.lotId);
     await ctx.db.patch("lotPayments", payment._id, {
       reminderSentAt: now,
@@ -93,7 +112,9 @@ export async function sendPayByRemindersHandler(
     });
   }
   return {
-    sent: due.length,
-    hasMore: due.length >= PAY_BY_REMINDER_BATCH,
+    sent,
+    // Held rows stay in the window, so only a fully processed batch asks for
+    // another run.
+    hasMore: sent >= PAY_BY_REMINDER_BATCH,
   };
 }

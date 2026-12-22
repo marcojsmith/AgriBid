@@ -9,8 +9,15 @@ import { paginationOptsValidator } from "convex/server";
 
 import { mutation, query } from "../_generated/server";
 import { logAudit } from "../admin_utils";
+import {
+  MAX_PAY_BY_EXTENSION_REASON_LENGTH,
+  PAY_BY_EXTENSION_MAX_DAYS,
+} from "../constants";
 import { requireAdmin } from "../lib/auth";
 import { DEPOSIT_CONFIRMER, notifyPaymentConfirmed } from "../lib/lotPayments";
+import { notifyBestEffort } from "../lib/notify";
+import { PAY_BY_REMINDER_WINDOW_MS } from "../lib/payByReminders";
+import { DAY_MS, parseSastDateKey, sastDayIndex } from "../lib/sastDay";
 import { createSellerPayout } from "../lib/sellerPayouts";
 
 const statusValidator = v.union(
@@ -136,6 +143,103 @@ export const confirmLotPayment = mutation({
       targetId: payment.lotId,
       targetType: "lot",
       details: `${payment.reference}: ${String(payment.amountDue)} due, confirmed`,
+    });
+    return { success: true };
+  },
+});
+
+/** A South African day as the audit log writes it: `30 Dec 2026`. */
+const auditDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Africa/Johannesburg",
+});
+
+/**
+ * Admin: give a buyer more time to pay. Only while the payment is awaiting,
+ * and only to a later day; the new deadline is the end of that day in South
+ * Africa. The buyer is told the new date. The reason goes to the audit log
+ * only, never to the buyer. Nothing else about the payment changes.
+ */
+export const extendLotPayBy = mutation({
+  args: {
+    paymentId: v.id("lotPayments"),
+    /** The new pay-by day in South Africa, `YYYY-MM-DD`. */
+    date: v.string(),
+    reason: v.string(),
+  },
+  returns: v.object({ success: v.boolean() }),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const payment = await ctx.db.get("lotPayments", args.paymentId);
+    if (!payment) throw new ConvexError("Payment not found.");
+    if (payment.status === "paid_claimed") {
+      throw new ConvexError(
+        "The buyer says they've paid. Check the payment instead."
+      );
+    }
+    if (payment.status === "confirmed") {
+      throw new ConvexError("This payment is already confirmed.");
+    }
+
+    const reason = args.reason.trim();
+    if (reason === "") throw new ConvexError("Give a reason.");
+    if (reason.length > MAX_PAY_BY_EXTENSION_REASON_LENGTH) {
+      throw new ConvexError(
+        `The reason can be at most ${String(MAX_PAY_BY_EXTENSION_REASON_LENGTH)} characters.`
+      );
+    }
+
+    const start = parseSastDateKey(args.date);
+    if (start === null) throw new ConvexError("Choose a valid date.");
+    const now = Date.now();
+    const day = sastDayIndex(start);
+    if (day < sastDayIndex(now)) {
+      throw new ConvexError("The new date can't be in the past.");
+    }
+    // A later day than the one now stored, so a stale dialog can never
+    // shorten a date another admin has already moved.
+    if (day <= sastDayIndex(payment.payBy)) {
+      throw new ConvexError("Choose a day after the current pay-by date.");
+    }
+    if (day - sastDayIndex(now) > PAY_BY_EXTENSION_MAX_DAYS) {
+      throw new ConvexError(
+        `Choose a date at most ${String(PAY_BY_EXTENSION_MAX_DAYS)} days from today.`
+      );
+    }
+
+    const payBy = start + DAY_MS - 1;
+    await ctx.db.patch("lotPayments", payment._id, {
+      payBy,
+      // Cleared so the reminder goes out again for the new date. A date that
+      // is already inside the reminder window counts as reminded: the notice
+      // below says the same thing.
+      reminderSentAt:
+        payBy - now <= PAY_BY_REMINDER_WINDOW_MS ? now : undefined,
+      updatedAt: now,
+    });
+    await logAudit(ctx, {
+      action: "LOT_PAY_BY_EXTENDED",
+      targetId: payment.lotId,
+      targetType: "lot",
+      details: `${payment.reference}: pay-by date ${auditDay.format(payment.payBy)} changed to ${auditDay.format(payBy)}. Reason: ${reason}`,
+    });
+    const lot = await ctx.db.get("lots", payment.lotId);
+    await notifyBestEffort(ctx, {
+      recipientId: payment.buyerId,
+      kind: "payByExtended",
+      target: { type: "payment", paymentId: payment._id, lotId: payment.lotId },
+      snapshot: {
+        lotTitle: lot?.title,
+        lotNumber: lot?.lotNumber,
+        amount: payment.amountDue,
+        payBy,
+      },
+      eventKey: `payment:${payment._id}`,
+      // A second extension is news again, so the row is marked unread.
+      onExisting: "refresh",
+      pushTag: `payby-${payment.lotId}`,
     });
     return { success: true };
   },

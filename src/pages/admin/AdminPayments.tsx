@@ -8,6 +8,7 @@ import { Banknote, Copy } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { ExtendPayByDialog } from "@/components/admin/payments/ExtendPayByDialog";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
@@ -88,16 +89,19 @@ async function copyReference(reference: string): Promise<void> {
  * @param props.row - The payment
  * @param props.now - The current time in ms, for the overdue check
  * @param props.onConfirm - Called to start confirming this payment
+ * @param props.onExtend - Called to give the buyer more time
  * @returns The list item
  */
 function PaymentItem({
   row,
   now,
   onConfirm,
+  onExtend,
 }: {
   row: PaymentRow;
   now: number;
   onConfirm: (row: PaymentRow) => void;
+  onExtend: (row: PaymentRow) => void;
 }) {
   const overdue = isOverdue(row, now);
   const lotLabel =
@@ -161,15 +165,29 @@ function PaymentItem({
           )}
         </div>
         {row.status !== "confirmed" && (
-          <Button
-            size="sm"
-            className="min-h-11 sm:min-h-8"
-            onClick={() => {
-              onConfirm(row);
-            }}
-          >
-            Confirm payment
-          </Button>
+          <div className="flex flex-col items-end gap-2">
+            <Button
+              size="sm"
+              className="min-h-11 sm:min-h-8"
+              onClick={() => {
+                onConfirm(row);
+              }}
+            >
+              Confirm payment
+            </Button>
+            {row.status === "awaiting" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-11 sm:min-h-8"
+                onClick={() => {
+                  onExtend(row);
+                }}
+              >
+                Allow more time
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </li>
@@ -189,6 +207,7 @@ export default function AdminPayments() {
   const status = tab.value;
   const [target, setTarget] = useState<PaymentRow | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [extendId, setExtendId] = useState<Id<"lotPayments"> | null>(null);
   // Ticks so a payment tips into "Overdue" while the page stays open.
   const [now, setNow] = useState(() => Date.now());
   // State lags a render behind a fast double click; the ref does not.
@@ -216,6 +235,12 @@ export default function AdminPayments() {
   const dialogOpen =
     target !== null &&
     list.results.some((row) => row.paymentId === target.paymentId);
+
+  // The live row, so a change by another admin shows in the dialog, and a row
+  // that is no longer awaiting closes it.
+  const extendRow = list.results.find(
+    (row) => row.paymentId === extendId && row.status === "awaiting"
+  );
 
   const confirm = async (): Promise<void> => {
     if (!target || inFlight.current) return;
@@ -264,6 +289,9 @@ export default function AdminPayments() {
               row={row}
               now={now}
               onConfirm={setTarget}
+              onExtend={(payment) => {
+                setExtendId(payment.paymentId);
+              }}
             />
           ))}
         </ul>
@@ -282,6 +310,17 @@ export default function AdminPayments() {
           </Button>
         </div>
       )}
+
+      {extendRow ? (
+        <ExtendPayByDialog
+          key={extendRow.paymentId}
+          row={extendRow}
+          now={now}
+          onClose={() => {
+            setExtendId(null);
+          }}
+        />
+      ) : null}
 
       <Dialog
         open={dialogOpen}

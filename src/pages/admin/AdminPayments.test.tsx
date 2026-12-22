@@ -9,7 +9,15 @@ import {
 import { useMutation, usePaginatedQuery } from "convex/react";
 import { MemoryRouter } from "react-router-dom";
 import { toast } from "sonner";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
 
 import { expectNoA11yViolations } from "@/test/axe";
 import { formatRand } from "@/lib/currency";
@@ -26,6 +34,7 @@ vi.mock("convex/_generated/api", () => ({
       lotPayments: {
         listLotPayments: "pay:list",
         confirmLotPayment: "pay:confirm",
+        extendLotPayBy: "pay:extend",
       },
     },
   },
@@ -377,5 +386,158 @@ describe("AdminPayments", () => {
     });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  describe("Allow more time", () => {
+    const due = Date.parse("2026-12-20T11:00:00+02:00");
+    const late = { ...awaiting, buyerName: "Sipho Dlamini", payBy: due };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.parse("2026-12-22T09:00:00+02:00"));
+      setList([late]);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /**
+     * Opens the dialog.
+     *
+     * @returns The dialog
+     */
+    function open(): HTMLElement {
+      renderPage("/admin/payments?status=awaiting");
+      fireEvent.click(screen.getByRole("button", { name: "Allow more time" }));
+      return screen.getByRole("dialog");
+    }
+
+    /**
+     * Fills both fields.
+     *
+     * @param date - The new day
+     * @param reason - Why
+     */
+    function fill(date = "2026-12-30", reason = "Bank delay"): void {
+      fireEvent.change(screen.getByLabelText("New pay-by date"), {
+        target: { value: date },
+      });
+      fireEvent.change(
+        screen.getByLabelText("Reason (the buyer never sees it)"),
+        { target: { value: reason } }
+      );
+    }
+
+    const save = () => screen.getByRole("button", { name: "Save new date" });
+
+    it("is offered only on an awaiting payment", () => {
+      setList([claimed, confirmed]);
+      renderPage();
+      expect(
+        screen.queryByRole("button", { name: "Allow more time" })
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows who, what, the current date and the limits", async () => {
+      const dialog = open();
+
+      expect(dialog).toHaveTextContent("Sipho Dlamini");
+      expect(dialog).toHaveTextContent("AB-2R9XM");
+      expect(dialog).toHaveTextContent("now due Sun 20 Dec");
+      expect(dialog).toHaveTextContent("The buyer will be told the new date.");
+      const date = screen.getByLabelText("New pay-by date");
+      // Overdue: the earliest choice is today, not the day after the old date.
+      expect(date).toHaveAttribute("min", "2026-12-22");
+      expect(date).toHaveAttribute("max", "2027-02-20");
+      await expectNoA11yViolations({ page: true });
+    });
+
+    it("starts the day after a pay-by date still ahead", () => {
+      setList([{ ...late, payBy: Date.parse("2026-12-24T11:00:00+02:00") }]);
+      open();
+      expect(screen.getByLabelText("New pay-by date")).toHaveAttribute(
+        "min",
+        "2026-12-25"
+      );
+    });
+
+    it("needs a date in range and a reason", () => {
+      open();
+      expect(save()).toBeDisabled();
+      fill("2026-12-30", "   ");
+      expect(save()).toBeDisabled();
+      fill("2026-12-21");
+      expect(save()).toBeDisabled();
+      fill("2027-03-01");
+      expect(save()).toBeDisabled();
+      fill();
+      expect(save()).toBeEnabled();
+    });
+
+    it("says when no later date is allowed", () => {
+      setList([{ ...late, payBy: Date.parse("2027-03-01T11:00:00+02:00") }]);
+      open();
+      expect(screen.getByText(/already 60 days or more ahead/)).toBeVisible();
+    });
+
+    it("saves once on a double click, then closes", async () => {
+      open();
+      fill("2026-12-30", "  Bank delay  ");
+      const button = save();
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+      expect(confirmMutation).toHaveBeenCalledTimes(1);
+      expect(confirmMutation).toHaveBeenCalledWith({
+        paymentId: "p2",
+        date: "2026-12-30",
+        reason: "Bank delay",
+      });
+      expect(toast.success).toHaveBeenCalledWith("Pay-by date moved");
+    });
+
+    it("keeps what was typed when the server refuses", async () => {
+      confirmMutation.mockRejectedValue(new Error("Choose a later day"));
+      open();
+      fill();
+      fireEvent.click(save());
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("Choose a later day");
+      });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByLabelText("New pay-by date")).toHaveValue(
+        "2026-12-30"
+      );
+    });
+
+    it("closes on Cancel without saving", () => {
+      const dialog = open();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(confirmMutation).not.toHaveBeenCalled();
+    });
+
+    it("closes when the row leaves the awaiting list", () => {
+      const view = render(
+        <MemoryRouter initialEntries={["/admin/payments?status=awaiting"]}>
+          <AdminPayments />
+        </MemoryRouter>
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Allow more time" }));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      setList([]);
+      view.rerender(
+        <MemoryRouter initialEntries={["/admin/payments?status=awaiting"]}>
+          <AdminPayments />
+        </MemoryRouter>
+      );
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 });

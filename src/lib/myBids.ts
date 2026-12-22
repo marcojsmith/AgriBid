@@ -2,8 +2,11 @@ import type { BidEligibility } from "convex/lib/bidEligibility";
 
 import { formatRand } from "@/lib/currency";
 import type { LotCardState } from "@/components/ds/LotCard";
-import { formatSastDate } from "@/lib/dates";
+import { formatSastWeekday } from "@/lib/dates";
 import { groupDigits } from "@/lib/lotPage";
+import { isPayByOverdue } from "@/lib/payBy";
+
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
 
 /** The four tabs of My bids, in display order. */
 export const MY_BIDS_TABS = ["bidding", "won", "lost", "watching"] as const;
@@ -167,12 +170,18 @@ export interface PaymentBannerRow {
   collectBy?: number;
 }
 
+/** An unpaid amount and its deadline. */
+export interface DuePayment {
+  payBy: number;
+  amountDue: number;
+}
+
 /** The payment summary facts the banner can use instead of the loaded rows. */
 export interface PaymentSummaryFacts {
-  awaitingCount: number;
   claimedCount: number;
-  nextPayBy: number | null;
-  nextAmountDue: number | null;
+  awaitingCount: number;
+  /** Every awaiting payment, loaded or not. */
+  awaiting: readonly DuePayment[];
 }
 
 /** What the banner above the Won tab says. */
@@ -182,8 +191,35 @@ export interface PaymentBannerModel {
 }
 
 /**
- * The banner above the Won tab: money to pay first, then a payment being
- * checked, then the collection date of a confirmed payment.
+ * The banner text for buyers with at least one late payment: the late amounts
+ * together, then anything still due later.
+ *
+ * @param late - The overdue payments (at least one)
+ * @param ahead - The payments not yet due
+ * @returns The sentence
+ */
+function overdueText(
+  late: readonly DuePayment[],
+  ahead: readonly DuePayment[]
+): string {
+  const total = late.reduce((sum, row) => sum + row.amountDue, 0);
+  const first = formatSastWeekday(Math.min(...late.map((row) => row.payBy)));
+  const one = late.length === 1;
+  const head = one
+    ? "Payment overdue."
+    : `${String(late.length)} payments overdue.`;
+  const due = one ? `It was due ${first}.` : `The first was due ${first}.`;
+  const more =
+    ahead.length === 0
+      ? ""
+      : ` ${String(ahead.length)} more ${ahead.length === 1 ? "lot" : "lots"} to pay, next by ${formatSastWeekday(Math.min(...ahead.map((row) => row.payBy)))}.`;
+  return `${head} Pay ${formatRand(total)} now, or contact us if you need more time. ${due}${more}`;
+}
+
+/**
+ * The banner above the Won tab: late payments first, then money to pay, then a
+ * payment being checked, then the collection date of a confirmed payment. A
+ * claimed payment is never called late.
  *
  * @param rows - The buyer's payments (newest first)
  * @param now - Current time (ms)
@@ -195,25 +231,23 @@ export function paymentBanner(
   now: number,
   summary?: PaymentSummaryFacts
 ): PaymentBannerModel | null {
-  const awaitingRows = rows.filter((row) => row.status === "awaiting");
-  const awaitingCount = summary?.awaitingCount ?? awaitingRows.length;
-  const earliest =
-    summary?.nextPayBy ??
-    (awaitingRows.length > 0
-      ? Math.min(...awaitingRows.map((row) => row.payBy))
-      : null);
-  const amount =
-    summary?.nextAmountDue ?? awaitingRows.at(0)?.amountDue ?? null;
-  if (awaitingCount === 1 && earliest !== null && amount !== null) {
-    return {
-      kind: "warn",
-      text: `Pay ${formatRand(amount)} by ${formatSastDate(earliest)}`,
-    };
+  const awaiting: readonly DuePayment[] =
+    summary?.awaiting ?? rows.filter((row) => row.status === "awaiting");
+  const late = awaiting.filter((row) => isPayByOverdue(row.payBy, now));
+  if (late.length > 0) {
+    const ahead = awaiting.filter((row) => !isPayByOverdue(row.payBy, now));
+    return { kind: "warn", text: overdueText(late, ahead) };
   }
-  if (awaitingCount > 1 && earliest !== null) {
+  if (awaiting.length > 0) {
+    const next = awaiting.reduce((best, row) =>
+      row.payBy < best.payBy ? row : best
+    );
     return {
       kind: "warn",
-      text: `${String(awaitingCount)} lots to pay. First due ${formatSastDate(earliest)}`,
+      text:
+        awaiting.length === 1
+          ? `Pay ${formatRand(next.amountDue)} by ${formatSastWeekday(next.payBy)}`
+          : `${String(awaiting.length)} lots to pay. First due ${formatSastWeekday(next.payBy)}`,
     };
   }
   const claimed =
@@ -221,7 +255,7 @@ export function paymentBanner(
       ? rows.some((row) => row.status === "paid_claimed")
       : summary.claimedCount > 0;
   if (claimed) {
-    return { kind: "info", text: "We're checking your payment." };
+    return { kind: "info", text: PAYMENT_CONFIRMATION_WAIT_TEXT };
   }
   const collect = rows
     .flatMap((row) =>

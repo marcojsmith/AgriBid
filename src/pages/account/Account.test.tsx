@@ -121,6 +121,9 @@ function seed(over: SeedOptions = {}) {
     nextPayBy: over.awaiting ? NOW + 86_400_000 : null,
     nextAmountDue: over.awaiting ? 113_496 : null,
     nextLotId: null,
+    awaiting: over.awaiting
+      ? [{ payBy: NOW + 86_400_000, amountDue: 113_496 }]
+      : [],
   });
   setQuery(
     api.auctions.getMyListingsStats,

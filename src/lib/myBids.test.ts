@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
 import {
   MY_BIDS_TABS,
   bidRowBadge,
@@ -158,21 +159,21 @@ describe("paymentBanner", () => {
   it("asks for the one unpaid lot", () => {
     const banner = paymentBanner([awaiting], NOW);
     expect(banner?.kind).toBe("warn");
-    expect(plain(banner?.text)).toBe("Pay R 113 496 by Thu 26 Nov, 11:00");
+    expect(plain(banner?.text)).toBe("Pay R 113 496 by Thu 26 Nov");
   });
 
   it("counts several unpaid lots and names the first deadline", () => {
     const later = { ...awaiting, payBy: awaiting.payBy + 24 * HOUR };
     expect(paymentBanner([later, awaiting], NOW)).toEqual({
       kind: "warn",
-      text: "2 lots to pay. First due Thu 26 Nov, 11:00",
+      text: "2 lots to pay. First due Thu 26 Nov",
     });
   });
 
   it("says a claimed payment is being checked", () => {
     expect(
       paymentBanner([{ ...awaiting, status: "paid_claimed" }], NOW)
-    ).toEqual({ kind: "info", text: "We're checking your payment." });
+    ).toEqual({ kind: "info", text: PAYMENT_CONFIRMATION_WAIT_TEXT });
   });
 
   it("gives the collection date of a confirmed payment", () => {
@@ -204,6 +205,56 @@ describe("paymentBanner", () => {
     expect(
       paymentBanner([{ ...awaiting, status: "confirmed" }], NOW)
     ).toBeNull();
+  });
+});
+
+describe("paymentBanner when late", () => {
+  const DAY = 24 * HOUR;
+  const late = {
+    status: "awaiting" as const,
+    amountDue: 1000,
+    payBy: Date.UTC(2026, 10, 20, 9, 0),
+  };
+  const ahead = { ...late, amountDue: 500, payBy: NOW + 2 * DAY };
+
+  it("says one payment is overdue, how much and when it was due", () => {
+    expect(plain(paymentBanner([late], NOW)?.text)).toBe(
+      "Payment overdue. Pay R 1 000 now, or contact us if you need more time. It was due Fri 20 Nov."
+    );
+  });
+
+  it("adds up several overdue payments", () => {
+    const later = { ...late, amountDue: 250, payBy: late.payBy + DAY };
+    expect(plain(paymentBanner([later, late], NOW)?.text)).toBe(
+      "2 payments overdue. Pay R 1 250 now, or contact us if you need more time. The first was due Fri 20 Nov."
+    );
+  });
+
+  it("keeps the overdue amount apart from what is not yet due", () => {
+    const text = plain(paymentBanner([ahead, late], NOW)?.text);
+    expect(text).toContain("Payment overdue. Pay R 1 000 now");
+    expect(text).toContain("1 more lot to pay, next by ");
+    expect(plain(paymentBanner([ahead, ahead, late], NOW)?.text)).toContain(
+      "2 more lots to pay"
+    );
+  });
+
+  it("counts from the summary, not only the loaded rows", () => {
+    const banner = paymentBanner([], NOW, {
+      awaitingCount: 2,
+      claimedCount: 0,
+      awaiting: [late, late],
+    });
+    expect(plain(banner?.text)).toContain("2 payments overdue. Pay R 2 000");
+  });
+
+  it("is not late on the pay-by day, and never for a claimed payment", () => {
+    expect(
+      plain(paymentBanner([{ ...late, payBy: NOW - HOUR }], NOW)?.text)
+    ).toMatch(/^Pay R 1 000 by /);
+    expect(
+      paymentBanner([{ ...late, status: "paid_claimed" }], NOW)?.text
+    ).toBe(PAYMENT_CONFIRMATION_WAIT_TEXT);
   });
 });
 

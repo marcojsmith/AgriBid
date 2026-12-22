@@ -1160,6 +1160,7 @@ describe("getMyPaymentSummary", () => {
       nextPayBy: earliest?.payBy,
       nextAmountDue: earliest?.amountDue,
       nextLotId: b,
+      awaiting: [{ payBy: earliest?.payBy, amountDue: earliest?.amountDue }],
     });
   });
 
@@ -1175,6 +1176,7 @@ describe("getMyPaymentSummary", () => {
       nextPayBy: null,
       nextAmountDue: null,
       nextLotId: null,
+      awaiting: [],
     });
   });
 });

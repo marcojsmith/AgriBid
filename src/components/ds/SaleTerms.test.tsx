@@ -18,7 +18,9 @@ describe("SaleTerms", () => {
       screen.getByText("EFT within 2 business days of the sale")
     ).toBeInTheDocument();
     expect(screen.getByText("By appointment")).toBeInTheDocument();
-    expect(screen.getByText("Within 7 days of payment")).toBeInTheDocument();
+    expect(
+      screen.getByText("Within 7 days of confirmation")
+    ).toBeInTheDocument();
   });
 
   it("hides buyer's premium and VAT when unset", () => {

@@ -1,4 +1,5 @@
 import {
+  COLLECT_WITHIN_DAYS,
   PAY_BY_BUSINESS_DAYS,
   SOFT_CLOSE_THRESHOLD_MS,
 } from "../../convex/constants";
@@ -6,8 +7,8 @@ import {
 /** The soft-close window: a late bid restarts a countdown this many minutes long. */
 export const SOFT_CLOSE_MINUTES = SOFT_CLOSE_THRESHOLD_MS / 60_000;
 
-/** Days a winner has to collect after paying. */
-export const COLLECTION_WINDOW_DAYS = 7;
+/** Days a winner has to collect once their payment is confirmed. */
+export const COLLECTION_WINDOW_DAYS = COLLECT_WITHIN_DAYS;
 
 /**
  * Words a count of business days: "1 business day", "2 business days".
