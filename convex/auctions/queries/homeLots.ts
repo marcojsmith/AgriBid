@@ -4,6 +4,7 @@ import { ConvexError, v, type ObjectType } from "convex/values";
 import { query, type QueryCtx } from "./shared";
 import { compareLotsInSale, pickLeadImageRef } from "./events";
 import { resolveUrlCached } from "../../image_cache";
+import { isRealMake } from "../../lib/make";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { provinceValidator } from "../../lib/provinces";
 import { reserveStateOf } from "../../lib/reserve";
@@ -47,6 +48,8 @@ export const HomeLotValidator = v.object({
   bids: v.number(),
   /** `extendedEndTime ?? auction.endTime`. */
   effectiveEndTime: v.number(),
+  /** When the sale opens (`auction.startTime`). */
+  opensAt: v.number(),
   leadImageUrl: v.optional(v.string()),
 });
 
@@ -90,6 +93,7 @@ type HomeLotsArgs = ObjectType<typeof homeLotsArgs>;
 interface Candidate {
   lot: Doc<"lots">;
   effectiveEndTime: number;
+  opensAt: number;
 }
 
 /**
@@ -116,18 +120,7 @@ export function passes(
   return true;
 }
 
-export { reserveStateOf };
-
-/**
- * Whether a stored make is a real make worth a filter chip. Blank and
- * placeholder values ("Other", "Unknown") are not: "Other" is a category.
- *
- * @param make - The stored make.
- * @returns True for a real make.
- */
-export function isRealMake(make: string): boolean {
-  return !/^(|other|unknown|n\/a|none|various|-)$/i.test(make.trim());
-}
+export { isRealMake, reserveStateOf };
 
 /**
  * Counts values and returns them largest first (ties alphabetical). Blank
@@ -189,6 +182,7 @@ async function loadOpenLots(ctx: QueryCtx, auctionIds: Id<"auctions">[]) {
           .map((lot) => ({
             lot,
             effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+            opensAt: auction.startTime,
           }))
           .filter(({ effectiveEndTime }) => !started || effectiveEndTime > now),
       };
@@ -283,7 +277,7 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
     );
 
   const lots = await Promise.all(
-    matched.slice(0, limit).map(async ({ lot, effectiveEndTime }) => {
+    matched.slice(0, limit).map(async ({ lot, effectiveEndTime, opensAt }) => {
       const ref = pickLeadImageRef(lot.images);
       const [leadImageUrl, watchers, bids] = await Promise.all([
         ref ? resolveUrlCached(ctx.storage, ref) : undefined,
@@ -309,6 +303,7 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
         watchers,
         bids,
         effectiveEndTime,
+        opensAt,
         leadImageUrl: leadImageUrl ?? undefined,
       };
     })

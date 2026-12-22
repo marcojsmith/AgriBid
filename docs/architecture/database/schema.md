@@ -626,26 +626,26 @@ Per-user UI and notification preferences.
 
 ### Fields
 
-| Field                                | Type                 | Required | Description                                           |
-| ------------------------------------ | -------------------- | -------- | ----------------------------------------------------- |
-| `userId`                             | `string`             | Yes      | User ID                                               |
-| `viewMode`                           | `union` (optional)   | No       | View mode: `compact`, `detailed`                      |
-| `sidebarOpen`                        | `boolean` (optional) | No       | Sidebar state                                         |
-| `defaultStatusFilter`                | `union` (optional)   | No       | Default status filter: `active`, `closed`, `all`      |
-| `defaultMake`                        | `string` (optional)  | No       | Default make filter                                   |
-| `defaultMinYear`                     | `number` (optional)  | No       | Default minimum year filter                           |
-| `defaultMaxYear`                     | `number` (optional)  | No       | Default maximum year filter                           |
-| `defaultMaxHours`                    | `number` (optional)  | No       | Default max operating hours filter                    |
-| `defaultMinPrice`                    | `number` (optional)  | No       | Default minimum price filter                          |
-| `defaultMaxPrice`                    | `number` (optional)  | No       | Default maximum price filter                          |
-| `biddingRequireConfirmation`         | `boolean` (optional) | No       | Require bid confirmation                              |
-| `biddingProxyBidDefault`             | `boolean` (optional) | No       | Default to proxy bid                                  |
-| `notificationsBidOutbid`             | `boolean` (optional) | No       | Outbid notification preference                        |
-| `notificationsWatchlistEnding`       | `union` (optional)   | No       | Watchlist ending alert: `disabled`, `1h`, `3h`, `24h` |
-| `notificationsAuctionWon`            | `boolean` (optional) | No       | Auction won notification preference                   |
-| `notificationsSellerAuctionApproved` | `boolean` (optional) | No       | Listing approved notification preference              |
-| `notificationsEmailEnabled`          | `boolean` (optional) | No       | Email notification preference                         |
-| `updatedAt`                          | `number`             | Yes      | Last update timestamp                                 |
+| Field                                | Type                 | Required | Description                                               |
+| ------------------------------------ | -------------------- | -------- | --------------------------------------------------------- |
+| `userId`                             | `string`             | Yes      | User ID                                                   |
+| `viewMode`                           | `union` (optional)   | No       | Unused since 0.67.0 (no view toggle); stored rows keep it |
+| `sidebarOpen`                        | `boolean` (optional) | No       | Sidebar state                                             |
+| `defaultStatusFilter`                | `union` (optional)   | No       | Default status filter: `active`, `closed`, `all`          |
+| `defaultMake`                        | `string` (optional)  | No       | Default make filter                                       |
+| `defaultMinYear`                     | `number` (optional)  | No       | Default minimum year filter                               |
+| `defaultMaxYear`                     | `number` (optional)  | No       | Default maximum year filter                               |
+| `defaultMaxHours`                    | `number` (optional)  | No       | Default max operating hours filter                        |
+| `defaultMinPrice`                    | `number` (optional)  | No       | Default minimum price filter                              |
+| `defaultMaxPrice`                    | `number` (optional)  | No       | Default maximum price filter                              |
+| `biddingRequireConfirmation`         | `boolean` (optional) | No       | Require bid confirmation                                  |
+| `biddingProxyBidDefault`             | `boolean` (optional) | No       | Default to proxy bid                                      |
+| `notificationsBidOutbid`             | `boolean` (optional) | No       | Outbid notification preference                            |
+| `notificationsWatchlistEnding`       | `union` (optional)   | No       | Watchlist ending alert: `disabled`, `1h`, `3h`, `24h`     |
+| `notificationsAuctionWon`            | `boolean` (optional) | No       | Auction won notification preference                       |
+| `notificationsSellerAuctionApproved` | `boolean` (optional) | No       | Listing approved notification preference                  |
+| `notificationsEmailEnabled`          | `boolean` (optional) | No       | Email notification preference                             |
+| `updatedAt`                          | `number`             | Yes      | Last update timestamp                                     |
 
 ### Indexes
 

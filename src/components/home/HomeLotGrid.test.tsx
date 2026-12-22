@@ -1,7 +1,22 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  type RenderResult,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi } from "vitest";
 
 import { HomeLotGrid, type HomeGridLot } from "./HomeLotGrid";
+
+/**
+ * Renders inside a router, which the card's link needs.
+ *
+ * @param ui - The element
+ * @returns The render result
+ */
+const render = (ui: React.ReactElement): RenderResult =>
+  rtlRender(ui, { wrapper: MemoryRouter });
 
 const NOW = 1_000_000;
 const lot = (over: Partial<HomeGridLot> = {}): HomeGridLot => ({
@@ -155,5 +170,42 @@ describe("HomeLotGrid", () => {
     expect(screen.queryByText("Highest bid")).toBeNull();
     expect(screen.queryByText("R 60 000")).toBeNull();
     expect(screen.queryByText(/bids?$/)).toBeNull();
+  });
+});
+
+describe("HomeLotGrid closing state", () => {
+  it("marks a lot whose time has passed as closed, not open for bids", () => {
+    renderGrid([
+      lot({ bids: 2, currentPrice: 450_000, effectiveEndTime: NOW }),
+    ]);
+    expect(screen.getByText("Closed")).toBeVisible();
+    expect(screen.getByText("Highest bid")).toBeVisible();
+    expect(screen.queryByText("Current bid")).toBeNull();
+    expect(screen.queryByText("Reserve applies")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Watch lot/ })).toBeNull();
+  });
+
+  it("shows no price for a closed lot nobody bid on", () => {
+    renderGrid([lot({ effectiveEndTime: NOW - 1 })]);
+    expect(screen.getByText("Closed")).toBeVisible();
+    expect(screen.queryByText("R 400 000")).toBeNull();
+  });
+
+  it("says when an unopened lot opens instead of when it closes", () => {
+    renderGrid(
+      [
+        lot({
+          opensAt: Date.UTC(2027, 0, 5, 8),
+          effectiveEndTime: Date.UTC(2027, 0, 9),
+        }),
+      ],
+      {
+        showCloses: true,
+        now: Date.UTC(2027, 0, 1),
+      }
+    );
+    expect(screen.getByText(/Opens .*5 Jan/)).toBeVisible();
+    expect(screen.queryByText(/Closes in/)).toBeNull();
+    expect(screen.getByText("Opening bid")).toBeVisible();
   });
 });
