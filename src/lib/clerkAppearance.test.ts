@@ -12,13 +12,24 @@ describe("clerkAppearance", () => {
     expect(appearance.cssLayerName).toBe("clerk");
   });
 
+  // Style objects: Clerk's own styles outrank utility classes.
   it("styles the form to the design", () => {
     expect(appearance.elements).toMatchObject({
-      card: expect.stringContaining("shadow-none"),
-      formFieldInput: "h-[52px] rounded-md",
-      headerTitle: expect.stringContaining("font-display"),
-      footerActionLink: expect.stringContaining("underline"),
+      card: { boxShadow: "none" },
+      formFieldInput: {
+        height: "52px",
+        maxHeight: "52px",
+        borderRadius: "6px",
+      },
+      cardBox: { boxShadow: "none" },
+      formButtonPrimary: { height: "48px", textTransform: "none" },
+      socialButtonsBlockButton: { height: "48px" },
+      headerTitle: { fontFamily: "var(--font-display)" },
+      footerActionLink: { textDecoration: "underline" },
     });
+    for (const style of Object.values(appearance.elements ?? {})) {
+      expect(typeof style).toBe("object");
+    }
   });
 
   it("carries the owner-approved sign-in and sign-up copy", () => {

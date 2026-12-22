@@ -7,6 +7,7 @@ import { getBidCount, SALE_VISIBLE_STATUSES } from "../../lib/lotCounters";
 import { resolveUrlCached } from "../../image_cache";
 import { pickLeadImageRef } from "./events";
 import { canViewLot, visibleLots } from "../../lib/lotVisibility";
+import { isLotStillOn } from "../../lib/returnLot";
 
 /** Public lot statuses whose bid history may be shown. */
 export const PUBLIC_STATUSES: readonly string[] = [
@@ -288,6 +289,7 @@ export async function getLotHeadlineHandler(
     lotNumber: lot.lotNumber,
     title: lot.title,
     closesAt: lot.extendedEndTime ?? auction.endTime,
+    open: isLotStillOn(lot, auction, Date.now()),
     photoUrl: photoUrl ?? undefined,
   };
 }
@@ -301,6 +303,8 @@ export const getLotHeadline = query({
       lotNumber: v.optional(v.number()),
       title: v.string(),
       closesAt: v.optional(v.number()),
+      /** Whether it can still be bid on, now or once its sale opens. */
+      open: v.boolean(),
       photoUrl: v.optional(v.string()),
     })
   ),

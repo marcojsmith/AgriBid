@@ -8,6 +8,8 @@ export interface CallbackLot {
   lotNumber?: number;
   title: string;
   closesAt?: number;
+  /** False once it can no longer be bid on. */
+  open?: boolean;
   photoUrl?: string;
 }
 
@@ -19,6 +21,8 @@ export interface CallbackTarget {
   label: string;
   /** The lot, once loaded. */
   lot?: CallbackLot;
+  /** True when the path is a lot page the public can't see. */
+  missing?: boolean;
 }
 
 /** A lot page path. The server decides whether the id is a real lot. */
@@ -30,7 +34,7 @@ const LOT_PATH = /^\/auction\/([A-Za-z0-9_-]{1,64})\/?$/;
  * @param path - A safe relative path
  * @returns The id, or null when the path is not a lot page
  */
-function lotIdOf(path: string): string | null {
+export function lotIdOf(path: string): string | null {
   const pathname = path.split(/[?#]/, 1)[0] ?? "";
   const match = LOT_PATH.exec(pathname);
   return match?.[1] ?? null;
@@ -56,7 +60,12 @@ export function useCallbackLot(
   );
 
   if (!href) return null;
-  if (!headline) return { href, label: "Back" };
+  if (!headline) {
+    // `null` is the server saying there's no such lot; `undefined` is loading.
+    return lotId !== null && headline === null
+      ? { href, label: "Back", missing: true }
+      : { href, label: "Back" };
+  }
 
   const label =
     headline.lotNumber === undefined

@@ -124,12 +124,14 @@ describe("HomeHero", () => {
     renderHero();
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login");
+    ).toHaveAttribute("href", "/sign-up");
     expect(
       screen.getByRole("link", { name: "View all 85 lots" })
     ).toHaveAttribute("href", "/auctions/a1");
     expect(
-      screen.getByText(/R 5 000 deposit, refunded within 3 working days/)
+      screen.getByText(
+        /R 5 000 deposit\. Ask for it back and it's refunded within 3 working days/
+      )
     ).toBeVisible();
     expect(
       screen.getByText(/Have ready: ID \+ proof of address/)

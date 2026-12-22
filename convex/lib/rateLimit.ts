@@ -50,6 +50,8 @@ export const RATE_LIMITS = {
   bio_review: { max: 10, windowMs: MS_PER_DAY, what: "About text changes" },
   // Each submission is logged and queued for review.
   registration_submit: { max: 10, windowMs: MS_PER_HOUR, what: "submissions" },
+  // One per visit to the registration start from a lot.
+  registration_lot: { max: 120, windowMs: MS_PER_HOUR, what: "visits" },
   // Four documents at most per registration, with room for retakes.
   document_upload: { max: 30, windowMs: MS_PER_HOUR, what: "uploads" },
   // Each request notifies every admin (cancel and ask again is a loop).

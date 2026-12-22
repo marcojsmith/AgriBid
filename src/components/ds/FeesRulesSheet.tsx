@@ -98,7 +98,7 @@ export function FeesRulesSheet({
   if (deposit?.enabled) {
     rows.push([
       "Registration deposit",
-      `${formatRand(deposit.amount)}, refunded within ${String(deposit.refundDays)} working days if you don't buy`,
+      `${formatRand(deposit.amount)}, refunded within ${String(deposit.refundDays)} working days of your request`,
     ]);
   }
   rows.push(

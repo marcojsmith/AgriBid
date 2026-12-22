@@ -171,8 +171,12 @@ describe("deposit", () => {
       "R 5 000 received"
     );
     expect(depositDated("refunded", 5000, NOW)).toContain("refunded");
-    expect(refundWithin(3)).toBe("Refunded within 3 working days.");
-    expect(refundWithin(1)).toBe("Refunded within 1 working day.");
+    expect(refundWithin(3)).toBe(
+      "Refunded within 3 working days of your request."
+    );
+    expect(refundWithin(1)).toBe(
+      "Refunded within 1 working day of your request."
+    );
   });
 });
 

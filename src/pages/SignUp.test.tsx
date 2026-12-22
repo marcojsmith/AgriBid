@@ -12,6 +12,15 @@ vi.mock("@clerk/clerk-react", () => ({
   SignUp: vi.fn(() => <div data-testid="clerk-sign-up" />),
 }));
 
+const convex = vi.hoisted(() => ({
+  settings: undefined as
+    { deposit: { enabled: boolean; amount: number } } | undefined,
+}));
+
+vi.mock("convex/react", () => ({
+  useQuery: () => convex.settings,
+}));
+
 vi.mock("@/hooks/useCallbackLot", () => ({
   useCallbackLot: vi.fn(),
 }));
@@ -25,6 +34,7 @@ describe("SignUp Page", () => {
     vi.clearAllMocks();
     mockUseAuth.mockReturnValue({ isSignedIn: false, isLoaded: true });
     mockUseCallbackLot.mockReturnValue(null);
+    convex.settings = { deposit: { enabled: true, amount: 5000 } };
   });
 
   const renderComponent = (initialEntries = ["/sign-up"]) =>
@@ -80,6 +90,38 @@ describe("SignUp Page", () => {
       signInFallbackRedirectUrl: "/",
     });
   });
+
+  it("lists what the buyer needs, with the deposit", () => {
+    renderComponent();
+    expect(screen.getByText("What you'll need")).toBeInTheDocument();
+    expect(screen.getByText(/R\s5\s000 deposit/)).toBeInTheDocument();
+  });
+
+  it("leaves the deposit out when it is off", () => {
+    convex.settings = { deposit: { enabled: false, amount: 5000 } };
+    renderComponent();
+    expect(screen.getByText("Your ID or passport")).toBeInTheDocument();
+    expect(screen.queryByText(/deposit/)).toBeNull();
+  });
+
+  it("shows the form before the settings arrive", () => {
+    convex.settings = undefined;
+    renderComponent();
+    expect(screen.getByTestId("clerk-sign-up")).toBeInTheDocument();
+    expect(screen.queryByText("What you'll need")).toBeNull();
+  });
+
+  it.each(["https://evil.com", "//evil.com", "/%5Cevil.com"])(
+    "passes no outside return path to Clerk for %s",
+    (url) => {
+      renderComponent([`/sign-up?callbackUrl=${url}`]);
+      expect(mockClerkSignUp.mock.calls[0][0]).toMatchObject({
+        forceRedirectUrl: "/register",
+        signInUrl: "/login",
+        signInFallbackRedirectUrl: "/",
+      });
+    }
+  );
 
   it("shows loading state while auth is loading", () => {
     mockUseAuth.mockReturnValue({ isSignedIn: false, isLoaded: false });

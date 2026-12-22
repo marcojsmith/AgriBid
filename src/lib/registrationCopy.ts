@@ -17,6 +17,48 @@ export type Registration = NonNullable<
   FunctionReturnType<typeof api.registration.getMyRegistration>
 >;
 
+/** How long the document check takes, as promised to buyers. */
+export const REVIEW_TIME_TEXT = "2 business days";
+
+/**
+ * What a buyer needs before they start, one short line each.
+ *
+ * @param deposit - The deposit setting
+ * @param deposit.enabled - Whether a deposit is required
+ * @param deposit.amount - The amount in rand
+ * @returns The documents, plus the deposit when it is on
+ */
+export function needItems(deposit: {
+  enabled: boolean;
+  amount: number;
+}): string[] {
+  const items = [
+    "Your ID or passport",
+    "Proof of address, not older than 3 months",
+  ];
+  if (deposit.enabled) {
+    items.push(
+      `${formatRand(deposit.amount)} deposit. It counts towards payment if you win, and can be refunded on request`
+    );
+  }
+  return items;
+}
+
+/**
+ * Why "Next" is disabled on a document step.
+ *
+ * @param missing - The empty slots, at least one
+ * @returns For example "To continue, add your ID front and ID back."
+ */
+export function missingDocumentsText(missing: readonly RegDocKind[]): string {
+  const names = missing.map((kind) =>
+    kind === "id_front" || kind === "id_back"
+      ? KIND_TITLES[kind]
+      : KIND_TITLES[kind].toLowerCase()
+  );
+  return `To continue, add your ${names.join(" and ")}.`;
+}
+
 /** A step of the registration flow. */
 export type RegStep = "details" | "id" | "address" | "deposit";
 
@@ -33,6 +75,11 @@ export type StatusAction =
       label: string;
       /** Take back the buyer's deposit refund request. */
       command: "cancel_refund";
+    }
+  | {
+      label: string;
+      /** Open the deposit page, where a refund is asked for. */
+      command: "deposit_page";
     };
 
 /** One row of the status page. */
@@ -270,6 +317,7 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
             ? `${amount} received`
             : `${amount} received ${formatSastDate(deposit.receivedAt)}`,
         tone: "ok",
+        action: { label: "Deposit details", command: "deposit_page" },
       });
     } else if (deposit?.status === "paid_claimed") {
       rows.push({
@@ -320,8 +368,8 @@ export function buildStatusBanners(registration: Registration): StatusBanner[] {
               kind: "info",
               text:
                 submittedAt === undefined
-                  ? "Documents sent. We check them within 2 business days."
-                  : `Documents sent ${formatSastDate(submittedAt)}. We check them within 2 business days.`,
+                  ? `Documents sent. We check them within ${REVIEW_TIME_TEXT}.`
+                  : `Documents sent ${formatSastDate(submittedAt)}. We check them within ${REVIEW_TIME_TEXT}.`,
             },
       ];
     case "deposit_due":

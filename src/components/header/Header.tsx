@@ -8,7 +8,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { Button } from "@/components/ui/button";
-import { cn, signInHref } from "@/lib/utils";
+import { cn, signInHref, signUpHref } from "@/lib/utils";
 import { telLink } from "@/lib/homeSales";
 import { NotificationDropdown } from "@/components/NotificationDropdown";
 
@@ -64,9 +64,13 @@ export const Header = () => {
       { path: "/auction/:id", caseSensitive: false, end: true },
       matchPathname
     ) !== null && params.get("bid") === "next";
-  const loginHref = isAuthRoute
-    ? "/login"
-    : signInHref(location.pathname + (bidNext ? "?bid=next" : ""));
+  // The sign-in and sign-up pages pass on the return path they were given.
+  const returnTo = isAuthRoute
+    ? (params.get("callbackUrl") ?? "/")
+    : location.pathname + (bidNext ? "?bid=next" : "");
+  const loginHref =
+    isAuthRoute && returnTo === "/" ? "/login" : signInHref(returnTo);
+  const registerHref = signUpHref(returnTo);
   // The menu is open for the page it was opened on, so it closes by itself
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
@@ -195,7 +199,7 @@ export const Header = () => {
               Sign in
             </Link>
             <Button asChild className="hidden h-10 md:inline-flex">
-              <Link to={loginHref}>Register to bid</Link>
+              <Link to={registerHref}>Register to bid</Link>
             </Button>
           </Unauthenticated>
 

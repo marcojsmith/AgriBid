@@ -199,6 +199,7 @@ function pageTree(path = "/auctions/a1") {
         <Routes>
           <Route path="/auctions/:id" element={<AuctionContainerDetail />} />
           <Route path="/login" element={<LoginEcho />} />
+          <Route path="/sign-up" element={<LoginEcho page="sign-up page" />} />
         </Routes>
       </MemoryRouter>
     </HelmetProvider>
@@ -208,13 +209,15 @@ function pageTree(path = "/auctions/a1") {
 /**
  * The sign-in page stand-in: shows the query string it was opened with.
  *
+ * @param props - Component props
+ * @param props.page - Which page it stands for
  * @returns The page text and the query string in a hidden output element
  */
-function LoginEcho() {
+function LoginEcho({ page = "login page" }: { page?: string }) {
   const { search } = useLocation();
   return (
     <>
-      <p>login page</p>
+      <p>{page}</p>
       <output data-testid="login-search">{search}</output>
     </>
   );
@@ -530,20 +533,20 @@ describe("AuctionContainerDetail", () => {
     fireEvent.click(
       lastOf(screen.getAllByRole("button", { name: "Register to bid" }))
     );
-    expect(screen.getByText("login page")).toBeInTheDocument();
+    expect(screen.getByText("sign-up page")).toBeInTheDocument();
     expect(screen.getByTestId("login-search").textContent).toBe(
       "?callbackUrl=%2Fauctions%2Fa1"
     );
   });
 
-  it("sends a guest from the header to sign in and back to this sale", () => {
+  it("sends a guest from the header to sign up and back to this sale", () => {
     renderPage();
     const links = screen.getAllByRole("link", { name: "Register to bid" });
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
       expect(link).toHaveAttribute(
         "href",
-        "/login?callbackUrl=%2Fauctions%2Fa1"
+        "/sign-up?callbackUrl=%2Fauctions%2Fa1"
       );
     }
   });

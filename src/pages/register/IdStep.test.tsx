@@ -109,6 +109,34 @@ describe("IdStep (SA ID)", () => {
     ).toBeInTheDocument();
   });
 
+  it("says what is missing, tied to the Next button", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: STEP2,
+        details: SA_DETAILS,
+        documents: [makeDoc("id_front"), makeDoc("id_back", "rejected")],
+      })
+    );
+    renderStep();
+    expect(
+      screen.getByRole("button", { name: "Next: proof of address" })
+    ).toHaveAccessibleDescription("To continue, add your ID back.");
+  });
+
+  it("says nothing is missing once both slots are filled", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: STEP2,
+        details: SA_DETAILS,
+        documents: [makeDoc("id_front"), makeDoc("id_back")],
+      })
+    );
+    renderStep();
+    expect(screen.queryByText(/To continue/)).toBeNull();
+  });
+
   it("uploads through the hook and enables Next once complete", async () => {
     renderStep();
     pickFile("ID front");

@@ -52,7 +52,7 @@ interface EventHeaderProps {
   vatRatePct?: number;
   deposit: DepositSettings;
   signedIn: boolean;
-  /** Where a guest's "Register to bid" goes: sign-in that returns to this sale. */
+  /** Where a guest's "Register to bid" goes: sign-up that returns to this sale. */
   registerHref: string;
   /** Totals for a closed sale's header line. */
   closed?: ClosedTotals | null;
@@ -91,7 +91,7 @@ interface EventHeaderProps {
  * @param props.vatRatePct - VAT percentage
  * @param props.deposit - Deposit settings
  * @param props.signedIn - Whether the visitor is signed in
- * @param props.registerHref - Sign-in link for a guest's Register to bid
+ * @param props.registerHref - Sign-up link for a guest's Register to bid
  * @param props.closed - Totals for a closed sale
  * @param props.onRemind - Called by Remind me; the button is hidden without it
  * @param props.reminded - Whether a reminder is already set

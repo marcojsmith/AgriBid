@@ -134,6 +134,7 @@ export function makeRegistration(
       : null,
     depositSettings: { enabled: true, amount: 5000, refundDays: 3 },
     submittedAt: undefined,
+    returnLot: null,
     ...rest,
   };
 }

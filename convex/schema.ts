@@ -493,6 +493,9 @@ export default defineSchema({
     // the deposit when it is on). `0` means it cleared before this was
     // recorded (`migrations:backfillRegistrationCleared`).
     registrationClearedAt: v.optional(v.number()),
+    // The lot the buyer last started registering from, so approval can lead
+    // back to it. Only a lot they could see is stored; no backfill.
+    registrationLotId: v.optional(v.id("lots")),
     // Suspension (admin-set, all three set or none). A suspended account
     // cannot bid, hold a proxy that bids, or send lots (ADR 0030).
     suspendedAt: v.optional(v.number()),

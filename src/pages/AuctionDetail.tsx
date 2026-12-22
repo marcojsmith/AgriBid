@@ -87,7 +87,7 @@ import {
 } from "@/lib/seo";
 import { lotTitle } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
-import { isValidCallbackUrl } from "@/lib/utils";
+import { isValidCallbackUrl, signInHref, signUpHref } from "@/lib/utils";
 import { getViewSessionId } from "@/lib/viewSession";
 import { getRateLimit } from "@/lib/rateLimitError";
 
@@ -282,7 +282,8 @@ function LotPage({ id }: { id: string | undefined }) {
   )
     ? encodeURIComponent(`${location.pathname}${location.search}`)
     : "%2F";
-  const registerHref = `/login?callbackUrl=${callbackUrl}`;
+  const returnTo = `${location.pathname}${location.search}`;
+  const registerHref = signUpHref(returnTo);
   const registrationHref = `/register?callbackUrl=${callbackUrl}`;
   const registrationStatusHref = `/register/status?callbackUrl=${callbackUrl}`;
 
@@ -374,7 +375,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const handleToggleWatch = async (targetId: Id<"lots">) => {
     if (!isAuthenticated) {
       toast.info("Please sign in to watch a lot");
-      void navigate(registerHref);
+      void navigate(signInHref(returnTo));
       return;
     }
     try {

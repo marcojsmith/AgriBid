@@ -305,7 +305,7 @@ describe("AuctionDetail (lot page)", () => {
     expect(clean(panel.textContent)).toContain("Bid R 400 000 → pay R 455 200");
     expect(
       within(panel).getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login?callbackUrl=%2Fauction%2Fl1");
+    ).toHaveAttribute("href", "/sign-up?callbackUrl=%2Fauction%2Fl1");
     expect(clean(panel.textContent)).toContain("R 5 000 deposit");
     expect(screen.getByText("No bids yet.")).toBeInTheDocument();
     expect(screen.getByText("Seller ID checked (FICA)")).toBeInTheDocument();

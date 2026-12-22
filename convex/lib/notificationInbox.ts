@@ -10,12 +10,15 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { getBiddingState } from "./bidGuard";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
 import type {
   NotificationCategory,
   NotificationTarget,
 } from "./notificationSpecs";
+import { DEPOSIT_RECEIVED_KEY, DOCS_APPROVED_KEY } from "./registrationNotices";
+import { getReturnLot } from "./returnLot";
 
 /**
  * Most rows one inbox read returns. The inbox loads its list as one growing
@@ -423,6 +426,43 @@ async function lotActionOf(
 }
 
 /**
+ * The way back to the lot a buyer started registering from. Offered only on a
+ * notice that says a step is done, and only once they may bid: while anything
+ * is still outstanding the row keeps opening the status page.
+ *
+ * @param ctx - Query context
+ * @param row - The notification row
+ * @param viewer - The caller
+ * @returns The action, or undefined to open the row by its link
+ */
+async function returnToLotAction(
+  ctx: QueryCtx,
+  row: Doc<"notifications">,
+  viewer: InboxViewer
+): Promise<InboxAction | undefined> {
+  const stepDone = [DOCS_APPROVED_KEY, DEPOSIT_RECEIVED_KEY].some(
+    (prefix) => row.eventKey?.startsWith(prefix) === true
+  );
+  if (!stepDone || row.recipientId !== viewer.userId) return undefined;
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", viewer.userId))
+    .unique();
+  if (profile?.registrationLotId === undefined) return undefined;
+  if ((await getBiddingState(ctx, profile)).kind !== "ok") return undefined;
+  const lot = await getReturnLot(ctx, profile.registrationLotId);
+  if (lot === null) return undefined;
+  if (lot.state === "gone") return { label: "See sales", href: "/" };
+  return {
+    label:
+      lot.lotNumber === undefined
+        ? "Bid on lot"
+        : `Bid on Lot ${String(lot.lotNumber)}`,
+    href: `/auction/${lot.lotId}`,
+  };
+}
+
+/**
  * Resolves one row's target for a viewer: the authorised card, thumbnail and
  * the current action, or the removed / withdrawn states. A row without a
  * target resolves to `none` and opens by its link.
@@ -586,6 +626,9 @@ export async function resolveInboxRow(
       };
     }
     case "registration":
-      return { resolution: "current" };
+      return {
+        resolution: "current",
+        action: await returnToLotAction(ctx, row, viewer),
+      };
   }
 }

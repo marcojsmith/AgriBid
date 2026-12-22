@@ -8,7 +8,11 @@ import { showToast } from "@/components/ds/showToast";
 import { WhyBox } from "@/components/ds/WhyBox";
 import { LoadingPage } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
-import { useCallbackLot } from "@/hooks/useCallbackLot";
+import {
+  lotIdOf,
+  useCallbackLot,
+  type CallbackTarget,
+} from "@/hooks/useCallbackLot";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import {
   buildStatusBanners,
@@ -16,16 +20,55 @@ import {
   entryStep,
   rejectedDocuments,
   statusFootnote,
+  type Registration,
 } from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
 import { RegisterLayout } from "./RegisterLayout";
 
 /**
+ * The button under the rows: back to the lot, to bid once the buyer may. A
+ * return path in the address wins over the lot stored on the server; a lot
+ * that has closed or can't be seen gives "See sales".
+ *
+ * @param callback - The return path in the address, if any
+ * @param stored - The lot the buyer started registering from
+ * @param canBid - Whether the buyer may bid now
+ * @returns Where the button goes, its label and whether it is the main action
+ */
+function returnLink(
+  callback: CallbackTarget | null,
+  stored: Registration["returnLot"],
+  canBid: boolean
+): { to: string; label: string; primary: boolean } {
+  const sales = { to: "/", label: "See sales", primary: canBid };
+  const toLot = (to: string, lotNumber: number | undefined) => {
+    const name = lotNumber === undefined ? "lot" : `Lot ${String(lotNumber)}`;
+    return {
+      to,
+      label: canBid ? `Bid on ${name}` : `Back to ${name}`,
+      primary: canBid,
+    };
+  };
+
+  if (callback) {
+    if (lotIdOf(callback.href) === null) {
+      return { to: callback.href, label: "Go back", primary: canBid };
+    }
+    return callback.missing || callback.lot?.open === false
+      ? sales
+      : toLot(callback.href, callback.lot?.lotNumber);
+  }
+  return stored?.state === "open"
+    ? toLot(`/auction/${stored.lotId}`, stored.lotNumber)
+    : sales;
+}
+
+/**
  * "Your registration": one page for every state after the documents are sent.
  * Rows for details, ID or passport, proof of address and (when on) the
  * deposit; a banner for what it means; the reviewer's reason for each rejected
- * document; and the way back to the lot (or a bid button once approved).
+ * document; and the way back to the lot (a bid button once they may bid).
  *
  * @returns The status page
  */
@@ -59,6 +102,8 @@ export default function RegistrationStatus() {
         >
           {action.label}
         </Button>
+      ) : action.command === "deposit_page" ? (
+        <Link to="/account/deposit">{action.label}</Link>
       ) : action.replace ? (
         <Button asChild size="sm" className="min-h-11 no-underline">
           <Link to={path(action.step, { replace: true })}>{action.label}</Link>
@@ -72,10 +117,7 @@ export default function RegistrationStatus() {
   const footnote = statusFootnote(registration);
   const rejected = rejectedDocuments(registration);
   const canBid = registration.eligibility.kind === "ok";
-  const lotName =
-    callback?.lot?.lotNumber === undefined
-      ? "lot"
-      : `Lot ${String(callback.lot.lotNumber)}`;
+  const link = returnLink(callback, registration.returnLot, canBid);
 
   return (
     <RegisterLayout
@@ -109,25 +151,13 @@ export default function RegistrationStatus() {
           {footnote}
         </p>
       ) : null}
-      {callback ? (
-        canBid ? (
-          <Button asChild className="w-full">
-            <Link to={callback.href}>{`Bid on ${lotName}`}</Link>
-          </Button>
-        ) : (
-          <Button asChild variant="outline" className="w-full">
-            <Link to={callback.href}>{`Back to ${lotName}`}</Link>
-          </Button>
-        )
-      ) : (
-        <Button
-          asChild
-          variant={canBid ? "default" : "outline"}
-          className="w-full"
-        >
-          <Link to="/">See sales</Link>
-        </Button>
-      )}
+      <Button
+        asChild
+        variant={link.primary ? "default" : "outline"}
+        className="w-full"
+      >
+        <Link to={link.to}>{link.label}</Link>
+      </Button>
     </RegisterLayout>
   );
 }
