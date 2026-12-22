@@ -239,7 +239,7 @@ describe("RegistrationStatus", () => {
     expect(screen.queryByText(/deposit, refunded/)).toBeNull();
   });
 
-  it("without a callback: See auctions", () => {
+  it("without a callback: See sales", () => {
     setQuery(
       api.registration.getMyRegistration,
       makeRegistration({
@@ -249,7 +249,7 @@ describe("RegistrationStatus", () => {
       })
     );
     renderStatus();
-    expect(screen.getByRole("link", { name: "See auctions" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "See sales" })).toHaveAttribute(
       "href",
       "/"
     );

@@ -587,7 +587,7 @@ function LotPage({ id }: { id: string | undefined }) {
           </>
         ) : null}
         <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current auctions</Link>
+          <Link to="/auctions">See current sales</Link>
         </Button>
       </section>
     ) : isEnded ? (
@@ -611,14 +611,14 @@ function LotPage({ id }: { id: string | undefined }) {
           </p>
         ) : null}
         <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current auctions</Link>
+          <Link to="/auctions">See current sales</Link>
         </Button>
       </section>
     ) : (
       <section aria-label="Availability" className="flex flex-col gap-3">
         <Banner kind="info">This lot isn&apos;t open for bidding yet.</Banner>
         <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current auctions</Link>
+          <Link to="/auctions">See current sales</Link>
         </Button>
       </section>
     );
@@ -634,7 +634,7 @@ function LotPage({ id }: { id: string | undefined }) {
         : sale.title}
     </BackLink>
   ) : (
-    <BackLink to="/auctions">Auctions</BackLink>
+    <BackLink to="/auctions">Sales</BackLink>
   );
 
   return (
@@ -885,7 +885,7 @@ function NotFound() {
         This lot may not exist or is not yet published.
       </p>
       <Button asChild variant="outline">
-        <Link to="/auctions">See all auctions</Link>
+        <Link to="/auctions">See all sales</Link>
       </Button>
     </div>
   );

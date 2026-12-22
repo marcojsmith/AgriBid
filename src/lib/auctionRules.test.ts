@@ -19,7 +19,9 @@ describe("auctionRules", () => {
   });
 
   it("words the soft-close rule from that constant", () => {
-    expect(softCloseRule()).toBe("Bids in the last 2 minutes add 2 minutes");
+    expect(softCloseRule()).toBe(
+      "A bid in the last 2 minutes restarts a 2-minute countdown"
+    );
   });
 
   it("states the pay-by window from the backend's enforced constant", () => {

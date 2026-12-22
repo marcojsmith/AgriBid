@@ -242,7 +242,7 @@ export default function Notifications() {
           {EMPTY_COPY}
         </p>
         <Button asChild className="h-12 rounded-md px-5">
-          <Link to="/auctions">Browse auctions</Link>
+          <Link to="/auctions">Browse sales</Link>
         </Button>
       </div>
     ) : (

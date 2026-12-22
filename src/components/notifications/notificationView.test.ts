@@ -160,7 +160,7 @@ describe("actNowRank", () => {
       actNowRank(
         makeRow({
           resolution: "removed",
-          action: { label: "Browse auctions", href: "/auctions" },
+          action: { label: "Browse sales", href: "/auctions" },
         })
       )
     ).toBeNull();

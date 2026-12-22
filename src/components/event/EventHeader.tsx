@@ -79,7 +79,7 @@ interface EventHeaderProps {
  * the cost box worked on this sale's most-engaged lot, "View & collect where
  * each lot stands · Fees & rules", then the call to action beside the share
  * button, and the deposit lines for guests. On desktop the facts sit in a
- * second column. A closed sale shows its totals and "See current auctions"
+ * second column. A closed sale shows its totals and "See current sales"
  * instead of the cost box and Register to bid. An upcoming sale adds a Remind
  * me button when the reminders feature is on.
  *
@@ -212,7 +212,7 @@ export function EventHeader({
             {isClosed ? (
               <Button asChild className={`flex-1 sm:flex-none ${ctaClass}`}>
                 <Link to="/">
-                  See current auctions
+                  See current sales
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>

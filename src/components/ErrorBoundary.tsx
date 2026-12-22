@@ -8,7 +8,9 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+import { scheduleStaleChunkReload } from "@/lib/chunkReload";
 import { reportErrorAsync } from "@/lib/error-reporter";
+import { ReloadPending } from "@/components/ReloadPending";
 
 interface Props {
   children: ReactNode;
@@ -17,12 +19,16 @@ interface Props {
 interface State {
   hasError: boolean;
   errorMessage: string;
+  /** An automatic reload is waiting to run. */
+  reloadPending?: boolean;
 }
 
 /**
  * Root-level error boundary to catch unhandled React errors.
  */
 export class ErrorBoundary extends Component<Props, State> {
+  private cancelReload: (() => void) | null = null;
+
   /**
    * Initialize the error boundary with no error state.
    *
@@ -65,11 +71,25 @@ export class ErrorBoundary extends Component<Props, State> {
    * @param errorInfo - Component stack trace information
    */
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    reportErrorAsync(error, {
-      additionalInfo: {
-        componentStack: errorInfo.componentStack ?? "No component stack",
-      },
+    const report = () => {
+      reportErrorAsync(error, {
+        additionalInfo: {
+          componentStack: errorInfo.componentStack ?? "No component stack",
+        },
+      });
+    };
+    this.cancelReload?.();
+    this.cancelReload = scheduleStaleChunkReload(error, () => {
+      this.setState({ reloadPending: false });
+      report();
     });
+    if (this.cancelReload) this.setState({ reloadPending: true });
+    else report();
+  }
+
+  /** Cancel a waiting reload. */
+  componentWillUnmount(): void {
+    this.cancelReload?.();
   }
 
   handleReload = (): void => {
@@ -86,6 +106,7 @@ export class ErrorBoundary extends Component<Props, State> {
    * @returns The component tree or error fallback
    */
   render(): ReactNode {
+    if (this.state.reloadPending) return <ReloadPending />;
     if (this.state.hasError) {
       return (
         <div

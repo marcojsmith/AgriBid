@@ -463,7 +463,7 @@ describe("Notifications page", () => {
         "No notifications yet. We'll tell you when you're outbid, when a lot you watch is closing, and when to pay. Tap ♡ on a lot to watch it."
       )
     ).toBeInTheDocument();
-    const browse = screen.getByRole("link", { name: "Browse auctions" });
+    const browse = screen.getByRole("link", { name: "Browse sales" });
     expect(browse).toHaveAttribute("href", "/auctions");
     expect(
       screen

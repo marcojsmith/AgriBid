@@ -26,7 +26,7 @@ const makeFilters = (overrides: Partial<LocalFilters> = {}): LocalFilters => ({
 });
 
 describe("getDefaultFilters", () => {
-  it("starts on active auctions with no other filters", () => {
+  it("starts on active lots with no other filters", () => {
     expect(getDefaultFilters()).toEqual({
       status: "active",
       make: "",

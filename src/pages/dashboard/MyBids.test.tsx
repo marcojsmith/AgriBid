@@ -174,7 +174,7 @@ describe("MyBids", () => {
     );
     expect(screen.getByText("Ford 5000")).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "See current auctions" })
+      screen.getByRole("link", { name: "See current sales" })
     ).toHaveAttribute("href", "/auctions");
   });
 
@@ -356,7 +356,7 @@ describe("MyBids", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByText("No bids yet")).toBeVisible();
     expect(screen.getByText("Lots you bid on show here.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Browse auctions" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Browse sales" })).toBeVisible();
   });
 
   it("tells an unfinished buyer they can still watch lots", () => {

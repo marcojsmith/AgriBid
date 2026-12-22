@@ -22,6 +22,10 @@ export const appearance: ClerkAppearance = {
     fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
   },
   elements: {
+    // Clerk gives the card a fixed width; keep it inside its container. Style
+    // objects, because Clerk's own styles outrank Tailwind utility classes.
+    rootBox: { width: "100%", minWidth: 0 },
+    cardBox: { width: "100%", maxWidth: "100%" },
     card: "rounded-lg border border-border shadow-none bg-card",
     headerTitle: "font-display text-title-lg font-semibold",
     formFieldInput: "h-[52px] rounded-md",

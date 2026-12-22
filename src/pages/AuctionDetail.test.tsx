@@ -758,7 +758,7 @@ describe("AuctionDetail (lot page)", () => {
     });
     renderPage();
     expect(
-      screen.getByText("Extended: a bid in the last 2 minutes added 2 minutes")
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown")
     ).toBeInTheDocument();
   });
 
@@ -823,7 +823,7 @@ describe("AuctionDetail (lot page)", () => {
     );
     expect(screen.getByText("You won this lot")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "See current auctions" })
+      screen.getByRole("link", { name: "See current sales" })
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("region", { name: "Bidding" })).toHaveLength(
       0
@@ -1017,7 +1017,7 @@ describe("AuctionDetail (lot page)", () => {
     setup({ auctionId: undefined, lotNumber: undefined });
     h.results.getEventFacets = undefined;
     renderPage();
-    expect(screen.getByRole("link", { name: "Auctions" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
       "/auctions"
     );

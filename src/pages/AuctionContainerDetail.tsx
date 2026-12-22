@@ -199,20 +199,18 @@ function EventPage({ id }: { id: string | undefined }) {
     (auctionId && settings === undefined) ||
     vatRatePct === undefined
   ) {
-    return <LoadingPage message="Loading auction..." />;
+    return <LoadingPage message="Loading sale..." />;
   }
 
   if (auction === null || !auctionId || settings === undefined) {
     return (
       <div className="mx-auto max-w-lg space-y-4 px-4 py-24 text-center">
-        <h1 className="font-display text-2xl font-semibold">
-          Auction not found
-        </h1>
+        <h1 className="font-display text-2xl font-semibold">Sale not found</h1>
         <p className="text-muted-foreground">
-          This auction may not exist or is not yet published.
+          This sale may not exist or is not yet published.
         </p>
         <Button asChild variant="outline">
-          <Link to="/auctions">See all auctions</Link>
+          <Link to="/auctions">See all sales</Link>
         </Button>
       </div>
     );
@@ -405,7 +403,7 @@ function EventPage({ id }: { id: string | undefined }) {
           className="inline-flex min-h-11 items-center gap-1 text-body font-medium"
         >
           <ChevronLeft aria-hidden="true" className="size-4" />
-          Auctions
+          Sales
         </Link>
       </nav>
 
@@ -542,7 +540,7 @@ function EventPage({ id }: { id: string | undefined }) {
             {closed ? (
               <Button asChild variant="outline" className="mt-6 w-full">
                 <Link to="/">
-                  See current auctions
+                  See current sales
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>

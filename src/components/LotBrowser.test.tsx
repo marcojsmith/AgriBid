@@ -112,9 +112,9 @@ describe("LotBrowser", () => {
     );
   };
 
-  it("renders active auctions by default", () => {
+  it("renders active lots by default", () => {
     renderLotBrowser();
-    expect(screen.getByText(/Active Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Active lots/i)).toBeInTheDocument();
     expect(screen.getAllByTestId("auction-card")).toHaveLength(2);
     expect(screen.getByText(/Auction 1 \(detailed\)/i)).toBeInTheDocument();
   });
@@ -133,7 +133,7 @@ describe("LotBrowser", () => {
     });
 
     renderLotBrowser();
-    expect(screen.getByText(/No auctions found/i)).toBeInTheDocument();
+    expect(screen.getByText(/No lots match/i)).toBeInTheDocument();
   });
 
   it("toggles view mode manually", () => {
@@ -181,14 +181,14 @@ describe("LotBrowser", () => {
       vi.fn(),
     ]);
     renderLotBrowser();
-    expect(screen.getByText(/Closed Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Closed lots/i)).toBeInTheDocument();
 
     (useSearchParams as Mock).mockReturnValue([
       new URLSearchParams("status=all"),
       vi.fn(),
     ]);
     renderLotBrowser();
-    expect(screen.getByText(/All Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/All lots/i)).toBeInTheDocument();
   });
 
   it("renders removable filter chips when filters are active", () => {
@@ -495,7 +495,7 @@ describe("LotBrowser", () => {
   it("handles missing search query and filters gracefully", () => {
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
     renderLotBrowser();
-    expect(screen.getByText(/Active Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Active lots/i)).toBeInTheDocument();
     expect(screen.queryByText(/Filters Applied/i)).not.toBeInTheDocument();
   });
 
@@ -543,7 +543,7 @@ describe("LotBrowser", () => {
 
     renderLotBrowser();
     expect(
-      screen.getByText(/No auctions found matching "tractor"/i)
+      screen.getByText(/No lots found matching "tractor"/i)
     ).toBeInTheDocument();
   });
 
