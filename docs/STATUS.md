@@ -106,6 +106,7 @@ Last updated: 2026-12-22
 
 ## Done (last 10)
 
+- 2026-12-22 · Dependency bundle (v0.62.12, #308): radix-ui 1.9.1, Tailwind 4.3.5, eslint-plugin-react-refresh 0.5.8, `actions/setup-node` v7; unused `@convex-dev/aggregate` removed (supersedes #484-#488).
 - 2026-12-18 · [#441](https://github.com/marcojsmith/AgriBid/pull/441) updates React and React DOM together to 19.3.1 and `@types/react` to 19.3.4 (v0.62.7).
 - 2026-12-18 · [#409](https://github.com/marcojsmith/AgriBid/pull/409) updates React Router DOM from 7.13.1 to 7.18.7 (v0.62.6).
 - 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
@@ -132,7 +133,6 @@ Last updated: 2026-12-22
 - 2026-10-04: Cursor-based `getMyBids` pagination over a bidder/timestamp index (ending sort bounded to 200 lots) with integration tests (#335) (v0.17.25).
 - 2026-10-04: Index-driven batched settlement, unified reserve check, fee-total counters (run `admin_utils:recomputeLotFeeCounters` once after deploy) (#305) (v0.17.24).
 - 2026-10-04: Dedupe `useListingWizard` and split the Profile page into components (backend duplication and other 500+ line files still open) (#302) (v0.17.23).
-- 2026-10-04: Drop unused autoprefixer/postcss/coverage-istanbul deps, add `engines`, align packageManager, ignore stale `app/` dir (Radix import strategy still open) (#308) (v0.17.22).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
@@ -148,7 +148,6 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 ## Open questions
 
-- Is `@convex-dev/aggregate` registered and used at all? Blocks _Next_ 1 (issue #308).
 - `AGENTS.md` says "DO NOT RUN `bun run test`" but the `test` script is already `vitest run`, and the README says to use `bun run test`. Which is right?
 - Why was Clerk chosen over Better Auth? Not recorded anywhere (see ADR 0001).
 - `phoneVerified`, `bankingVerified` and `taxNumberVerified` have no write path yet (OTP, payments or a manual admin process are undecided).

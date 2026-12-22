@@ -14,10 +14,8 @@ AgriBid is a real-time auction platform for agricultural machinery. This is the 
 | Testing         | Vitest, Testing Library, `convex-test`              | 5.0 / 16 / 0.0.41        |
 | Lint / format   | ESLint 9, Prettier 3, Husky + lint-staged           |                          |
 | Type-check      | `tsgo` (`@typescript/native-preview`)               |                          |
-| Package manager | Bun                                                 | 1.3.9                    |
+| Package manager | Bun                                                 | 1.3.11                   |
 | Deployment      | Vercel frontend + self-hosted Convex (see below)    |                          |
-
-`@convex-dev/aggregate` is a dependency but no component is registered in `convex/convex.config.ts` yet.
 
 ## Repository map
 
