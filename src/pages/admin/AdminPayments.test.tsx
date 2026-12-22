@@ -39,7 +39,9 @@ vi.mock("convex/_generated/api", () => ({
     },
   },
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
 vi.mock("@/components/admin/AdminLayout", () => ({
   AdminLayout: ({
     children,
@@ -214,8 +216,17 @@ describe("AdminPayments", () => {
     expect(screen.getByText("u1")).toBeInTheDocument();
   });
 
-  it("flags an unconfirmed payment past its pay-by date as overdue", () => {
-    setList([claimed, awaiting]);
+  it("flags only an awaiting payment from the day after its pay-by day", () => {
+    setList([
+      claimed,
+      { ...awaiting, payBy: Date.now() - 2 * DAY },
+      {
+        ...awaiting,
+        paymentId: "p4",
+        reference: "AB-TODAY",
+        payBy: Date.now(),
+      },
+    ]);
     renderPage();
 
     expect(screen.getAllByText("Overdue")).toHaveLength(1);
@@ -445,6 +456,7 @@ describe("AdminPayments", () => {
       expect(dialog).toHaveTextContent("AB-2R9XM");
       expect(dialog).toHaveTextContent("now due Sun 20 Dec");
       expect(dialog).toHaveTextContent("The buyer will be told the new date.");
+      expect(dialog).toHaveTextContent("From Tue 22 Dec to Sat 20 Feb.");
       const date = screen.getByLabelText("New pay-by date");
       // Overdue: the earliest choice is today, not the day after the old date.
       expect(date).toHaveAttribute("min", "2026-12-22");
@@ -474,6 +486,17 @@ describe("AdminPayments", () => {
       expect(save()).toBeEnabled();
     });
 
+    it("announces a date outside the limits", () => {
+      open();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      fill("2026-12-21");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Choose a date from Tue 22 Dec to Sat 20 Feb."
+      );
+      fill();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("says when no later date is allowed", () => {
       setList([{ ...late, payBy: Date.parse("2027-03-01T11:00:00+02:00") }]);
       open();
@@ -497,6 +520,7 @@ describe("AdminPayments", () => {
         reason: "Bank delay",
       });
       expect(toast.success).toHaveBeenCalledWith("Pay-by date moved");
+      expect(toast.info).not.toHaveBeenCalled();
     });
 
     it("keeps what was typed when the server refuses", async () => {
@@ -537,6 +561,19 @@ describe("AdminPayments", () => {
         </MemoryRouter>
       );
 
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(toast.info).toHaveBeenCalledWith(
+        "This payment is no longer waiting for the buyer."
+      );
+      expect(toast.info).toHaveBeenCalledTimes(1);
+
+      // It does not come back by itself if the row does.
+      setList([late]);
+      view.rerender(
+        <MemoryRouter initialEntries={["/admin/payments?status=awaiting"]}>
+          <AdminPayments />
+        </MemoryRouter>
+      );
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });

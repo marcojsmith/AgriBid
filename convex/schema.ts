@@ -646,7 +646,7 @@ export default defineSchema({
     paidClaimedAt: v.optional(v.number()),
     confirmedAt: v.optional(v.number()),
     confirmedBy: v.optional(v.string()),
-    // When the "payment due tomorrow" reminder went out (once only).
+    // When the pay-by reminder went out: once per deadline (an extension clears it).
     reminderSentAt: v.optional(v.number()),
     // When the buyer collects, as recorded by the seller after payment is
     // confirmed (My listings "Collection arranged"), and when it was recorded.

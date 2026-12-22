@@ -381,6 +381,36 @@ describe("MyBids", () => {
     ).toBeVisible();
   });
 
+  it("shows no payment banner until the summary has loaded", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, undefined);
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "CanLoadMore",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.queryByText(/^Pay R/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Pay by EFT" })).toBeVisible();
+  });
+
+  it("uses the loaded rows when the summary has no awaiting list", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, {
+      unpaidCount: 1,
+      awaitingCount: 1,
+      claimedCount: 0,
+      nextPayBy: NOW + 3_600_000,
+      nextAmountDue: 99_696,
+      nextLotId: fixtureLotId("jcb3cx"),
+    });
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.getByText(/^Pay R.99.696 by /)).toBeVisible();
+  });
+
   it("says how many lost lots are shown when there are more", () => {
     seed({ counts: { ...COUNTS, lost: 60 } });
     renderPage("/dashboard/bids?tab=lost");

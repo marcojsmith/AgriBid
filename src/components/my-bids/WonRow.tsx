@@ -11,13 +11,13 @@ import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate, formatSastWeekday } from "@/lib/dates";
 import { formatShortDay, lotMeta } from "@/lib/myBids";
-import { isPayByOverdue } from "@/lib/payBy";
 import { cn } from "@/lib/utils";
 
 import {
   COLLECT_WITHIN_DAYS,
   PAYMENT_CONFIRMATION_WAIT_TEXT,
 } from "../../../convex/constants";
+import { isPayByOverdue } from "../../../convex/lib/sastDay";
 import { CollectionCard } from "./CollectionCard";
 import { PaySheet } from "./PaySheet";
 import { RowBadge } from "./RowBadge";

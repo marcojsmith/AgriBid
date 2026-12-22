@@ -24,6 +24,8 @@ import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/utils";
 
+import { isPayByOverdue } from "../../../convex/lib/sastDay";
+
 /** One won-lot payment in the queue. */
 type PaymentRow = FunctionReturnType<
   typeof api.admin.lotPayments.listLotPayments
@@ -58,14 +60,16 @@ const TABS: readonly {
 const PAGE_SIZE = 50;
 
 /**
- * Whether a payment is past its pay-by date and still not confirmed.
+ * Whether the buyer is late: still awaiting, past the pay-by day (the same
+ * rule as the buyer's screens and the Today queue). A claimed payment is
+ * waiting on us.
  *
  * @param row - The payment row
  * @param now - The current time in ms
  * @returns True when overdue
  */
 function isOverdue(row: PaymentRow, now: number): boolean {
-  return row.status !== "confirmed" && row.payBy < now;
+  return row.status === "awaiting" && isPayByOverdue(row.payBy, now);
 }
 
 /**
@@ -208,6 +212,7 @@ export default function AdminPayments() {
   const [target, setTarget] = useState<PaymentRow | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [extendId, setExtendId] = useState<Id<"lotPayments"> | null>(null);
+  const [lostRows, setLostRows] = useState(0);
   // Ticks so a payment tips into "Overdue" while the page stays open.
   const [now, setNow] = useState(() => Date.now());
   // State lags a render behind a fast double click; the ref does not.
@@ -241,6 +246,19 @@ export default function AdminPayments() {
   const extendRow = list.results.find(
     (row) => row.paymentId === extendId && row.status === "awaiting"
   );
+  const extendRowLost = extendId !== null && !loading && !extendRow;
+
+  // Cleared during render, so the dialog cannot reopen if the row returns.
+  // Leaving the awaiting tab closes it silently.
+  if (extendRowLost) {
+    setExtendId(null);
+    if (status === "awaiting") setLostRows(lostRows + 1);
+  }
+  // Says why the dialog (and what was typed in it) went away.
+  useEffect(() => {
+    if (lostRows === 0) return;
+    toast.info("This payment is no longer waiting for the buyer.");
+  }, [lostRows]);
 
   const confirm = async (): Promise<void> => {
     if (!target || inFlight.current) return;

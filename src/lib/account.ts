@@ -245,7 +245,7 @@ export function accountBanner(input: {
 }): AccountBannerModel | null {
   const { summary, registration, now } = input;
   if (summary && summary.awaitingCount > 0) {
-    const pay = paymentBanner([], now, summary);
+    const pay = paymentBanner([], now, summary, { offerContact: false });
     if (pay?.kind === "warn") {
       return {
         kind: "urgent",

@@ -108,7 +108,7 @@ export function FeesRulesSheet({
     ],
     [
       "Collection",
-      `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmation`,
+      `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment`,
     ],
     ["Closing", softCloseRule()],
     [

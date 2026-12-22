@@ -226,8 +226,22 @@ describe("paymentBanner when late", () => {
   it("adds up several overdue payments", () => {
     const later = { ...late, amountDue: 250, payBy: late.payBy + DAY };
     expect(plain(paymentBanner([later, late], NOW)?.text)).toBe(
-      "2 payments overdue. Pay R 1 250 now, or contact us if you need more time. The first was due Fri 20 Nov."
+      "2 payments overdue, R 1 250 in total. Pay each lot separately, using its own reference. The first was due Fri 20 Nov."
     );
+  });
+
+  it("keeps several overdue and one still ahead apart", () => {
+    expect(plain(paymentBanner([ahead, late, late], NOW)?.text)).toMatch(
+      /^2 payments overdue, R 2 000 in total\. Pay each lot separately, using its own reference\. The first was due Fri 20 Nov\. 1 more lot to pay, next by /
+    );
+  });
+
+  it("can leave out 'contact us' where there is no link for it", () => {
+    expect(
+      plain(
+        paymentBanner([late], NOW, undefined, { offerContact: false })?.text
+      )
+    ).toBe("Payment overdue. Pay R 1 000 now. It was due Fri 20 Nov.");
   });
 
   it("keeps the overdue amount apart from what is not yet due", () => {
@@ -245,7 +259,9 @@ describe("paymentBanner when late", () => {
       claimedCount: 0,
       awaiting: [late, late],
     });
-    expect(plain(banner?.text)).toContain("2 payments overdue. Pay R 2 000");
+    expect(plain(banner?.text)).toContain(
+      "2 payments overdue, R 2 000 in total. Pay each lot separately"
+    );
   });
 
   it("is not late on the pay-by day, and never for a claimed payment", () => {

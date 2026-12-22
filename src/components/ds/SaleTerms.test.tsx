@@ -19,7 +19,7 @@ describe("SaleTerms", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("By appointment")).toBeInTheDocument();
     expect(
-      screen.getByText("Within 7 days of confirmation")
+      screen.getByText("Within 7 days of confirmed payment")
     ).toBeInTheDocument();
   });
 

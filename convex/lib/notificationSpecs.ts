@@ -394,11 +394,26 @@ export function formatPayByDay(ms: number): string {
  * (owner decision D-1). The in-app row keeps the amount.
  *
  * @param snapshot - The pay-by snapshot (lot title, due label and pay-by time)
- * @returns The push body, for example "Payment due today · JCB 3CX. Pay by 17:00."
+ * @returns The push body, for example "Payment due today · JCB 3CX. Pay by Tue 1 Dec."
  */
 export function payByPushBody(snapshot: NotificationSnapshot): string {
   const due = snapshot.dueLabel ?? "tomorrow";
-  return `Payment due ${due} · ${lotTitleOf(snapshot)}. Pay by ${formatSastTime(snapshot.payBy ?? 0)}.`;
+  return `Payment due ${due} · ${lotTitleOf(snapshot)}. Pay by ${formatPayByDay(snapshot.payBy ?? 0)}.`;
+}
+
+/**
+ * The extension lock-screen text: the lot and the new day, with no rand amount
+ * (owner decision D-1).
+ *
+ * @param snapshot - The extension snapshot (lot number and pay-by time)
+ * @returns The push body, for example "Lot 4: you now have until Wed 30 Dec to pay."
+ */
+export function payByExtendedPushBody(snapshot: NotificationSnapshot): string {
+  const lot =
+    snapshot.lotNumber === undefined
+      ? "Your lot"
+      : `Lot ${String(snapshot.lotNumber)}`;
+  return `${lot}: you now have until ${formatPayByDay(snapshot.payBy ?? 0)} to pay.`;
 }
 
 /**
@@ -460,7 +475,7 @@ export function defaultTextFor(
           : `Lot ${String(snapshot.lotNumber)} ${lot}`;
       return {
         title: "You won this lot",
-        message: `You won ${label}. Pay ${amount} by ${formatPayBy(snapshot.payBy ?? 0)}.`,
+        message: `You won ${label}. Pay ${amount} by ${formatPayByDay(snapshot.payBy ?? 0)}.`,
       };
     }
     case "paymentClaimed":
@@ -476,7 +491,7 @@ export function defaultTextFor(
     case "payByReminder":
       return {
         title: `Payment due ${snapshot.dueLabel ?? "tomorrow"}`,
-        message: `Pay ${amount} for ${lotShortLabel(snapshot)} by ${formatPayBy(snapshot.payBy ?? 0)}.`,
+        message: `Pay ${amount} for ${lotShortLabel(snapshot)} by ${formatPayByDay(snapshot.payBy ?? 0)}.`,
       };
     case "payByExtended":
       return {

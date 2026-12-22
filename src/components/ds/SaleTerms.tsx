@@ -38,7 +38,7 @@ export function SaleTerms({
     { label: "Viewing", value: "By appointment" },
     {
       label: "Collection",
-      value: `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmation`,
+      value: `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment`,
     },
   ];
   if (typeof buyersPremiumPct === "number") {

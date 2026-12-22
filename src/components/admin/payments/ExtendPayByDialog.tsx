@@ -20,7 +20,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatSastWeekday } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/utils";
 
-import { DAY_MS, sastDateKey } from "../../../../convex/lib/sastDay";
+import {
+  DAY_MS,
+  parseSastDateKey,
+  sastDateKey,
+} from "../../../../convex/lib/sastDay";
 import {
   MAX_PAY_BY_EXTENSION_REASON_LENGTH,
   PAY_BY_EXTENSION_MAX_DAYS,
@@ -64,6 +68,9 @@ export function ExtendPayByDialog({
   const min = sastDateKey(Math.max(row.payBy + DAY_MS, now));
   const max = sastDateKey(now + PAY_BY_EXTENSION_MAX_DAYS * DAY_MS);
   const dateOk = date !== "" && date >= min && date <= max;
+  const day = (key: string) => formatSastWeekday(parseSastDateKey(key) ?? now);
+  const range = `From ${day(min)} to ${day(max)}.`;
+  const showRangeError = date !== "" && !dateOk && min <= max;
   const canSave = dateOk && reason.trim() !== "" && !isSaving;
 
   const submit = async (event: SyntheticEvent): Promise<void> => {
@@ -114,7 +121,11 @@ export function ExtendPayByDialog({
               max={max}
               value={date}
               aria-invalid={date !== "" && !dateOk}
-              aria-describedby="extend-date-help"
+              aria-describedby={
+                showRangeError
+                  ? "extend-date-help extend-date-error"
+                  : "extend-date-help"
+              }
               onChange={(event) => {
                 setDate(event.target.value);
               }}
@@ -122,8 +133,17 @@ export function ExtendPayByDialog({
             <p id="extend-date-help" className="text-xs text-muted-foreground">
               {min > max
                 ? `This date is already ${String(PAY_BY_EXTENSION_MAX_DAYS)} days or more ahead.`
-                : `From ${min} to ${max}. The buyer has until the end of that day.`}
+                : `${range} The buyer has until the end of that day.`}
             </p>
+            {showRangeError ? (
+              <p
+                id="extend-date-error"
+                role="alert"
+                className="text-xs font-semibold text-destructive"
+              >
+                {`Choose a date from ${day(min)} to ${day(max)}.`}
+              </p>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="extend-reason">

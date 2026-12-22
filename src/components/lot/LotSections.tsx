@@ -170,7 +170,7 @@ export function IfYouWinSection({ deposit }: { deposit?: number }) {
     ...(deposit
       ? [`Your ${formatRand(deposit)} deposit counts towards payment.`]
       : []),
-    `Collect within ${String(COLLECTION_WINDOW_DAYS)} days of confirmation, or ask us for a transport quote.`,
+    `Collect within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment, or ask us for a transport quote.`,
   ];
   return (
     <LotSection title="If you win">

@@ -4,9 +4,9 @@ import { formatRand } from "@/lib/currency";
 import type { LotCardState } from "@/components/ds/LotCard";
 import { formatSastWeekday } from "@/lib/dates";
 import { groupDigits } from "@/lib/lotPage";
-import { isPayByOverdue } from "@/lib/payBy";
 
 import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
+import { isPayByOverdue } from "../../convex/lib/sastDay";
 
 /** The four tabs of My bids, in display order. */
 export const MY_BIDS_TABS = ["bidding", "won", "lost", "watching"] as const;
@@ -180,8 +180,8 @@ export interface DuePayment {
 export interface PaymentSummaryFacts {
   claimedCount: number;
   awaitingCount: number;
-  /** Every awaiting payment, loaded or not. */
-  awaiting: readonly DuePayment[];
+  /** Every awaiting payment, loaded or not. Absent from an older backend. */
+  awaiting?: readonly DuePayment[];
 }
 
 /** What the banner above the Won tab says. */
@@ -196,24 +196,25 @@ export interface PaymentBannerModel {
  *
  * @param late - The overdue payments (at least one)
  * @param ahead - The payments not yet due
+ * @param offerContact - Whether a way to reach us is beside the banner
  * @returns The sentence
  */
 function overdueText(
   late: readonly DuePayment[],
-  ahead: readonly DuePayment[]
+  ahead: readonly DuePayment[],
+  offerContact: boolean
 ): string {
-  const total = late.reduce((sum, row) => sum + row.amountDue, 0);
+  const total = formatRand(late.reduce((sum, row) => sum + row.amountDue, 0));
   const first = formatSastWeekday(Math.min(...late.map((row) => row.payBy)));
-  const one = late.length === 1;
-  const head = one
-    ? "Payment overdue."
-    : `${String(late.length)} payments overdue.`;
-  const due = one ? `It was due ${first}.` : `The first was due ${first}.`;
-  const more =
-    ahead.length === 0
-      ? ""
-      : ` ${String(ahead.length)} more ${ahead.length === 1 ? "lot" : "lots"} to pay, next by ${formatSastWeekday(Math.min(...ahead.map((row) => row.payBy)))}.`;
-  return `${head} Pay ${formatRand(total)} now, or contact us if you need more time. ${due}${more}`;
+  const contact = offerContact ? ", or contact us if you need more time" : "";
+  // Several payments are never worded as one EFT: each has its own reference.
+  const text =
+    late.length === 1
+      ? `Payment overdue. Pay ${total} now${contact}. It was due ${first}.`
+      : `${String(late.length)} payments overdue, ${total} in total. Pay each lot separately, using its own reference. The first was due ${first}.`;
+  if (ahead.length === 0) return text;
+  const next = formatSastWeekday(Math.min(...ahead.map((row) => row.payBy)));
+  return `${text} ${String(ahead.length)} more ${ahead.length === 1 ? "lot" : "lots"} to pay, next by ${next}.`;
 }
 
 /**
@@ -224,19 +225,22 @@ function overdueText(
  * @param rows - The buyer's payments (newest first)
  * @param now - Current time (ms)
  * @param summary - The payment summary, which counts every payment (not only the loaded ones)
+ * @param options - How the banner is used
+ * @param options.offerContact - False where no contact link is beside it
  * @returns The banner, or null when there is nothing to say
  */
 export function paymentBanner(
   rows: readonly PaymentBannerRow[],
   now: number,
-  summary?: PaymentSummaryFacts
+  summary?: PaymentSummaryFacts,
+  { offerContact = true }: { offerContact?: boolean } = {}
 ): PaymentBannerModel | null {
   const awaiting: readonly DuePayment[] =
     summary?.awaiting ?? rows.filter((row) => row.status === "awaiting");
   const late = awaiting.filter((row) => isPayByOverdue(row.payBy, now));
   if (late.length > 0) {
     const ahead = awaiting.filter((row) => !isPayByOverdue(row.payBy, now));
-    return { kind: "warn", text: overdueText(late, ahead) };
+    return { kind: "warn", text: overdueText(late, ahead, offerContact) };
   }
   if (awaiting.length > 0) {
     const next = awaiting.reduce((best, row) =>

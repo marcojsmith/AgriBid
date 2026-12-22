@@ -291,6 +291,26 @@ describe("extendLotPayBy dates and reason", () => {
   });
 });
 
+describe("extendLotPayBy around South African midnight", () => {
+  it("takes 'today' from South Africa, not UTC", async () => {
+    const t = makeContext();
+    const { paymentId } = await seed(t);
+    // 22:30 UTC on the 22nd is 00:30 on the 23rd in South Africa.
+    const now = Date.parse("2026-12-22T22:30:00Z");
+    vi.setSystemTime(now);
+
+    await expect(extend(t, paymentId, "2026-12-22")).rejects.toThrow("past");
+    const tooFar = sastDateKey(now + (PAY_BY_EXTENSION_MAX_DAYS + 1) * DAY_MS);
+    await expect(extend(t, paymentId, tooFar)).rejects.toThrow("60 days");
+    await extend(t, paymentId, "2026-12-23");
+
+    const row = await payment(t, paymentId);
+    expect(row?.payBy).toBe(endOfDay("2026-12-23"));
+    // Under a day away, so no second message.
+    expect(row?.reminderSentAt).toBe(now);
+  });
+});
+
 describe("extendLotPayBy side effects", () => {
   it("audits the reference, both dates and the trimmed reason", async () => {
     const t = makeContext();
@@ -397,6 +417,17 @@ describe("extendLotPayBy side effects", () => {
     expect((await payment(t, paymentId))?.status).toBe("paid_claimed");
   });
 
+  it("still accepts a late 'I've paid' after an extension has passed", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seed(t);
+    await extend(t, paymentId, "2026-12-30");
+    vi.setSystemTime(Date.parse("2027-01-03T09:00:00+02:00"));
+
+    await as(t, BUYER).mutation(api.lotPayments.claimLotPaid, { lotId });
+
+    expect((await payment(t, paymentId))?.status).toBe("paid_claimed");
+  });
+
   it("takes the payment out of the admin's late payments", async () => {
     const t = makeContext();
     const { paymentId } = await seed(t);
@@ -412,6 +443,64 @@ describe("extendLotPayBy side effects", () => {
     await extend(t, paymentId, "2026-12-30");
 
     expect((await late()) ?? 0).toBe(0);
+  });
+});
+
+describe("the extension push", () => {
+  /**
+   * Gives the buyer a push subscription and, optionally, switches "Lots you
+   * win" off.
+   *
+   * @param t - Test context
+   * @param lotsWon - The saved preference
+   * @returns A promise that resolves once both rows are written
+   */
+  const subscribe = (t: Ctx, lotsWon?: boolean) =>
+    t.run(async (ctx) => {
+      await ctx.db.insert("pushSubscriptions", {
+        userId: BUYER,
+        endpoint: "https://fcm.googleapis.com/fcm/send/buyer",
+        p256dh: "p256dh",
+        auth: "auth",
+        createdAt: NOW,
+      });
+      if (lotsWon !== undefined) {
+        await ctx.db.insert("userPreferences", {
+          userId: BUYER,
+          notificationsLotsWon: lotsWon,
+          updatedAt: NOW,
+        });
+      }
+    });
+
+  const queued = (t: Ctx) =>
+    t.run(async (ctx) =>
+      JSON.stringify(
+        await ctx.db.system.query("_scheduled_functions").collect()
+      )
+    );
+
+  it("names the lot and the new day, never the amount", async () => {
+    const t = makeContext();
+    const { paymentId } = await seed(t);
+    await subscribe(t);
+
+    await extend(t, paymentId, "2026-12-30");
+
+    const jobs = await queued(t);
+    expect(jobs).toContain("Lot 4: you now have until Wed 30 Dec to pay.");
+    expect(jobs).not.toMatch(/10.{0,6}575/);
+  });
+
+  it("queues none with 'Lots you win' off, and keeps the in-app row", async () => {
+    const t = makeContext();
+    const { paymentId } = await seed(t);
+    await subscribe(t, false);
+
+    await extend(t, paymentId, "2026-12-30");
+
+    expect(await queued(t)).not.toContain("sendPushBatch");
+    expect(await buyerRows(t)).toHaveLength(1);
   });
 });
 
@@ -440,6 +529,47 @@ describe("pay-by reminders after an extension", () => {
       kind: "payByReminder",
       title: "Payment due today",
     });
+  });
+
+  it("sends the rows that are due now and holds the end-of-day ones", async () => {
+    const t = makeContext();
+    const { paymentId } = await seed(t);
+    await extend(t, paymentId, "2026-12-30");
+    const timedId = await t.run(async (ctx) => {
+      const row = await ctx.db.get("lotPayments", paymentId);
+      if (!row) throw new Error("missing");
+      return await ctx.db.insert("lotPayments", {
+        lotId: row.lotId,
+        buyerId: row.buyerId,
+        sellerId: row.sellerId,
+        bid: row.bid,
+        premium: row.premium,
+        vat: row.vat,
+        total: row.total,
+        depositCredit: row.depositCredit,
+        amountDue: row.amountDue,
+        status: "awaiting",
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        reference: "AB-2000",
+        payBy: Date.parse("2026-12-30T11:00:00+02:00"),
+      });
+    });
+
+    const night = Date.parse("2026-12-30T00:05:00+02:00");
+    expect(await remind(t, night)).toEqual({ sent: 1, hasMore: false });
+    expect((await payment(t, timedId))?.reminderSentAt).toBe(night);
+    expect((await payment(t, paymentId))?.reminderSentAt).toBeUndefined();
+  });
+
+  it("still sends late in the evening if the job was down all day", async () => {
+    const t = makeContext();
+    const { paymentId } = await seed(t);
+    await extend(t, paymentId, "2026-12-30");
+
+    const evening = Date.parse("2026-12-30T21:30:00+02:00");
+    expect((await remind(t, evening)).sent).toBe(1);
+    expect((await buyerRows(t))[0].kind).toBe("payByReminder");
   });
 
   it("sends no second message when the new date is under a day away", async () => {

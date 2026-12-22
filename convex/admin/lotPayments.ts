@@ -16,6 +16,7 @@ import {
 import { requireAdmin } from "../lib/auth";
 import { DEPOSIT_CONFIRMER, notifyPaymentConfirmed } from "../lib/lotPayments";
 import { notifyBestEffort } from "../lib/notify";
+import { payByExtendedPushBody } from "../lib/notificationSpecs";
 import { PAY_BY_REMINDER_WINDOW_MS } from "../lib/payByReminders";
 import { DAY_MS, parseSastDateKey, sastDayIndex } from "../lib/sastDay";
 import { createSellerPayout } from "../lib/sellerPayouts";
@@ -226,20 +227,22 @@ export const extendLotPayBy = mutation({
       details: `${payment.reference}: pay-by date ${auditDay.format(payment.payBy)} changed to ${auditDay.format(payBy)}. Reason: ${reason}`,
     });
     const lot = await ctx.db.get("lots", payment.lotId);
+    const snapshot = {
+      lotTitle: lot?.title,
+      lotNumber: lot?.lotNumber,
+      amount: payment.amountDue,
+      payBy,
+    };
     await notifyBestEffort(ctx, {
       recipientId: payment.buyerId,
       kind: "payByExtended",
       target: { type: "payment", paymentId: payment._id, lotId: payment.lotId },
-      snapshot: {
-        lotTitle: lot?.title,
-        lotNumber: lot?.lotNumber,
-        amount: payment.amountDue,
-        payBy,
-      },
+      snapshot,
       eventKey: `payment:${payment._id}`,
       // A second extension is news again, so the row is marked unread.
       onExisting: "refresh",
       pushTag: `payby-${payment.lotId}`,
+      pushBody: payByExtendedPushBody(snapshot),
     });
     return { success: true };
   },

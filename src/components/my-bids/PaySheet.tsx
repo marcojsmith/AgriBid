@@ -17,6 +17,7 @@ import { getErrorMessage } from "@/lib/utils";
 
 import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../../convex/constants";
 import type { WonLotRow } from "./types";
+import { WonHelp } from "./WonHelp";
 
 interface PaySheetProps {
   open: boolean;
@@ -154,6 +155,9 @@ export function PaySheet({
           ? ` Your ${formatRand(row.depositCredit)} deposit is already counted.`
           : ""}
       </p>
+      {overdue && !claimed ? (
+        <WonHelp reference={row.reference} purpose="moreTime" />
+      ) : null}
       <PayDetails reference={row.reference} />
     </BottomSheet>
   );

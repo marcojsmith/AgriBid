@@ -281,6 +281,12 @@ describe("WonRow", () => {
       )
     ).toBeVisible();
     expect(screen.queryByText(/By EFT by/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Ask for more time on WhatsApp" })
+    ).toHaveAttribute(
+      "href",
+      `https://wa.me/27837000000?text=${encodeURIComponent("I need more time to pay, reference AB-1042")}`
+    );
     expect(screen.getByRole("button", { name: "I've paid" })).toBeVisible();
   });
 

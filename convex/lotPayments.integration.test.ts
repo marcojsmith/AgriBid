@@ -422,7 +422,7 @@ describe("createLotPayment amounts", () => {
 
     const [note] = await notificationsFor(t, BUYER);
     expect(note.message).toBe(
-      `You won Lot 7 John Deere 8R. Pay R\u00a0${String(payment.amountDue).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} by Tue 1 Dec, 11:00.`
+      `You won Lot 7 John Deere 8R. Pay R\u00a0${String(payment.amountDue).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} by Tue 1 Dec.`
     );
     expect(note.link).toBe("/dashboard/bids");
   });
