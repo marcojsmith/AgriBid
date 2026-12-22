@@ -116,6 +116,7 @@ describe("KycReviewDialog", () => {
     // In the flow on touch screens, so it never sits on top of the number.
     expect(revealButton).not.toHaveClass("absolute");
     expect(revealButton).toHaveClass(
+      "pointer-coarse:h-11",
       "pointer-fine:absolute",
       "pointer-fine:opacity-0",
       "focus-visible:opacity-100"

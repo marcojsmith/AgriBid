@@ -44,7 +44,12 @@ describe("mobile layout fixes", () => {
 
   it("holds the footer below the fold while a page or seller loads", () => {
     const { rerender } = render(<LoadingPage />);
-    expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
+    // Phones only: wider screens keep the designed 80vh.
+    expect(screen.getByRole("status")).toHaveClass(
+      "h-[80vh]",
+      "max-md:h-auto",
+      "max-md:min-h-dvh"
+    );
     rerender(<SellerPageSkeleton />);
     expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
   });
