@@ -174,6 +174,26 @@ describe("clearing optional specs", () => {
   });
 });
 
+describe("an admin's angle fix and a seller's open tab", () => {
+  it("keeps the admin's angle when the save sends none", async () => {
+    const t = createTestContext();
+    const lotId = await seedLot(t);
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { imageAngles: { "https://cdn.test/rear.jpg": "rear" } },
+    });
+
+    await asSeller(t).mutation(api.auctions.saveDraft, {
+      lotId,
+      make: "Claas",
+    });
+
+    expect((await readLot(t, lotId))?.imageAngles).toEqual({
+      "https://cdn.test/rear.jpg": "rear",
+    });
+  });
+});
+
 describe("getLotEditDetails", () => {
   it("returns the saved specs and every photo with its angle", async () => {
     const t = createTestContext();

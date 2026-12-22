@@ -76,8 +76,14 @@ export function useSellDraft({
   const [version, setVersion] = useState(0);
 
   const formRef = useRef(form);
-  // The form as the server last had it: only what was blanked since is cleared.
-  const savedRef = useRef(form);
+  // The form as the server last had it, to send only what changed since. A
+  // draft with no stored angles (saved before shots were captioned) counts as
+  // having no shots, so its first save sends them.
+  const savedRef = useRef(
+    initial && Object.keys(initial.imageAngles).length === 0
+      ? { ...form, photos: {} }
+      : form
+  );
   const lotIdRef = useRef(lotId);
   const dirtyRef = useRef(false);
   const runningRef = useRef<Promise<string | null> | null>(null);

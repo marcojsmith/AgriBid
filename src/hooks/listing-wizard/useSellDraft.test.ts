@@ -63,6 +63,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The hook's `update`. */
+type Update = ReturnType<typeof useSellDraft>["update"];
+
 describe("useSellDraft", () => {
   it("creates the lot on the first change, once, and saves later changes to it", async () => {
     let finish: (id: string) => void = () => undefined;
@@ -221,5 +224,57 @@ describe("useSellDraft, PR #453 round 2", () => {
     expect(save.mock.lastCall?.[0]).toMatchObject({ serialNumber: null });
     await saveWith("");
     expect(save.mock.lastCall?.[0]).not.toHaveProperty("serialNumber");
+  });
+
+  it("sends photo angles only when the seller's photos change", async () => {
+    const save = mutationMock(saveDraftRef).mockResolvedValue("lot1");
+    const initial = {
+      ...savedDraft(),
+      photos: [{ ref: "a", url: null, angle: "front", uploaded: true }],
+      images: { front: "a", additional: [] },
+      imageAngles: { a: "front" },
+    } as SellDraft;
+    const { result } = renderHook(() => useSellDraft({ initial }));
+    const saveChange = async (change: Parameters<Update>[0]) => {
+      act(() => {
+        result.current.update(change);
+      });
+      await act(async () => {
+        await result.current.flush();
+      });
+      return save.mock.lastCall?.[0];
+    };
+
+    // An admin may have re-captioned a photo since this form was opened.
+    expect(await saveChange({ make: "Claas" })).not.toHaveProperty(
+      "imageAngles"
+    );
+    expect(await saveChange({ photos: { front: "b" } })).toMatchObject({
+      imageAngles: { b: "front" },
+    });
+    expect(await saveChange({ model: "Arion" })).not.toHaveProperty(
+      "imageAngles"
+    );
+    expect(await saveChange({ photos: {} })).toMatchObject({ imageAngles: {} });
+  });
+
+  it("sends the angles of an old draft that has none stored", async () => {
+    const save = mutationMock(saveDraftRef).mockResolvedValue("lot1");
+    const initial = {
+      ...savedDraft(),
+      photos: [{ ref: "a", url: null, angle: null, uploaded: true }],
+      images: { front: "a", additional: [] },
+      imageAngles: {},
+    } as SellDraft;
+    const { result } = renderHook(() => useSellDraft({ initial }));
+    act(() => {
+      result.current.update({ make: "Claas" });
+    });
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(save.mock.lastCall?.[0]).toMatchObject({
+      imageAngles: { a: "front" },
+    });
   });
 });

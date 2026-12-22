@@ -392,6 +392,23 @@ export function imagesFromForm(form: SellForm): {
 }
 
 /**
+ * Whether the seller added, removed, retook or moved a photo since the last
+ * save. Compares the photos and the shot each one is in.
+ *
+ * @param form - The form now
+ * @param saved - The form as last saved
+ * @returns True when the photos differ
+ */
+function photosChanged(form: SellForm, saved: SellForm): boolean {
+  const shots = (f: SellForm) =>
+    JSON.stringify([
+      Object.entries(imagesFromForm(f).imageAngles).sort(),
+      photoRefs(f).sort(),
+    ]);
+  return shots(form) !== shots(saved);
+}
+
+/**
  * A spec for a save. A blank field is sent as `null` (clear it) only when the
  * seller blanked it: it had a value at the last save. Otherwise it is left
  * out, so a value saved elsewhere since (an admin, another tab) is kept.
@@ -428,8 +445,11 @@ const numberUpTo =
  * The `saveDraft` arguments for the form. An optional spec the seller blanked
  * since the last save is sent as `null` (it clears the saved value). A blank
  * one that was already blank, or an invalid one, is left out (the lot keeps
- * what it has), and so is a price that can't be read, so a misread amount is never saved. The reserve choice is sent with
- * the amount ("Set a reserve" with no amount is reserve 0 plus "set"). A null
+ * what it has). Angles are sent only when the seller's photos changed, so an
+ * angle an admin fixed is not undone by an open form. A price that can't be
+ * read is left out too, so a misread amount is never saved. The reserve choice
+ * is sent with the amount ("Set a reserve" with no amount is reserve 0 plus
+ * "set"). A null
  * address is sent as null: it clears an address the seller started
  * replacing, so the old one is never sent for approval. Photos are refs,
  * never URLs.
@@ -494,7 +514,7 @@ export function toSaveDraftArgs(
       notes: form.condition.notes.trim(),
     },
     images,
-    imageAngles,
+    ...(photosChanged(form, saved) && { imageAngles }),
     coldStartVideo: form.coldStartVideo as Id<"_storage"> | null,
     ...(drive !== undefined && { drive }),
     ...(powerKw !== undefined && { powerKw }),
