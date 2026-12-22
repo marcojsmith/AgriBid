@@ -61,6 +61,7 @@ const queueSummaryValidator = v.object({
   dueTodayCount: v.number(),
   legacyUntimed: v.optional(v.number()),
   readinessUnchecked: v.optional(v.boolean()),
+  blocked: v.optional(v.number()),
 });
 
 const boundedCountValidator = v.object({
@@ -73,7 +74,8 @@ const boundedCountValidator = v.object({
  * zero is a row with count 0); a queue whose read failed is left out and named
  * in `unavailable`, never shown as 0. Rows are ordered overdue first (oldest
  * deadline first), then due today, then waiting work, then known zeros.
- * `allClear` is true only when every queue was read, is uncapped, and is zero.
+ * `allClear` is true only when every queue was read, is uncapped, is zero and
+ * has nothing blocked.
  */
 export const getTodayQueues = query({
   args: { tick: v.optional(v.number()) },
@@ -102,7 +104,7 @@ export const getTodayQueues = query({
       unavailable,
       allClear:
         unavailable.length === 0 &&
-        queues.every((q) => q.count === 0 && !q.capped),
+        queues.every((q) => q.count === 0 && !q.capped && !q.blocked),
     };
   },
 });

@@ -334,6 +334,17 @@ describe("backfillRegistrationCleared", () => {
     expect(await since(t)).toBeGreaterThanOrEqual(CLOCK);
   });
 
+  it("writes nothing when run again after tracking began", async () => {
+    const t = makeContext();
+    await backfill(t);
+    // Approved since, and still waiting on a deposit: must stay countable.
+    await insertProfile(t, "awaiting_deposit", { isVerified: true });
+    await backfill(t);
+    expect(
+      (await profileOf(t, "awaiting_deposit"))?.registrationClearedAt
+    ).toBeUndefined();
+  });
+
   it("is idempotent: a second run keeps the dates and the marker", async () => {
     const t = makeContext();
     await insertProfile(t, "verified", { isVerified: true });

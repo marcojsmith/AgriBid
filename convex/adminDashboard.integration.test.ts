@@ -322,6 +322,7 @@ describe("getTodayQueues: empty and shape", () => {
       "dueTodayCount",
       "legacyUntimed",
       "readinessUnchecked",
+      "blocked",
     ]);
     for (const queue of result.queues) {
       for (const field of Object.keys(queue))
@@ -610,8 +611,25 @@ describe("getTodayQueues: draft sales", () => {
       const row = await queueOf(t, "draftSales");
       expect(row.count).toBe(0);
       expect(row.capped).toBe(false);
+      expect(row.blocked).toBe(1);
     }
   );
+
+  it("is not all clear when the only draft cannot be published", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await insertDraft(t);
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getTodayQueues,
+      {}
+    );
+    expect(result.allClear).toBe(false);
+    expect(result.queues[0]).toMatchObject({
+      key: "draftSales",
+      count: 0,
+      blocked: 1,
+    });
+  });
 
   it("follows a later change to a lot or to the photo minimum", async () => {
     const t = makeContext();

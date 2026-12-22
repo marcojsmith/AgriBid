@@ -82,6 +82,7 @@ function WorkRow({
   const overdue = row?.overdueCount ?? 0;
   const dueToday = row?.dueTodayCount ?? 0;
   const untimed = row?.legacyUntimed ?? 0;
+  const blocked = row?.blocked ?? 0;
 
   return (
     <li className="border-b">
@@ -115,13 +116,27 @@ function WorkRow({
                       : "Due today"}
                   </SoftPill>
                 )}
-                <span>
-                  {queue === "draftSales"
-                    ? row.readinessUnchecked
-                      ? "Readiness unchecked"
-                      : "Ready to publish"
-                    : waitLabel(row.oldestAt, now)}
-                </span>
+                {queue !== "draftSales" ? (
+                  <span>{waitLabel(row.oldestAt, now)}</span>
+                ) : (
+                  row.count > 0 && (
+                    <span>
+                      {row.readinessUnchecked
+                        ? "Readiness unchecked"
+                        : "Ready to publish"}
+                    </span>
+                  )
+                )}
+                {blocked > 0 && (
+                  <SoftPill
+                    icon={TriangleAlert}
+                    tone="warn"
+                    className="text-meta"
+                  >
+                    {formatNumber(blocked)} {blocked === 1 ? "needs" : "need"}{" "}
+                    fixing
+                  </SoftPill>
+                )}
                 {untimed > 0 && row.oldestAt !== null && (
                   <span>{formatNumber(untimed)} without a timestamp</span>
                 )}
@@ -150,7 +165,10 @@ function WorkRow({
 export function TodayWorkSummary({ data }: { data: TodayQueues }) {
   if (data.allClear) return <p className="text-meta text-ok-fg">All clear</p>;
 
-  const total = data.queues.reduce((sum, row) => sum + row.count, 0);
+  const total = data.queues.reduce(
+    (sum, row) => sum + row.count + (row.blocked ?? 0),
+    0
+  );
   const overdue = data.queues.reduce((sum, row) => sum + row.overdueCount, 0);
   const partial =
     data.unavailable.length > 0 || data.queues.some((row) => row.capped);
@@ -207,7 +225,9 @@ export function TodayWork({
       </div>
     );
   }
-  const actionable = data.queues.filter((row) => row.count > 0 || row.capped);
+  const actionable = data.queues.filter(
+    (row) => row.count > 0 || row.capped || (row.blocked ?? 0) > 0
+  );
   return (
     <>
       <ul>

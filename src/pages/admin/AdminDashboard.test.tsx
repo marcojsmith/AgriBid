@@ -374,6 +374,34 @@ describe("Admin Today", () => {
     expect(row).not.toHaveTextContent("Waiting");
   });
 
+  it("shows a draft that cannot be published as needing a fix", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: {
+        allClear: false,
+        unavailable: [],
+        queues: [
+          {
+            key: "draftSales",
+            count: 0,
+            capped: false,
+            oldestAt: null,
+            oldestDueAt: null,
+            overdueCount: 0,
+            dueTodayCount: 0,
+            readinessUnchecked: false,
+            blocked: 1,
+          },
+        ],
+      },
+    });
+    showToday();
+    const row = screen.getByRole("link", { name: /Draft sales due to open/ });
+    expect(row).toHaveTextContent("1 needs fixing");
+    expect(row).not.toHaveTextContent("Ready to publish");
+    expect(row).not.toHaveTextContent("Wait time unavailable");
+    expect(screen.getByText("1 open")).toBeInTheDocument();
+  });
+
   it("shows recorded first-time registrations and leaves an unrecorded period unavailable", () => {
     vi.mocked(useQueries).mockReturnValue({
       business: {

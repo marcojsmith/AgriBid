@@ -99,7 +99,7 @@ const lotReview: QueueReader = async (ctx, now) => {
  * Draft sales due to open within 24 hours that are ready to publish. The
  * publish checks run live within a read budget; a draft they could not reach is
  * still counted, and `readinessUnchecked` says so. A draft that fails them is
- * left out.
+ * not in `count`; it is reported in `blocked`.
  *
  * @param ctx - Query context
  * @param now - The clock (ms)
@@ -117,16 +117,18 @@ const draftSales: QueueReader = async (ctx, now) => {
     .take(READ);
   const counted = drafts.slice(0, QUEUE_LIMIT);
   const readiness = await checkDraftReadiness(ctx, counted, now);
+  const publishable = counted.filter(
+    (sale) => readiness.get(sale._id) !== "blocked"
+  );
   return summariseQueue(
     "draftSales",
-    counted
-      .filter((sale) => readiness.get(sale._id) !== "blocked")
-      .map((sale) => ({ at: sale.startTime, dueAt: sale.startTime })),
+    publishable.map((sale) => ({ at: sale.startTime, dueAt: sale.startTime })),
     now,
     "instant",
     {
       capped: drafts.length > QUEUE_LIMIT,
       readinessUnchecked: [...readiness.values()].includes("unknown"),
+      blocked: counted.length - publishable.length,
     }
   );
 };

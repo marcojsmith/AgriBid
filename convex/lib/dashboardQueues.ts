@@ -48,6 +48,8 @@ export interface QueueSummary {
   legacyUntimed?: number;
   /** Draft sales only: true when a counted draft was not publish-checked. */
   readinessUnchecked?: boolean;
+  /** Draft sales only: drafts that fail the publish checks, not in `count`. */
+  blocked?: number;
 }
 
 /** What one queue item contributes. */
@@ -72,6 +74,7 @@ export interface QueueOptions {
   capped?: boolean;
   legacyUntimed?: number;
   readinessUnchecked?: boolean;
+  blocked?: number;
 }
 
 /**
@@ -120,6 +123,8 @@ export function summariseQueue(
     ...(options.readinessUnchecked !== undefined && {
       readinessUnchecked: options.readinessUnchecked,
     }),
+    ...(options.blocked !== undefined &&
+      options.blocked > 0 && { blocked: options.blocked }),
   };
 }
 
@@ -151,7 +156,7 @@ const WAITING_ORDER: readonly QueueKey[] = [
  * @returns The band
  */
 function band(queue: QueueSummary): number {
-  if (queue.count === 0 && !queue.capped) return 3;
+  if (queue.count === 0 && !queue.capped && !queue.blocked) return 3;
   if (queue.overdueCount > 0) return 0;
   if (queue.dueTodayCount > 0) return 1;
   return 2;

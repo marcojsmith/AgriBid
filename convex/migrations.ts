@@ -1057,7 +1057,8 @@ export const REGISTRATION_CLEARED_BATCH = 100;
  * unknown), so it is never counted as new, whatever the deposit setting is or
  * was (who could bid before is not recorded). Then
  * records when tracking became complete. Today shows a period only when it
- * starts after that. Idempotent: an existing date or marker is kept.
+ * starts after that. Once the marker exists a run does nothing, so a buyer
+ * approved since and still waiting on a deposit stays countable.
  * Run with `bunx convex run migrations:backfillRegistrationCleared`.
  */
 export const backfillRegistrationCleared = internalMutation({
@@ -1068,6 +1069,12 @@ export const backfillRegistrationCleared = internalMutation({
     isDone: v.boolean(),
   }),
   handler: async (ctx, args) => {
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", REGISTRATION_TRACKING_SINCE_KEY))
+      .unique();
+    if (marker) return { processed: 0, updated: 0, isDone: true };
+
     const page = await ctx.db.query("profiles").paginate({
       numItems: REGISTRATION_CLEARED_BATCH,
       cursor: args.cursor ?? null,
@@ -1088,20 +1095,12 @@ export const backfillRegistrationCleared = internalMutation({
         { cursor: page.continueCursor }
       );
     } else {
-      const marker = await ctx.db
-        .query("settings")
-        .withIndex("by_key", (q) =>
-          q.eq("key", REGISTRATION_TRACKING_SINCE_KEY)
-        )
-        .unique();
-      if (!marker) {
-        await ctx.db.insert("settings", {
-          key: REGISTRATION_TRACKING_SINCE_KEY,
-          value: Date.now(),
-          description: "When first-time registration dates became complete",
-          updatedAt: Date.now(),
-        });
-      }
+      await ctx.db.insert("settings", {
+        key: REGISTRATION_TRACKING_SINCE_KEY,
+        value: Date.now(),
+        description: "When first-time registration dates became complete",
+        updatedAt: Date.now(),
+      });
     }
     return { processed: page.page.length, updated, isDone: page.isDone };
   },
