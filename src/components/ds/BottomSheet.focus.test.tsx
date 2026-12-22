@@ -54,6 +54,8 @@ describe("BottomSheet focus", () => {
   it("does not fail when the opener is gone by the time it closes", async () => {
     render(<Harness removeOpener />);
     await openAndClose();
-    expect(screen.getByRole("button", { name: "Fees" })).not.toHaveFocus();
+    await waitFor(() => {
+      expect(document.body).toHaveFocus();
+    });
   });
 });

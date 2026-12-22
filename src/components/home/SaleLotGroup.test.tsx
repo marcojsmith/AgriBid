@@ -85,12 +85,22 @@ describe("SaleLotGroup", () => {
   });
 
   it("holds its place while loading", () => {
-    renderGroup();
-    expect(
-      screen.getByRole("status", {
-        name: "Loading lots from Tractor & TLB Clearance",
-      })
-    ).toHaveClass("min-h-[28rem]");
+    const { container } = renderGroup();
+    expect(container.firstChild).toHaveClass("min-h-[28rem]");
+  });
+
+  it("holds no place for a sale with no lots", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <SaleLotGroup
+          sale={{ ...sale, lotCount: 0 }}
+          now={NOW}
+          watchedIds={new Set()}
+          onToggleWatch={() => undefined}
+        />
+      </MemoryRouter>
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("renders nothing when every lot has closed", () => {

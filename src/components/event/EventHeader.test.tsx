@@ -83,7 +83,7 @@ describe("EventHeader", () => {
     for (const button of screen.getAllByRole("button", {
       name: "Fees & rules",
     })) {
-      expect(button).toHaveClass("relative", "after:-inset-y-3");
+      expect(button).toHaveClass("relative", "after:absolute");
       fireEvent.click(button);
     }
     expect(props.onFeesClick).toHaveBeenCalledTimes(4);

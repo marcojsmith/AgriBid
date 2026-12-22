@@ -80,7 +80,10 @@ describe("mobile layout fixes", () => {
       </table>
     );
     for (const name of ["Move Admin fee up", "Move Admin fee down"]) {
-      expect(screen.getByRole("button", { name })).toHaveClass("max-md:w-11");
+      expect(screen.getByRole("button", { name })).toHaveClass(
+        "max-md:w-11",
+        "max-md:h-11"
+      );
     }
   });
 });

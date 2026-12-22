@@ -54,13 +54,13 @@ export function SaleLotGroup({
   });
   // Holds roughly a row of cards, so what follows does not jump when they land.
   if (home === undefined) {
-    return (
+    return sale.lotCount > 0 ? (
       <div
-        role="status"
-        aria-label={`Loading lots from ${sale.title}`}
+        aria-hidden="true"
+        data-slot="sale-lots-loading"
         className="min-h-[28rem]"
       />
-    );
+    ) : null;
   }
   const lots = home.lots.filter((lot) => lot.effectiveEndTime > now);
   if (lots.length === 0) return null;

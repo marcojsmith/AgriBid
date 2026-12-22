@@ -5,3 +5,10 @@
  */
 export const INLINE_TAP_TARGET =
   "relative after:absolute after:-inset-x-1 after:-inset-y-3";
+
+/**
+ * The same, 32px tall, for links stacked so closely that 44px areas would
+ * cover each other.
+ */
+export const STACKED_TAP_TARGET =
+  "relative after:absolute after:-inset-x-1 after:-inset-y-1.5";

@@ -24,7 +24,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513 |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516 |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | doing  | #518 |
-| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | done   | WP18 |
+| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | review |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
 | 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
 | 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |

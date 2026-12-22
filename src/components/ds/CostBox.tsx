@@ -65,10 +65,8 @@ export function CostBox({
   });
   const rule = `${pct(premiumPct)}% premium + ${pct(vatRatePct)}% VAT on the premium`;
   const linkClass = cn(
-    cn(
-      "underline underline-offset-2",
-      onDark ? "text-hero-foreground" : "text-foreground"
-    ),
+    "underline underline-offset-2",
+    onDark ? "text-hero-foreground" : "text-foreground",
     INLINE_TAP_TARGET
   );
   const secondary = onDark ? "text-hero-muted" : "text-muted-foreground";
