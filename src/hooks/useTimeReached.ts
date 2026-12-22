@@ -11,7 +11,7 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
  * @returns The clock, starting at the current time
  */
 function createClock(target: number | undefined): {
-  read: (time: number) => number;
+  read: (time: number | undefined) => number;
   tick: () => void;
 } {
   let now = Date.now();
@@ -68,8 +68,9 @@ export function useTimeReached(time: number | undefined, lagMs = 0): boolean {
     [clock, time, lagMs]
   );
 
-  return useSyncExternalStore(
-    subscribe,
-    () => time === undefined || time <= clock.read(time)
-  );
+  return useSyncExternalStore(subscribe, () => {
+    // Read first, so the clock also sees a change to undefined.
+    const now = clock.read(time);
+    return time === undefined || time <= now;
+  });
 }

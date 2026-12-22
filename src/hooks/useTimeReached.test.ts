@@ -48,6 +48,26 @@ describe("useTimeReached", () => {
     expect(seen).not.toContain(false);
   });
 
+  it("is not stale when the same time returns after undefined", () => {
+    const seen: boolean[] = [];
+    const initialProps: { time: number | undefined } = { time: NOW + 1_000 };
+    const { rerender } = renderHook(
+      ({ time }: { time: number | undefined }) => {
+        const reached = useTimeReached(time);
+        seen.push(reached);
+        return reached;
+      },
+      { initialProps }
+    );
+
+    rerender({ time: undefined });
+    vi.setSystemTime(NOW + 5_000);
+    seen.length = 0;
+    rerender({ time: NOW + 1_000 });
+
+    expect(seen).not.toContain(false);
+  });
+
   it("never reaches NaN and sets no timer for it", () => {
     const { result } = renderHook(() => useTimeReached(Number.NaN));
     expect(result.current).toBe(false);

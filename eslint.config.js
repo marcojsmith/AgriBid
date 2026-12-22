@@ -210,11 +210,17 @@ export default defineConfig([
     plugins: { "@convex-dev": convexPlugin },
     rules: {
       "@convex-dev/explicit-table-ids": "error",
-      // Convex derives a function's args type from the handler's args type,
-      // which needs a type alias: an interface has no implicit index
-      // signature and fails Convex's args constraint.
-      "@typescript-eslint/consistent-type-definitions": "off",
     },
+  },
+
+  // -----------------------------------------------------------------------
+  // Convex derives a function's args type from the handler's args type,
+  // which needs a type alias: an interface has no implicit index signature
+  // and fails Convex's args constraint. Only these files declare one.
+  // -----------------------------------------------------------------------
+  {
+    files: ["convex/admin/settings.ts", "convex/auctions/queries/browse.ts"],
+    rules: { "@typescript-eslint/consistent-type-definitions": "off" },
   },
 
   // -----------------------------------------------------------------------
