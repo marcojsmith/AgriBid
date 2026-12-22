@@ -6,6 +6,7 @@ import {
   bindUploadsToLot,
   getUploadRow,
   UPLOAD_NOT_CHECKED,
+  UPLOAD_ON_ANOTHER_LOT,
   deleteOwnedLotFile,
   NOT_YOUR_UPLOAD,
 } from "../../lib/uploads";
@@ -350,8 +351,15 @@ export const adminUpdateLotHandler = async (
     await assertValidColdStartVideo(ctx, args.updates.coldStartVideo);
     if (args.updates.coldStartVideo) {
       const row = await getUploadRow(ctx, args.updates.coldStartVideo);
-      if (row?.checkedAs !== "cold_start_video" && row?.lotId !== lot._id) {
-        throw new ConvexError(UPLOAD_NOT_CHECKED);
+      if (row?.lotId !== lot._id) {
+        if (row?.checkedAs !== "cold_start_video") {
+          throw new ConvexError(UPLOAD_NOT_CHECKED);
+        }
+        if (row.lotId !== undefined) {
+          throw new ConvexError(UPLOAD_ON_ANOTHER_LOT);
+        }
+        // Recorded so another lot's cleanup can't delete the file.
+        await ctx.db.patch("uploads", row._id, { lotId: lot._id });
       }
     }
   }

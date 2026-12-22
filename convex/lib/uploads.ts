@@ -135,7 +135,11 @@ export async function bindUploadsToLot(
         ? null
         : await registerUploadFor(ctx, args.userId, storageId, args.kind);
     if (row === null) throw new ConvexError(args.notOwnedMessage);
-    if (row.lotId === args.lotId) continue;
+    if (row.lotId === args.lotId) {
+      // Back on its own lot, but only as what it already is.
+      if ((row.checkedAs ?? row.kind) === args.kind) continue;
+      throw new ConvexError(UPLOAD_NOT_CHECKED);
+    }
     if (row.lotId !== undefined) {
       throw new ConvexError(UPLOAD_ON_ANOTHER_LOT);
     }

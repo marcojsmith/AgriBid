@@ -106,6 +106,7 @@ describe("mediaSniff", () => {
     ["lot_photo", PDF],
     ["lot_photo", MP4],
     ["sale_banner", HTML],
+    ["sale_banner", HEIC],
     ["cold_start_video", HEIC],
     ["cold_start_video", JPEG],
     ["cold_start_video", HTML],
@@ -247,6 +248,21 @@ describe("attaching without the check", () => {
     ).rejects.toThrow(UPLOAD_NOT_CHECKED);
   });
 
+  it("refuses a lot's own photo as its condition report", async () => {
+    const t = makeTest();
+    const categoryId = await seedCategory(t);
+    const photo = await store(t, JPEG, "image/jpeg");
+    await check(t, photo, "lot_photo");
+    const lotId = await save(t, { categoryId, images: { front: photo } });
+
+    await expect(
+      as(t, SELLER).mutation(
+        api.auctions.mutations.update.uploadConditionReport,
+        { lotId, storageId: photo }
+      )
+    ).rejects.toThrow(UPLOAD_NOT_CHECKED);
+  });
+
   it("keeps files already on the lot, checked or not", async () => {
     const t = makeTest();
     const categoryId = await seedCategory(t);
@@ -332,6 +348,42 @@ describe("admin attach paths", () => {
     await expect(attach()).rejects.toThrow(UPLOAD_NOT_CHECKED);
     expect(await check(t, video, "cold_start_video", ADMIN)).toBeNull();
     await attach();
+    expect((await rowOf(t, video))?.lotId).toBe(lotId);
+  });
+
+  it("refuses a video that is on another lot", async () => {
+    const t = makeTest();
+    const first = await seed(t);
+    const video = await store(t, MP4, "video/mp4");
+    await check(t, video, "cold_start_video", ADMIN);
+    const attach = (lotId: Id<"lots">) =>
+      as(t, ADMIN).mutation(api.auctions.mutations.update.adminUpdateLot, {
+        lotId,
+        updates: { coldStartVideo: video },
+      });
+    await attach(first.lotId);
+    const other = await t.run(async (ctx) => {
+      const lot = await ctx.db.get("lots", first.lotId);
+      if (!lot) throw new Error("No lot");
+      const { title, make, model, year, operatingHours, location } = lot;
+      return await ctx.db.insert("lots", {
+        title,
+        make,
+        model,
+        year,
+        operatingHours,
+        location,
+        reservePrice: 1,
+        startingPrice: 1,
+        currentPrice: 1,
+        minIncrement: 1,
+        sellerId: SELLER,
+        status: "draft",
+        images: {},
+      });
+    });
+
+    await expect(attach(other)).rejects.toThrow("already on another listing");
   });
 
   it("takes only a checked banner and keeps the current one", async () => {

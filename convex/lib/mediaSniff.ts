@@ -47,7 +47,13 @@ const IMAGE_DECLARED = /^image\/(jpeg|pjpeg|png|webp|heic|heif)(-sequence)?$/;
 /** What each kind accepts. */
 const RULES: Record<
   CheckedKind,
-  { family: "image" | "video" | "pdf"; maxBytes: number; wrong: string }
+  {
+    family: "image" | "video" | "pdf";
+    maxBytes: number;
+    wrong: string;
+    /** Image types accepted, when not all of them. */
+    only?: readonly string[];
+  }
 > = {
   lot_photo: {
     family: "image",
@@ -59,6 +65,8 @@ const RULES: Record<
     family: "image",
     maxBytes: MAX_LOT_IMAGE_BYTES,
     wrong: "That file isn't an image we can use. Choose a JPG, PNG or WebP.",
+    // The banner is shown as uploaded, and most browsers can't show HEIC.
+    only: ["image/jpeg", "image/png", "image/webp"],
   },
   cold_start_video: {
     family: "video",
@@ -128,13 +136,15 @@ export function contentRefusal(
   kind: CheckedKind,
   head: Uint8Array
 ): string | null {
-  const { family, wrong } = RULES[kind];
+  const { family, wrong, only } = RULES[kind];
   const type = sniffDocumentType(head);
   const allowed =
     family === "video"
       ? isVideo(head)
       : family === "pdf"
         ? type === "application/pdf"
-        : type !== null && type !== "application/pdf";
+        : type !== null &&
+          type !== "application/pdf" &&
+          (only?.includes(type) ?? true);
   return allowed ? null : wrong;
 }
