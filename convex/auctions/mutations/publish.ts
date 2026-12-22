@@ -27,6 +27,7 @@ import {
   scheduleLotOutcome,
 } from "../internal";
 import { rateLimited } from "../../lib/rateLimit";
+import { isLotWithheld } from "../../lib/lotVisibility";
 
 /**
  * Result type for closeLotEarly mutation.
@@ -60,7 +61,8 @@ export const flagLotHandler = async (
   const userId = await getAuthenticatedUserId(ctx);
 
   const lot = await ctx.db.get("lots", args.lotId);
-  if (!lot) {
+  // A hidden lot, or one of an unpublished sale, answers like a missing one.
+  if (!lot || (await isLotWithheld(ctx, lot))) {
     throw new ConvexError("Lot not found");
   }
 

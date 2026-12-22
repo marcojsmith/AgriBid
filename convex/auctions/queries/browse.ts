@@ -9,7 +9,7 @@ import {
   toLotDetail,
   LotDetailValidator,
 } from "../helpers";
-import { getAuthenticatedProfile } from "../../lib/auth";
+import { canViewLot } from "../../lib/lotVisibility";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { countUpTo } from "../../admin_utils";
 import { pickLeadImageRef } from "./events";
@@ -64,19 +64,6 @@ async function openedLotEnd(
   if (auction?.status !== "published") return null;
   if (auction.startTime > Date.now()) return null;
   return lot.extendedEndTime ?? auction.endTime;
-}
-
-/**
- * Determines whether a lot is currently live and biddable: its sale has opened
- * and its own close time has not passed.
- *
- * @param ctx - Convex Query context used to resolve the parent auction
- * @param lot - The lot document to check
- * @returns True if the lot is live and biddable
- */
-async function isLotLive(ctx: QueryCtx, lot: Doc<"lots">): Promise<boolean> {
-  const end = await openedLotEnd(ctx, lot);
-  return end !== null && Date.now() < end;
 }
 
 /**
@@ -418,41 +405,6 @@ export const getActiveLots = query({
 });
 
 /**
- * Returns up to 4 active lots with the same make, excluding the given lot.
- * Used for the "More from this make" related lots section on LotDetail.
- *
- * @param ctx - Convex Query context
- * @param args - Query arguments
- * @param args.make - Equipment make to match
- * @param args.excludeId - Lot ID to exclude (the current lot)
- * @returns Array of matching lot summaries (max 4)
- */
-export const getRelatedLots = query({
-  args: {
-    make: v.string(),
-    excludeId: v.id("lots"),
-  },
-  returns: v.array(LotSummaryValidator),
-  handler: async (ctx, args) => {
-    const candidates = await ctx.db
-      .query("lots")
-      .withIndex("by_status_make", (q) =>
-        q.eq("status", "assigned").eq("make", args.make)
-      )
-      .filter((q) => q.neq(q.field("_id"), args.excludeId))
-      .take(MAX_RESULTS_CAP + 1);
-
-    const related: Doc<"lots">[] = [];
-    for (const lot of candidates) {
-      if (await isLotLive(ctx, lot)) related.push(lot);
-      if (related.length >= 4) break;
-    }
-
-    return await toLotSummaries(ctx, related);
-  },
-});
-
-/**
  * Returns list of active equipment makes for filter dropdowns.
  *
  * Uses the `by_isActive` index for rows where `isActive` is explicitly `true`.
@@ -495,7 +447,8 @@ export const getActiveMakes = query({
 
 /**
  * Returns a single lot by ID with full details including all images and seller email.
- * Returns null if the lot is not found or not accessible (non-public lots require auth).
+ * Returns null if the lot is not found or the caller may not see it (see
+ * {@link canViewLot}).
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
@@ -507,19 +460,7 @@ export const getLotByIdHandler = async (
   args: { lotId: Id<"lots"> }
 ) => {
   const lot = await ctx.db.get("lots", args.lotId);
-  if (!lot) return null;
-
-  const PUBLIC_STATUSES = ["assigned", "under_consideration", "sold", "unsold"];
-  if (!PUBLIC_STATUSES.includes(lot.status)) {
-    const auth = await getAuthenticatedProfile(ctx);
-    if (!auth?.profile) return null;
-
-    const isAdmin = auth.profile.role === "admin";
-    const isOwner =
-      lot.sellerId === auth.authUser._id || lot.sellerId === auth.userId;
-
-    if (!isAdmin && !isOwner) return null;
-  }
+  if (!lot || !(await canViewLot(ctx, lot))) return null;
 
   return await toLotDetail(ctx, lot);
 };

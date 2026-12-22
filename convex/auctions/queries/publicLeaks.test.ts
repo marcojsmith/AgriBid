@@ -194,15 +194,6 @@ describe("public lot queries never leak reserve or account ids", () => {
       }
     });
 
-    it("getRelatedLots", async () => {
-      const result = await as(t).query(api.auctions.getRelatedLots, {
-        make: "John Deere",
-        excludeId: ids.lotId,
-      });
-      expect(result.map((lot) => lot._id)).toEqual([ids.relatedId]);
-      expectNoLeaks(result);
-    });
-
     it("getLotBids", async () => {
       const result = await as(t).query(api.auctions.getLotBids, {
         lotId: ids.lotId,

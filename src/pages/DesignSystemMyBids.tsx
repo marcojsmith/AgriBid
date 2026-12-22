@@ -158,7 +158,7 @@ function buildFrames(now: number): Frame[] {
       currentPrice: 17_000,
     }),
   ];
-  const counts = { bidding: 5, won: 1, lost: 2, watching: 4 };
+  const counts = { bidding: 5, won: 1, lost: 2 };
   const overview = (bidding: ReturnType<typeof makeBidRow>[]) => ({
     bidding,
     lost,
@@ -200,6 +200,7 @@ function buildFrames(now: number): Frame[] {
       submittedAt: now - 4 * 24 * HOUR,
     },
     [nameOf(api.watchlist.getWatchedLots)]: watched,
+    [nameOf(api.watchlist.getWatchedCount)]: 4,
     [nameOf(api.admin.platformSettings.getDepositBankDetails)]: {
       bank: "FNB",
       accountName: "AgriBid (Pty) Ltd",
@@ -223,7 +224,7 @@ function buildFrames(now: number): Frame[] {
   const empty = {
     bidding: [],
     lost: [],
-    counts: { bidding: 0, won: 0, lost: 0, watching: 0 },
+    counts: { bidding: 0, won: 0, lost: 0 },
   };
   return [
     {
@@ -300,7 +301,11 @@ function buildFrames(now: number): Frame[] {
       id: "empty",
       label: "Empty: a new buyer",
       url: "/dashboard/bids",
-      answers: { ...base, [overviewKey]: empty },
+      answers: {
+        ...base,
+        [overviewKey]: empty,
+        [nameOf(api.watchlist.getWatchedCount)]: 0,
+      },
     },
     {
       id: "reg-unfinished",
@@ -309,6 +314,7 @@ function buildFrames(now: number): Frame[] {
       answers: {
         ...base,
         [overviewKey]: empty,
+        [nameOf(api.watchlist.getWatchedCount)]: 0,
         [nameOf(api.registration.getMyBidEligibility)]: {
           kind: "incomplete",
           step: 2,
@@ -325,13 +331,14 @@ function buildFrames(now: number): Frame[] {
         [overviewKey]: {
           bidding: [],
           lost: [],
-          counts: { bidding: 0, won: 0, lost: 0, watching: 2 },
+          counts: { bidding: 0, won: 0, lost: 0 },
         },
         [nameOf(api.registration.getMyBidEligibility)]: {
           kind: "under_review",
           depositReceived: false,
         },
         [nameOf(api.watchlist.getWatchedLots)]: watched.slice(0, 2),
+        [nameOf(api.watchlist.getWatchedCount)]: 2,
       },
     },
     {
