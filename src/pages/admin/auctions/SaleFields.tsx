@@ -1,5 +1,5 @@
 import { type SubmitEvent, useState } from "react";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
@@ -35,7 +35,7 @@ export function SaleFields(props: SaleFieldsProps) {
   const { sale, busy, onBusyChange, onDirtyChange } = props;
   const create = useMutation(api.auctions.mutations.adminCrud.createAuction);
   const update = useMutation(api.auctions.mutations.adminCrud.updateAuction);
-  const registerUpload = useMutation(api.uploads.registerUpload);
+  const checkUpload = useAction(api.uploadChecks.checkUpload);
   const navigate = useNavigate();
   const { files, handleFileChange, uploadFiles, cleanupUploads, setFiles } =
     useFileUpload({
@@ -101,11 +101,17 @@ export function SaleFields(props: SaleFieldsProps) {
       if (files.length > 0) {
         uploaded = (await uploadFiles(files)) ?? [];
         if (uploaded.length === 0) return;
-        // Recorded so a banner later replaced is cleared after it expires.
-        await registerUpload({
+        // Also records it, so a banner later replaced is cleared after it
+        // expires.
+        const refusal = await checkUpload({
           storageId: uploaded[0] as Id<"_storage">,
           kind: "sale_banner",
         });
+        if (refusal !== null) {
+          await cleanupUploads(uploaded);
+          setError(refusal);
+          return;
+        }
       }
       const payload = {
         title,

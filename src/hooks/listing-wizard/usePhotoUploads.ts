@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
@@ -56,9 +56,9 @@ interface Options {
 
 /**
  * Uploads lot photos and the cold-start video for the Sell wizard: resizes
- * photos, uploads with progress, then registers the file as the seller's own
- * (`uploads.registerUpload`) before the draft uses it. A failed upload keeps
- * its file so "Try again" needs no new pick.
+ * photos, uploads with progress, then has the server claim the file for the
+ * seller and check its contents (`uploadChecks.checkUpload`) before the draft
+ * uses it. A failed upload keeps its file so "Try again" needs no new pick.
  *
  * @param options - Hook options
  * @param options.savedPreviews - Preview URLs of photos already on the draft
@@ -72,7 +72,7 @@ export function usePhotoUploads({
   const generateUploadUrl = useMutation(
     api.auctions.mutations.create.generateUploadUrl
   );
-  const registerUpload = useMutation(api.uploads.registerUpload);
+  const checkUpload = useAction(api.uploadChecks.checkUpload);
   const [uploads, setUploads] = useState<
     Partial<Record<UploadSlot, SlotUpload>>
   >({});
@@ -138,10 +138,16 @@ export function usePhotoUploads({
         const storageId = await uploadWithProgress(url, body, (progress) => {
           setSlot(slot, { status: "uploading", progress, preview });
         });
-        await registerUpload({
+        const refusal = await checkUpload({
           storageId: storageId as Id<"_storage">,
           kind: isVideo ? "cold_start_video" : "lot_photo",
         });
+        // A refused file never reaches the form; picking again is the way on.
+        if (refusal !== null) {
+          setSlot(slot);
+          showToast(refusal, "error");
+          return;
+        }
         if (preview) {
           setLocalPreviews((prev) => ({ ...prev, [storageId]: preview }));
         }
@@ -154,7 +160,7 @@ export function usePhotoUploads({
         if (limit) showToast(limit.message, "error");
       }
     },
-    [generateUploadUrl, registerUpload, onUploaded, setSlot]
+    [generateUploadUrl, checkUpload, onUploaded, setSlot]
   );
 
   // Every upload is tracked until it is registered and on the form, so the

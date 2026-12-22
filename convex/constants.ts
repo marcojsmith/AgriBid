@@ -106,6 +106,15 @@ export const ENGAGEMENT_DEFAULT_LIMIT = 1;
 export const COLD_START_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
+ * The largest lot photo or sale banner accepted. The app resizes photos before
+ * upload, so only an original the browser couldn't resize comes near this.
+ */
+export const MAX_LOT_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/** The largest condition report PDF accepted. */
+export const MAX_CONDITION_REPORT_BYTES = 20 * 1024 * 1024;
+
+/**
  * Longest cold start video. Checked in the browser only: stored file metadata
  * has no duration, so the server caps the size instead.
  */

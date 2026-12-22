@@ -17,6 +17,7 @@ import { encryptPII } from "./lib/encryption";
 import { REQUIRED_PHOTO_ANGLES } from "./lib/lotSpecs";
 import { RATE_LIMITS, type RateLimitAction } from "./lib/rateLimit";
 import schema from "./schema";
+import { markUploadsChecked } from "./testUploads.helpers";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -252,9 +253,11 @@ describe("every gap is limited", () => {
       name: "uploadConditionReport",
       action: "lot_edit",
       call: async (t, lotId) => {
-        const storageId = await t.run((ctx) =>
-          ctx.storage.store(new Blob(["x"]))
-        );
+        const storageId = await t.run(async (ctx) => {
+          const id = await ctx.storage.store(new Blob(["x"]));
+          await markUploadsChecked(ctx, SELLER, [id], "condition_report");
+          return id;
+        });
         return await as(t, SELLER).mutation(
           api.auctions.mutations.update.uploadConditionReport,
           { lotId, storageId }
@@ -474,6 +477,11 @@ describe("real use is never refused", () => {
             angle,
           ]);
         }
+        await markUploadsChecked(
+          ctx,
+          SELLER,
+          out.map(([id]) => id)
+        );
         return out;
       });
       const [front, rear, left, right, cab, hours, engine, tyres] = pairs.map(

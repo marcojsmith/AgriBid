@@ -19,8 +19,8 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504 |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | done   | #505 |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508 |
-| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | doing  | #509 |
-| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |      |
+| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509 |
+| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | doing  | #512 |
 | 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | todo   |      |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
