@@ -174,8 +174,9 @@ function buildFrames(now: number): Frame[] {
       awaitingCount: 1,
       claimedCount: 0,
       nextPayBy: now + 26 * HOUR,
-      nextAmountDue: 113_496,
+      nextAmountDue: 99_696,
       nextLotId: fixtureLotId("jcb3cx"),
+      awaiting: [{ payBy: now + 26 * HOUR, amountDue: 99_696 }],
     },
     [nameOf(api.admin.getVatRate)]: { vatRatePct: 15 },
     [nameOf(api.userPreferences.getMyPreferences)]: null,
@@ -229,6 +230,18 @@ function buildFrames(now: number): Frame[] {
     amountDue: 113_496,
   });
   const collectionKey = nameOf(api.lotPayments.getMyCollectionDetails);
+  // Nothing left to pay, so the paid frames show the collection banner.
+  const nothingDue = {
+    [nameOf(api.lotPayments.getMyPaymentSummary)]: {
+      unpaidCount: 0,
+      awaitingCount: 0,
+      claimedCount: 0,
+      nextPayBy: null,
+      nextAmountDue: null,
+      nextLotId: null,
+      awaiting: [],
+    },
+  };
   const empty = {
     bidding: [],
     lost: [],
@@ -283,12 +296,73 @@ function buildFrames(now: number): Frame[] {
       url: "/dashboard/bids?tab=won",
       answers: {
         ...base,
+        ...nothingDue,
         [overviewKey]: overview([...live, ...withSeller]),
         [wonKey]: [paid],
         [collectionKey]: {
           sellerName: "Thandi N.",
           sellerPhone: "082 555 0188",
           collectionAddress: "Farm Rietfontein, Mthatha, Eastern Cape",
+          collectBy: now + 6 * 24 * HOUR,
+        },
+      },
+    },
+    {
+      id: "won-overdue",
+      label: "Won, pay-by day has passed",
+      url: "/dashboard/bids?tab=won",
+      answers: {
+        ...base,
+        [overviewKey]: overview([...live, ...withSeller]),
+        [nameOf(api.lotPayments.getMyPaymentSummary)]: {
+          unpaidCount: 2,
+          awaitingCount: 2,
+          claimedCount: 0,
+          nextPayBy: now - 2 * 24 * HOUR,
+          nextAmountDue: 99_696,
+          nextLotId: fixtureLotId("jcb3cx"),
+          awaiting: [
+            { payBy: now - 2 * 24 * HOUR, amountDue: 99_696 },
+            { payBy: now + 2 * 24 * HOUR, amountDue: 12_500 },
+          ],
+        },
+        [wonKey]: [makeWonRow(now, { payBy: now - 2 * 24 * HOUR })],
+      },
+    },
+    {
+      id: "won-claimed",
+      label: "Won, buyer says they've paid",
+      url: "/dashboard/bids?tab=won",
+      answers: {
+        ...base,
+        [overviewKey]: overview([...live, ...withSeller]),
+        [nameOf(api.lotPayments.getMyPaymentSummary)]: {
+          unpaidCount: 1,
+          awaitingCount: 0,
+          claimedCount: 1,
+          nextPayBy: null,
+          nextAmountDue: null,
+          nextLotId: null,
+          awaiting: [],
+        },
+        [wonKey]: [
+          makeWonRow(now, { status: "paid_claimed", paidClaimedAt: now }),
+        ],
+      },
+    },
+    {
+      id: "won-no-contact",
+      label: "Won, paid, but the seller's address and phone are missing",
+      url: "/dashboard/bids?tab=won",
+      answers: {
+        ...base,
+        ...nothingDue,
+        [overviewKey]: overview([...live, ...withSeller]),
+        [wonKey]: [paid],
+        [collectionKey]: {
+          sellerName: "Thandi N.",
+          sellerPhone: null,
+          collectionAddress: null,
           collectBy: now + 6 * 24 * HOUR,
         },
       },

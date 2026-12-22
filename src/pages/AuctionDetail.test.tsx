@@ -305,6 +305,22 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.getByText("Lot not found")).toBeInTheDocument();
   });
 
+  // jsdom does no layout, so this pins the classes a browser measurement
+  // showed are needed: without a column template the grid's column grows to
+  // the thumbnail strip and the page scrolls sideways on phones.
+  it("lets the phone grid column shrink and adds no second side gutter", () => {
+    const { container } = renderPage();
+    const column = "grid-cols-[minmax(0,1fr)]";
+    expect(
+      [...container.querySelectorAll(".grid")].some((element) =>
+        element.classList.contains(column)
+      )
+    ).toBe(true);
+    const page = container.querySelector(".max-w-page");
+    expect(page).toHaveClass("md:px-4");
+    expect(page).not.toHaveClass("px-4");
+  });
+
   it("guest: title block, key facts, panel, sections and 'More in this sale'", () => {
     renderPage();
     expect(

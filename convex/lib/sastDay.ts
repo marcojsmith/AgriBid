@@ -19,6 +19,29 @@ export function sastDayIndex(ms: number): number {
 }
 
 /**
+ * Whether a buyer's payment is late: the South African day after the pay-by
+ * day has started. A payment due today is not overdue, whatever the time. One
+ * rule for buyer and admin screens; only an awaiting payment can be late.
+ *
+ * @param payBy - The deadline (ms)
+ * @param now - The current time (ms)
+ * @returns True from 00:00 SAST the day after the deadline
+ */
+export function isPayByOverdue(payBy: number, now: number): boolean {
+  return sastDayIndex(now) > sastDayIndex(payBy);
+}
+
+/**
+ * The instant the current South African day started.
+ *
+ * @param now - The current time (ms)
+ * @returns Epoch ms of 00:00 SAST today
+ */
+export function startOfSastDay(now: number): number {
+  return sastDayIndex(now) * DAY_MS - SAST_OFFSET_MS;
+}
+
+/**
  * The South African date of an instant, for a date input: "2026-12-02".
  *
  * @param ms - Epoch ms

@@ -289,7 +289,7 @@ function LotPage({ id }: { id: string | undefined }) {
         isLive={isLive}
       />
 
-      <div className="container mx-auto max-w-page px-4 pb-24 md:pb-12">
+      <div className="container mx-auto max-w-page pb-24 md:px-4 md:pb-12">
         <div className="flex flex-col pt-1">
           {backLink}
           <LotNav
@@ -312,7 +312,7 @@ function LotPage({ id }: { id: string | undefined }) {
           />
         </div>
 
-        <div className="mt-1 grid gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-8">
+        <div className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-8">
           <LotGallery
             className="lg:col-start-1"
             slides={slides}

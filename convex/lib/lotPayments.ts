@@ -14,7 +14,7 @@ import {
 } from "../admin/platformSettings";
 import { getVatRateHandler } from "../admin/settings";
 import { activeBuyerFees } from "../auctions/helpers";
-import { PAY_BY_BUSINESS_DAYS } from "../constants";
+import { COLLECT_WITHIN_DAYS, PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
@@ -22,9 +22,6 @@ import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
-
-/** Days after confirmation that the buyer has to collect the lot. */
-export const COLLECT_WITHIN_DAYS = 7;
 
 /** How many times a unique payment reference is retried before giving up. */
 const REFERENCE_ATTEMPTS = 5;

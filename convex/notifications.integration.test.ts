@@ -352,6 +352,38 @@ describe("notify (ADR 0024)", () => {
     expect(rows[0].message).toContain("R 98 500");
   });
 
+  it("moves a refreshed row to the new kind, category and target", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world);
+    const id = await t.run(async (ctx: MutationCtx) =>
+      notify(ctx, {
+        recipientId: SELLER,
+        kind: "sellerNewTopBid",
+        eventKey: "moving-row",
+        push: false,
+      })
+    );
+    await t.run(async (ctx: MutationCtx) =>
+      notify(ctx, {
+        recipientId: SELLER,
+        kind: "outbid",
+        target: { type: "lot", lotId },
+        eventKey: "moving-row",
+        onExisting: "refresh",
+        push: false,
+      })
+    );
+
+    expect(await rowsFor(t, SELLER, "sellerNewTopBid")).toHaveLength(0);
+    const [row] = await rowsFor(t, SELLER, "outbid");
+    expect(row).toMatchObject({
+      _id: id,
+      category: "bids",
+      target: { type: "lot", lotId },
+    });
+  });
+
   it("queues a push only where the kind's switch allows it", async () => {
     const t = makeContext();
     await seedMarket(t);

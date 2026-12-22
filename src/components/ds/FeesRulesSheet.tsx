@@ -106,7 +106,10 @@ export function FeesRulesSheet({
       "Payment",
       `EFT within ${PAY_BY_WINDOW_TEXT}.${deposit?.enabled ? " Your deposit counts towards payment" : ""}`,
     ],
-    ["Collection", `Within ${String(COLLECTION_WINDOW_DAYS)} days of payment`],
+    [
+      "Collection",
+      `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment`,
+    ],
     ["Closing", softCloseRule()],
     [
       "Reserve",

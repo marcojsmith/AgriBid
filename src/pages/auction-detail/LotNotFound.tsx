@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
  */
 export function LotNotFound() {
   return (
-    <div className="mx-auto max-w-lg space-y-4 px-4 py-24 text-center">
+    <div className="mx-auto max-w-lg space-y-4 py-24 text-center md:px-4">
       <h1 className="font-display text-2xl font-semibold">Lot not found</h1>
       <p className="text-muted-foreground">
         This lot may not exist or is not yet published.

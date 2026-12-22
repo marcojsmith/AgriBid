@@ -36,6 +36,17 @@ export function isQuietHours(now: number): boolean {
 }
 
 /**
+ * Whether it is still the night before the quiet hours end (00:00 to 06:00
+ * SAST).
+ *
+ * @param now - The moment, in epoch milliseconds
+ * @returns True between midnight and the end of quiet hours
+ */
+export function isEarlyMorning(now: number): boolean {
+  return new Date(now + SAST_OFFSET_MS).getUTCHours() < QUIET_END_HOUR;
+}
+
+/**
  * Identifies the final outcome a held watched-lot push was queued for.
  * @param lotId - The lot that closed.
  * @param settledAt - The final settlement timestamp.

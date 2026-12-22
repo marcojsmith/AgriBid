@@ -183,6 +183,21 @@ export const CONSIDERATION_WINDOW_MS = 48 * 60 * 60 * 1000;
 // worded from this same constant, so the deadline and the words cannot drift.
 export const PAY_BY_BUSINESS_DAYS = 2;
 
+// Days after payment is confirmed that the buyer has to collect the lot.
+export const COLLECT_WITHIN_DAYS = 7;
+
+// How far ahead, in South African calendar days from today, an admin may move
+// a late buyer's pay-by date.
+export const PAY_BY_EXTENSION_MAX_DAYS = 60;
+
+// The longest reason an admin may give for moving a pay-by date (audit only).
+export const MAX_PAY_BY_EXTENSION_REASON_LENGTH = 500;
+
+// What a buyer is told about waiting for payment confirmation. No time is
+// promised yet (owner): add one here and every payment screen follows.
+export const PAYMENT_CONFIRMATION_WAIT_TEXT =
+  "We'll notify you once your payment is confirmed.";
+
 // Safety cap for admin-only moderation/management views that would otherwise
 // `.collect()` an entire status bucket unbounded.
 export const ADMIN_COLLECTION_CAP = 500;

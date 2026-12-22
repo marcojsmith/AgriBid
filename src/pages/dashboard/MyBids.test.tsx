@@ -24,6 +24,7 @@ import {
   resetConvexState,
   setQuery,
 } from "@/pages/register/testing";
+import { formatSastWeekday } from "@/lib/dates";
 
 import MyBids from "./MyBids";
 
@@ -131,6 +132,7 @@ function seed(
     claimedCount: 0,
     nextPayBy: null,
     nextAmountDue: null,
+    awaiting: [],
     nextLotId: null,
   });
   setQuery(api.admin.getVatRate, { vatRatePct: 15 });
@@ -241,6 +243,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW + 3_600_000,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW + 3_600_000, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -281,6 +284,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -321,6 +325,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     };
     setQuery(api.lotPayments.getMyPaymentSummary, awaiting);
@@ -336,6 +341,7 @@ describe("MyBids", () => {
     setQuery(api.lotPayments.getMyPaymentSummary, {
       ...awaiting,
       awaitingCount: 0,
+      awaiting: [],
       claimedCount: 1,
     });
     view.rerender(
@@ -355,8 +361,12 @@ describe("MyBids", () => {
       unpaidCount: 3,
       awaitingCount: 3,
       claimedCount: 0,
-      nextPayBy: Date.UTC(2026, 10, 26, 9, 0),
+      nextPayBy: NOW + 86_400_000,
       nextAmountDue: 1000,
+      awaiting: Array.from({ length: 3 }, () => ({
+        payBy: NOW + 86_400_000,
+        amountDue: 1000,
+      })),
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -365,8 +375,40 @@ describe("MyBids", () => {
     };
     renderPage("/dashboard/bids?tab=won");
     expect(
-      screen.getByText("3 lots to pay. First due Thu 26 Nov, 11:00")
+      screen.getByText(
+        `3 lots to pay. First due ${formatSastWeekday(NOW + 86_400_000)}`
+      )
     ).toBeVisible();
+  });
+
+  it("shows no payment banner until the summary has loaded", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, undefined);
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "CanLoadMore",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.queryByText(/^Pay R/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Pay by EFT" })).toBeVisible();
+  });
+
+  it("uses the loaded rows when the summary has no awaiting list", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, {
+      unpaidCount: 1,
+      awaitingCount: 1,
+      claimedCount: 0,
+      nextPayBy: NOW + 3_600_000,
+      nextAmountDue: 99_696,
+      nextLotId: fixtureLotId("jcb3cx"),
+    });
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.getByText(/^Pay R.99.696 by /)).toBeVisible();
   });
 
   it("says how many lost lots are shown when there are more", () => {

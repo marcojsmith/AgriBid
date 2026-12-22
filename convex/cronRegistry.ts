@@ -131,7 +131,7 @@ export const CRON_JOBS: readonly CronJobDefinition[] = [
     key: "send_payment_reminders",
     label: "Send payment reminders",
     description:
-      "Tells buyers a day before their won-lot payment is due (in-app, plus push unless they switched Lots you win off).",
+      "Tells buyers a day before their won-lot payment is due, once per deadline (in-app, plus push unless they switched Lots you win off). A date an admin extended is reminded from 06:00 on the due day.",
     schedule: "Every 15 minutes",
     intervalMs: 15 * MINUTE_MS,
     defaultEnabled: true,
