@@ -15,6 +15,7 @@ import {
   removeLotWatchData,
   viewCounterName,
 } from "./lib/lotCounters";
+import { isLotWithheld } from "./lib/lotVisibility";
 
 /** Accepted anonymous session ids: 8-64 chars of [A-Za-z0-9_-]. */
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -93,7 +94,9 @@ export async function recordLotViewHandler(
   const { viewerKey, anonymous } = await resolveViewerKey(ctx, args.sessionId);
 
   const lot = await ctx.db.get("lots", args.lotId);
-  if (lot?.status !== "assigned") return { counted: false };
+  if (lot?.status !== "assigned" || (await isLotWithheld(ctx, lot))) {
+    return { counted: false };
+  }
 
   const now = Date.now();
   const existing = await ctx.db

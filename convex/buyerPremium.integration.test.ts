@@ -1291,7 +1291,8 @@ describe("seller VAT snapshot", () => {
       sellerVatRegistered: false,
       sellerType: "private_farmer",
     });
-    const before = await t.query(api.auctions.getLotById, { lotId });
+    // The sale is still a draft, so only admins (and the seller) can read it.
+    const before = await asAdmin(t).query(api.auctions.getLotById, { lotId });
     expect(before).toMatchObject({ sellerLabel: "Private seller" });
 
     // Both edit paths only affect future assignments.
@@ -1308,7 +1309,7 @@ describe("seller VAT snapshot", () => {
     });
 
     // The profile now says dealer, but the lot keeps its snapshot.
-    const after = await t.query(api.auctions.getLotById, { lotId });
+    const after = await asAdmin(t).query(api.auctions.getLotById, { lotId });
     expect(after).toMatchObject({ sellerLabel: "Private seller" });
   });
 
@@ -1323,7 +1324,7 @@ describe("seller VAT snapshot", () => {
       sellerType: "dealer",
     });
 
-    const detail = await t.query(api.auctions.getLotById, { lotId });
+    const detail = await asAdmin(t).query(api.auctions.getLotById, { lotId });
     expect(detail).toMatchObject({ sellerLabel: "Dealer" });
     expect(detail).not.toHaveProperty("sellerVatKind");
   });

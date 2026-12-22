@@ -794,7 +794,7 @@ describe("getMyBidsOverview", () => {
     expect(await t.query(api.auctions.getMyBidsOverview, {})).toEqual({
       bidding: [],
       lost: [],
-      counts: { bidding: 0, won: 0, lost: 0, watching: 0 },
+      counts: { bidding: 0, won: 0, lost: 0 },
     });
   });
 
@@ -1077,7 +1077,7 @@ describe("getMyBidsOverview", () => {
 
     // Only Alice's own payment row counts.
     expect(counts.won).toBe(1);
-    expect(counts.watching).toBe(1);
+    expect(await as(t, ALICE).query(api.watchlist.getWatchedCount, {})).toBe(1);
   });
 
   it("does not count a sold lot without a payment row as won", async () => {

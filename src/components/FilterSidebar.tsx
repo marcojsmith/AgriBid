@@ -22,7 +22,6 @@ interface FilterSidebarProps {
    * Hides the auction status select and skips `status` in URL/preference
    * sync. Used on auction container pages where status is fixed.
    */
-  hideStatus?: boolean;
 }
 
 /**
@@ -30,14 +29,9 @@ interface FilterSidebarProps {
  *
  * @param props - Component props.
  * @param props.onClose - Callback when the sidebar is closed.
- * @param props.hideStatus - When true, hides the status select and excludes
- *   status from URL and preference syncing.
  * @returns The rendered filter sidebar.
  */
-export const FilterSidebar = ({
-  onClose,
-  hideStatus = false,
-}: FilterSidebarProps) => {
+export const FilterSidebar = ({ onClose }: FilterSidebarProps) => {
   const {
     filters,
     activeMakes,
@@ -48,7 +42,7 @@ export const FilterSidebar = ({
     resetFilters,
     saveDefaults,
     clearDefaults,
-  } = useFilterSidebar({ hideStatus, onClose });
+  } = useFilterSidebar({ onClose });
 
   return (
     <div className="flex flex-col h-full bg-card border rounded-lg overflow-hidden shadow-sm animate-in slide-in-from-left-4 duration-300">
@@ -116,14 +110,12 @@ export const FilterSidebar = ({
             updateParam("maxHours", value);
           }}
         />
-        {!hideStatus && (
-          <StatusFilter
-            status={filters.status}
-            onStatusChange={(value) => {
-              updateParam("status", value);
-            }}
-          />
-        )}
+        <StatusFilter
+          status={filters.status}
+          onStatusChange={(value) => {
+            updateParam("status", value);
+          }}
+        />
       </div>
 
       <div className="p-4 border-t bg-muted/10">

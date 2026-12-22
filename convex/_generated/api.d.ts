@@ -98,6 +98,7 @@ import type * as lib_lotPayments from "../lib/lotPayments.js";
 import type * as lib_mediaSniff from "../lib/mediaSniff.js";
 import type * as lib_notify from "../lib/notify.js";
 import type * as lib_lotSpecs from "../lib/lotSpecs.js";
+import type * as lib_lotVisibility from "../lib/lotVisibility.js";
 import type * as lib_pagination from "../lib/pagination.js";
 import type * as lib_depositRefund from "../lib/depositRefund.js";
 import type * as lib_nextMinBid from "../lib/nextMinBid.js";
@@ -251,6 +252,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mediaSniff": typeof lib_mediaSniff;
   "lib/notify": typeof lib_notify;
   "lib/lotSpecs": typeof lib_lotSpecs;
+  "lib/lotVisibility": typeof lib_lotVisibility;
   "lib/pagination": typeof lib_pagination;
   "lib/depositRefund": typeof lib_depositRefund;
   "lib/nextMinBid": typeof lib_nextMinBid;

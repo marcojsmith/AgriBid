@@ -30,6 +30,7 @@ import { registerUploadFor } from "./lib/uploads";
 import { resolveUrlCached } from "./image_cache";
 import { notify } from "./lib/notify";
 import type { Doc, Id } from "./_generated/dataModel";
+import { canViewLot, visibleLots } from "./lib/lotVisibility";
 
 const maxTicketReplies = 200;
 const customerReplyLimit = 10;
@@ -140,9 +141,11 @@ async function describeLot(
 }
 
 async function describeTicket(ctx: QueryCtx, ticket: Doc<"supportTickets">) {
-  const lot = ticket.lotId
+  const relevant = ticket.lotId
     ? await findRelevantLot(ctx, ticket.userId, ticket.lotId)
     : null;
+  // Judged for the caller, so admins keep seeing the lot.
+  const lot = relevant && (await canViewLot(ctx, relevant)) ? relevant : null;
   return {
     _id: ticket._id,
     reference: referenceOf(ticket),
@@ -329,9 +332,8 @@ export const getTicketLots = query({
         lot,
       ])
     );
-    return Promise.all(
-      [...relevant.values()].map((lot) => describeLot(ctx, lot, false))
-    );
+    const visible = await visibleLots(ctx, [...relevant.values()]);
+    return Promise.all(visible.map((lot) => describeLot(ctx, lot, false)));
   },
 });
 

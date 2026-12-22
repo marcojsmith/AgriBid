@@ -261,6 +261,7 @@ function WonPanel({
 export default function MyBids() {
   const [params, setParams] = useSearchParams();
   const overview = useQuery(api.auctions.queries.getMyBidsOverview);
+  const watching = useQuery(api.watchlist.getWatchedCount);
   const eligibility = useQuery(api.registration.getMyBidEligibility);
   const summary = useQuery(api.lotPayments.getMyPaymentSummary);
   const vatRatePct = useVatRate();
@@ -309,7 +310,11 @@ export default function MyBids() {
     </h1>
   );
 
-  if (overview === undefined || (explicit === null && !ready)) {
+  if (
+    overview === undefined ||
+    watching === undefined ||
+    (explicit === null && !ready)
+  ) {
     return (
       <div className="mx-auto max-w-page">
         {pageHead}
@@ -325,7 +330,7 @@ export default function MyBids() {
     );
   }
 
-  const { counts } = overview;
+  const counts = { ...overview.counts, watching };
   const brandNew =
     counts.bidding + counts.won + counts.lost + counts.watching === 0;
   const canBid = eligibility?.kind === "ok";

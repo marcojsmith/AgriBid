@@ -677,7 +677,11 @@ describe("Proxy Bidding Coverage", () => {
       };
 
       mockCtx.db.query.mockReturnValue(createMockQuery([proxyBid]));
-      mockCtx.db.get.mockResolvedValue({ _id: "l1", saleAssignedAt: 1000 });
+      mockCtx.db.get.mockResolvedValue({
+        _id: "l1",
+        status: "assigned",
+        saleAssignedAt: 1000,
+      });
 
       const result = await getMyProxyBidHandler(
         mockCtx as unknown as QueryCtx,
@@ -707,7 +711,11 @@ describe("Proxy Bidding Coverage", () => {
           },
         ])
       );
-      mockCtx.db.get.mockResolvedValue({ _id: "l1", saleAssignedAt: 1000 });
+      mockCtx.db.get.mockResolvedValue({
+        _id: "l1",
+        status: "assigned",
+        saleAssignedAt: 1000,
+      });
 
       const result = await getMyProxyBidHandler(
         mockCtx as unknown as QueryCtx,

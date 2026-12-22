@@ -15,6 +15,7 @@ import { adjustWatcherCount } from "./lib/lotCounters";
 import { ensureWatching } from "./lib/watching";
 import type { Id, Doc } from "./_generated/dataModel";
 import { rateLimited } from "./lib/rateLimit";
+import { canViewLot, visibleLots } from "./lib/lotVisibility";
 
 /** Lot statuses buyers can see (and therefore watch). */
 const PUBLIC_LOT_STATUSES: readonly string[] = [
@@ -53,7 +54,11 @@ export const toggleWatchlistHandler = async (
   } else {
     // Same visibility rule as the public lot query: only buyer-visible lots.
     const lot = await ctx.db.get("lots", args.lotId);
-    if (!lot || !PUBLIC_LOT_STATUSES.includes(lot.status)) {
+    if (
+      !lot ||
+      !PUBLIC_LOT_STATUSES.includes(lot.status) ||
+      !(await canViewLot(ctx, lot))
+    ) {
       throw new Error("Lot not found");
     }
     await ensureWatching(ctx, userId, args.lotId);
@@ -159,7 +164,9 @@ export const getWatchedLotsHandler = async (
       (lot): lot is NonNullable<typeof lot> => lot !== null
     );
 
-    const page = await toLotSummaries(ctx, validLots);
+    // Rows of lots the caller may not see are kept (the lot may come back), so
+    // a page can hold fewer lots than asked for while `isDone` is false.
+    const page = await toLotSummaries(ctx, await visibleLots(ctx, validLots));
 
     return {
       ...watchlist,
@@ -192,6 +199,43 @@ export const getWatchedLots = query({
     splitCursor: v.optional(v.union(v.string(), v.null())),
   }),
   handler: getWatchedLotsHandler,
+});
+
+/** Watchlist rows counted for the "Watching" tab. */
+const WATCHING_COUNT_CAP = 500;
+
+/**
+ * How many lots the Watching tab lists, at most {@link WATCHING_COUNT_CAP}.
+ *
+ * @param ctx - Convex query context
+ * @returns The count, 0 when signed out
+ */
+export const getWatchedCountHandler = async (ctx: QueryCtx) => {
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) return 0;
+
+  const rows = await ctx.db
+    .query("watchlist")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(WATCHING_COUNT_CAP);
+  const lots = await Promise.all(
+    rows.map((row) => ctx.db.get("lots", row.lotId))
+  );
+  const listed = await visibleLots(
+    ctx,
+    lots.filter((lot): lot is Doc<"lots"> => lot !== null)
+  );
+  return listed.length;
+};
+
+/**
+ * The Watching tab's count.
+ */
+export const getWatchedCount = query({
+  args: {},
+  returns: v.number(),
+  handler: getWatchedCountHandler,
 });
 
 /**

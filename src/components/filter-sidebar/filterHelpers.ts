@@ -150,18 +150,15 @@ export function toFilterNumberString(value: number | null | undefined): string {
  *
  * @param urlFilters - Filters parsed from the current URL.
  * @param preferences - The user's saved filter defaults.
- * @param hideStatus - True when the status control is hidden, in which case the
- *   URL value is used as-is and no saved status is applied.
  * @returns The filters to seed local state with.
  */
 export function mergePreferencesWithUrlFilters(
   urlFilters: LocalFilters,
-  preferences: SavedFilterPreferences,
-  hideStatus: boolean
+  preferences: SavedFilterPreferences
 ): LocalFilters {
   return {
     status:
-      hideStatus || urlFilters.status !== DEFAULT_STATUS_FILTER
+      urlFilters.status !== DEFAULT_STATUS_FILTER
         ? urlFilters.status
         : normalizeStatusFilter(preferences.defaultStatusFilter),
     make: urlFilters.make || (preferences.defaultMake ?? "").trim(),
@@ -183,30 +180,22 @@ export function mergePreferencesWithUrlFilters(
  * defaults. Blank filters are saved as `undefined` so they are cleared.
  *
  * @param filters - The current filter state.
- * @param hideStatus - True when no status control is shown, in which case the
- *   status is never persisted (there is nothing for the user to have chosen).
  * @returns The preference payload.
  */
 export function toPreferenceUpdate(
-  filters: LocalFilters,
-  hideStatus: boolean
+  filters: LocalFilters
 ): FilterPreferenceUpdate {
-  const update: FilterPreferenceUpdate = {
+  return {
     defaultMake: filters.make.trim() || undefined,
     defaultMinYear: parseOptionalInt(filters.minYear),
     defaultMaxYear: parseOptionalInt(filters.maxYear),
     defaultMinPrice: parseOptionalInt(filters.minPrice),
     defaultMaxPrice: parseOptionalInt(filters.maxPrice),
     defaultMaxHours: parseOptionalInt(filters.maxHours),
-  };
-
-  if (!hideStatus) {
-    update.defaultStatusFilter = isStatusFilterValue(filters.status)
+    defaultStatusFilter: isStatusFilterValue(filters.status)
       ? filters.status
-      : undefined;
-  }
-
-  return update;
+      : undefined,
+  };
 }
 
 /**
