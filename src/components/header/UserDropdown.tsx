@@ -70,7 +70,7 @@ function buildLinks(input: {
 }): MenuLink[] {
   const { role, unpaidLots } = input;
   const links: MenuLink[] = [
-    { name: "Auctions", href: "/auctions", icon: Search },
+    { name: "Sales", href: "/auctions", icon: Search },
     {
       name: "My bids",
       href: "/dashboard/bids",

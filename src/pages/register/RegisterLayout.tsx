@@ -47,7 +47,7 @@ export function RegisterLayout({
   children,
 }: RegisterLayoutProps) {
   const callback = useCallbackLot(callbackUrl);
-  const back = callback ?? { href: "/", label: "Auctions" };
+  const back = callback ?? { href: "/", label: "Sales" };
   const lot = callback?.lot;
 
   return (

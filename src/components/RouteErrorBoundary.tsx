@@ -9,8 +9,10 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
+import { isChunkLoadError, scheduleStaleChunkReload } from "@/lib/chunkReload";
 import { reportErrorAsync } from "@/lib/error-reporter";
 import { Button } from "@/components/ui/button";
+import { ReloadPending } from "@/components/ReloadPending";
 
 interface Props {
   children: ReactNode;
@@ -20,6 +22,10 @@ interface Props {
 interface State {
   hasError: boolean;
   errorMessage: string;
+  /** A page file failed to load, so only a full reload can recover. */
+  isChunkError?: boolean;
+  /** An automatic reload is waiting to run. */
+  reloadPending?: boolean;
   prevLocationKey?: string;
 }
 
@@ -27,6 +33,8 @@ interface State {
  * Route-scoped error boundary with automatic reset on navigation.
  */
 export class RouteErrorBoundaryBase extends Component<Props, State> {
+  private cancelReload: (() => void) | null = null;
+
   /**
    * Initialize the error boundary with no error state.
    *
@@ -60,6 +68,8 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
       return {
         hasError: false,
         errorMessage: "",
+        isChunkError: false,
+        reloadPending: false,
         prevLocationKey: props.locationKey,
       };
     }
@@ -91,6 +101,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
     return {
       hasError: true,
       errorMessage: errorMessage || "An unexpected error occurred",
+      ...(isChunkLoadError(error) && { isChunkError: true }),
     };
   }
 
@@ -101,18 +112,46 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * @param errorInfo - Component stack trace information
    */
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    reportErrorAsync(error, {
-      additionalInfo: {
-        componentStack: errorInfo.componentStack ?? "No component stack",
-      },
+    const report = () => {
+      reportErrorAsync(error, {
+        additionalInfo: {
+          componentStack: errorInfo.componentStack ?? "No component stack",
+        },
+      });
+    };
+    this.cancelReload?.();
+    this.cancelReload = scheduleStaleChunkReload(error, () => {
+      this.setState({ reloadPending: false });
+      report();
     });
+    if (this.cancelReload) this.setState({ reloadPending: true });
+    else report();
+  }
+
+  /**
+   * Cancel a waiting reload once the user has moved on to another page.
+   *
+   * @param _prevProps - The previous props
+   * @param prevState - The previous state
+   */
+  componentDidUpdate(_prevProps: Props, prevState: State): void {
+    if (prevState.hasError && !this.state.hasError) this.cancelReload?.();
+  }
+
+  /** Cancel a waiting reload. */
+  componentWillUnmount(): void {
+    this.cancelReload?.();
   }
 
   /**
    * Clear error state to allow retry rendering.
    */
   handleRetry = (): void => {
-    this.setState({ hasError: false, errorMessage: "" });
+    this.setState({
+      hasError: false,
+      errorMessage: "",
+      isChunkError: false,
+    });
   };
 
   /**
@@ -121,6 +160,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * @returns The component tree or error fallback
    */
   render(): ReactNode {
+    if (this.state.reloadPending) return <ReloadPending />;
     if (this.state.hasError) {
       return (
         <div
@@ -157,9 +197,20 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
             </p>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Button onClick={this.handleRetry} variant="default">
-                Try Again
-              </Button>
+              {this.state.isChunkError ? (
+                // React.lazy keeps the failed import, so retrying cannot work.
+                <Button
+                  onClick={() => {
+                    window.location.reload();
+                  }}
+                >
+                  Reload page
+                </Button>
+              ) : (
+                <Button onClick={this.handleRetry} variant="default">
+                  Try Again
+                </Button>
+              )}
               <Button asChild variant="outline">
                 <Link to="/">Go Home</Link>
               </Button>

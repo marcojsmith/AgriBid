@@ -64,7 +64,7 @@ export const AuctionCard = ({
     e.stopPropagation();
 
     if (!session) {
-      toast.info("Please sign in to watch an auction");
+      toast.info("Please sign in to watch a lot");
       const rawUrl = `/auction/${auction._id}`;
       const callbackUrl = isValidCallbackUrl(rawUrl)
         ? encodeURIComponent(rawUrl)
@@ -90,12 +90,12 @@ export const AuctionCard = ({
 
     const window = getLotLiveWindow(auction, Date.now());
     if (window.isUpcoming) {
-      toast.error("This auction has not started yet");
+      toast.error("Bidding on this lot has not opened yet");
       return;
     }
 
     if (!window.isLive) {
-      toast.error("This auction is not open for bidding");
+      toast.error("This lot is not open for bidding");
       return;
     }
 
@@ -205,9 +205,7 @@ export const AuctionCard = ({
                   <Gavel className="h-3.5 w-3.5" />
                 </div>
                 <span className="sr-only">
-                  {auction.status === "sold"
-                    ? "Sold auction"
-                    : "Closed auction"}
+                  {auction.status === "sold" ? "Sold lot" : "Closed lot"}
                 </span>
               </div>
             )}
@@ -220,7 +218,7 @@ export const AuctionCard = ({
                   <CalendarClock className="h-3.5 w-3.5" />
                 </div>
                 <span className="sr-only">
-                  Scheduled auction, not yet started
+                  Upcoming lot, bidding not open yet
                 </span>
               </div>
             )}

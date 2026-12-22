@@ -113,7 +113,7 @@ describe("Header", () => {
     renderHeader();
     expect(screen.getByText("AgriBid")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).getByRole("link", { name: "Auctions" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
       "/auctions"
     );
@@ -192,7 +192,7 @@ describe("Header", () => {
 
   it("marks the current page in the navigation", () => {
     renderHeader("/auctions");
-    const link = screen.getByRole("link", { name: "Auctions" });
+    const link = screen.getByRole("link", { name: "Sales" });
     expect(link).toHaveAttribute("aria-current", "page");
     expect(link).toHaveClass("text-foreground");
     expect(screen.getByRole("link", { name: "Help" })).not.toHaveAttribute(

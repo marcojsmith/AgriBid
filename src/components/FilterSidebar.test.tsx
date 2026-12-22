@@ -212,7 +212,7 @@ describe("FilterSidebar", () => {
     expect(screen.getByText("Year Model")).toBeInTheDocument();
     expect(screen.getByText("Price Range (ZAR)")).toBeInTheDocument();
     expect(screen.getByText("Max Operating Hours")).toBeInTheDocument();
-    expect(screen.getByText("Auction Status")).toBeInTheDocument();
+    expect(screen.getByText("Lot status")).toBeInTheDocument();
   });
 
   it("renders manufacturer select with correct options", () => {
@@ -223,12 +223,12 @@ describe("FilterSidebar", () => {
     expect(screen.getByText("John Deere")).toBeInTheDocument();
   });
 
-  it("renders auction status select with correct options", () => {
+  it("renders lot status select with correct options", () => {
     renderSidebar();
-    const select = screen.getByLabelText(/Auction Status/i);
+    const select = screen.getByLabelText(/Lot status/i);
     expect(select).toBeInTheDocument();
-    expect(screen.getByText("Active Auctions")).toBeInTheDocument();
-    expect(screen.getByText("Closed Auctions")).toBeInTheDocument();
+    expect(screen.getByText("Active lots")).toBeInTheDocument();
+    expect(screen.getByText("Closed lots")).toBeInTheDocument();
   });
 
   it("applies filters when filter value changes (auto-apply)", () => {
@@ -268,7 +268,7 @@ describe("FilterSidebar", () => {
     mockSearchParams.set("make", "John Deere");
     renderSidebar();
 
-    expect(screen.getByText("Auction Status")).toBeInTheDocument();
+    expect(screen.getByText("Lot status")).toBeInTheDocument();
     const select = screen.getByLabelText(/Manufacturer/i);
     expect(select).toHaveTextContent("John Deere");
   });
@@ -350,7 +350,7 @@ describe("FilterSidebar", () => {
     expect(screen.getByLabelText(/Minimum price/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Maximum price/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Max Operating Hours/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Auction Status/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Lot status/i)).toBeInTheDocument();
   });
 
   it("updates local state when manufacturer changes", () => {
@@ -363,9 +363,9 @@ describe("FilterSidebar", () => {
     expect(calledWith.get("make")).toBe("John Deere");
   });
 
-  it("updates local state when auction status changes", () => {
+  it("updates local state when lot status changes", () => {
     renderSidebar();
-    const select = screen.getByLabelText(/Auction Status/i);
+    const select = screen.getByLabelText(/Lot status/i);
     fireEvent.change(select, { target: { value: "closed" } });
 
     // Auto-apply: filters update immediately when changed
@@ -492,8 +492,8 @@ describe("FilterSidebar", () => {
       // intentional no-op: flush async preference-loading effects before asserting
     });
 
-    expect(screen.getByLabelText(/Auction Status/i)).toHaveTextContent(
-      "Closed Auctions"
+    expect(screen.getByLabelText(/Lot status/i)).toHaveTextContent(
+      "Closed lots"
     );
   });
 
@@ -587,8 +587,8 @@ describe("FilterSidebar", () => {
 
     // URL params should win over prefs — verify via DOM state
     // status: URL "closed" wins over prefs "all"
-    expect(screen.getByLabelText(/Auction Status/i)).toHaveTextContent(
-      "Closed Auctions"
+    expect(screen.getByLabelText(/Lot status/i)).toHaveTextContent(
+      "Closed lots"
     );
     // make: URL "John Deere" wins over prefs "Case IH" — option must be present for value to show
     expect(screen.getByLabelText(/Manufacturer/i)).toHaveValue("John Deere");
@@ -665,7 +665,7 @@ describe("FilterSidebar", () => {
       // intentional no-op: flush async preference-loading effects before asserting
     });
 
-    expect(screen.getByLabelText(/Auction Status/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Lot status/i)).toBeInTheDocument();
   });
 
   it("handles partial preferences with some fields set", async () => {
@@ -729,7 +729,7 @@ describe("FilterSidebar", () => {
       // intentional no-op: flush async preference-loading effects before asserting
     });
 
-    expect(screen.getByLabelText(/Auction Status/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Lot status/i)).toBeInTheDocument();
   });
 
   it("keeps URL params over preferences for all fields when both are present", async () => {
@@ -846,11 +846,9 @@ describe("FilterSidebar", () => {
         </BrowserRouter>
       );
 
-    it("hides the Auction Status select", () => {
+    it("hides the Lot status select", () => {
       renderHiddenSidebar();
-      expect(
-        screen.queryByLabelText(/Auction Status/i)
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Lot status/i)).not.toBeInTheDocument();
     });
 
     it("still renders the other filter sections", () => {

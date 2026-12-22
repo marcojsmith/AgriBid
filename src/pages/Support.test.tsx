@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   token: vi.fn(),
 }));
 
+vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: fixture.token }),
 }));

@@ -328,7 +328,7 @@ export interface ResolvedInboxRow {
 /** A payment is pinned when its pay-by time is within this window (D-2). */
 const PIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const BROWSE: InboxAction = { label: "Browse auctions", href: "/auctions" };
+const BROWSE: InboxAction = { label: "Browse sales", href: "/auctions" };
 
 /**
  * The first image of a lot as a public URL, when it is a stored upload.

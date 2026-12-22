@@ -21,7 +21,7 @@ export const helpFaqs: readonly {
     topic: "buying",
     question: "Why did the closing time change?",
     answer:
-      "A bid in the last 2 minutes extends that lot’s closing time by 2 minutes.",
+      "A bid in the last 2 minutes restarts that lot’s 2-minute countdown.",
   },
   {
     slug: "reserve",
@@ -78,6 +78,26 @@ export const helpFaqs: readonly {
     question: "What if a document is rejected?",
     answer:
       "Open Account to see what needs replacing. Upload only the document that was rejected.",
+  },
+  {
+    slug: "how-to-bid",
+    topic: "buying",
+    question: "How do I bid?",
+    answer:
+      "Open a lot and choose your bid. Your documents must be approved, and any required deposit received, before you can bid. The first bid must be at least the opening price. After that, bid at least the current bid plus the lot’s minimum increase.\n\nA bid in the last 2 minutes restarts that lot’s 2-minute countdown. Every bid is binding.\n\nIf you win, pay by EFT within 2 business days. My bids shows what to pay and by when. If the reserve isn’t met, the seller decides whether to accept the top bid.",
+  },
+  {
+    slug: "cancel-bid",
+    topic: "buying",
+    question: "Can I cancel a bid?",
+    answer:
+      "No. Every bid is binding, including a maximum bid. Check the amount before you confirm.",
+  },
+  {
+    slug: "viewing",
+    topic: "buying",
+    question: "Can I see the machine before I bid?",
+    answer: "Yes. Contact us to book a viewing before you bid.",
   },
 ];
 

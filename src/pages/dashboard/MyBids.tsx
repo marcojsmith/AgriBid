@@ -365,7 +365,7 @@ export default function MyBids() {
           ) : null}
           <Button asChild variant="outline" className="mt-4 w-full">
             <Link to="/auctions">
-              See current auctions
+              See current sales
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>

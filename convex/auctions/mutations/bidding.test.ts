@@ -325,7 +325,7 @@ describe("Bidding Coverage", () => {
           lotId: "l1" as Id<"lots">,
           amount: 100,
         })
-      ).rejects.toThrow("Sellers cannot bid on their own auction");
+      ).rejects.toThrow("Sellers cannot bid on their own lot");
     });
 
     it("should throw if auction ended", async () => {

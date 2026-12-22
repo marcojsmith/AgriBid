@@ -260,7 +260,7 @@ describe("AuctionContainerDetail", () => {
   it("shows a loading state, then not-found for a missing sale", () => {
     h.results = { getPublishedAuction: undefined };
     const { unmount } = renderPage();
-    expect(screen.getByText(/Loading auction/i)).toBeInTheDocument();
+    expect(screen.getByText(/Loading sale/i)).toBeInTheDocument();
     unmount();
     h.results = {
       getPublishedAuction: null,
@@ -268,7 +268,7 @@ describe("AuctionContainerDetail", () => {
       getVatRate: { vatRatePct: 15 },
     };
     renderPage();
-    expect(screen.getByText("Auction not found")).toBeInTheDocument();
+    expect(screen.getByText("Sale not found")).toBeInTheDocument();
   });
 
   it("renders a live sale: header, cost box on the most engaged lot, lots and footer blocks", () => {
@@ -284,7 +284,7 @@ describe("AuctionContainerDetail", () => {
     expect(
       screen.getByRole("link", { name: /free valuation/ })
     ).toHaveAttribute("href", "https://wa.me/27837000000");
-    expect(screen.getByRole("link", { name: /Auctions/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Sales/ })).toHaveAttribute(
       "href",
       "/auctions"
     );
@@ -784,7 +784,7 @@ describe("AuctionContainerDetail", () => {
       expect(screen.getByText("Sold for")).toBeVisible();
       expect(screen.getByText("Highest bid")).toBeVisible();
       expect(
-        screen.getAllByRole("link", { name: /See current auctions/ })
+        screen.getAllByRole("link", { name: /See current sales/ })
       ).toHaveLength(2);
       expect(
         screen.queryByRole("region", { name: "Register to bid" })

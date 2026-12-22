@@ -32,20 +32,20 @@ export default function AuctionGallery() {
   );
 
   if (eventsStatus === "LoadingFirstPage") {
-    return <LoadingPage message="Loading auctions..." />;
+    return <LoadingPage message="Loading sales..." />;
   }
 
   return (
     <div className="max-w-6xl mx-auto py-6 sm:py-10 space-y-6 sm:space-y-8">
       <Helmet>
-        <title>{buildTitle("Auctions")}</title>
+        <title>{buildTitle("Sales")}</title>
         <meta name="description" content={DEFAULT_DESCRIPTION} />
         <link rel="canonical" href={buildCanonical("/auctions")} />
       </Helmet>
 
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-primary">
-          Auctions
+          Sales
         </h1>
         <p className="text-muted-foreground mt-1">
           Browse our scheduled and past equipment sales.
@@ -57,7 +57,7 @@ export default function AuctionGallery() {
           <div className="text-center py-10 sm:py-20 space-y-4">
             <Calendar className="h-10 w-10 text-muted-foreground/20 mx-auto" />
             <p className="text-muted-foreground font-bold">
-              No auction events have been published yet.
+              No sales have been published yet.
             </p>
           </div>
         </Card>
@@ -81,7 +81,7 @@ export default function AuctionGallery() {
                 variant="outline"
                 className="rounded-md font-medium px-12 border gap-2 h-12 text-xs"
               >
-                Load More Auctions
+                Load More Sales
                 <ChevronDown className="h-4 w-4" />
               </Button>
             </div>

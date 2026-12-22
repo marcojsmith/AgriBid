@@ -32,7 +32,7 @@ describe("SaleList", () => {
       </MemoryRouter>
     );
     const items = within(
-      screen.getByRole("list", { name: "Auctions" })
+      screen.getByRole("list", { name: "Sales" })
     ).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Live");

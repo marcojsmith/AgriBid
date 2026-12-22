@@ -117,7 +117,7 @@ describe("RegistrationBanner", () => {
 });
 
 describe("TabEmpty", () => {
-  it("shows the title, text and a Browse auctions link", () => {
+  it("shows the title, text and a Browse sales link", () => {
     render(
       <MemoryRouter>
         <TabEmpty
@@ -130,9 +130,10 @@ describe("TabEmpty", () => {
     );
     expect(screen.getByRole("heading", { name: "No bids yet" })).toBeVisible();
     expect(screen.getByText("Lots you bid on show here.")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Browse auctions" })
-    ).toHaveAttribute("href", "/auctions");
+    expect(screen.getByRole("link", { name: "Browse sales" })).toHaveAttribute(
+      "href",
+      "/auctions"
+    );
   });
 
   it("can be just a title", () => {

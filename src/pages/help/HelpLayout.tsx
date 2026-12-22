@@ -5,6 +5,8 @@ import { Link } from "react-router-dom";
 import { buildCanonical, buildTitle } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
+import { HelpContact } from "./HelpContact";
+
 const sections = [
   ["faq", "/faq", "FAQs"],
   ["contact", "/support", "Contact us"],
@@ -47,6 +49,7 @@ export function HelpLayout({
       <h1 className="mb-3 font-display text-2xl font-semibold lg:mb-4 lg:text-4xl">
         Help
       </h1>
+      <HelpContact />
       <nav
         aria-label="Help sections"
         className="mb-6 flex flex-wrap gap-x-6 border-b border-border"

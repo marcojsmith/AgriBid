@@ -173,7 +173,7 @@ export function buildAuctionDescription(
   const parts = [
     year && make && model ? `${String(year)} ${make} ${model}` : title,
     location ? `located in ${location}` : null,
-    "Live auction on AgriBid — South Africa's agricultural equipment marketplace.",
+    "For sale by auction on AgriBid — South Africa's agricultural equipment marketplace.",
   ].filter(Boolean);
   return truncate(parts.join(", "), 160);
 }

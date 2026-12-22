@@ -343,24 +343,24 @@ export default function Home() {
               role="status"
               className="px-4 py-10 text-center text-muted-foreground"
             >
-              Loading auctions
+              Loading sales
             </p>
           ) : null}
 
           {mode === "none" && !loading ? (
             <section className="container mx-auto max-w-page px-4 py-10">
               <h1 className="font-display text-title font-semibold">
-                No auctions are open right now
+                No sales are open right now
               </h1>
               <Button asChild variant="outline" className="mt-4">
-                <Link to="/auctions">See past auctions</Link>
+                <Link to="/auctions">See past sales</Link>
               </Button>
             </section>
           ) : null}
 
           {mode === "multi" ? (
             <section
-              aria-label="Lots by auction"
+              aria-label="Lots by sale"
               className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
               {liveSales.map((sale) => (
