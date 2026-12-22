@@ -56,6 +56,7 @@ describe("GET /api/share", () => {
     expect(res.headers.get("cache-control")).toBe(
       "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
     );
+    expect(res.headers.get("vary")).toBe("User-Agent");
     expect(html).toContain("New Holland T6070 · Lot 3 · AgriBid");
     expect(html).toContain(`https://agribid.test/auction/${LOT_ID}`);
   });
@@ -112,6 +113,7 @@ describe("GET /api/share", () => {
     );
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(`/auction/${LOT_ID}`);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(query).not.toHaveBeenCalled();
   });
 

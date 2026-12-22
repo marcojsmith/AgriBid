@@ -111,6 +111,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-19 - Vite and Vitest resolved an extensionless import in `src/lib/currency.ts` that crashed both Vercel link-preview functions under Node ESM. Use emitted `.js` paths for relative runtime imports throughout the function dependency graph and smoke-test the actual entries in plain Node with unbundled output.
 - 2026-12-18 - React DOM requires the exact installed React version. Update `react` and `react-dom` together, including patch releases, and verify both Bun lockfile resolutions ([#441](https://github.com/marcojsmith/AgriBid/pull/441)).
 - 2026-12-18 - The Vite advisory lists 8.2.5 as patched, but npm has no 8.2.5 release. Verify that the recommended version is installable and audit the resulting lockfile. [Vite advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)
 

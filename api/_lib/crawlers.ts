@@ -1,7 +1,7 @@
 /**
  * User-agent tokens of the link-preview crawlers that never run JavaScript.
  * Googlebot is left out on purpose: serving it different HTML would be cloaking.
- * Also used verbatim in the `has` rules of `vercel.json`.
+ * Keep the `has` rules in `vercel.json` in sync with these tokens.
  */
 export const PREVIEW_CRAWLER_UA =
   "facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly";

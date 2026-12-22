@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## How to keep this file useful
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-18
 - One line per item; link to a track, issue or PR instead of copying detail.
 
 ## In progress
+
+- Branch `fix/rich-link-preview-esm` (v0.62.8): restore the D7 home, lot and sale link previews. Node now loads the share and image functions, and the Vercel router serves live or upcoming sale metadata to preview crawlers at `/`. See ADR 0028.
 
 - Branch `fix/dependency-security-advisories` (v0.62.4) prepared for review. Vite 8.2.6 and Convex 1.52.0 resolve the reported [Vite](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) and [ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) findings.
 

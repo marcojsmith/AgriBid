@@ -2,9 +2,9 @@
   "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then bunx convex deploy --cmd 'bun run build'; else bun run build; fi",
   "installCommand": "bun install",
   "outputDirectory": "dist",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/auction/:id",
+      "src": "^/$",
       "has": [
         {
           "type": "header",
@@ -12,10 +12,21 @@
           "value": ".*(?:facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly).*"
         }
       ],
-      "destination": "/api/share?kind=lot&id=:id&path=/auction/:id"
+      "dest": "/api/share?kind=home&path=/"
     },
     {
-      "source": "/auctions/:id",
+      "src": "^/$",
+      "headers": { "Vary": "User-Agent" },
+      "continue": true
+    },
+    {
+      "src": "^/sw\\.js$",
+      "headers": { "Cache-Control": "no-cache" },
+      "continue": true
+    },
+    { "handle": "filesystem" },
+    {
+      "src": "^/auction/([^/]+)/?$",
       "has": [
         {
           "type": "header",
@@ -23,10 +34,10 @@
           "value": ".*(?:facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly).*"
         }
       ],
-      "destination": "/api/share?kind=sale&id=:id&path=/auctions/:id"
+      "dest": "/api/share?kind=lot&id=$1&path=/auction/$1"
     },
     {
-      "source": "/:path*",
+      "src": "^/auctions/([^/]+)/?$",
       "has": [
         {
           "type": "header",
@@ -34,17 +45,23 @@
           "value": ".*(?:facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly).*"
         }
       ],
-      "destination": "/api/share?kind=home&path=/:path*"
+      "dest": "/api/share?kind=sale&id=$1&path=/auctions/$1"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ],
-  "headers": [
+      "src": "^/(.*)$",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(?:facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly).*"
+        }
+      ],
+      "dest": "/api/share?kind=home&path=/$1"
+    },
     {
-      "source": "/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      "src": "^/(.*)$",
+      "dest": "/index.html",
+      "headers": { "Vary": "User-Agent" }
     }
   ],
   "functions": {
