@@ -29,14 +29,12 @@ vi.mock("react-router-dom", async () => {
 vi.mock("@/components/FilterSidebar", () => ({
   FilterSidebar: ({
     onClose,
-    hideStatus,
     "data-testid": testid = "filter-sidebar",
   }: {
     onClose?: () => void;
-    hideStatus?: boolean;
     "data-testid"?: string;
   }) => (
-    <div data-testid={testid} data-hide-status={String(hideStatus ?? false)}>
+    <div data-testid={testid}>
       Filter Sidebar
       {onClose && <button onClick={onClose}>Close Sidebar</button>}
     </div>

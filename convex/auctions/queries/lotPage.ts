@@ -6,6 +6,7 @@ import { getAuthUser, resolveUserId } from "../../lib/auth";
 import { getBidCount, SALE_VISIBLE_STATUSES } from "../../lib/lotCounters";
 import { resolveUrlCached } from "../../image_cache";
 import { pickLeadImageRef } from "./events";
+import { canViewLot, visibleLots } from "../../lib/lotVisibility";
 
 /** Public lot statuses whose bid history may be shown. */
 export const PUBLIC_STATUSES: readonly string[] = [
@@ -87,7 +88,9 @@ export async function getLotBidHistoryHandler(
   args: { lotId: Id<"lots"> }
 ) {
   const lot = await ctx.db.get("lots", args.lotId);
-  if (!isPublicLot(lot)) return { bids: [], total: 0 };
+  if (!isPublicLot(lot) || !(await canViewLot(ctx, lot))) {
+    return { bids: [], total: 0 };
+  }
 
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
@@ -145,6 +148,8 @@ export async function getMyLotBidStateHandler(
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
   if (myId === null) return none;
+  const lot = await ctx.db.get("lots", args.lotId);
+  if (!lot || !(await canViewLot(ctx, lot))) return none;
 
   const mine = await ctx.db
     .query("bids")
@@ -193,7 +198,8 @@ const NeighbourValidator = v.union(
 
 /**
  * Public: the lots before and after this one in its sale (by lot number), for
- * the "‹ Lot 2 · Lot 4 ›" navigation. Hidden and non-public lots are skipped.
+ * the "‹ Lot 2 · Lot 4 ›" navigation. Hidden and non-public lots are skipped,
+ * as are lots the caller may not see.
  *
  * @param ctx - Query context
  * @param args - Query arguments
@@ -207,7 +213,12 @@ export async function getLotNeighboursHandler(
   const lot = await ctx.db.get("lots", args.lotId);
   const auctionId = lot?.auctionId;
   const lotNumber = lot?.lotNumber;
-  if (!isPublicLot(lot) || auctionId === undefined || lotNumber === undefined) {
+  if (
+    !isPublicLot(lot) ||
+    auctionId === undefined ||
+    lotNumber === undefined ||
+    !(await canViewLot(ctx, lot))
+  ) {
     return { prev: null, next: null };
   }
 
@@ -221,12 +232,13 @@ export async function getLotNeighboursHandler(
       )
       .order(direction === "prev" ? "desc" : "asc")
       .take(10);
-    const found = rows.find(
+    const listed = rows.filter(
       (row) =>
         PUBLIC_STATUSES.includes(row.status) &&
         row.hiddenByFlags !== true &&
         row.lotNumber !== undefined
     );
+    const [found] = await visibleLots(ctx, listed);
     return found?.lotNumber !== undefined
       ? { _id: found._id, lotNumber: found.lotNumber }
       : null;

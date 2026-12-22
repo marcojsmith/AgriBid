@@ -17,6 +17,7 @@ import { getAuthenticatedProfile } from "../../lib/auth";
 import { percentToFraction, resolveBuyerPremium } from "../../lib/buyerPremium";
 import { nextMinBid } from "../../lib/nextMinBid";
 import { resolveDisplayNames } from "../../lib/userNames";
+import { canViewLot, visibleLots } from "../../lib/lotVisibility";
 
 /**
  * Returns paginated bids for a lot with bidder names.
@@ -27,7 +28,8 @@ import { resolveDisplayNames } from "../../lib/userNames";
  * @param args - Query arguments
  * @param args.lotId - The lot ID to fetch bids for
  * @param args.paginationOpts - Pagination options
- * @returns Paginated bids with bidder names
+ * @returns Paginated bids with bidder names; empty when the caller may not see
+ * the lot
  */
 export const getLotBidsHandler = async (
   ctx: QueryCtx,
@@ -36,6 +38,11 @@ export const getLotBidsHandler = async (
     paginationOpts: PaginationOptions;
   }
 ) => {
+  const lot = await ctx.db.get("lots", args.lotId);
+  if (!lot || !(await canViewLot(ctx, lot))) {
+    return { page: [], isDone: true, continueCursor: "", totalCount: 0 };
+  }
+
   const bidsQuery = ctx.db
     .query("bids")
     .withIndex("by_lot", (q) => q.eq("lotId", args.lotId));
@@ -135,12 +142,15 @@ export const getLotBids = query({
  * @param ctx - Convex Query context
  * @param args - Query arguments
  * @param args.lotId - The lot ID
- * @returns The bid count, capped
+ * @returns The bid count, capped; 0 when the caller may not see the lot
  */
 export const getLotBidCountHandler = async (
   ctx: QueryCtx,
   args: { lotId: Id<"lots"> }
 ) => {
+  const lot = await ctx.db.get("lots", args.lotId);
+  if (!lot || !(await canViewLot(ctx, lot))) return 0;
+
   const { count } = await countUpTo(
     ctx.db.query("bids").withIndex("by_lot", (q) => q.eq("lotId", args.lotId)),
     MAX_RESULTS_CAP
@@ -218,7 +228,8 @@ const MyBidsOverviewValidator = v.object({
  *   counted before its row cap). `counts.won` is the caller's payment rows
  *   only (the Won tab lists exactly those; wins sold before payments existed
  *   have no row and are not counted). `counts.watching` is capped at
- *   {@link WATCHING_COUNT_CAP}.
+ *   {@link WATCHING_COUNT_CAP}. Lots the caller may not see (see
+ *   {@link canViewLot}) are neither listed in `bidding` nor counted.
  *
  * @param ctx - Convex Query context
  * @returns The overview, empty when signed out
@@ -266,17 +277,20 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
     })
   );
 
-  const live: Doc<"lots">[] = [];
+  const open: Doc<"lots">[] = [];
   const considering: Doc<"lots">[] = [];
   const lostLots: Doc<"lots">[] = [];
   for (const lot of lots) {
-    if (lot.status === "assigned") live.push(lot);
+    if (lot.status === "assigned") open.push(lot);
     else if (lot.status === "under_consideration") considering.push(lot);
     else if (lot.status === "unsold") lostLots.push(lot);
     else if (lot.status === "sold" && lot.winnerId !== userId) {
       lostLots.push(lot);
     }
   }
+
+  // A lot listed again in a sale that is still a draft is not shown yet.
+  const live = await visibleLots(ctx, open);
 
   const lostPage = lostLots.slice(0, OVERVIEW_LOST_CAP);
   const selected = [...live, ...considering, ...lostPage];
@@ -339,6 +353,16 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .take(WATCHING_COUNT_CAP),
   ]);
+  // Counted the way the Watching tab lists them.
+  const watched = await Promise.all(
+    watching.map((row) => ctx.db.get("lots", row.lotId))
+  );
+  const watchingCount = (
+    await visibleLots(
+      ctx,
+      watched.filter((lot): lot is Doc<"lots"> => lot !== null)
+    )
+  ).length;
 
   return {
     bidding,
@@ -347,7 +371,7 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
       bidding: bidding.length,
       won: payments.length,
       lost: lostLots.length,
-      watching: watching.length,
+      watching: watchingCount,
     },
   };
 };

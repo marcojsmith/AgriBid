@@ -15,6 +15,7 @@ import { adjustWatcherCount } from "./lib/lotCounters";
 import { ensureWatching } from "./lib/watching";
 import type { Id, Doc } from "./_generated/dataModel";
 import { rateLimited } from "./lib/rateLimit";
+import { canViewLot, visibleLots } from "./lib/lotVisibility";
 
 /** Lot statuses buyers can see (and therefore watch). */
 const PUBLIC_LOT_STATUSES: readonly string[] = [
@@ -53,7 +54,11 @@ export const toggleWatchlistHandler = async (
   } else {
     // Same visibility rule as the public lot query: only buyer-visible lots.
     const lot = await ctx.db.get("lots", args.lotId);
-    if (!lot || !PUBLIC_LOT_STATUSES.includes(lot.status)) {
+    if (
+      !lot ||
+      !PUBLIC_LOT_STATUSES.includes(lot.status) ||
+      !(await canViewLot(ctx, lot))
+    ) {
       throw new Error("Lot not found");
     }
     await ensureWatching(ctx, userId, args.lotId);
@@ -159,7 +164,9 @@ export const getWatchedLotsHandler = async (
       (lot): lot is NonNullable<typeof lot> => lot !== null
     );
 
-    const page = await toLotSummaries(ctx, validLots);
+    // Rows of lots the caller may not see are kept (the lot may come back), so
+    // a page can hold fewer lots than asked for while `isDone` is false.
+    const page = await toLotSummaries(ctx, await visibleLots(ctx, validLots));
 
     return {
       ...watchlist,

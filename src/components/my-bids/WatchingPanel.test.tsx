@@ -134,6 +134,30 @@ describe("WatchingPanel", () => {
     expect(loadMore).toHaveBeenCalledWith(12);
   });
 
+  it("shows when a lot of a sale that has not opened will open", () => {
+    paginated.value = {
+      results: [
+        makeWatchedLot(NOW, {
+          auctionStartTime: Date.UTC(2099, 0, 5, 6),
+          auctionEndTime: Date.UTC(2099, 0, 7, 6),
+        }),
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    };
+    renderPanel();
+    expect(screen.getByText(/Opens Mon 5 Jan|Opens Tue 5 Jan/)).toBeVisible();
+    expect(screen.queryByText(/Closes in/)).toBeNull();
+  });
+
+  it("asks for the next page when a whole page is filtered out", () => {
+    const loadMore = vi.fn();
+    paginated.value = { results: [], status: "CanLoadMore", loadMore };
+    renderPanel();
+    expect(loadMore).toHaveBeenCalledWith(12);
+    expect(screen.queryByText("No watched lots")).toBeNull();
+  });
+
   it("disables the button while more load", () => {
     paginated.value = {
       results: [makeWatchedLot(NOW)],

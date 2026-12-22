@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { usePaginatedQuery, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/useNow";
 import { formatRemaining } from "@/lib/countdown";
+import { formatSastDate } from "@/lib/dates";
 import { lotTitle } from "@/lib/lotTitle";
 import { watchedCardState } from "@/lib/myBids";
 import { getErrorMessage } from "@/lib/utils";
@@ -64,6 +65,13 @@ export function WatchingPanel() {
       });
   };
 
+  // The server leaves out lots the buyer may no longer see, so a page can be
+  // empty while more lots follow.
+  const emptyWithMore = results.length === 0 && status === "CanLoadMore";
+  useEffect(() => {
+    if (emptyWithMore) loadMore(PAGE_SIZE);
+  }, [emptyWithMore, loadMore]);
+
   if (status === "LoadingFirstPage") {
     return (
       <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-3">
@@ -82,7 +90,7 @@ export function WatchingPanel() {
       <div className="border-y border-border py-1 lg:hidden">
         <AlertsSummary />
       </div>
-      {results.length === 0 ? (
+      {results.length === 0 && status === "Exhausted" ? (
         <TabEmpty
           title="No watched lots"
           text="Tap the heart on a lot to watch it."
@@ -93,6 +101,12 @@ export function WatchingPanel() {
             const { state, price } = watchedCardState(lot);
             const end = lot.extendedEndTime ?? lot.auctionEndTime;
             const open = state === "open" || state === "current-bid";
+            const opensAt =
+              open &&
+              lot.auctionStartTime !== undefined &&
+              lot.auctionStartTime > now
+                ? lot.auctionStartTime
+                : undefined;
             return (
               <li key={lot._id}>
                 <LotCard
@@ -108,8 +122,14 @@ export function WatchingPanel() {
                   state={state}
                   price={price}
                   reserve={open ? reserveOf(lot.reserveState) : undefined}
+                  opensOn={
+                    opensAt === undefined ? undefined : formatSastDate(opensAt)
+                  }
                   closesIn={
-                    open && end !== undefined && end > now
+                    open &&
+                    opensAt === undefined &&
+                    end !== undefined &&
+                    end > now
                       ? formatRemaining(end - now)
                       : undefined
                   }

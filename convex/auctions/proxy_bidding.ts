@@ -14,6 +14,7 @@ import {
 } from "../constants";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { canViewLot } from "../lib/lotVisibility";
 
 /**
  * Inserts a valid bid and bumps the lot's `bids:<lotId>` counter in the same
@@ -161,7 +162,8 @@ export const getMyProxyBidHandler = async (
     .unique();
   if (!proxy) return null;
   const lot = await ctx.db.get("lots", args.lotId);
-  return lot && isStandingForAssignment(proxy, lot) ? proxy : null;
+  if (!lot || !(await canViewLot(ctx, lot))) return null;
+  return isStandingForAssignment(proxy, lot) ? proxy : null;
 };
 
 /**

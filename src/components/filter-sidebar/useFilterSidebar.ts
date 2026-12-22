@@ -28,10 +28,6 @@ import type { LocalFilters } from "./filterTypes";
  */
 export interface UseFilterSidebarOptions {
   /**
-   * Hides the auction status control and skips `status` in URL/preference sync.
-   */
-  hideStatus: boolean;
-  /**
    * Invoked after filters are reset, used to close the mobile overlay.
    */
   onClose?: () => void;
@@ -42,7 +38,6 @@ export interface UseFilterSidebarOptions {
  * signed-in user's saved default filters.
  *
  * @param options - Hook options.
- * @param options.hideStatus - Whether the status filter is hidden for this page.
  * @param options.onClose - Callback invoked when the filters are reset.
  * @returns An object with:
  * - `filters` — the current filter values.
@@ -55,10 +50,7 @@ export interface UseFilterSidebarOptions {
  * - `saveDefaults()` — persists the current filters as the user's defaults.
  * - `clearDefaults()` — clears the saved defaults and resets the filters.
  */
-export function useFilterSidebar({
-  hideStatus,
-  onClose,
-}: UseFilterSidebarOptions) {
+export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeMakes = useQuery(api.auctions.getActiveMakes) ?? [];
   const { data: session } = useSession();
@@ -100,12 +92,10 @@ export function useFilterSidebar({
 
   // Sync filters → URL whenever filters change locally.
   // Uses searchParamsRef so it does not run on external URL changes.
-  // When hideStatus is set, status is left untouched in the URL.
   useEffect(() => {
     const currentParams = searchParamsRef.current;
     const newParams = new URLSearchParams(currentParams.toString());
     (Object.entries(filters) as [string, string][]).forEach(([key, value]) => {
-      if (hideStatus && key === "status") return;
       if (value && !(key === "status" && value === DEFAULT_STATUS_FILTER)) {
         newParams.set(key, value);
       } else {
@@ -116,7 +106,7 @@ export function useFilterSidebar({
       isLocalUpdateRef.current = true;
       setSearchParams(newParams);
     }
-  }, [filters, setSearchParams, hideStatus]);
+  }, [filters, setSearchParams]);
 
   // Sync URL → filters when the URL changes due to external navigation
   // (e.g. browser back/forward). Skips updates caused by local filter changes.
@@ -149,12 +139,11 @@ export function useFilterSidebar({
       setFilters(
         mergePreferencesWithUrlFilters(
           parseUrlFilters(searchParamsRef.current),
-          preferences,
-          hideStatus
+          preferences
         )
       );
     }
-  }, [preferences, searchParamsString, hideStatus]);
+  }, [preferences, searchParamsString]);
 
   const updateParam = useCallback((key: keyof LocalFilters, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -175,24 +164,14 @@ export function useFilterSidebar({
     if (!session || pendingDefaultsAction !== null) return;
     setPendingDefaultsAction("save");
     try {
-      // hideStatus means no control is shown for the user to set or see
-      // this value, so never persist it as a default (it would silently
-      // become "active" even though filters.status defaults to that
-      // regardless of what the scoped browser is actually using).
-      await updateMyPreferences(toPreferenceUpdate(filters, hideStatus));
+      await updateMyPreferences(toPreferenceUpdate(filters));
       toast.success("Default filters saved");
     } catch {
       toast.error("Failed to save default filters");
     } finally {
       setPendingDefaultsAction(null);
     }
-  }, [
-    filters,
-    hideStatus,
-    pendingDefaultsAction,
-    session,
-    updateMyPreferences,
-  ]);
+  }, [filters, pendingDefaultsAction, session, updateMyPreferences]);
 
   const clearDefaults = useCallback(async () => {
     if (!session || pendingDefaultsAction !== null) return;

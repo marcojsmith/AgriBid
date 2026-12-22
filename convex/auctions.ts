@@ -17,7 +17,6 @@ export {
   getPendingLots,
   getActiveLots,
   getActiveMakes,
-  getRelatedLots,
   getLotById,
   getLotBids,
   getLotBidCount,
