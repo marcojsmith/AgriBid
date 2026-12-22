@@ -29,7 +29,7 @@ export type PushState =
 
 /** What {@link PushStatus.turnOn} ends with. */
 export type TurnOnResult =
-  "on" | "blocked" | "install" | "unsupported" | "failed";
+  "on" | "blocked" | "dismissed" | "install" | "unsupported" | "failed";
 
 /** The push state of this browser and the actions to change it. */
 export interface PushStatus {
@@ -126,7 +126,10 @@ export function usePushStatus(): PushStatus {
     try {
       const result = await requestReminderPermission();
       setPermission(readPermission());
-      if (result === "denied") return "blocked";
+      // Closing the browser's question leaves the permission undecided.
+      if (result === "denied") {
+        return readPermission() === "default" ? "dismissed" : "blocked";
+      }
       if (result === "unsupported") return "unsupported";
       // Still loading is a failure to retry, not "this browser can't".
       if (typeof vapidKey !== "string") return "failed";

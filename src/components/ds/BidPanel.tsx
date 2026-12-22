@@ -105,6 +105,8 @@ interface BidPanelProps {
   closesAt: number;
   /** The lot is in its soft-close extension. */
   extended: boolean;
+  /** Whether the viewer leads or is outbid is not known yet. */
+  positionPending?: boolean;
   /** Server-computed reserve state, for the explainer in the leading and outbid states. */
   reserve: ReserveState;
   /** The cost box: worked at the minimum bid. */
@@ -198,6 +200,7 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.watchers - Number of watchers
  * @param props.closesAt - Closing time (ms)
  * @param props.extended - Whether the soft close has extended the lot
+ * @param props.positionPending - The viewer's position is still loading
  * @param props.reserve - Reserve state
  * @param props.cost - Worked-total inputs
  * @param props.deposit - Deposit lines for guests
@@ -223,6 +226,7 @@ export function BidPanel({
   watchers,
   closesAt,
   extended,
+  positionPending,
   reserve,
   cost,
   deposit,
@@ -244,6 +248,8 @@ export function BidPanel({
   const belowMinimum = amount < minimum;
   const hasPosition = viewer === "leading" || viewer === "outbid";
   const note = hasPosition ? reserveNote(reserve) : null;
+  // Keep the extension quiet while "Outbid" may still arrive above it.
+  const quietExtension = hasPosition || positionPending === true;
   const counts = [
     hasBids
       ? `${String(bidCount)} ${bidCount === 1 ? "bid" : "bids"}`
@@ -254,6 +260,8 @@ export function BidPanel({
   return (
     <section
       id={id}
+      // Focus returns here when the alerts prompt closes.
+      tabIndex={-1}
       data-slot="bid-panel"
       data-viewer={viewer}
       aria-label="Bidding"
@@ -262,7 +270,7 @@ export function BidPanel({
         className
       )}
     >
-      {extended && !hasPosition ? (
+      {extended && !quietExtension ? (
         <Banner kind="urgent">
           Extended: a late bid restarted the 2-minute countdown
         </Banner>
@@ -301,7 +309,7 @@ export function BidPanel({
         </p>
         {!extended ? (
           <p className="text-sm text-muted-foreground">{softCloseRule()}.</p>
-        ) : hasPosition ? (
+        ) : quietExtension ? (
           <p className="text-sm text-muted-foreground">
             Extended: a late bid restarted the 2-minute countdown.
           </p>

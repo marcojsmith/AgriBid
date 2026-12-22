@@ -462,7 +462,8 @@ export function stickyModel(input: {
   if (input.remainingMs > 0 && input.remainingMs < URGENT_MS) {
     return {
       title: `${formatRemaining(input.remainingMs)} left`,
-      // Where the buyer stands is always read first.
+      // In this line the position comes before the price; the title above
+      // keeps the price or, under 10 minutes, the countdown.
       sub:
         input.viewer === "leading" || input.viewer === "outbid"
           ? `${state} · ${price}`

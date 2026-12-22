@@ -7,8 +7,8 @@ interface HookMocks {
   authed: boolean;
   settings: { watchAlertsEnabled: boolean } | undefined;
   vapid: string | null | undefined;
-  hasSubscription: boolean;
-  prefs: Record<string, unknown> | null;
+  hasSubscription: boolean | undefined;
+  prefs: Record<string, unknown> | null | undefined;
   supported: boolean;
   needsInstall: boolean;
   permission: string;
@@ -80,7 +80,7 @@ vi.mock("@/lib/reminders", () => ({
 vi.mock("@/components/ds/showToast", () => ({ showToast: m.showToast }));
 vi.mock("sonner", () => ({ toast: { error: m.toastError } }));
 
-import { useWatchAlerts } from "./useWatchAlerts";
+import { resetDismissalMemory, useWatchAlerts } from "./useWatchAlerts";
 
 describe("useWatchAlerts", () => {
   beforeEach(() => {
@@ -92,6 +92,7 @@ describe("useWatchAlerts", () => {
     m.local = false;
     m.prefs = null;
     localStorage.clear();
+    resetDismissalMemory();
     m.supported = true;
     m.needsInstall = false;
     m.permission = "default";
@@ -124,6 +125,41 @@ describe("useWatchAlerts", () => {
     expect(await result.current.afterWatch()).toBe(WATCHING_MESSAGE);
     expect(m.ensure).not.toHaveBeenCalled();
   });
+
+  it("saves this browser's subscription for the current user first", async () => {
+    m.local = true;
+    m.permission = "granted";
+    const { result } = renderHook(() => useWatchAlerts());
+    expect(await result.current.afterWatch()).toBe(WATCHING_MESSAGE);
+    expect(m.save).toHaveBeenCalledWith({
+      endpoint: "e",
+      p256dh: "p",
+      auth: "a",
+    });
+  });
+
+  it("is not subscribed when that save fails", async () => {
+    m.local = true;
+    m.hasSubscription = true;
+    m.permission = "granted";
+    m.save.mockRejectedValueOnce(new Error("no"));
+    const { result } = renderHook(() => useWatchAlerts());
+    expect(await result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
+  });
+
+  it.each(["hasSubscription", "prefs"] as const)(
+    "does nothing while %s is loading",
+    async (key) => {
+      Object.assign(m, { [key]: undefined });
+      const { result } = renderHook(() => useWatchAlerts());
+      await act(async () => {
+        expect(await result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
+        await result.current.afterBid();
+      });
+      expect(result.current.promptProps.open).toBe(false);
+      expect(result.current.installHint).toBe(false);
+    }
+  );
 
   it("does not promise because another device is subscribed", async () => {
     m.hasSubscription = true;
@@ -238,6 +274,12 @@ describe("useWatchAlerts", () => {
       result.current.promptProps.onOpenChange(false);
     });
     expect(result.current.promptProps.open).toBe(false);
+    // Storage is blocked, so "Not now" is remembered in memory.
+    const again = renderHook(() => useWatchAlerts());
+    await act(async () => {
+      await again.result.current.afterWatch();
+    });
+    expect(again.result.current.promptProps.open).toBe(false);
     vi.restoreAllMocks();
   });
 
@@ -247,16 +289,37 @@ describe("useWatchAlerts", () => {
     m.permission = "granted";
     m.prefs = {
       notificationsBidOutbid: false,
-      notificationsWatchlistEnding: "1h",
+      notificationsWatchlistEnding: "disabled",
     };
     const off = renderHook(() => useWatchAlerts());
     expect(await off.result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
-    m.prefs = {
-      notificationsBidOutbid: true,
-      notificationsWatchlistEnding: "24h",
-    };
-    const on = renderHook(() => useWatchAlerts());
-    expect(await on.result.current.afterWatch()).toBe(WATCHING_MESSAGE);
+    expect(off.result.current.promptProps.open).toBe(false);
+  });
+
+  it.each([
+    [
+      "24h",
+      { notificationsWatchlistEnding: "24h" },
+      "Watching. We'll notify you if you're outbid.",
+    ],
+    [
+      "disabled",
+      { notificationsWatchlistEnding: "disabled" },
+      "Watching. We'll notify you if you're outbid.",
+    ],
+    [
+      "outbid off",
+      { notificationsBidOutbid: false },
+      "Watching. We'll notify you 1 hour before close.",
+    ],
+    ["both on", {}, WATCHING_MESSAGE],
+  ])("promises only what will be sent (%s)", async (_name, prefs, message) => {
+    m.hasSubscription = true;
+    m.local = true;
+    m.permission = "granted";
+    m.prefs = prefs;
+    const { result } = renderHook(() => useWatchAlerts());
+    expect(await result.current.afterWatch()).toBe(message);
   });
 
   it("keeps the saved copy when the Watched lots switch is off", async () => {
@@ -351,6 +414,7 @@ describe("useWatchAlerts afterBid", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    resetDismissalMemory();
     m.authed = true;
     m.settings = { watchAlertsEnabled: true };
     m.vapid = "vapid-key";
@@ -381,6 +445,15 @@ describe("useWatchAlerts afterBid", () => {
     });
     return hook;
   }
+
+  it("returns focus to the control it is given", async () => {
+    const panel = document.createElement("div");
+    const hook = renderHook(() => useWatchAlerts());
+    await act(async () => {
+      await hook.result.current.afterBid(panel);
+    });
+    expect(hook.result.current.promptProps.returnFocusTo).toBe(panel);
+  });
 
   it("offers alerts after a first bid", async () => {
     const { result } = await bid();

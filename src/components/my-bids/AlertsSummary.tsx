@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePushStatus, type PushState } from "@/hooks/usePushStatus";
 import {
+  closingAlertsAllowed,
+  OUTBID_ALERTS_ON_PATCH,
   outbidAlertsAllowed,
-  WATCHED_ALERTS_ON_PATCH,
-  watchedAlertsAny,
 } from "@/lib/account";
 import { ALERTS_ON_MESSAGE } from "@/lib/auctionRules";
 
@@ -82,10 +82,10 @@ function alertView(input: {
       return {
         title: "Alerts on for this phone",
         on: true,
-        // The server drops watched-lot pushes in quiet hours.
-        text: input.closing
-          ? "If you're outbid, and 1 hour before close. Not sent 21:00 to 06:00."
-          : "If you're outbid. Not sent 21:00 to 06:00.",
+        // The server limits watched-lot pushes and drops them in quiet hours.
+        text: `${
+          input.closing ? "Outbid and 1-hour alerts" : "Outbid alerts"
+        }: at most one per lot every 30 minutes, none 21:00 to 06:00. Check My bids near closing.`,
       };
   }
 }
@@ -95,9 +95,11 @@ function alertView(input: {
  * not, and a link to the settings. Never promises an alert while the admin
  * switch is off or this browser cannot receive one.
  *
+ * @param props - Component props
+ * @param props.compact - One quiet line when alerts are on (Bidding tab)
  * @returns The summary row, or a skeleton while the state loads
  */
-export function AlertsSummary() {
+export function AlertsSummary({ compact = false }: { compact?: boolean }) {
   const prefs = useQuery(api.userPreferences.getMyPreferences);
   const settings = useQuery(api.admin.platformSettings.getPlatformSettings);
   const update = useMutation(api.userPreferences.updateMyPreferences);
@@ -118,9 +120,16 @@ export function AlertsSummary() {
     paused: !settings.watchAlertsEnabled,
     phone,
     outbid,
-    // Outbid off leaves only the 1-hour alert, so this reads it alone.
-    closing: watchedAlertsAny({ ...prefs, notificationsBidOutbid: false }),
+    closing: closingAlertsAllowed(prefs),
   });
+  if (compact && view.on) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Bell aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        Outbid alerts are on for this phone. Check back near closing.
+      </p>
+    );
+  }
   const Icon = view.on ? Bell : BellOff;
 
   const turnOn = async () => {
@@ -130,10 +139,15 @@ export function AlertsSummary() {
         const result = await push.turnOn();
         if (result === "failed") {
           showToast("Couldn't turn on alerts. Try again.", "error");
+        } else if (result === "dismissed") {
+          showToast(
+            "Alerts are still off. Tap Turn on and choose Allow.",
+            "error"
+          );
         }
         if (result !== "on") return;
       }
-      if (!outbid) await update(WATCHED_ALERTS_ON_PATCH);
+      if (!outbid) await update(OUTBID_ALERTS_ON_PATCH);
       showToast(ALERTS_ON_MESSAGE);
     } catch {
       showToast("Couldn't turn on alerts. Try again.", "error");

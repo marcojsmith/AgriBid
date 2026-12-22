@@ -154,6 +154,11 @@ export default function NotificationsPage() {
         "Still blocked. Allow notifications in your browser settings.",
         "error"
       );
+    } else if (result === "dismissed") {
+      showToast(
+        "Notifications are still off. Tap Turn on and choose Allow.",
+        "error"
+      );
     } else if (result === "unsupported") {
       showToast("This browser can't receive notifications.", "error");
     } else if (result === "failed") {

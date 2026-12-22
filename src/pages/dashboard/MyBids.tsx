@@ -13,7 +13,9 @@ import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertsSummary } from "@/components/my-bids/AlertsSummary";
 import { BidRow } from "@/components/my-bids/BidRow";
+import { LiveRows } from "@/components/my-bids/LiveRows";
 import { LostRow } from "@/components/my-bids/LostRow";
 import { MyBidsTabs } from "@/components/my-bids/MyBidsTabs";
 import { RegistrationBanner } from "@/components/my-bids/RegistrationBanner";
@@ -33,7 +35,6 @@ import {
   paymentBanner,
   parseTab,
   rowClosesAt,
-  sortLiveRows,
   tabId,
   type MyBidsTab,
 } from "@/lib/myBids";
@@ -162,13 +163,10 @@ function BiddingPanel({
   rows: readonly MyBidRow[];
   vatRatePct: number | undefined;
   canBid: boolean;
-  onBidPlaced: () => void;
+  onBidPlaced: (returnTo: HTMLElement | null) => void;
 }) {
   const now = useNow();
-  const live = sortLiveRows(
-    rows.filter((row) => row.status === "assigned"),
-    now
-  );
+  const live = rows.filter((row) => row.status === "assigned");
   const withSeller = rows.filter((row) => row.status === "under_consideration");
   if (rows.length === 0) {
     return (
@@ -181,6 +179,10 @@ function BiddingPanel({
   }
   return (
     <>
+      {/* From lg the side column shows the alerts instead. */}
+      <div className="border-b border-border pb-2 lg:hidden">
+        <AlertsSummary compact />
+      </div>
       {live.length > 0 ? (
         <section aria-labelledby="my-bids-live">
           <GroupHeading
@@ -188,15 +190,13 @@ function BiddingPanel({
             title="Live"
             note={liveNote(live, now)}
           />
-          {live.map((row) => (
-            <BidRow
-              key={row._id}
-              row={row}
-              vatRatePct={vatRatePct}
-              canBid={canBid}
-              onBidPlaced={onBidPlaced}
-            />
-          ))}
+          <LiveRows
+            rows={live}
+            now={now}
+            vatRatePct={vatRatePct}
+            canBid={canBid}
+            onBidPlaced={onBidPlaced}
+          />
         </section>
       ) : null}
       {withSeller.length > 0 ? (
@@ -212,7 +212,6 @@ function BiddingPanel({
               row={row}
               vatRatePct={vatRatePct}
               canBid={canBid}
-              onBidPlaced={onBidPlaced}
             />
           ))}
         </section>
@@ -363,8 +362,8 @@ export default function MyBids() {
         rows={overview.bidding}
         vatRatePct={vatRatePct}
         canBid={canBid}
-        onBidPlaced={() => {
-          void alerts.afterBid();
+        onBidPlaced={(returnTo) => {
+          void alerts.afterBid(returnTo);
         }}
       />
     );

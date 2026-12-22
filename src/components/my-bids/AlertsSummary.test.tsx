@@ -33,14 +33,15 @@ const turnOn = vi.fn<() => Promise<TurnOnResult>>();
  * Renders the summary with a given phone state.
  *
  * @param state - What the phone says
+ * @param compact - The Bidding tab's short form
  */
-function renderSummary(state: PushState = "on") {
+function renderSummary(state: PushState = "on", compact = false) {
   render(
     <MemoryRouter>
       <PushStatusOverride.Provider
         value={{ state, busy: false, turnOn, turnOff: vi.fn() }}
       >
-        <AlertsSummary />
+        <AlertsSummary compact={compact} />
       </PushStatusOverride.Provider>
     </MemoryRouter>
   );
@@ -77,7 +78,7 @@ describe("AlertsSummary", () => {
     [
       "on",
       "Alerts on for this phone",
-      "If you're outbid, and 1 hour before close. Not sent 21:00 to 06:00.",
+      "Outbid and 1-hour alerts: at most one per lot every 30 minutes, none 21:00 to 06:00. Check My bids near closing.",
       null,
     ],
     [
@@ -134,7 +135,9 @@ describe("AlertsSummary", () => {
     setQuery(PREFS, { notificationsWatchlistEnding: "disabled" });
     renderSummary("on");
     expect(
-      screen.getByText("If you're outbid. Not sent 21:00 to 06:00.")
+      screen.getByText(
+        "Outbid alerts: at most one per lot every 30 minutes, none 21:00 to 06:00. Check My bids near closing."
+      )
     ).toBeVisible();
   });
 
@@ -150,7 +153,6 @@ describe("AlertsSummary", () => {
       ).toHaveBeenCalledWith({
         notificationsWatchedLots: true,
         notificationsBidOutbid: true,
-        notificationsWatchlistEnding: "1h",
       });
     });
     expect(turnOn).not.toHaveBeenCalled();
@@ -163,6 +165,35 @@ describe("AlertsSummary", () => {
       expect(showToast).toHaveBeenCalledWith("Alerts are on for this phone.");
     });
     expect(turnOn).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when the browser's question was closed without a choice", async () => {
+    turnOn.mockResolvedValue("dismissed");
+    renderSummary("off");
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith(
+        "Alerts are still off. Tap Turn on and choose Allow.",
+        "error"
+      );
+    });
+  });
+
+  it("compact: one quiet line when alerts are on", () => {
+    renderSummary("on", true);
+    expect(
+      screen.getByText(
+        "Outbid alerts are on for this phone. Check back near closing."
+      )
+    ).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("compact: the full row when alerts are not working", () => {
+    renderSummary("off", true);
+    expect(screen.getByText("Alerts off on this phone")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Change" })).toBeVisible();
   });
 
   it("says when turning on failed", async () => {

@@ -408,6 +408,29 @@ export function outbidAlertsAllowed(
   );
 }
 
+/**
+ * Whether the saved preferences let the 1-hour closing alert through (the
+ * server's rule for `closing`). No saved row means yes.
+ *
+ * @param prefs - The saved preferences, or null
+ * @returns True when the closing alert is allowed
+ */
+export function closingAlertsAllowed(
+  prefs: AlertPrefs | null | undefined
+): boolean {
+  const ending = prefs?.notificationsWatchlistEnding;
+  return (
+    prefs?.notificationsWatchedLots !== false &&
+    (ending === undefined || ending === "1h")
+  );
+}
+
+/** Turns outbid alerts on and leaves the 1-hour setting as it is. */
+export const OUTBID_ALERTS_ON_PATCH = {
+  notificationsWatchedLots: true,
+  notificationsBidOutbid: true,
+} as const;
+
 /** The fields that make {@link watchedAlertsAny} true. */
 export const WATCHED_ALERTS_ON_PATCH = {
   notificationsWatchedLots: true,

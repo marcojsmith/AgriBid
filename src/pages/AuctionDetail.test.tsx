@@ -879,6 +879,55 @@ describe("AuctionDetail (lot page)", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
+  it.each([
+    ["the top bidder", true],
+    ["everyone else", false],
+  ])(
+    "closed but not settled: no win and no outcome for %s",
+    (_who, isWinner) => {
+      h.authed = true;
+      setup({
+        auctionEndTime: NOW - HOUR,
+        extendedEndTime: undefined,
+        bidCount: 3,
+        isWinner,
+      });
+      renderPage();
+      expect(
+        screen.getByText("Bidding closed. Result coming.")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("You won this lot")).toBeNull();
+      expect(screen.queryByText("Not sold")).toBeNull();
+      expect(screen.queryByText("Sold")).toBeNull();
+    }
+  );
+
+  it("unsold: says Not sold and never that the top bidder won", () => {
+    h.authed = true;
+    setup({ status: "unsold", bidCount: 3, isWinner: true });
+    renderPage();
+    expect(screen.getByText("Not sold")).toBeInTheDocument();
+    expect(screen.queryByText("You won this lot")).toBeNull();
+    expect(screen.queryByText("Bidding closed. Result coming.")).toBeNull();
+  });
+
+  it("shows no urgent Extended banner while the buyer's position loads", () => {
+    h.authed = true;
+    setup(
+      { isExtended: true, extendedEndTime: Date.now() + 112_000 },
+      { getMyLotBidState: undefined }
+    );
+    renderPage();
+    expect(
+      screen.queryByText(
+        "Extended: a late bid restarted the 2-minute countdown"
+      )
+    ).toBeNull();
+    expect(
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown.")
+    ).toBeInTheDocument();
+  });
+
   it("sold: one Sold pill, sold price, no sticky bar, no View & collect, seller strip", () => {
     h.pastCta = true;
     setup({

@@ -6,12 +6,14 @@ import { api } from "convex/_generated/api";
 import { showToast } from "@/components/ds/showToast";
 import {
   ALERTS_ON_MESSAGE,
+  WATCHING_CLOSING_MESSAGE,
   WATCHING_MESSAGE,
+  WATCHING_OUTBID_MESSAGE,
   WATCHING_SAVED_MESSAGE,
 } from "@/lib/auctionRules";
 import { ensurePushSubscription } from "@/lib/ensurePushSubscription";
 import { browserNeedsHomeScreenInstall } from "@/lib/homeScreen";
-import { outbidAlertsAllowed } from "@/lib/account";
+import { closingAlertsAllowed, outbidAlertsAllowed } from "@/lib/account";
 import { currentSubscription, pushSupported } from "@/lib/push";
 import { requestReminderPermission } from "@/lib/reminders";
 
@@ -20,19 +22,29 @@ const DISMISSED_KEY = "agribid.watchAlertsPromptDismissedAt";
 /** How long a "Not now" keeps the prompt away. */
 const DISMISS_MS = 30 * 24 * 3_600_000;
 
+/** The last "Not now" when storage cannot hold it. */
+let dismissedInMemory = 0;
+
+/** Forgets a "Not now" held in memory (for tests). */
+export function resetDismissalMemory(): void {
+  dismissedInMemory = 0;
+}
+
 /**
- * Whether the visitor dismissed the prompt within the last 30 days. Storage can
- * be blocked or empty, in which case the prompt is simply allowed.
+ * Whether the visitor dismissed the prompt within the last 30 days. Where
+ * storage is blocked, a "Not now" is remembered until the page reloads.
  *
  * @returns True while a recent "Not now" is remembered
  */
 function recentlyDismissed(): boolean {
+  let stored = 0;
   try {
-    const at = Number(localStorage.getItem(DISMISSED_KEY));
-    return Number.isFinite(at) && at > 0 && Date.now() - at < DISMISS_MS;
+    stored = Number(localStorage.getItem(DISMISSED_KEY));
   } catch {
-    return false;
+    // Storage blocked: only the memory copy counts.
   }
+  const at = Math.max(Number.isFinite(stored) ? stored : 0, dismissedInMemory);
+  return at > 0 && Date.now() - at < DISMISS_MS;
 }
 
 /** Remembers a "Not now" (best effort). */
@@ -40,7 +52,7 @@ function rememberDismissal(): void {
   try {
     localStorage.setItem(DISMISSED_KEY, String(Date.now()));
   } catch {
-    // Storage blocked: the prompt may return next time, which is harmless.
+    dismissedInMemory = Date.now();
   }
 }
 
@@ -51,6 +63,7 @@ export interface WatchAlertsPromptProps {
   onAllow: () => void;
   description: string;
   allowLabel: string;
+  returnFocusTo: HTMLElement | null;
 }
 
 /** What {@link useWatchAlerts} gives a page. */
@@ -64,9 +77,9 @@ export interface WatchAlerts {
   /**
    * Call after an accepted bid. Opens the permission prompt when alerts would
    * really be sent and this phone is not subscribed yet, unless the buyer
-   * said "Not now" recently.
+   * said "Not now" recently. Focus goes to `returnTo` when it closes.
    */
-  afterBid: () => Promise<void>;
+  afterBid: (returnTo?: HTMLElement | null) => Promise<void>;
   /**
    * True after a bid on an iPhone outside the Home Screen app, where only a
    * quiet line is shown.
@@ -92,9 +105,10 @@ export function useWatchAlerts(): WatchAlerts {
   const { isAuthenticated } = useConvexAuth();
   const settings = useQuery(api.admin.platformSettings.getPlatformSettings);
   const vapidKey = useQuery(api.push.getVapidPublicKey, {});
-  const hasSubscription =
-    useQuery(api.push.hasMySubscription, isAuthenticated ? {} : "skip") ??
-    false;
+  const hasSubscription = useQuery(
+    api.push.hasMySubscription,
+    isAuthenticated ? {} : "skip"
+  );
   const prefs = useQuery(
     api.userPreferences.getMyPreferences,
     isAuthenticated ? {} : "skip"
@@ -104,13 +118,27 @@ export function useWatchAlerts(): WatchAlerts {
   // The description and button stay put while the sheet animates closed.
   const [reason, setReason] = useState<PromptReason>("watch");
   const [installHint, setInstallHint] = useState(false);
+  const [returnFocusTo, setReturnFocusTo] = useState<HTMLElement | null>(null);
   const enabled = settings?.watchAlertsEnabled === true;
-  // Account -> Notifications "Watched lots" and the retired outbid setting
-  // decide whether an outbid alert is sent. No saved row means yes.
+  const loaded = hasSubscription !== undefined && prefs !== undefined;
+  // Account -> Notifications "Watched lots" and the retired outbid and ending
+  // settings decide what is sent. No saved row means both.
   const wantsOutbid = outbidAlertsAllowed(prefs);
-  const promise = wantsOutbid ? WATCHING_MESSAGE : WATCHING_SAVED_MESSAGE;
+  const wantsClosing = closingAlertsAllowed(prefs);
+  const promise = wantsOutbid
+    ? wantsClosing
+      ? WATCHING_MESSAGE
+      : WATCHING_OUTBID_MESSAGE
+    : wantsClosing
+      ? WATCHING_CLOSING_MESSAGE
+      : WATCHING_SAVED_MESSAGE;
 
-  const openPrompt = useCallback((next: PromptReason) => {
+  const openPrompt = useCallback((next: PromptReason, returnTo: Element) => {
+    setReturnFocusTo(
+      returnTo instanceof HTMLElement && returnTo !== document.body
+        ? returnTo
+        : null
+    );
     setReason(next);
     setPrompt(next);
   }, []);
@@ -126,16 +154,30 @@ export function useWatchAlerts(): WatchAlerts {
     }
   }, [vapidKey, saveSubscription]);
 
-  /** Whether a push would reach this phone now. */
+  /**
+   * Whether a push would reach this phone for this buyer. A browser
+   * subscription may have been left by another account, so it is saved for the
+   * current user first; a failed save counts as not subscribed.
+   */
   const subscribedHere = useCallback(async (): Promise<boolean> => {
-    if (!hasSubscription || Notification.permission !== "granted") return false;
-    const local = await currentSubscription().catch(() => null);
-    return local !== null;
-  }, [hasSubscription]);
+    if (Notification.permission !== "granted") return false;
+    try {
+      const local = await currentSubscription();
+      if (local === null) return false;
+      await saveSubscription(local);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [saveSubscription]);
 
   const afterWatch = useCallback(async (): Promise<string> => {
+    // Read before any wait: the heart that was tapped.
+    const opener = document.activeElement ?? document.body;
     if (
       !enabled ||
+      !loaded ||
+      promise === WATCHING_SAVED_MESSAGE ||
       !pushSupported() ||
       browserNeedsHomeScreenInstall() ||
       typeof vapidKey !== "string"
@@ -150,11 +192,12 @@ export function useWatchAlerts(): WatchAlerts {
       return (await subscribe()) ? promise : WATCHING_SAVED_MESSAGE;
     }
     if (Notification.permission === "default" && !recentlyDismissed()) {
-      openPrompt("watch");
+      openPrompt("watch", opener);
     }
     return WATCHING_SAVED_MESSAGE;
   }, [
     enabled,
+    loaded,
     vapidKey,
     subscribedHere,
     promise,
@@ -163,16 +206,20 @@ export function useWatchAlerts(): WatchAlerts {
     openPrompt,
   ]);
 
-  const afterBid = useCallback(async (): Promise<void> => {
-    if (!enabled || !wantsOutbid || typeof vapidKey !== "string") return;
-    if (browserNeedsHomeScreenInstall()) {
-      setInstallHint(true);
-      return;
-    }
-    if (!pushSupported() || Notification.permission === "denied") return;
-    if (recentlyDismissed() || (await subscribedHere())) return;
-    openPrompt("bid");
-  }, [enabled, wantsOutbid, vapidKey, subscribedHere, openPrompt]);
+  const afterBid = useCallback(
+    async (returnTo?: HTMLElement | null): Promise<void> => {
+      if (!enabled || !loaded || !wantsOutbid) return;
+      if (typeof vapidKey !== "string") return;
+      if (browserNeedsHomeScreenInstall()) {
+        setInstallHint(true);
+        return;
+      }
+      if (!pushSupported() || Notification.permission === "denied") return;
+      if (recentlyDismissed() || (await subscribedHere())) return;
+      openPrompt("bid", returnTo ?? document.body);
+    },
+    [enabled, loaded, wantsOutbid, vapidKey, subscribedHere, openPrompt]
+  );
 
   const onAllow = useCallback(() => {
     setPrompt(null);
@@ -204,8 +251,13 @@ export function useWatchAlerts(): WatchAlerts {
       description:
         reason === "bid"
           ? "Your bid is placed. Want an alert if you're outbid?"
-          : "Get an alert 1 hour before close and if you're outbid?",
+          : wantsOutbid && wantsClosing
+            ? "Get an alert 1 hour before close and if you're outbid?"
+            : wantsOutbid
+              ? "Get an alert if you're outbid?"
+              : "Get an alert 1 hour before close?",
       allowLabel: "Allow alerts",
+      returnFocusTo,
     },
   };
 }

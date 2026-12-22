@@ -31,7 +31,7 @@ No record shows these ran. Nothing was run or checked against production while c
 - #417: set `BIDDER_LABEL_SALT` on the backend.
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #424: `migrations:backfillAuctionLotCounts`.
-- #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend.
+- #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend. 2026-12-22: the live server returns a push public key; the private key and a real send are still unverified.
 - #432: owner switches "Watched-lot alerts" on in Admin settings.
 - #433, #437, #438: check the registration deposit setting is off (the code default is on, and it was to be switched off before #433 merged); enter the real deposit bank details in Admin; then switch the deposit on with the owner.
 - #436, in order: set `DOCUMENT_ENCRYPTION_KEY`; run `migrations:encryptLegacyKycDocuments`; check `VITE_CONVEX_SITE_URL` on Vercel; check a raw `/api/storage/<id>` fetch of a document returns ciphertext.
