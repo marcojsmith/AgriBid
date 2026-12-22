@@ -154,6 +154,24 @@ describe("getBidEligibility", () => {
   });
 });
 
+describe("claimed deposit", () => {
+  it("is flagged and still blocks bidding", async () => {
+    const t = makeContext();
+    await seed(t, { profile: { isVerified: true }, deposit: "paid_claimed" });
+    const result = await t.run(async (ctx) => {
+      const profile = await ctx.db.query("profiles").first();
+      if (!profile) throw new Error("missing");
+      return await getBidEligibility(ctx, profile);
+    });
+    expect(result).toEqual({
+      kind: "deposit_due",
+      amount: 5000,
+      claimed: true,
+    });
+    expect(await t.run((ctx) => canUserBid(ctx, USER))).toBe(false);
+  });
+});
+
 describe("verified fast path", () => {
   it("is ok when the deposit setting is off", async () => {
     const t = makeContext();

@@ -343,3 +343,15 @@ describe("notifications", () => {
     );
   });
 });
+
+describe("registrationSummary for a claimed deposit", () => {
+  it("says it is being checked, not to pay it", () => {
+    expect(
+      registrationSummary({
+        kind: "deposit_due",
+        amount: 5000,
+        claimed: true,
+      })
+    ).toBe("We're checking your deposit");
+  });
+});

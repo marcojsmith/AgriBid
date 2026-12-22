@@ -89,7 +89,9 @@ export function registrationSummary(eligibility: BidEligibility): string {
         ? "One document needs replacing"
         : `${String(eligibility.count)} documents need replacing`;
     case "deposit_due":
-      return `Pay your ${formatRand(eligibility.amount)} deposit`;
+      return eligibility.claimed
+        ? "We're checking your deposit"
+        : `Pay your ${formatRand(eligibility.amount)} deposit`;
     case "refund_requested":
       return "Deposit refund requested";
     case "suspended":

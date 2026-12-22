@@ -119,7 +119,7 @@ export default function DepositStep() {
   return (
     <RegisterLayout
       callbackUrl={callbackUrl}
-      title={`Pay your ${amount} deposit`}
+      title={claimed ? "Your deposit" : `Pay your ${amount} deposit`}
       intro={`You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`}
       progress={stepProgress("deposit", registration)}
       deposit={depositSettings}
@@ -134,7 +134,7 @@ export default function DepositStep() {
         className="mb-4 rounded-md border border-border bg-card px-3.5 pt-3.5 pb-3.5"
       >
         <h2 id="reg-eft-heading" className="mb-2 text-lg font-semibold">
-          Pay by EFT
+          {claimed ? "Payment details" : "Pay by EFT"}
         </h2>
         {bankReady ? (
           bankRows.map((row) => (

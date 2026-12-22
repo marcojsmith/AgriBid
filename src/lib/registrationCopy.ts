@@ -466,7 +466,7 @@ export function buildStatusBanners(
     case "under_review":
       return [
         ...(depositClaimed
-          ? [{ kind: "info" as const, text: DEPOSIT_CONFIRMATION_WAIT_TEXT }]
+          ? [{ kind: "info" as const, text: DEPOSIT_CHECKING_TEXT }]
           : []),
         eligibility.depositReceived
           ? { kind: "ok", text: "Deposit received" }

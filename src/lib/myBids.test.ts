@@ -145,6 +145,18 @@ describe("registrationBanner", () => {
     ).toBe("Pay your R 5 000 deposit to bid.");
   });
 
+  it("does not ask for a claimed deposit again", () => {
+    expect(
+      registrationBanner({ kind: "deposit_due", amount: 5000, claimed: true })
+    ).toEqual({
+      kind: "info",
+      text: "We're checking your deposit payment. We confirm deposits within 1 business day and notify you.",
+      label: "See my registration",
+      to: "/register/status",
+      variant: "outline",
+    });
+  });
+
   it("handles a requested refund", () => {
     expect(registrationBanner({ kind: "refund_requested" })).toMatchObject({
       kind: "info",

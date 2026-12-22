@@ -324,7 +324,7 @@ describe("buildStatusRows", () => {
       })
     );
     expect(banners.map((banner) => banner.text)).toContain(
-      "We confirm deposits within 1 business day and notify you."
+      "We're checking your deposit payment. We confirm deposits within 1 business day and notify you."
     );
   });
 

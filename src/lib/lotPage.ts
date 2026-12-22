@@ -392,6 +392,16 @@ export function registrationSticky(
         ctaVariant: "primary",
       };
     case "deposit_due":
+      if (registration.claimed) {
+        return {
+          title: "Checking your deposit",
+          sub: "Bidding opens once received",
+          subTone: "default",
+          urgent: false,
+          cta: "Details",
+          ctaVariant: "outline",
+        };
+      }
       return {
         title: "Pay deposit",
         sub: formatRand(registration.amount),

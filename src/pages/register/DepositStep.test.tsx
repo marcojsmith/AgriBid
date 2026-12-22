@@ -128,6 +128,16 @@ describe("DepositStep", () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your deposit" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^Pay (by|your)/ })
+    ).toBeNull();
+    expect(screen.getByText(BANK.accountNumber)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Send proof of payment/ })
+    ).toBeInTheDocument();
     expect(screen.getByText("AB-7K3F2")).toBeInTheDocument();
   });
 

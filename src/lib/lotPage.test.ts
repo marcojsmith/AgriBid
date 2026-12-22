@@ -16,6 +16,7 @@ import {
   quickBidAmounts,
   stickyModel,
   viewerState,
+  registrationSticky,
 } from "./lotPage";
 
 // Fixed instants (SAST is UTC+2): Tue 25 Nov 2025, 11:00 and Thu 20 Nov 2025, 10:00.
@@ -332,6 +333,16 @@ describe("stickyModel", () => {
         viewer: "guest",
       }).title
     ).toMatch(/^R\s5$/);
+  });
+
+  it("registrationSticky does not ask for a claimed deposit again", () => {
+    expect(
+      registrationSticky({ kind: "deposit_due", amount: 5000, claimed: true })
+    ).toMatchObject({
+      title: "Checking your deposit",
+      sub: "Bidding opens once received",
+      cta: "Details",
+    });
   });
 
   describe("registration states", () => {
