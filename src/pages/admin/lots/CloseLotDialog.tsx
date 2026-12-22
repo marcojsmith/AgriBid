@@ -31,7 +31,6 @@ interface CloseLotDialogProps {
  * @param props.isClosing - Whether the close request is running.
  * @param props.setClosingAuction - Sets or clears the lot awaiting confirmation.
  * @param props.handleCloseAuction - Confirms the early close.
-
  * @returns The dialog element.
  */
 export function CloseLotDialog({
