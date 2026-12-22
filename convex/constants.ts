@@ -195,8 +195,8 @@ export const PUBLISHED_AUCTIONS_MAX_PAGE_SIZE = 12;
 // Number of lead photos returned per auction event summary.
 export const AUCTION_SUMMARY_IMAGE_COUNT = 3;
 
-// Maximum number of storage files examined (and deleted) per orphaned-upload
-// sweep run.
+// Maximum files taken per orphaned-upload sweep run, both from the newest
+// `_storage` files and from the candidate list.
 export const STORAGE_SWEEP_BATCH_SIZE = 500;
 
 // Age a storage file must reach before the orphaned-upload sweep may delete
@@ -209,6 +209,10 @@ export const STORAGE_SWEEP_MIN_AGE_MS = MS_PER_DAY;
 // skipped candidates several opportunities to be examined without letting
 // ancient referenced files occupy every batch forever.
 export const STORAGE_SWEEP_LOOKBACK_MS = 7 * MS_PER_DAY;
+
+// Minimum time a file must sit on the sweep's candidate list before a later
+// scan may delete it. Under the 24 h cron interval so the next run qualifies.
+export const STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS = 20 * 60 * 60 * 1000;
 
 // Batch size for scanning reference tables during the orphaned-upload sweep.
 // This bounds the number of documents read from each table per sweep run.

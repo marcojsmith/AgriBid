@@ -31,6 +31,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0023 | [Admin payout queue order](0023-admin-payout-queue-order.md)                           | 2026-12-01 |
 | 0026 | [Standing proxy bids belong to one sale assignment](0026-proxy-bids-per-assignment.md) | 2026-12-12 |
 | 0028 | [Route home link previews before the static index](0028-home-link-preview-routing.md)  | 2026-12-19 |
+| 0029 | [Two-phase orphaned-upload sweep](0029-two-phase-upload-sweep.md)                      | 2026-12-22 |
 
 ## Template
 

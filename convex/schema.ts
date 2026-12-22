@@ -296,6 +296,15 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_storageId", ["storageId"]),
 
+  // Files the orphan sweep found unused. A later scan, after a minimum gap,
+  // deletes them only if they are still unused (convex/storageCleanup.ts).
+  storageSweepCandidates: defineTable({
+    storageId: v.id("_storage"),
+    firstSeenAt: v.number(),
+  })
+    .index("by_storageId", ["storageId"])
+    .index("by_firstSeenAt", ["firstSeenAt"]),
+
   lotFlags: defineTable({
     lotId: v.id("lots"),
     reporterId: v.string(),

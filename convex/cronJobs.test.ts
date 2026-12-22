@@ -397,6 +397,10 @@ describe("cronJobs", () => {
         enabled: true,
       });
       await t.action(internal.cronJobs.sweepOrphanedUploads, {});
+      expect(await present()).toBe(true);
+
+      vi.setSystemTime(old + 5 * 24 * 60 * 60 * 1000);
+      await t.action(internal.cronJobs.sweepOrphanedUploads, {});
       expect(await present()).toBe(false);
     } finally {
       vi.useRealTimers();

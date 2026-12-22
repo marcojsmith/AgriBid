@@ -68,7 +68,7 @@ export const CRON_JOBS: readonly CronJobDefinition[] = [
     key: "sweep_orphaned_uploads",
     label: "Sweep orphaned uploads",
     description:
-      "Deletes uploaded files no longer referenced by any lot, KYC document or banner.",
+      "Deletes uploaded files nothing refers to, on the second daily run that finds them unused. Each run reads every lot, profile, sale, registration document, help ticket and reply, queued file delete, legal page, FAQ and setting, plus up to about 6,000 lookups for the files checked.",
     schedule: "Every 24 hours",
     defaultEnabled: false,
   },
