@@ -194,3 +194,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-22 - `getMyProfile` returns the profile row through a strict validator, so any new `profiles` field must be added to `ProfileValidator` or stripped in `withoutDocumentRefs`, or every signed-in user's profile read fails.
 - 2026-12-22 - The registration deposit is on when no setting is stored (`DEFAULT_DEPOSIT_ENABLED`). A test that means "no deposit" must store `deposit_enabled: false`.
 - 2026-12-22 - Bidding has two readers of eligibility: the caller's guard and the check on other people's standing proxies. A new block on bidding belongs in `getBiddingState` (`convex/lib/bidGuard.ts`), which both use; `getBidEligibility` is the registration state alone and also feeds registration figures.
+- 2026-12-22 - Seller submission checks both the admin photo minimum and the eight required machinery shot types. Lowering the minimum leaves the eight-shot requirement in force.
