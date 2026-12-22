@@ -12,7 +12,7 @@ The sweep deletes files, and a missed reference is permanent data loss (#395). I
 - **Scan for the candidates, not for every id.** Each table page is searched for the candidates' ids and URL tails, in any string or object key, so a new field on a scanned table is covered.
 - **New tables fail a test.** A table with a `_storage` id or a file-like field name must be in `REFERENCE_TABLES` or `SWEEP_EXCLUDED_TABLES`.
 - **Registered uploads expire after 7 days unattached** (owner decision, 2026-12-22; before this they were kept for good). A file younger than that is kept, because a form may still hold its id. After that only real references keep it: the registry row's `lotId` and `ticketId` do not. So a file a lot has dropped, or whose lot or ticket is gone, goes too. The lot or ticket the row names is read again at delete time.
-- **Two walks over `uploads` find expired rows**, each 200 rows a run, with a saved position that starts again at the end. One covers rows with no lot and no ticket, so an abandoned upload does not queue behind attached ones; one covers every row. The position is saved only after a successful run.
+- **Two walks over `uploads` find expired rows**, each 200 rows a run, with a saved position that starts again at the end. One covers rows with no lot and no ticket, so an abandoned upload does not queue behind attached ones; one covers every row. The position is saved only after a run that applied every file. The walks overlap (unattached rows are in both), so a run covers 200 to 400 distinct rows.
 - **No reverse index.** It would need every write path to maintain it and a backfill; a stale index deletes files.
 
 ## Consequences

@@ -929,8 +929,24 @@ describe("orphaned-upload sweep", () => {
       }
     );
 
-    expect(deleted).toBe(0);
+    expect(deleted).toBeNull();
     expect(await exists(t, old)).toBe(true);
+  });
+
+  it("does not move a walk past files it could not apply", async () => {
+    const runQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        candidates: [{ storageId: "a", urlKey: null }],
+        advance: [{ walk: "all", after: 5 }],
+      })
+      .mockResolvedValue({ found: [], continueCursor: "c", isDone: true });
+    const runMutation = vi.fn().mockResolvedValue(null);
+
+    const result = await runOrphanSweep({ runQuery, runMutation });
+
+    expect(result.deleted).toBe(0);
+    expect(runMutation).toHaveBeenCalledTimes(1);
   });
 
   it("rejects invalid page options before doing any work", async () => {

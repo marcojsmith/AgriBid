@@ -381,7 +381,8 @@ export const saveWalkPositions = internalMutation({
  * {@link RECHECK_ROW_CAP} new rows exist in any table the re-check cannot
  * finish, so nothing changes.
  *
- * @returns The number of files deleted.
+ * @returns The number of files deleted, or null when the re-check could not
+ *   finish.
  */
 export const applySweepResults = internalMutation({
   args: {
@@ -389,7 +390,7 @@ export const applySweepResults = internalMutation({
     referencedIds: v.array(v.id("_storage")),
     scanStartedAt: v.number(),
   },
-  returns: v.number(),
+  returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const wanted = new Set<string>(args.orphans.flatMap(keysOf));
     const fresh = new Set<string>();
@@ -400,7 +401,7 @@ export const applySweepResults = internalMutation({
           q.gte("_creationTime", args.scanStartedAt)
         )
         .take(RECHECK_ROW_CAP + 1);
-      if (rows.length > RECHECK_ROW_CAP) return 0;
+      if (rows.length > RECHECK_ROW_CAP) return null;
       for (const row of rows) collectReferences(row, wanted, fresh);
     }
 
@@ -557,8 +558,9 @@ export async function runOrphanSweep(
   }
 
   let deleted = 0;
+  let complete = true;
   for (let i = 0; i < candidates.length; i += APPLY_CHUNK_SIZE) {
-    deleted += await ctx.runMutation(
+    const count: number | null = await ctx.runMutation(
       internal.storageCleanup.applySweepResults,
       {
         orphans: orphans.slice(i, i + APPLY_CHUNK_SIZE),
@@ -566,9 +568,12 @@ export async function runOrphanSweep(
         scanStartedAt,
       }
     );
+    if (count === null) complete = false;
+    else deleted += count;
   }
 
-  if (advance.length > 0) {
+  // A chunk that changed nothing must be offered again, so stay put.
+  if (complete && advance.length > 0) {
     await ctx.runMutation(internal.storageCleanup.saveWalkPositions, {
       positions: advance,
     });
