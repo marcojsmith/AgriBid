@@ -115,6 +115,9 @@ export async function notify(
         message,
         link,
         snapshot,
+        kind: args.kind,
+        category: categoryOf(args.kind),
+        target: args.target,
         isRead: false,
         createdAt: now,
       });

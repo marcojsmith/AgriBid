@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
@@ -7,24 +8,63 @@ import { formatShortDay } from "@/lib/myBids";
 
 interface CollectionCardProps {
   lotId: Id<"lots">;
+  /** The link that reaches us, shown with the card. */
+  help: ReactNode;
+}
+
+/**
+ * The sentence for what we can't show, or null when the card is complete.
+ *
+ * @param address - The collection address, when known
+ * @param phone - The seller's phone, when known
+ * @returns What is missing and what to do
+ */
+function missingText(
+  address: string | null,
+  phone: string | null
+): string | null {
+  if (address && phone) return null;
+  const what =
+    !address && !phone
+      ? "the seller's address or phone number"
+      : address
+        ? "the seller's phone number"
+        : "the collection address";
+  return `We don't have ${what}. Contact us to arrange collection.`;
 }
 
 /**
  * Where and when to collect a paid lot: the collect-by date, the seller's
  * collection address and phone. The server releases them only once an admin
- * has confirmed the payment, so this is mounted for paid lots only and shows
- * nothing for any other answer.
+ * has confirmed the payment, so this is mounted for paid lots only. Anything
+ * the server can't give is named, with the way to reach us under it.
  *
  * @param props - Component props
  * @param props.lotId - The paid lot
- * @returns The card, a skeleton while loading, or nothing
+ * @param props.help - The help link
+ * @returns The card, a skeleton while loading
  */
-export function CollectionCard({ lotId }: CollectionCardProps) {
+export function CollectionCard({ lotId, help }: CollectionCardProps) {
   const details = useQuery(api.lotPayments.getMyCollectionDetails, { lotId });
   if (details === undefined) {
-    return <Skeleton className="h-32 w-full rounded-md" />;
+    return (
+      <>
+        <Skeleton className="h-32 w-full rounded-md" />
+        {help}
+      </>
+    );
   }
-  if (details === null) return null;
+  if (details === null) {
+    return (
+      <div>
+        <p className="text-body">
+          We can&apos;t show the collection details. Contact us to arrange
+          collection.
+        </p>
+        {help}
+      </div>
+    );
+  }
   const rows: { label: string; value: string; href?: string }[] = [
     { label: "Collect by", value: formatShortDay(details.collectBy) },
     ...(details.collectionAddress
@@ -40,6 +80,7 @@ export function CollectionCard({ lotId }: CollectionCardProps) {
         ]
       : []),
   ];
+  const missing = missingText(details.collectionAddress, details.sellerPhone);
   return (
     <section
       aria-label="Collection details"
@@ -65,6 +106,8 @@ export function CollectionCard({ lotId }: CollectionCardProps) {
           </div>
         ))}
       </dl>
+      {missing ? <p className="mt-2 text-body">{missing}</p> : null}
+      {help}
     </section>
   );
 }

@@ -9,7 +9,7 @@
 
 import type { QueryCtx } from "../_generated/server";
 import { checkDraftReadiness } from "../auctions/saleBuilder";
-import { DAY_MS } from "../lib/sastDay";
+import { DAY_MS, startOfSastDay } from "../lib/sastDay";
 import { closeOfBusinessDay } from "../lib/businessDays";
 import { sastDayEnd } from "../lib/dashboardPeriods";
 import {
@@ -156,7 +156,8 @@ const buyerPayments: QueueReader = async (ctx, now) => {
 };
 
 /**
- * Unpaid won lots past their pay-by time: a follow-up, apart from claims.
+ * Unpaid won lots past their pay-by day (South African calendar, the buyer's
+ * rule): a follow-up, apart from claims.
  *
  * @param ctx - Query context
  * @param now - The clock (ms)
@@ -166,14 +167,14 @@ const latePayments: QueueReader = async (ctx, now) => {
   const late = await ctx.db
     .query("lotPayments")
     .withIndex("by_status_and_payBy", (q) =>
-      q.eq("status", "awaiting").lt("payBy", now)
+      q.eq("status", "awaiting").lt("payBy", startOfSastDay(now))
     )
     .take(READ);
   return summariseQueue(
     "latePayments",
     late.map((payment) => ({ at: payment.payBy, dueAt: payment.payBy })),
     now,
-    "instant"
+    "day"
   );
 };
 

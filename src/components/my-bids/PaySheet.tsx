@@ -11,17 +11,21 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { formatRand } from "@/lib/currency";
-import { formatSastDate } from "@/lib/dates";
+import { formatSastWeekday } from "@/lib/dates";
 import { whatsappLink } from "@/lib/homeSales";
 import { getErrorMessage } from "@/lib/utils";
 
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../../convex/constants";
 import type { WonLotRow } from "./types";
+import { WonHelp } from "./WonHelp";
 
 interface PaySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** A claimed payment: show the details only, no "I've paid". */
   claimed?: boolean;
+  /** The pay-by day has passed and nothing has been claimed. */
+  overdue?: boolean;
   row: Pick<
     WonLotRow,
     "lotId" | "reference" | "amountDue" | "payBy" | "depositCredit"
@@ -95,6 +99,7 @@ function PayDetails({ reference }: { reference: string }) {
  * @param props.onOpenChange - Called when the sheet asks to close
  * @param props.row - The payment to settle
  * @param props.claimed - The payment was already claimed: no "I've paid"
+ * @param props.overdue - The buyer is late: say so instead of "before"
  * @returns The sheet
  */
 export function PaySheet({
@@ -102,6 +107,7 @@ export function PaySheet({
   onOpenChange,
   row,
   claimed = false,
+  overdue = false,
 }: PaySheetProps) {
   const claim = useMutation(api.lotPayments.claimLotPaid);
   const [busy, setBusy] = useState(false);
@@ -110,7 +116,7 @@ export function PaySheet({
     setBusy(true);
     try {
       await claim({ lotId: row.lotId });
-      showToast("Thanks. We'll confirm when we receive it.");
+      showToast(`Thanks. ${PAYMENT_CONFIRMATION_WAIT_TEXT}`);
       onOpenChange(false);
     } catch (err) {
       showToast(getErrorMessage(err, "Couldn't record your payment."), "error");
@@ -140,11 +146,18 @@ export function PaySheet({
       }
     >
       <p className="text-body text-muted-foreground">
-        By EFT before {formatSastDate(row.payBy)}.
+        {claimed
+          ? PAYMENT_CONFIRMATION_WAIT_TEXT
+          : overdue
+            ? `Overdue: this was due ${formatSastWeekday(row.payBy)}. Pay by EFT now, or contact us if you need more time.`
+            : `By EFT by ${formatSastWeekday(row.payBy)}.`}
         {row.depositCredit > 0
           ? ` Your ${formatRand(row.depositCredit)} deposit is already counted.`
           : ""}
       </p>
+      {overdue && !claimed ? (
+        <WonHelp reference={row.reference} purpose="moreTime" />
+      ) : null}
       <PayDetails reference={row.reference} />
     </BottomSheet>
   );

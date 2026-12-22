@@ -699,7 +699,7 @@ function LotPage({ id }: { id: string | undefined }) {
         </script>
       </Helmet>
 
-      <div className="container mx-auto max-w-page px-4 pb-24 md:pb-12">
+      <div className="container mx-auto max-w-page pb-24 md:px-4 md:pb-12">
         <div className="flex flex-col pt-1">
           {backLink}
           <LotNav
@@ -722,7 +722,7 @@ function LotPage({ id }: { id: string | undefined }) {
           />
         </div>
 
-        <div className="mt-1 grid gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-8">
+        <div className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-8">
           <LotGallery
             className="lg:col-start-1"
             slides={slides}
@@ -901,7 +901,7 @@ function LotPage({ id }: { id: string | undefined }) {
  */
 function NotFound() {
   return (
-    <div className="mx-auto max-w-lg space-y-4 px-4 py-24 text-center">
+    <div className="mx-auto max-w-lg space-y-4 py-24 text-center md:px-4">
       <h1 className="font-display text-2xl font-semibold">Lot not found</h1>
       <p className="text-muted-foreground">
         This lot may not exist or is not yet published.

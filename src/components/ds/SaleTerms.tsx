@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-import { PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
+import { PAY_BY_WINDOW_TEXT, COLLECTION_WINDOW_DAYS } from "@/lib/auctionRules";
 import { cn } from "@/lib/utils";
 
 interface SaleTermsProps {
@@ -36,7 +36,10 @@ export function SaleTerms({
   const rows: { label: string; value: string }[] = [
     { label: "Payment", value: `EFT within ${PAY_BY_WINDOW_TEXT} of the sale` },
     { label: "Viewing", value: "By appointment" },
-    { label: "Collection", value: "Within 7 days of payment" },
+    {
+      label: "Collection",
+      value: `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment`,
+    },
   ];
   if (typeof buyersPremiumPct === "number") {
     rows.push({

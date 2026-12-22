@@ -5,18 +5,25 @@ import { Check, ChevronRight, Truck } from "lucide-react";
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
 import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
 import { Button } from "@/components/ui/button";
+import { useNow } from "@/hooks/useNow";
 import { useVatRate } from "@/hooks/useVatRate";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { formatRand } from "@/lib/currency";
-import { formatSastDate } from "@/lib/dates";
-import { lotMeta } from "@/lib/myBids";
+import { formatSastDate, formatSastWeekday } from "@/lib/dates";
+import { formatShortDay, lotMeta } from "@/lib/myBids";
 import { cn } from "@/lib/utils";
 
+import {
+  COLLECT_WITHIN_DAYS,
+  PAYMENT_CONFIRMATION_WAIT_TEXT,
+} from "../../../convex/constants";
+import { isPayByOverdue } from "../../../convex/lib/sastDay";
 import { CollectionCard } from "./CollectionCard";
 import { PaySheet } from "./PaySheet";
 import { RowBadge } from "./RowBadge";
 import { Figure } from "./RowLayout";
 import type { WonLotRow } from "./types";
+import { WonHelp } from "./WonHelp";
 
 type StepState = "done" | "current" | "todo";
 
@@ -25,16 +32,20 @@ type StepState = "done" | "current" | "todo";
  *
  * @param props - Component props
  * @param props.row - The won lot
+ * @param props.overdue - The buyer is late paying
  * @returns The ordered list
  */
-function PaySteps({ row }: { row: WonLotRow }) {
+function PaySteps({ row, overdue }: { row: WonLotRow; overdue: boolean }) {
+  const due = formatSastWeekday(row.payBy);
   const paidAt = row.paidClaimedAt ?? row.confirmedAt;
   const steps: { title: string; sub: string; state: StepState }[] = [
     {
       title: "Pay",
       sub:
         row.status === "awaiting" || paidAt === undefined
-          ? `by ${formatSastDate(row.payBy)}`
+          ? overdue
+            ? `Overdue. Was due ${due}`
+            : `by ${due}`
           : formatSastDate(paidAt),
       state: row.status === "awaiting" ? "current" : "done",
     },
@@ -43,7 +54,7 @@ function PaySteps({ row }: { row: WonLotRow }) {
       sub:
         row.status === "confirmed" && row.confirmedAt !== undefined
           ? `Received ${formatSastDate(row.confirmedAt)}`
-          : "We notify you when we receive it",
+          : PAYMENT_CONFIRMATION_WAIT_TEXT,
       state:
         row.status === "confirmed"
           ? "done"
@@ -53,7 +64,10 @@ function PaySteps({ row }: { row: WonLotRow }) {
     },
     {
       title: "Collect",
-      sub: "within 7 days of payment",
+      sub:
+        row.status === "confirmed" && row.collectBy !== undefined
+          ? `by ${formatShortDay(row.collectBy)}`
+          : `within ${String(COLLECT_WITHIN_DAYS)} days of confirmation. The address shows then.`,
       state: row.status === "confirmed" ? "current" : "todo",
     },
   ];
@@ -151,9 +165,9 @@ function PaySummary({
 
 /**
  * A lot the buyer won. Unpaid: the pay summary, the three steps, "Pay by EFT"
- * (the EFT sheet with "I've paid") and the line saying collection details
- * come once payment is confirmed. Paid: the bid and total paid, the steps and
- * the collection card. Every won lot offers "Request a transport quote".
+ * (the EFT sheet with "I've paid"). Paid: the bid and total paid, the steps
+ * and the collection card. Every won lot has one help link and offers
+ * "Request a transport quote".
  *
  * @param props - Component props
  * @param props.row - The row from `getMyWonLots`
@@ -164,6 +178,9 @@ export function WonRow({ row }: { row: WonLotRow }) {
   const transport = useTransportQuote(row.lotId);
   const vatRatePct = useVatRate();
   const paid = row.status === "confirmed";
+  const now = useNow();
+  const overdue = row.status === "awaiting" && isPayByOverdue(row.payBy, now);
+  const help = <WonHelp reference={row.reference} />;
   const meta = lotMeta({
     _id: row.lotId,
     title: row.title,
@@ -230,14 +247,8 @@ export function WonRow({ row }: { row: WonLotRow }) {
         ) : (
           <PaySummary row={row} vatRatePct={vatRatePct} />
         )}
-        <PaySteps row={row} />
-        {paid ? (
-          <CollectionCard lotId={row.lotId} />
-        ) : (
-          <p className="text-body text-muted-foreground">
-            Collection details show once we confirm your payment.
-          </p>
-        )}
+        <PaySteps row={row} overdue={overdue} />
+        {paid ? <CollectionCard lotId={row.lotId} help={help} /> : help}
       </div>
 
       {row.status !== "confirmed" ? (
@@ -274,6 +285,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
         onOpenChange={setPayOpen}
         row={row}
         claimed={row.status !== "awaiting"}
+        overdue={overdue}
       />
       <TransportQuoteSheet
         {...transport.sheetProps}

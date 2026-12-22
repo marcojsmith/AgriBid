@@ -186,6 +186,7 @@ describe("accountBanner", () => {
     claimedCount: 0,
     nextPayBy: NOW + 86_400_000,
     nextAmountDue: 113_496,
+    awaiting: [{ payBy: NOW + 86_400_000, amountDue: 113_496 }],
   };
   const rejected = reg({
     eligibility: { kind: "needs_replacing", count: 1 },
@@ -200,7 +201,7 @@ describe("accountBanner", () => {
   });
 
   it("falls back to registration actions", () => {
-    const quiet = { ...summary, awaitingCount: 0 };
+    const quiet = { ...summary, awaitingCount: 0, awaiting: [] };
     const replace = accountBanner({
       summary: quiet,
       registration: rejected,
@@ -237,7 +238,7 @@ describe("accountBanner", () => {
     ).toBeNull();
     expect(
       accountBanner({
-        summary: { ...summary, nextPayBy: null },
+        summary: { ...summary, awaiting: [] },
         registration: undefined,
         now: NOW,
       })

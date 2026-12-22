@@ -352,8 +352,11 @@ export default function MyBids() {
   const brandNew =
     counts.bidding + counts.won + counts.lost + counts.watching === 0;
   const canBid = eligibility?.kind === "ok";
+  // Never from the loaded rows alone: they may not be every payment.
   const banner =
-    tab === "won" ? paymentBanner(won.results, now, summary) : null;
+    tab === "won" && summary !== undefined
+      ? paymentBanner(won.results, now, summary)
+      : null;
 
   let panel: ReactNode;
   if (tab === "bidding") {

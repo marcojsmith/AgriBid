@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   mutationMock,
@@ -9,12 +9,15 @@ import {
   setQuery,
 } from "@/pages/register/testing";
 
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../../convex/constants";
 import { fixtureLotId, makeWonRow } from "./fixtures";
 import { WonRow } from "./WonRow";
 
 const showToast = vi.hoisted(() => vi.fn());
 const branding = vi.hoisted(
-  (): { value: { businessInfo: { whatsapp?: string } } } => ({
+  (): {
+    value: { businessInfo: { whatsapp?: string; telephone?: string } };
+  } => ({
     value: { businessInfo: { whatsapp: "+27 83 700 0000" } },
   })
 );
@@ -56,6 +59,11 @@ describe("WonRow", () => {
     showToast.mockReset();
     branding.value = { businessInfo: { whatsapp: "+27 83 700 0000" } };
     setQuery(api.admin.platformSettings.getDepositBankDetails, BANK);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("shows the pay summary, the steps and the collection note for an unpaid lot", () => {
@@ -70,11 +78,11 @@ describe("WonRow", () => {
     );
     const steps = screen.getByRole("list", { name: "Payment steps" });
     expect(steps.textContent).toContain("Pay");
-    expect(steps.textContent).toContain("by Thu 26 Nov, 10:30");
-    expect(steps.textContent).toContain("within 7 days of payment");
-    expect(
-      screen.getByText("Collection details show once we confirm your payment.")
-    ).toBeVisible();
+    expect(steps.textContent).toContain("by Thu 26 Nov");
+    expect(steps.textContent).toContain(
+      "within 7 days of confirmation. The address shows then."
+    );
+    expect(steps.textContent).toContain(PAYMENT_CONFIRMATION_WAIT_TEXT);
     expect(screen.getByRole("button", { name: "Pay by EFT" })).toBeVisible();
   });
 
@@ -89,7 +97,7 @@ describe("WonRow", () => {
     expect(screen.getByText(/^Pay R.99.696$/)).toBeVisible();
     expect(
       screen.getByText(
-        /By EFT before Thu 26 Nov, 10:30\. Your R.5.000 deposit is already counted\./
+        /By EFT by Thu 26 Nov\. Your R.5.000 deposit is already counted\./
       )
     ).toBeVisible();
     expect(screen.getByText("FNB")).toBeVisible();
@@ -145,7 +153,7 @@ describe("WonRow", () => {
     });
     await waitFor(() => {
       expect(showToast).toHaveBeenCalledWith(
-        "Thanks. We'll confirm when we receive it."
+        `Thanks. ${PAYMENT_CONFIRMATION_WAIT_TEXT}`
       );
     });
     await waitFor(() => {
@@ -208,12 +216,10 @@ describe("WonRow", () => {
       screen.getByText("Payment received Tue 24 Nov, 15:10")
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pay by EFT" })).toBeNull();
-    expect(
-      screen.queryByText(
-        "Collection details show once we confirm your payment."
-      )
-    ).toBeNull();
     expect(screen.getByText("Tue 1 Dec")).toBeVisible();
+    expect(
+      screen.getByRole("list", { name: "Payment steps" }).textContent
+    ).toContain("by Tue 1 Dec");
     expect(
       screen.getByText("Farm Rietfontein, Mthatha, Eastern Cape")
     ).toBeVisible();
@@ -253,5 +259,82 @@ describe("WonRow", () => {
       </MemoryRouter>
     );
     expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
+  });
+
+  it("is not late on the pay-by day, even after the time of day", () => {
+    renderRow(makeWonRow(NOW, { payBy: NOW - 60_000 }));
+    expect(screen.queryByText(/Overdue/)).toBeNull();
+    expect(
+      screen.getByRole("list", { name: "Payment steps" }).textContent
+    ).toContain("by Wed 25 Nov");
+  });
+
+  it("says a late payment is overdue on the step and in the sheet", () => {
+    renderRow(makeWonRow(NOW, { payBy: NOW - 24 * 60 * 60 * 1000 }));
+    expect(
+      screen.getByRole("list", { name: "Payment steps" }).textContent
+    ).toContain("Overdue. Was due Tue 24 Nov");
+    fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
+    expect(
+      screen.getByText(
+        /^Overdue: this was due Tue 24 Nov\. Pay by EFT now, or contact us if you need more time\./
+      )
+    ).toBeVisible();
+    expect(screen.queryByText(/By EFT by/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Ask for more time on WhatsApp" })
+    ).toHaveAttribute(
+      "href",
+      `https://wa.me/27837000000?text=${encodeURIComponent("I need more time to pay, reference AB-1042")}`
+    );
+    expect(screen.getByRole("button", { name: "I've paid" })).toBeVisible();
+  });
+
+  it("never calls a claimed payment late, and says to wait", () => {
+    renderRow(
+      makeWonRow(NOW, {
+        status: "paid_claimed",
+        paidClaimedAt: NOW,
+        payBy: NOW - 3 * 24 * 60 * 60 * 1000,
+      })
+    );
+    expect(screen.queryByText(/Overdue/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Payment details" }));
+    expect(screen.queryByText(/By EFT|Overdue/)).toBeNull();
+    expect(screen.getByRole("dialog").textContent).toContain(
+      PAYMENT_CONFIRMATION_WAIT_TEXT
+    );
+  });
+
+  it.each(["awaiting", "paid_claimed", "confirmed"] as const)(
+    "has exactly one help link, with the reference, when %s",
+    (status) => {
+      setQuery(api.lotPayments.getMyCollectionDetails, null);
+      renderRow(makeWonRow(NOW, { status, confirmedAt: NOW }));
+      const links = screen.getAllByRole("link", {
+        name: "Get help on WhatsApp",
+      });
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute(
+        "href",
+        `https://wa.me/27837000000?text=${encodeURIComponent("Help with my won lot, reference AB-1042")}`
+      );
+    }
+  );
+
+  it("offers the phone when WhatsApp is not set up", () => {
+    branding.value = { businessInfo: { telephone: "021 555 0100" } };
+    renderRow(makeWonRow(NOW));
+    expect(
+      screen.getByRole("link", { name: "Call us for help" })
+    ).toHaveAttribute("href", "tel:0215550100");
+  });
+
+  it("falls back to the support page when neither is set up", () => {
+    branding.value = { businessInfo: {} };
+    renderRow(makeWonRow(NOW));
+    expect(
+      screen.getByRole("link", { name: "Contact us for help" })
+    ).toHaveAttribute("href", "/support");
   });
 });

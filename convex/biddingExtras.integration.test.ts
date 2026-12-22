@@ -1547,7 +1547,7 @@ describe("pay-by reminder", () => {
     const [note] = await notificationsFor(t, ALICE);
     expect(note.title).toBe("Payment due tomorrow");
     expect(note.message).toMatch(
-      /^Pay R\u00a01\u00a0058 for Lot 7 by \w{3} \d+ \w{3}, \d\d:\d\d\.$/
+      /^Pay R\u00a01\u00a0058 for Lot 7 by \w{3} \d+ \w{3}\.$/
     );
     const payment = await t.run((ctx) => ctx.db.query("lotPayments").first());
     expect(payment?.reminderSentAt).toBe(Date.now());
