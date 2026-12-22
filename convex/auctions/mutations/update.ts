@@ -17,6 +17,7 @@ import {
   assertValidLotSpecs,
   deleteReplacedColdStartVideo,
   lotSpecEditFields,
+  nullsToUndefined,
   sellerTypeValidator,
   type SellerType,
 } from "../../lib/lotSpecs";
@@ -339,7 +340,7 @@ export const adminUpdateLotHandler = async (
   const lot = await ctx.db.get("lots", args.lotId);
   if (!lot) throw new ConvexError("Lot not found");
 
-  assertValidLotSpecs(args.updates);
+  assertValidLotSpecs(nullsToUndefined(args.updates));
   assertImageAnglesMatchImages(args.updates.imageAngles, lot.images);
   // Re-attaching the video the lot already has is a no-op, not re-validated.
   if (args.updates.coldStartVideo !== lot.coldStartVideo) {
@@ -400,7 +401,9 @@ export const adminUpdateLotHandler = async (
     delete fieldUpdates.location;
     delete fieldUpdates.province;
   }
-  const patchData: typeof fieldUpdates & {
+  // A `null` spec removes it (patching with `undefined` unsets the field).
+  const specsPatch = nullsToUndefined(fieldUpdates);
+  const patchData: typeof specsPatch & {
     coldStartVideo?: Id<"_storage">;
     hiddenByFlags?: boolean;
     currentPrice?: number;
@@ -408,7 +411,7 @@ export const adminUpdateLotHandler = async (
     settledAt?: number;
     winnerId?: string;
   } = {
-    ...fieldUpdates,
+    ...specsPatch,
   };
   if (unsoldAt !== undefined) {
     patchData.settledAt = unsoldAt;

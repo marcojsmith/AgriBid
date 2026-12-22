@@ -14,7 +14,7 @@ interface SelectFieldProps {
   value: string;
   onChange: (value: string) => void;
   options: readonly SelectFieldOption[];
-  /** Shown (and not choosable) while nothing is chosen. */
+  /** Shown while nothing is chosen; choosable again only when `optional`. */
   placeholder: string;
   /** Error text: announced, and marks the select invalid. */
   error?: string;
@@ -80,7 +80,7 @@ export function SelectField({
             value === "" && "text-muted-foreground"
           )}
         >
-          <option value="" disabled>
+          <option value="" disabled={!optional}>
             {placeholder}
           </option>
           {options.map((option) => (

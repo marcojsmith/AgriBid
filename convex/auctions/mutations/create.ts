@@ -44,6 +44,7 @@ import {
   deleteReplacedColdStartVideo,
   lotSpecEditFields,
   lotSpecFields,
+  nullsToUndefined,
 } from "../../lib/lotSpecs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -51,16 +52,16 @@ import type { MutationCtx } from "../../_generated/server";
 /** Optional machine spec fields accepted by lot creation and draft saving. */
 type LotSpecArgs = ObjectType<typeof lotSpecFields>;
 
-/** Spec fields accepted by draft edits: `coldStartVideo: null` removes the video. */
+/** Spec fields accepted by draft edits: `null` removes the saved value. */
 type LotSpecEditArgs = ObjectType<typeof lotSpecEditFields>;
 
 /**
  * Picks the provided (defined) spec fields from mutation args so they can be
- * spread into a db insert. A `null` cold start video (removal) is skipped.
+ * spread into a db insert.
  * @param args - Mutation args that may carry spec fields.
  * @returns Only the spec fields that were provided.
  */
-function pickSpecFields(args: LotSpecEditArgs): LotSpecArgs {
+function pickSpecFields(args: LotSpecArgs): LotSpecArgs {
   return {
     ...(args.powerKw !== undefined && { powerKw: args.powerKw }),
     ...(args.drive !== undefined && { drive: args.drive }),
@@ -74,10 +75,9 @@ function pickSpecFields(args: LotSpecEditArgs): LotSpecArgs {
     ...(args.serialNumber !== undefined && {
       serialNumber: args.serialNumber,
     }),
-    ...(args.coldStartVideo !== undefined &&
-      args.coldStartVideo !== null && {
-        coldStartVideo: args.coldStartVideo,
-      }),
+    ...(args.coldStartVideo !== undefined && {
+      coldStartVideo: args.coldStartVideo,
+    }),
     ...(args.imageAngles !== undefined && { imageAngles: args.imageAngles }),
   };
 }
@@ -518,7 +518,7 @@ export const saveDraftHandler = async (
       assertLotEditable(existing);
     }
 
-    assertValidLotSpecs(restArgs);
+    assertValidLotSpecs(nullsToUndefined(restArgs));
     assertImageAnglesMatchImages(
       restArgs.imageAngles,
       images ?? existing.images
@@ -552,13 +552,16 @@ export const saveDraftHandler = async (
 
     // `durationDays` and `startTime` are legacy scheduling fields the lot no
     // longer owns, so they are dropped from the patch.
-    const patchData: Record<string, unknown> = Object.fromEntries(
-      (Object.entries(restArgs) as [string, unknown][]).filter(
-        ([key, value]) =>
-          key !== "images" &&
-          key !== "durationDays" &&
-          key !== "startTime" &&
-          value !== undefined
+    // A `null` spec or video removes it (patching `undefined` unsets a field).
+    const patchData: Record<string, unknown> = nullsToUndefined(
+      Object.fromEntries(
+        (Object.entries(restArgs) as [string, unknown][]).filter(
+          ([key, value]) =>
+            key !== "images" &&
+            key !== "durationDays" &&
+            key !== "startTime" &&
+            value !== undefined
+        )
       )
     );
     if (images !== undefined) {
@@ -591,10 +594,6 @@ export const saveDraftHandler = async (
     if (existing.status === "rejected") {
       patchData.status = "draft";
     }
-    // `null` removes the video (patching with `undefined` unsets the field).
-    if (restArgs.coldStartVideo === null) {
-      patchData.coldStartVideo = undefined;
-    }
     if (restArgs.startingPrice !== undefined) {
       patchData.currentPrice = restArgs.startingPrice;
       patchData.minIncrement =
@@ -617,10 +616,11 @@ export const saveDraftHandler = async (
 
   // A new draft may be empty (photos come first, the rest can follow later).
   const newImages = images ?? normalizeImages({});
-  assertValidLotSpecs(args);
+  const specs = nullsToUndefined(args);
+  assertValidLotSpecs(specs);
   assertImageAnglesMatchImages(args.imageAngles, newImages);
   await assertUploadedImageRefs(ctx, newImages);
-  await assertValidColdStartVideo(ctx, args.coldStartVideo);
+  await assertValidColdStartVideo(ctx, specs.coldStartVideo);
 
   // Draft cap: max MAX_DRAFTS_PER_USER drafts per user
   if (await hasReachedDraftCap(ctx, userId)) {
@@ -648,7 +648,7 @@ export const saveDraftHandler = async (
     ...(args.conditionChecklist && {
       conditionChecklist: args.conditionChecklist,
     }),
-    ...pickSpecFields(args),
+    ...pickSpecFields(specs),
     sellerId: userId,
     status: "draft",
     currentPrice: args.startingPrice ?? 0,
@@ -662,7 +662,7 @@ export const saveDraftHandler = async (
 
   await bindSellerUploads(ctx, userId, newLotId, {
     images: newImages,
-    coldStartVideo: args.coldStartVideo,
+    coldStartVideo: specs.coldStartVideo,
   });
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);

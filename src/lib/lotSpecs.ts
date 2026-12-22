@@ -120,24 +120,39 @@ export function getLotSpecsError(specs: LotSpecValues): string | null {
   );
 }
 
+/** A change to a lot's specs: `null` removes the saved value. */
+export type LotSpecChanges = {
+  [K in keyof LotSpecValues]: LotSpecValues[K] | null;
+};
+
 /**
- * Builds the spec arguments for createLot / saveDraft / adminUpdateLot,
- * dropping blank values so untouched fields are never sent.
+ * Builds the spec arguments for `adminUpdateLot` from what the form started
+ * with: unchanged fields are never sent, and a saved value that was blanked is
+ * sent as `null` so it is removed.
  *
- * @param specs - Spec values from the form
- * @returns Only the fields that have a value
+ * @param saved - Spec values the form started from
+ * @param next - Spec values in the form now
+ * @returns Only the changed fields
  */
-export function buildSpecArgs(specs: LotSpecValues): LotSpecValues {
-  const transmission = specs.transmission?.trim();
-  const serialNumber = specs.serialNumber?.trim();
-  return {
-    ...(specs.powerKw !== undefined && { powerKw: specs.powerKw }),
-    ...(specs.drive !== undefined && { drive: specs.drive }),
-    ...(transmission ? { transmission } : {}),
-    ...(specs.frontTyrePct !== undefined && {
-      frontTyrePct: specs.frontTyrePct,
-    }),
-    ...(specs.rearTyrePct !== undefined && { rearTyrePct: specs.rearTyrePct }),
-    ...(serialNumber ? { serialNumber } : {}),
-  };
+export function buildSpecChanges(
+  saved: LotSpecValues,
+  next: LotSpecValues
+): LotSpecChanges {
+  const clean = (value: string | number | undefined) =>
+    (typeof value === "string" ? value.trim() : value) ?? "";
+  const keys = [
+    "powerKw",
+    "drive",
+    "transmission",
+    "frontTyrePct",
+    "rearTyrePct",
+    "serialNumber",
+  ] as const;
+  return Object.fromEntries(
+    keys.flatMap((key) => {
+      const value = clean(next[key]);
+      if (value === clean(saved[key])) return [];
+      return [[key, value === "" ? null : value]];
+    })
+  );
 }

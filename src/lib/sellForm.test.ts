@@ -249,9 +249,54 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
       coldStartVideo: null,
       collectionAddress: ADDRESS,
     });
+    // Out of range and never-filled fields are left out (the lot keeps them).
     expect(args).not.toHaveProperty("powerKw");
     expect(args).not.toHaveProperty("transmission");
     expect(args).not.toHaveProperty("title");
+  });
+
+  it("sends null for each optional spec the seller blanked", () => {
+    const args = toSaveDraftArgs(
+      fullForm({
+        drive: undefined,
+        powerKw: "",
+        transmission: "",
+        frontTyrePct: "",
+        rearTyrePct: "",
+        serialNumber: " ",
+      }),
+      "lot1",
+      fullForm({
+        drive: "4wd",
+        powerKw: "90",
+        transmission: "CVT",
+        frontTyrePct: "60",
+        rearTyrePct: "40",
+        serialNumber: "SN1",
+      })
+    );
+    expect(args).toMatchObject({
+      drive: null,
+      powerKw: null,
+      transmission: null,
+      frontTyrePct: null,
+      rearTyrePct: null,
+      serialNumber: null,
+    });
+  });
+
+  it("leaves out specs that were already blank, so nothing is wiped", () => {
+    const blank = fullForm({ drive: undefined, powerKw: "", serialNumber: "" });
+    const args = toSaveDraftArgs(blank, "lot1", blank);
+    for (const key of ["drive", "powerKw", "serialNumber"]) {
+      expect(args).not.toHaveProperty(key);
+    }
+  });
+
+  it("keeps a decimal power figure an admin saved", () => {
+    expect(
+      toSaveDraftArgs(fullForm({ powerKw: "129.5" }), "lot1").powerKw
+    ).toBe(129.5);
   });
 
   it("sends reserve 0 for No reserve and nothing for a new, empty lot", () => {

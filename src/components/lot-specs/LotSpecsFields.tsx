@@ -58,6 +58,9 @@ export function LotSpecsFields({
         disabled={disabled}
         aria-describedby={describedBy}
         onChange={(event) => {
+          // Half-typed text ("1e") reads as blank, which would clear the
+          // saved value: keep the last number until it is readable.
+          if (event.target.validity.badInput) return;
           onChange({ [key]: parseOptionalNumber(event.target.value) });
         }}
       />

@@ -7,8 +7,15 @@ import { showToast } from "@/components/ds/showToast";
 import { resizeImageFile } from "@/lib/image-resize";
 import type { PhotoAngle } from "@/lib/lotSpecs";
 import { uploadWithProgress } from "@/lib/uploadWithProgress";
+import { readVideoDuration } from "@/lib/videoDuration";
 
-import { COLD_START_VIDEO_MAX_BYTES } from "../../../convex/constants";
+import {
+  COLD_START_VIDEO_MAX_BYTES,
+  COLD_START_VIDEO_MAX_SECONDS,
+} from "../../../convex/constants";
+
+/** Phones record "30 seconds" a few frames long. */
+const DURATION_LEEWAY_SECONDS = 0.5;
 
 /** A photo shot, or the cold-start video. */
 export type UploadSlot = PhotoAngle | "video";
@@ -112,6 +119,19 @@ export function usePhotoUploads({
       if (preview) blobs.current.push(preview);
       setSlot(slot, { status: "uploading", progress: 0, preview });
       try {
+        // A length this browser can't read is let through: the size cap holds.
+        const seconds = isVideo ? await readVideoDuration(file) : null;
+        if (
+          seconds !== null &&
+          seconds > COLD_START_VIDEO_MAX_SECONDS + DURATION_LEEWAY_SECONDS
+        ) {
+          setSlot(slot);
+          showToast(
+            `That video is ${String(Math.ceil(seconds))} seconds. The limit is ${String(COLD_START_VIDEO_MAX_SECONDS)} seconds.`,
+            "error"
+          );
+          return;
+        }
         const body = isVideo ? file : await resizeImageFile(file);
         const url = await generateUploadUrl();
         const storageId = await uploadWithProgress(url, body, (progress) => {

@@ -76,6 +76,12 @@ export function useSellDraft({
   const [version, setVersion] = useState(0);
 
   const formRef = useRef(form);
+  // The form and angle map as the server last had them, to send only what
+  // changed since. The stored angles can lack shots the form shows.
+  const savedRef = useRef(form);
+  const savedAnglesRef = useRef<Readonly<Record<string, string>>>(
+    initial?.imageAngles ?? {}
+  );
   const lotIdRef = useRef(lotId);
   const dirtyRef = useRef(false);
   const runningRef = useRef<Promise<string | null> | null>(null);
@@ -111,9 +117,16 @@ export function useSellDraft({
     do {
       againRef.current = false;
       dirtyRef.current = false;
-      const id = await saveDraft(
-        toSaveDraftArgs(formRef.current, lotIdRef.current)
+      const sent = formRef.current;
+      const args = toSaveDraftArgs(
+        sent,
+        lotIdRef.current,
+        savedRef.current,
+        savedAnglesRef.current
       );
+      const id = await saveDraft(args);
+      savedRef.current = sent;
+      savedAnglesRef.current = args.imageAngles ?? savedAnglesRef.current;
       if (lotIdRef.current === null) {
         lotIdRef.current = id;
         setLotId(id);

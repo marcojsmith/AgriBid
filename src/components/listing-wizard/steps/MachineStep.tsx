@@ -146,6 +146,9 @@ export function MachineStep({
         onChange={(drive) => {
           update({ drive });
         }}
+        onClear={() => {
+          update({ drive: undefined });
+        }}
       />
       <TextField
         id="machine-power"

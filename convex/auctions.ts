@@ -24,6 +24,7 @@ export {
   getEquipmentMetadata,
   getCategories,
   getAllLots,
+  getLotEditDetails,
   getMyBidsOverview,
   getMyListingsStats,
   getLotFlags,

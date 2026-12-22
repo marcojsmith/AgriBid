@@ -392,40 +392,115 @@ export function imagesFromForm(form: SellForm): {
 }
 
 /**
- * A spec number when it is valid, so one bad field never blocks a save.
+ * Whether the seller added, removed, retook or moved a photo since the last
+ * save. Compares the photos and the shot each one is in.
  *
- * @param text - The field text
- * @param max - Inclusive maximum
- * @returns The number, or undefined when blank or out of range
+ * @param form - The form now
+ * @param saved - The form as last saved
+ * @returns True when the photos differ
  */
-function validSpec(text: string, max: number): number | undefined {
-  const value = toNumber(text);
-  return value !== undefined && value <= max ? value : undefined;
+function photosChanged(form: SellForm, saved: SellForm): boolean {
+  const shots = (f: SellForm) =>
+    JSON.stringify([
+      Object.entries(imagesFromForm(f).imageAngles).sort(),
+      photoRefs(f).sort(),
+    ]);
+  return shots(form) !== shots(saved);
 }
 
 /**
- * The `saveDraft` arguments for the form. Blank or invalid optional fields
- * are left out (the lot keeps what it has), and so is a price that can't be
- * read, so a misread amount is never saved. The reserve choice is sent with
- * the amount ("Set a reserve" with no amount is reserve 0 plus "set"). A null
- * address is sent as null: it clears an address the seller started
+ * A spec for a save. A blank field is sent as `null` (clear it) only when the
+ * seller blanked it: it had a value at the last save. Otherwise it is left
+ * out, so a value saved elsewhere since (an admin, another tab) is kept.
+ *
+ * @param text - The field text now
+ * @param saved - The field text at the last save
+ * @param read - Turns the text into the value; undefined leaves it out
+ * @returns The value, `null` to clear, or undefined to leave as it is
+ */
+function specChange<T>(
+  text: string,
+  saved: string,
+  read: (text: string) => T | undefined
+): T | null | undefined {
+  if (text !== "") return read(text);
+  return saved.trim() === "" ? undefined : null;
+}
+
+/**
+ * A spec number when it is valid, so one bad field never blocks a save. Read
+ * with `Number`, so a decimal an admin saved is not turned into another figure.
+ *
+ * @param max - Inclusive maximum
+ * @returns The reader
+ */
+const numberUpTo =
+  (max: number) =>
+  (text: string): number | undefined => {
+    const value = Number(text);
+    return value >= 0 && value <= max ? value : undefined;
+  };
+
+/**
+ * The `saveDraft` arguments for the form. An optional spec the seller blanked
+ * since the last save is sent as `null` (it clears the saved value). A blank
+ * one that was already blank, or an invalid one, is left out (the lot keeps
+ * what it has). Angles are sent only when the seller's photos changed or the
+ * server has none for a captioned photo, so an angle an admin fixed is not
+ * undone by an open form. A price that can't be
+ * read is left out too, so a misread amount is never saved. The reserve choice
+ * is sent with the amount ("Set a reserve" with no amount is reserve 0 plus
+ * "set"). A null address is
+ * sent as null: it clears an address the seller started
  * replacing, so the old one is never sent for approval. Photos are refs,
  * never URLs.
  *
  * @param form - The form
  * @param lotId - The lot, once it exists
+ * @param saved - The form as last saved (or as loaded from the draft)
+ * @param savedAngles - The angle map the server stores
  * @returns The arguments
  */
 export function toSaveDraftArgs(
   form: SellForm,
-  lotId: string | null
+  lotId: string | null,
+  saved: SellForm = EMPTY_SELL_FORM,
+  savedAngles: Readonly<Record<string, string>> = imagesFromForm(saved)
+    .imageAngles
 ): SaveDraftArgs {
   const { images, imageAngles } = imagesFromForm(form);
-  const powerKw = validSpec(form.powerKw, 2000);
-  const frontTyrePct = validSpec(form.frontTyrePct, 100);
-  const rearTyrePct = validSpec(form.rearTyrePct, 100);
-  const transmission = form.transmission.trim();
-  const serialNumber = form.serialNumber.trim();
+  // Older drafts have photos in a named slot with no stored angle; submit
+  // needs one.
+  const uncaptioned = Object.keys(imageAngles).some(
+    (ref) => !(ref in savedAngles)
+  );
+  const text = (value: string) => value;
+  const drive = specChange(
+    form.drive ?? "",
+    saved.drive ?? "",
+    () => form.drive
+  );
+  const powerKw = specChange(form.powerKw, saved.powerKw, numberUpTo(2000));
+  const frontTyrePct = specChange(
+    form.frontTyrePct,
+    saved.frontTyrePct,
+    numberUpTo(100)
+  );
+  const rearTyrePct = specChange(
+    form.rearTyrePct,
+    saved.rearTyrePct,
+    numberUpTo(100)
+  );
+  const transmission = specChange(
+    form.transmission.trim(),
+    saved.transmission,
+    text
+  );
+  const serialNumber = specChange(
+    form.serialNumber.trim(),
+    saved.serialNumber,
+    text
+  );
   const opening = parseRands(form.openingBid);
   const reserve = form.hasReserve ? parseRands(form.reserve) : { value: 0 };
   return {
@@ -448,14 +523,14 @@ export function toSaveDraftArgs(
       notes: form.condition.notes.trim(),
     },
     images,
-    imageAngles,
+    ...((uncaptioned || photosChanged(form, saved)) && { imageAngles }),
     coldStartVideo: form.coldStartVideo as Id<"_storage"> | null,
-    ...(form.drive !== undefined && { drive: form.drive }),
+    ...(drive !== undefined && { drive }),
     ...(powerKw !== undefined && { powerKw }),
-    ...(transmission !== "" && { transmission }),
+    ...(transmission !== undefined && { transmission }),
     ...(frontTyrePct !== undefined && { frontTyrePct }),
     ...(rearTyrePct !== undefined && { rearTyrePct }),
-    ...(serialNumber !== "" && { serialNumber }),
+    ...(serialNumber !== undefined && { serialNumber }),
     collectionAddress: form.address,
   };
 }

@@ -46,7 +46,6 @@ import {
 import { ConsiderationActions } from "@/components/lot/ConsiderationActions";
 import { formatCurrency } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
-import type { LotSpecValues } from "@/lib/lotSpecs";
 import { getErrorMessage } from "@/lib/utils";
 import type { Province } from "@/lib/provinces";
 import { AdminLayout } from "@/components/admin/AdminLayout";
@@ -56,7 +55,7 @@ import { useBulkOperations } from "@/hooks/admin/useBulkOperations";
 
 import { BulkActionDialog } from "./dialogs/BulkActionDialog";
 import { LotProvinceDialog } from "./dialogs/LotProvinceDialog";
-import { LotSpecsDialog } from "./dialogs/LotSpecsDialog";
+import { LotSpecsDialog, type LotEditChanges } from "./dialogs/LotSpecsDialog";
 
 /**
  * Format time remaining until a given timestamp.
@@ -171,14 +170,14 @@ export default function AdminLots() {
   const [isSavingSpecs, setIsSavingSpecs] = useState(false);
 
   /**
-   * Saves the filled-in specs for the lot being edited.
-   * @param specs - The spec values to store.
+   * Saves the changed specs and photo angles for the lot being edited.
+   * @param changes - The values to store or clear.
    */
-  const handleSaveSpecs = async (specs: LotSpecValues): Promise<void> => {
+  const handleSaveSpecs = async (changes: LotEditChanges): Promise<void> => {
     if (!specsLot) return;
     setIsSavingSpecs(true);
     try {
-      await adminUpdateLot({ lotId: specsLot._id, updates: specs });
+      await adminUpdateLot({ lotId: specsLot._id, updates: changes });
       toast.success("Lot specs updated");
       setSpecsLot(null);
     } catch (err) {
@@ -606,8 +605,8 @@ export default function AdminLots() {
         onClose={() => {
           setSpecsLot(null);
         }}
-        onSave={(specs) => {
-          void handleSaveSpecs(specs);
+        onSave={(changes) => {
+          void handleSaveSpecs(changes);
         }}
       />
       <BulkActionDialog
