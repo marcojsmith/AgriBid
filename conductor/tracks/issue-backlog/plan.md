@@ -23,7 +23,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512 |
 | 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513 |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516 |
-| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
+| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | doing  |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
 | 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
@@ -69,6 +69,8 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 **WP16.** About a dozen `eslint-disable` lines remain in production code. Refactor them away, or replace them with a scoped config override where the rule cannot apply (`consistent-type-definitions` for `convex/**`).
 
 **WP17.** Largest first, one module per PR, mechanical moves only: `convex/auctions/internal.ts`, `convex/seed.ts`, `convex/admin/settings.ts`, `src/pages/AuctionDetail.tsx`, `src/pages/admin/AdminLots.tsx`.
+
+Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. The other four are not started.
 
 **WP18.** Read-only pass over buyer and admin routes at 375 x 812, then 768 and 1440. Fix clear bugs (overflow, small touch targets, broken focus, layout shift). Anything that changes the approved design becomes a mockup for the owner, not a change.
 
