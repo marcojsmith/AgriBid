@@ -6,7 +6,7 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 | --- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------- | ------ | ---- |
 | 1   | True and plain copy: photos line, invoice line, Help answers, sale/lot wording, contact details on Help, page reload | crucial (FAQ data migration)       | none    | done   | #507 |
 | 2   | Search results use the shared lot card; bidding goes through the lot page's full-cost sheet                          | crucial (bidding)                  | 1       | done   | #510 |
-| 2b  | `getLotById` stops serving lots of draft sales and flag-hidden lots to the public                                    | crucial (public data)              | 2       | review | PRNO |
+| 2b  | `getLotById` stops serving lots of draft sales and flag-hidden lots to the public                                    | crucial (public data)              | 2       | review | #511 |
 | 3   | Registration: account creation first, "what you'll need", deposit shown up front, approval returns to the lot        | crucial (auth, schema)             | 2       | todo   |      |
 | 4   | Outbid shown first, alert prompt after the first bid, real alert status                                              | standard                           | 3       | todo   |      |
 | 5   | After winning: wait time, overdue message, help link, admin override of the pay-by date                              | crucial (payment deadline, schema) | 4       | todo   |      |
