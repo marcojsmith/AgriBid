@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP4 are merged (#489, #490, #492, #493). WP5 is merged (#494). WP6 (Sell and admin lot gaps, #414, branch `feature/lot-edit-gaps-wp6`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP4 are merged (#489, #490, #492, #493). WP5 is merged (#494). WP6 (Sell and admin lot gaps, #414, branch `feature/lot-edit-gaps-wp6`) is in review. WP7 (proclaimed holidays for review deadlines, #458, branch `feature/proclaimed-holidays-wp7`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 

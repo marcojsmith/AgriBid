@@ -526,6 +526,7 @@ export function LotReviewDetail({
             <ReviewDeadline
               submittedAt={reviewSince}
               target={settings.approvalBusinessDays}
+              proclaimed={settings.proclaimedHolidays}
               now={now}
               inline
             />

@@ -107,6 +107,7 @@ function QueueRow({
           <ReviewDeadline
             submittedAt={row.date}
             target={settings.approvalBusinessDays}
+            proclaimed={settings.proclaimedHolidays}
             now={now}
           />
         )}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addBusinessDays,
+  isCalendarDate,
   closeOfBusinessDay,
   countSouthAfricanBusinessDays,
 } from "./businessDays";
@@ -117,5 +118,101 @@ describe("South African review calendar", () => {
     expect(
       countSouthAfricanBusinessDays(sast(2026, 12, 24), sast(2027, 1, 4))
     ).toBe(5);
+  });
+});
+
+describe("proclaimed one-off holidays", () => {
+  // Wed 4 Nov 2026 is an ordinary weekday (used here as a proclaimed date).
+  const PROCLAIMED = ["2026-11-04"];
+
+  it("skips a proclaimed weekday in the review deadline", () => {
+    expect(closeOfBusinessDay(sast(2026, 11, 3), 1)).toBe(
+      sast(2026, 11, 5, 0) - 1
+    );
+    expect(closeOfBusinessDay(sast(2026, 11, 3), 1, PROCLAIMED)).toBe(
+      sast(2026, 11, 6, 0) - 1
+    );
+  });
+
+  it("uses the SAST date at midnight boundaries", () => {
+    // 3 Nov 23:59 SAST: the 4th is skipped.
+    expect(closeOfBusinessDay(sast(2026, 11, 3, 23, 59), 1, PROCLAIMED)).toBe(
+      sast(2026, 11, 6, 0) - 1
+    );
+    // 4 Nov 00:00 SAST (3 Nov 22:00 UTC): counting starts on the 5th.
+    expect(closeOfBusinessDay(sast(2026, 11, 4, 0), 1, PROCLAIMED)).toBe(
+      sast(2026, 11, 6, 0) - 1
+    );
+    expect(
+      countSouthAfricanBusinessDays(
+        sast(2026, 11, 3),
+        sast(2026, 11, 5, 0) - 1,
+        PROCLAIMED
+      )
+    ).toBe(0);
+    expect(
+      countSouthAfricanBusinessDays(
+        sast(2026, 11, 3),
+        sast(2026, 11, 5, 0),
+        PROCLAIMED
+      )
+    ).toBe(1);
+  });
+
+  it("does not skip or count twice a date that is a weekend or already a holiday", () => {
+    // Sat 7 Nov and Heritage Day (Thu 24 Sep).
+    const overlapping = ["2026-11-07", "2026-09-24", "2026-09-24"];
+    expect(closeOfBusinessDay(sast(2026, 11, 6), 1, overlapping)).toBe(
+      sast(2026, 11, 10, 0) - 1
+    );
+    expect(closeOfBusinessDay(sast(2026, 9, 23), 1, overlapping)).toBe(
+      sast(2026, 9, 26, 0) - 1
+    );
+    expect(
+      countSouthAfricanBusinessDays(
+        sast(2026, 9, 23),
+        sast(2026, 9, 25),
+        overlapping
+      )
+    ).toBe(1);
+    expect(
+      countSouthAfricanBusinessDays(
+        sast(2026, 11, 6),
+        sast(2026, 11, 9),
+        overlapping
+      )
+    ).toBe(1);
+  });
+
+  it("does not move a proclaimed Sunday to Monday", () => {
+    expect(closeOfBusinessDay(sast(2026, 11, 6), 1, ["2026-11-08"])).toBe(
+      sast(2026, 11, 10, 0) - 1
+    );
+  });
+
+  it("leaves the buyer's pay-by helper unchanged", () => {
+    expect(addBusinessDays(sast(2026, 9, 23), 1)).toBe(sast(2026, 9, 24));
+  });
+});
+
+describe("isCalendarDate", () => {
+  it.each(["2026-11-04", "2028-02-29"])("accepts %s", (date) => {
+    expect(isCalendarDate(date)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "2026-2-3",
+    "2026-02-29",
+    "2026-13-01",
+    "2026-00-10",
+    "2026-11-31",
+    "04-11-2026",
+    "2026-11-04 ",
+    "2026-11-04T00:00",
+    "1999-12-31",
+    "2100-01-01",
+  ])("rejects %j", (date) => {
+    expect(isCalendarDate(date)).toBe(false);
   });
 });

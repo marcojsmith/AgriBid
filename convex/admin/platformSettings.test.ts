@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "../_generated/api";
-import { MAX_MIN_PHOTOS_PER_LOT } from "../constants";
+import { MAX_MIN_PHOTOS_PER_LOT, MAX_PROCLAIMED_HOLIDAYS } from "../constants";
 import { REQUIRED_PHOTO_ANGLES } from "../lib/lotSpecs";
 import schema from "../schema";
 import { getMinPhotosPerLot } from "./platformSettings";
@@ -594,5 +594,111 @@ describe("deposit bank details", () => {
         ...override,
       })
     ).rejects.toThrow(message);
+  });
+});
+
+describe("proclaimed holidays", () => {
+  const { addProclaimedHoliday, removeProclaimedHoliday } =
+    api.admin.platformSettings;
+  const list = (t: TestContext) =>
+    asAdmin(t).query(api.admin.platformSettings.getProclaimedHolidays, {});
+
+  it("is empty until an admin adds dates, kept sorted and audited", async () => {
+    const t = makeContext();
+    await seed(t);
+    expect(await list(t)).toEqual([]);
+    await asAdmin(t).mutation(addProclaimedHoliday, { date: "2027-05-04" });
+    await asAdmin(t).mutation(addProclaimedHoliday, { date: "2026-11-04" });
+    expect(await list(t)).toEqual(["2026-11-04", "2027-05-04"]);
+    expect(await audits(t, "proclaimed-holidays")).toBe(2);
+    const details = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").collect()).map((row) => row.details)
+    );
+    expect(details[0]).toContain("Added proclaimed holiday 2027-05-04");
+  });
+
+  it("removes a date and audits it", async () => {
+    const t = makeContext();
+    await seed(t);
+    await asAdmin(t).mutation(addProclaimedHoliday, { date: "2026-11-04" });
+    await asAdmin(t).mutation(removeProclaimedHoliday, { date: "2026-11-04" });
+    expect(await list(t)).toEqual([]);
+    expect(await audits(t, "proclaimed-holidays")).toBe(2);
+  });
+
+  it("rejects a duplicate and removing a date that is not listed", async () => {
+    const t = makeContext();
+    await seed(t);
+    await asAdmin(t).mutation(addProclaimedHoliday, { date: "2026-11-04" });
+    await expect(
+      asAdmin(t).mutation(addProclaimedHoliday, { date: "2026-11-04" })
+    ).rejects.toThrow("already listed");
+    await expect(
+      asAdmin(t).mutation(removeProclaimedHoliday, { date: "2026-11-05" })
+    ).rejects.toThrow("not listed");
+    expect(await list(t)).toEqual(["2026-11-04"]);
+    expect(await audits(t, "proclaimed-holidays")).toBe(1);
+  });
+
+  it.each(["", "2026-02-29", "4 November 2026", "2026-11-04,2026-11-05"])(
+    "rejects %j",
+    async (date) => {
+      const t = makeContext();
+      await seed(t);
+      await expect(
+        asAdmin(t).mutation(addProclaimedHoliday, { date })
+      ).rejects.toThrow("YYYY-MM-DD");
+      expect(await audits(t, "proclaimed-holidays")).toBe(0);
+    }
+  );
+
+  it("caps the list", async () => {
+    const t = makeContext();
+    await seed(t);
+    const full = Array.from({ length: MAX_PROCLAIMED_HOLIDAYS }, (_, index) =>
+      new Date(Date.UTC(2027, 0, 1 + index)).toISOString().slice(0, 10)
+    );
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "proclaimed_holidays",
+        value: full.join(","),
+        updatedAt: 1,
+      });
+    });
+    await expect(
+      asAdmin(t).mutation(addProclaimedHoliday, { date: "2028-05-04" })
+    ).rejects.toThrow(`At most ${String(MAX_PROCLAIMED_HOLIDAYS)}`);
+    expect(await list(t)).toHaveLength(MAX_PROCLAIMED_HOLIDAYS);
+  });
+
+  it("ignores junk and duplicates in the stored value", async () => {
+    const t = makeContext();
+    await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "proclaimed_holidays",
+        value: "2027-05-04,nope,2026-02-30,2026-11-04,2027-05-04",
+        updatedAt: 1,
+      });
+    });
+    expect(await list(t)).toEqual(["2026-11-04", "2027-05-04"]);
+  });
+
+  it("is admin only", async () => {
+    const t = makeContext();
+    await seed(t);
+    const buyer = t.withIdentity({ subject: BUYER });
+    for (const caller of [buyer, t]) {
+      await expect(
+        caller.query(api.admin.platformSettings.getProclaimedHolidays, {})
+      ).rejects.toThrow();
+      await expect(
+        caller.mutation(addProclaimedHoliday, { date: "2026-11-04" })
+      ).rejects.toThrow();
+      await expect(
+        caller.mutation(removeProclaimedHoliday, { date: "2026-11-04" })
+      ).rejects.toThrow();
+    }
+    expect(await audits(t, "proclaimed-holidays")).toBe(0);
   });
 });

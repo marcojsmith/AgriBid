@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logAudit } from "../admin_utils";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import * as constants from "../constants";
+import { isCalendarDate } from "../lib/businessDays";
 import { assertRatePrecision } from "../lib/ratePrecision";
 
 /** `settings` table keys owned by this module. */
@@ -23,6 +24,7 @@ const KEYS = {
   watchAlertsEnabled: "watch_alerts_enabled",
   minPhotosPerLot: "min_photos_per_lot",
   lotApprovalBusinessDays: "lot_approval_business_days",
+  proclaimedHolidays: "proclaimed_holidays",
   depositBankName: "deposit_bank_name",
   depositAccountName: "deposit_account_name",
   depositAccountNumber: "deposit_account_number",
@@ -185,6 +187,21 @@ export async function getLotApprovalBusinessDays(
     constants.MAX_LOT_APPROVAL_BUSINESS_DAYS,
     true
   );
+}
+
+/**
+ * One-off proclaimed public holidays that review deadlines skip, stored as one
+ * comma-separated setting. Invalid and repeated entries are ignored.
+ *
+ * @param ctx - Query context
+ * @returns Sorted `YYYY-MM-DD` SAST calendar dates
+ */
+export async function readProclaimedHolidays(ctx: QueryCtx): Promise<string[]> {
+  const stored = await readText(ctx, KEYS.proclaimedHolidays);
+  const dates = new Set(stored?.split(",").filter(isCalendarDate));
+  return [...dates]
+    .sort((a, b) => a.localeCompare(b))
+    .slice(0, constants.MAX_PROCLAIMED_HOLIDAYS);
 }
 
 /**
@@ -425,11 +442,13 @@ function assertNumber(
  * @param ctx - Mutation context
  * @param writes - Settings to store
  * @param targetId - Audit target id
+ * @param details - Audit text; defaults to the stored key and value pairs
  */
 async function saveSettings(
   ctx: MutationCtx,
   writes: SettingWrite[],
-  targetId: string
+  targetId: string,
+  details?: string
 ): Promise<void> {
   for (const write of writes) {
     const existing = await ctx.db
@@ -455,7 +474,9 @@ async function saveSettings(
     action: "UPDATE_SETTING",
     targetId,
     targetType: "setting",
-    details: `Updated ${writes.map((w) => `${w.key}=${String(w.value)}`).join(", ")}`,
+    details:
+      details ??
+      `Updated ${writes.map((w) => `${w.key}=${String(w.value)}`).join(", ")}`,
   });
 }
 
@@ -827,6 +848,89 @@ export const updateLotApprovalDays = mutation({
         },
       ],
       "lot-approval-days"
+    );
+    return { success: true };
+  },
+});
+
+/**
+ * Stores the proclaimed holiday list and audits the single change.
+ *
+ * @param ctx - Mutation context
+ * @param dates - The new list
+ * @param details - Audit text
+ */
+async function saveProclaimedHolidays(
+  ctx: MutationCtx,
+  dates: string[],
+  details: string
+): Promise<void> {
+  await saveSettings(
+    ctx,
+    [
+      {
+        key: KEYS.proclaimedHolidays,
+        value: dates.sort((a, b) => a.localeCompare(b)).join(","),
+        description:
+          "One-off public holidays (YYYY-MM-DD, SAST) that review deadlines skip",
+      },
+    ],
+    "proclaimed-holidays",
+    details
+  );
+}
+
+/** Admin-only: the listed one-off proclaimed public holidays. */
+export const getProclaimedHolidays = query({
+  args: {},
+  returns: v.array(v.string()),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    return await readProclaimedHolidays(ctx);
+  },
+});
+
+/** Admin-only: add one proclaimed public holiday (SAST calendar date). */
+export const addProclaimedHoliday = mutation({
+  args: { date: v.string() },
+  returns: SuccessValidator,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    if (!isCalendarDate(args.date)) {
+      throw new ConvexError("Holiday date must be a real date as YYYY-MM-DD");
+    }
+    const dates = await readProclaimedHolidays(ctx);
+    if (dates.includes(args.date)) {
+      throw new ConvexError(`${args.date} is already listed`);
+    }
+    if (dates.length >= constants.MAX_PROCLAIMED_HOLIDAYS) {
+      throw new ConvexError(
+        `At most ${String(constants.MAX_PROCLAIMED_HOLIDAYS)} holidays can be listed; remove a past one first`
+      );
+    }
+    await saveProclaimedHolidays(
+      ctx,
+      [...dates, args.date],
+      `Added proclaimed holiday ${args.date}`
+    );
+    return { success: true };
+  },
+});
+
+/** Admin-only: remove one proclaimed public holiday. */
+export const removeProclaimedHoliday = mutation({
+  args: { date: v.string() },
+  returns: SuccessValidator,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const dates = await readProclaimedHolidays(ctx);
+    if (!dates.includes(args.date)) {
+      throw new ConvexError("That date is not listed");
+    }
+    await saveProclaimedHolidays(
+      ctx,
+      dates.filter((date) => date !== args.date),
+      `Removed proclaimed holiday ${args.date}`
     );
     return { success: true };
   },

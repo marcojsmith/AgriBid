@@ -12,6 +12,7 @@ import {
  * @param root0.submittedAt - Submission timestamp, if recorded.
  * @param root0.target - Target number of business days.
  * @param root0.now - Current time in epoch milliseconds.
+ * @param root0.proclaimed - One-off public holidays (`YYYY-MM-DD`) to skip.
  * @param root0.inline - Lay out the label and queue age on one line.
  * @returns A deadline and queue age when the date is known.
  */
@@ -19,18 +20,20 @@ export function ReviewDeadline({
   submittedAt,
   target,
   now,
+  proclaimed,
   inline = false,
 }: {
   submittedAt: number | null;
   target: number;
   now: number;
+  proclaimed: readonly string[];
   inline?: boolean;
 }) {
   if (submittedAt === null) return null;
-  const deadline = closeOfBusinessDay(submittedAt, target);
+  const deadline = closeOfBusinessDay(submittedAt, target, proclaimed);
   const overdue = now > deadline;
   const dueToday = !overdue && now > deadline - 86_400_000;
-  const days = countSouthAfricanBusinessDays(submittedAt, now);
+  const days = countSouthAfricanBusinessDays(submittedAt, now, proclaimed);
   return (
     <div
       className={cn(

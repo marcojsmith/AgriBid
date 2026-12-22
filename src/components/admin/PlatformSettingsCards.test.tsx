@@ -23,6 +23,9 @@ vi.mock("convex/_generated/api", () => ({
         updateMinPhotos: "ps:photos",
         getDepositBankDetails: "ps:bank",
         updateDepositBankDetails: "ps:bankUpdate",
+        getProclaimedHolidays: "ps:holidays",
+        addProclaimedHoliday: "ps:holidayAdd",
+        removeProclaimedHoliday: "ps:holidayRemove",
       },
     },
   },
@@ -45,6 +48,9 @@ const emptyBank = {
   accountNumber: null,
   branchCode: null,
 };
+
+/** Dates the `ps:holidays` query returns; reset in `beforeEach`. */
+let storedHolidays: string[] | undefined = [];
 
 /** Bank details the `ps:bank` query returns; reset in `beforeEach`. */
 let storedBank:
@@ -92,14 +98,18 @@ describe("PlatformSettingsCards", () => {
       "ps:watch",
       "ps:photos",
       "ps:bankUpdate",
+      "ps:holidayAdd",
+      "ps:holidayRemove",
     ]) {
       mutations[key] = vi.fn().mockResolvedValue({ success: true });
     }
     storedBank = emptyBank;
+    storedHolidays = [];
     (useMutation as Mock).mockImplementation((ref: string) => mutations[ref]);
-    (useQuery as Mock).mockImplementation((ref: string) =>
-      ref === "ps:bank" ? storedBank : settings
-    );
+    (useQuery as Mock).mockImplementation((ref: string) => {
+      if (ref === "ps:holidays") return storedHolidays;
+      return ref === "ps:bank" ? storedBank : settings;
+    });
   });
 
   it("shows a loading line while settings load", () => {
@@ -112,6 +122,70 @@ describe("PlatformSettingsCards", () => {
     storedBank = undefined;
     render(<PlatformSettingsCards />);
     expect(screen.getByText(/Loading bank details/)).toBeInTheDocument();
+  });
+
+  it("shows a loading line while proclaimed holidays load", () => {
+    storedHolidays = undefined;
+    render(<PlatformSettingsCards />);
+    expect(screen.getByText(/Loading holidays/)).toBeInTheDocument();
+  });
+
+  it("adds a proclaimed holiday", async () => {
+    render(<PlatformSettingsCards />);
+    expect(screen.getByText("No one-off holidays listed.")).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: "Add holiday" });
+    expect(add).toBeDisabled();
+    fill("Holiday date", "2026-11-04");
+    fireEvent.click(add);
+    await waitFor(() => {
+      expect(mutations["ps:holidayAdd"]).toHaveBeenCalledWith({
+        date: "2026-11-04",
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Holiday date")).toHaveValue("");
+    });
+    expect(toast.success).toHaveBeenCalledWith("Holiday added");
+  });
+
+  it("blocks a date that is already listed", () => {
+    storedHolidays = ["2026-11-04"];
+    render(<PlatformSettingsCards />);
+    fill("Holiday date", "2026-11-04");
+    expect(screen.getByRole("alert")).toHaveTextContent("already listed");
+    expect(screen.getByRole("button", { name: "Add holiday" })).toBeDisabled();
+  });
+
+  it("blocks adding when the list is full", () => {
+    storedHolidays = Array.from({ length: 50 }, (_, index) =>
+      new Date(Date.UTC(2027, 0, 1 + index)).toISOString().slice(0, 10)
+    );
+    render(<PlatformSettingsCards />);
+    expect(screen.getByRole("alert")).toHaveTextContent("list is full");
+    expect(screen.getByRole("button", { name: "Add holiday" })).toBeDisabled();
+  });
+
+  it("removes a listed holiday and reports a failure", async () => {
+    storedHolidays = ["2026-11-04"];
+    render(<PlatformSettingsCards />);
+    const remove = screen.getByRole("button", { name: "Remove 4 Nov 2026" });
+    fireEvent.click(remove);
+    await waitFor(() => {
+      expect(mutations["ps:holidayRemove"]).toHaveBeenCalledWith({
+        date: "2026-11-04",
+      });
+    });
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Holiday removed");
+    });
+    mutations["ps:holidayRemove"].mockRejectedValueOnce(new Error("boom"));
+    await waitFor(() => {
+      expect(remove).toBeEnabled();
+    });
+    fireEvent.click(remove);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalled();
+    });
   });
 
   it("saves the deposit bank details", async () => {
@@ -307,9 +381,13 @@ describe("PlatformSettingsCards", () => {
   });
 
   it("starts from a stored finance contact and can clear it", async () => {
-    (useQuery as Mock).mockReturnValue({
+    const stored = {
       ...settings,
       financeContact: { name: "Thandi", company: "AF", phone: "0115550100" },
+    };
+    (useQuery as Mock).mockImplementation((ref: string) => {
+      if (ref === "ps:holidays") return storedHolidays;
+      return ref === "ps:bank" ? storedBank : stored;
     });
     render(<PlatformSettingsCards />);
     expect(screen.getByLabelText("Name")).toHaveValue("Thandi");

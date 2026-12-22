@@ -101,12 +101,38 @@ function isWeekday(day: number): boolean {
 }
 
 /**
+ * Whether a string is a real calendar date written `YYYY-MM-DD`, years 2000 to
+ * 2099.
+ * @param value - Candidate date.
+ * @returns True for a valid date.
+ */
+export function isCalendarDate(value: string): boolean {
+  if (!/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+}
+
+/**
+ * @param dates - `YYYY-MM-DD` SAST calendar dates.
+ * @returns The same dates in UTC calendar-date coordinates.
+ */
+function proclaimedDays(dates: readonly string[]): Set<number> {
+  return new Set(dates.map((date) => Date.parse(`${date}T00:00:00Z`)));
+}
+
+/**
  * Closes the Nth South African business day after submission at 23:59:59.999 SAST.
  * @param fromMs - Submission instant.
  * @param days - Number of business days, beginning on the next business day.
+ * @param proclaimed - One-off public holidays as `YYYY-MM-DD` SAST dates.
  * @returns The deadline in epoch milliseconds.
  */
-export function closeOfBusinessDay(fromMs: number, days: number): number {
+export function closeOfBusinessDay(
+  fromMs: number,
+  days: number,
+  proclaimed: readonly string[] = []
+): number {
+  const oneOff = proclaimedDays(proclaimed);
   let day = localDay(fromMs);
   let year = new Date(day).getUTCFullYear();
   let publicHolidays = holidays(year);
@@ -117,7 +143,9 @@ export function closeOfBusinessDay(fromMs: number, days: number): number {
       year = dayYear;
       publicHolidays = holidays(year);
     }
-    if (isWeekday(day) && !publicHolidays.has(day)) remaining--;
+    if (isWeekday(day) && !publicHolidays.has(day) && !oneOff.has(day)) {
+      remaining--;
+    }
   }
   return day + DAY_MS - SAST_OFFSET_MS - 1;
 }
@@ -126,11 +154,13 @@ export function closeOfBusinessDay(fromMs: number, days: number): number {
  * Counts SA business dates after the start through the current SAST date.
  * @param fromMs - Submission instant, whose date is excluded.
  * @param throughMs - Instant whose date is included.
+ * @param proclaimed - One-off public holidays as `YYYY-MM-DD` SAST dates.
  * @returns The business day number in the queue, or zero before day one.
  */
 export function countSouthAfricanBusinessDays(
   fromMs: number,
-  throughMs: number
+  throughMs: number,
+  proclaimed: readonly string[] = []
 ): number {
   const first = localDay(fromMs) + DAY_MS;
   const last = localDay(throughMs);
@@ -140,11 +170,14 @@ export function countSouthAfricanBusinessDays(
   for (let day = first + weeks * 7 * DAY_MS; day <= last; day += DAY_MS) {
     if (isWeekday(day)) count++;
   }
+  // One set, so a proclaimed date that is already a holiday counts once.
+  const off = proclaimedDays(proclaimed);
   const lastYear = new Date(last).getUTCFullYear();
   for (let year = new Date(first).getUTCFullYear(); year <= lastYear; year++) {
-    for (const day of holidays(year)) {
-      if (day >= first && day <= last && isWeekday(day)) count--;
-    }
+    for (const day of holidays(year)) off.add(day);
+  }
+  for (const day of off) {
+    if (day >= first && day <= last && isWeekday(day)) count--;
   }
   return count;
 }

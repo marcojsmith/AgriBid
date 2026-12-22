@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { formatSastDay } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/utils";
 
 import {
@@ -15,6 +16,7 @@ import {
   MAX_DEPOSIT_REFUND_DAYS,
   MAX_FINANCE_CONTACT_FIELD_LENGTH,
   MAX_MIN_PHOTOS_PER_LOT,
+  MAX_PROCLAIMED_HOLIDAYS,
   MAX_SELLER_PAYOUT_DAYS,
 } from "../../../convex/constants";
 
@@ -79,6 +81,8 @@ interface SettingsSectionProps {
   onSave: () => Promise<unknown>;
   /** Toast shown after a successful save. */
   successMessage: string;
+  /** Content shown under the form, such as a list of saved items. */
+  footer?: ReactNode;
 }
 
 /**
@@ -94,6 +98,7 @@ interface SettingsSectionProps {
  * @param props.saveLabel - Label of the save button
  * @param props.onSave - Performs the save
  * @param props.successMessage - Toast shown after a successful save
+ * @param props.footer - Content shown under the form
  * @returns The section element
  */
 function SettingsSection({
@@ -106,6 +111,7 @@ function SettingsSection({
   saveLabel,
   onSave,
   successMessage,
+  footer,
 }: SettingsSectionProps) {
   const [isSaving, setIsSaving] = useState(false);
 
@@ -157,6 +163,7 @@ function SettingsSection({
           {isSaving ? "Saving..." : saveLabel}
         </Button>
       </form>
+      {footer}
     </section>
   );
 }
@@ -733,8 +740,107 @@ function MinPhotosForm({ settings }: { settings: PlatformSettings }) {
 }
 
 /**
+ * One-off proclaimed public holidays (election days and the like) that lot
+ * review deadlines skip. Dates are added and removed one at a time.
+ *
+ * @returns The section, or a loading line while the dates load
+ */
+function ProclaimedHolidaysForm() {
+  const dates = useQuery(api.admin.platformSettings.getProclaimedHolidays);
+  const add = useMutation(api.admin.platformSettings.addProclaimedHoliday);
+  const remove = useMutation(
+    api.admin.platformSettings.removeProclaimedHoliday
+  );
+  const [date, setDate] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  if (dates === undefined) {
+    return <p className="text-sm text-muted-foreground">Loading holidays…</p>;
+  }
+
+  let error: string | null = null;
+  if (dates.length >= MAX_PROCLAIMED_HOLIDAYS) {
+    error = "The list is full. Remove a past date first.";
+  } else if (dates.includes(date)) {
+    error = "That date is already listed.";
+  }
+
+  const handleRemove = async (value: string): Promise<void> => {
+    setRemoving(value);
+    try {
+      await remove({ date: value });
+      toast.success("Holiday removed");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to remove the holiday"));
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  return (
+    <SettingsSection
+      id="proclaimed-holidays"
+      title="Proclaimed public holidays"
+      description="One-off holidays, such as election days, that lot review deadlines skip. Buyer payment dates are not affected."
+      error={error}
+      unchanged={date === ""}
+      saveLabel="Add holiday"
+      successMessage="Holiday added"
+      onSave={async () => {
+        await add({ date });
+        setDate("");
+      }}
+      footer={
+        dates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No one-off holidays listed.
+          </p>
+        ) : (
+          <ul className="divide-y sm:max-w-md">
+            {dates.map((value) => {
+              const label = formatSastDay(Date.parse(`${value}T00:00:00Z`));
+              return (
+                <li
+                  key={value}
+                  className="flex items-center justify-between gap-3 py-1 text-sm"
+                >
+                  <span>{label}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Remove ${label}`}
+                    disabled={removing !== null}
+                    onClick={() => void handleRemove(value)}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
+    >
+      <div className="space-y-1">
+        <Label htmlFor="proclaimed-holiday-date">Holiday date</Label>
+        <Input
+          id="proclaimed-holiday-date"
+          type="date"
+          value={date}
+          aria-describedby={error ? "proclaimed-holidays-error" : undefined}
+          onChange={(event) => {
+            setDate(event.target.value);
+          }}
+        />
+      </div>
+    </SettingsSection>
+  );
+}
+
+/**
  * Admin sections for the platform settings: buyer's premium, registration
- * deposit, seller costs, finance contact, push reminders and minimum photos.
+ * deposit, seller costs, finance contact, push reminders, minimum photos and
+ * proclaimed holidays.
  *
  * @returns The settings sections, or a loading line while they load
  */
@@ -751,7 +857,10 @@ export function PlatformSettingsCards() {
 
   return (
     <div className="space-y-6">
-      <BuyerPremiumForm key={settings.buyerPremiumPct} settings={settings} />
+      <BuyerPremiumForm
+        key={`premium-${String(settings.buyerPremiumPct)}`}
+        settings={settings}
+      />
       <DepositForm key={JSON.stringify(settings.deposit)} settings={settings} />
       <BankDetailsSection />
       <SellerCostsForm
@@ -763,14 +872,18 @@ export function PlatformSettingsCards() {
         settings={settings}
       />
       <PushRemindersForm
-        key={String(settings.pushRemindersEnabled)}
+        key={`push-${String(settings.pushRemindersEnabled)}`}
         settings={settings}
       />
       <WatchAlertsForm
-        key={String(settings.watchAlertsEnabled)}
+        key={`watch-${String(settings.watchAlertsEnabled)}`}
         settings={settings}
       />
-      <MinPhotosForm key={settings.minPhotosPerLot} settings={settings} />
+      <MinPhotosForm
+        key={`photos-${String(settings.minPhotosPerLot)}`}
+        settings={settings}
+      />
+      <ProclaimedHolidaysForm />
     </div>
   );
 }

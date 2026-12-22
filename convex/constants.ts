@@ -71,6 +71,8 @@ export const MAX_MIN_PHOTOS_PER_LOT = 8;
 // Business days the Sell wizard promises for lot approval (integer 1-30).
 export const DEFAULT_LOT_APPROVAL_BUSINESS_DAYS = 2;
 export const MAX_LOT_APPROVAL_BUSINESS_DAYS = 30;
+/** One-off proclaimed public holidays an admin can list for review deadlines. */
+export const MAX_PROCLAIMED_HOLIDAYS = 50;
 export const MAX_FINANCE_CONTACT_FIELD_LENGTH = 100;
 
 /**
