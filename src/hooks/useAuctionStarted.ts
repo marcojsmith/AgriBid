@@ -12,5 +12,7 @@ import { useTimeReached } from "./useTimeReached";
  * @returns True once the auction has started (or has no scheduled startTime)
  */
 export function useAuctionStarted(startTime?: number): boolean {
-  return useTimeReached(startTime);
+  // 0 and NaN count as "no scheduled start".
+  const unscheduled = startTime === 0 || Number.isNaN(startTime);
+  return useTimeReached(unscheduled ? undefined : startTime);
 }

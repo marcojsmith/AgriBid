@@ -22,7 +22,8 @@ const SERVER_VALIDATION_PATTERNS = [
 /**
  * Read the frame identifier from a trimmed "at …" stack line: the function
  * name in "at name (location)", otherwise everything after "at" less one
- * trailing ")". Runs in linear time.
+ * trailing ")". Runs in linear time. A bare CR or U+2028/9 inside a line, which
+ * stack traces do not produce, is read as ordinary whitespace.
  *
  * @param frame - A trimmed stack line starting with "at "
  * @returns The function name or location
