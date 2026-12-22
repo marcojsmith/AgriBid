@@ -15,7 +15,10 @@ interface SegmentedFieldProps<T extends string> {
   /** The chosen value, or undefined when nothing is chosen yet. */
   value: T | undefined;
   onChange: (value: T) => void;
-  /** When given, pressing the chosen button again clears the choice. */
+  /**
+   * When given, the choice can be cleared: click the chosen button again, or
+   * press Delete or Backspace. Space and Enter only ever choose.
+   */
   onClear?: () => void;
   /** Marks the field "optional" next to its label. */
   optional?: boolean;
@@ -33,7 +36,7 @@ interface SegmentedFieldProps<T extends string> {
  * @param props.options - The choices
  * @param props.value - The chosen value
  * @param props.onChange - Called with the new value
- * @param props.onClear - Lets the chosen button be pressed again to clear it
+ * @param props.onClear - Clears the choice (second click, Delete, Backspace)
  * @param props.optional - Shows "optional" after the label
  * @param props.className - Extra classes merged onto the root element
  * @returns The field
@@ -52,6 +55,11 @@ export function SegmentedField<T extends string>({
   const hasValue = options.some((o) => o.value === value);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (onClear && (event.key === "Delete" || event.key === "Backspace")) {
+      event.preventDefault();
+      onClear();
+      return;
+    }
     const step =
       event.key === "ArrowRight" || event.key === "ArrowDown"
         ? 1
@@ -94,9 +102,10 @@ export function SegmentedField<T extends string>({
               role="radio"
               aria-checked={selected}
               tabIndex={selected || (!hasValue && i === 0) ? 0 : -1}
-              onClick={() => {
-                if (selected && onClear) onClear();
-                else onChange(option.value);
+              onClick={(event) => {
+                // `detail` is 0 for a click made with Space or Enter.
+                if (!selected || !onClear) onChange(option.value);
+                else if (event.detail > 0) onClear();
               }}
               onKeyDown={(e) => {
                 onKeyDown(e, i);

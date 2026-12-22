@@ -70,9 +70,35 @@ function anglesOf(
 }
 
 /**
- * Inner form, mounted once the saved details are in, so its draft and its
- * "what changed" baseline both start from them and later updates of the lot
- * never overwrite what the admin typed.
+ * The angle map after the admin's picks. Each angle belongs to one photo, so
+ * picking an angle that another photo has moves it.
+ *
+ * @param photos - The lot's photos now
+ * @param picks - The admin's choices in order ("" for no angle)
+ * @returns The angle map
+ */
+function applyPicks(
+  photos: LotEditDetails["photos"],
+  picks: readonly (readonly [string, string])[]
+): Record<string, PhotoAngle> {
+  return picks.reduce((current, [ref, value]) => {
+    // The photo may have been removed since it was picked.
+    if (!photos.some((photo) => photo.ref === ref)) return current;
+    const angle = PHOTO_ANGLES.find((known) => known === value);
+    const others = Object.entries(current).filter(
+      ([key, held]) => key !== ref && held !== angle
+    );
+    return Object.fromEntries(
+      angle ? [...others, [ref, angle] as const] : others
+    );
+  }, anglesOf(photos));
+}
+
+/**
+ * Inner form, mounted once the saved details are in. The spec draft and its
+ * "what changed" baseline start from them, so later updates of the lot never
+ * overwrite what the admin typed. Angles are saved as one map, so they are the
+ * admin's picks applied to the latest photos.
  *
  * @param props - Component props.
  * @param props.details - The lot's saved specs and photos.
@@ -96,9 +122,10 @@ function SpecsForm({
     rearTyrePct: saved.rearTyrePct,
     serialNumber: saved.serialNumber,
   });
-  const [angles, setAngles] = useState(() => anglesOf(saved.photos));
+  const [picks, setPicks] = useState<(readonly [string, string])[]>([]);
 
-  const anglesChanged = saved.photos.some(
+  const angles = applyPicks(details.photos, picks);
+  const anglesChanged = details.photos.some(
     (photo) => angles[photo.ref] !== photo.angle
   );
   const changes: LotEditChanges = {
@@ -107,25 +134,6 @@ function SpecsForm({
   };
   const canSave =
     getLotSpecsError(values) === null && Object.keys(changes).length > 0;
-
-  /**
-   * Captions one photo. Each angle belongs to one photo, so picking an angle
-   * that another photo has moves it here.
-   *
-   * @param ref - The photo
-   * @param value - The chosen angle, or "" for none
-   */
-  const setAngle = (ref: string, value: string): void => {
-    const angle = PHOTO_ANGLES.find((known) => known === value);
-    setAngles((current) => {
-      const others = Object.entries(current).filter(
-        ([key, held]) => key !== ref && held !== angle
-      );
-      return Object.fromEntries(
-        angle ? [...others, [ref, angle] as const] : others
-      );
-    });
-  };
 
   return (
     <>
@@ -137,14 +145,14 @@ function SpecsForm({
           setValues((prev) => ({ ...prev, ...patch }));
         }}
       />
-      {saved.photos.length > 0 && (
+      {details.photos.length > 0 && (
         <fieldset className="space-y-2 border-t pt-3">
           <legend className="sr-only">Photo angles</legend>
           <p aria-hidden="true" className="text-sm font-semibold">
             Photo angles
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {saved.photos.map((photo, index) => {
+            {details.photos.map((photo, index) => {
               const name = `Photo ${String(index + 1)}`;
               return (
                 <li key={photo.ref} className="flex items-center gap-2">
@@ -164,7 +172,10 @@ function SpecsForm({
                     value={angles[photo.ref] ?? ""}
                     disabled={isSaving}
                     onChange={(event) => {
-                      setAngle(photo.ref, event.target.value);
+                      setPicks((current) => [
+                        ...current,
+                        [photo.ref, event.target.value],
+                      ]);
                     }}
                     className="border-input bg-background h-11 w-full min-w-0 rounded-md border px-3 text-base md:text-sm"
                   >

@@ -76,6 +76,8 @@ export function useSellDraft({
   const [version, setVersion] = useState(0);
 
   const formRef = useRef(form);
+  // The form as the server last had it: only what was blanked since is cleared.
+  const savedRef = useRef(form);
   const lotIdRef = useRef(lotId);
   const dirtyRef = useRef(false);
   const runningRef = useRef<Promise<string | null> | null>(null);
@@ -111,9 +113,11 @@ export function useSellDraft({
     do {
       againRef.current = false;
       dirtyRef.current = false;
+      const sent = formRef.current;
       const id = await saveDraft(
-        toSaveDraftArgs(formRef.current, lotIdRef.current)
+        toSaveDraftArgs(sent, lotIdRef.current, savedRef.current)
       );
+      savedRef.current = sent;
       if (lotIdRef.current === null) {
         lotIdRef.current = id;
         setLotId(id);

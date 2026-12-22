@@ -249,9 +249,9 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
       coldStartVideo: null,
       collectionAddress: ADDRESS,
     });
-    // Out of range is left out (keeps the saved value); blank clears it.
+    // Out of range and never-filled fields are left out (the lot keeps them).
     expect(args).not.toHaveProperty("powerKw");
-    expect(args.transmission).toBeNull();
+    expect(args).not.toHaveProperty("transmission");
     expect(args).not.toHaveProperty("title");
   });
 
@@ -265,7 +265,15 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
         rearTyrePct: "",
         serialNumber: " ",
       }),
-      "lot1"
+      "lot1",
+      fullForm({
+        drive: "4wd",
+        powerKw: "90",
+        transmission: "CVT",
+        frontTyrePct: "60",
+        rearTyrePct: "40",
+        serialNumber: "SN1",
+      })
     );
     expect(args).toMatchObject({
       drive: null,
@@ -275,6 +283,14 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
       rearTyrePct: null,
       serialNumber: null,
     });
+  });
+
+  it("leaves out specs that were already blank, so nothing is wiped", () => {
+    const blank = fullForm({ drive: undefined, powerKw: "", serialNumber: "" });
+    const args = toSaveDraftArgs(blank, "lot1", blank);
+    for (const key of ["drive", "powerKw", "serialNumber"]) {
+      expect(args).not.toHaveProperty(key);
+    }
   });
 
   it("keeps a decimal power figure an admin saved", () => {

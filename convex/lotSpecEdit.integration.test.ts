@@ -214,6 +214,25 @@ describe("getLotEditDetails", () => {
     expect(draft).toMatchObject({ powerKw: 150, transmission: null });
   });
 
+  it("reads a legacy photo list once each and drops stale angle keys", async () => {
+    const t = createTestContext();
+    const lotId = await seedLot(t);
+    await t.run(async (ctx) =>
+      ctx.db.patch("lots", lotId, {
+        images: ["https://cdn.test/a.jpg", "https://cdn.test/a.jpg"],
+        imageAngles: { "https://cdn.test/gone.jpg": "rear" },
+      })
+    );
+
+    const details = await asAdmin(t).query(api.auctions.getLotEditDetails, {
+      lotId,
+    });
+
+    expect(details?.photos).toEqual([
+      { ref: "https://cdn.test/a.jpg", url: "https://cdn.test/a.jpg" },
+    ]);
+  });
+
   it("is admin only", async () => {
     const t = createTestContext();
     const lotId = await seedLot(t);

@@ -106,6 +106,29 @@ describe("LotSpecsDialog", () => {
     expect(onSave).toHaveBeenCalledWith({ imageAngles: { b: "front" } });
   });
 
+  it("applies the admin's picks to the photos as they are now", () => {
+    const { rerender, onSave } = setup({ photos: PHOTOS });
+    change("Photo 2 angle", "rear");
+    (useQuery as Mock).mockReturnValue({
+      photos: [
+        { ref: "b", url: null, angle: undefined },
+        { ref: "c", url: null, angle: "tyres" },
+      ],
+    });
+    rerender(
+      <LotSpecsDialog
+        lot={lot}
+        isSaving={false}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />
+    );
+    fireEvent.click(saveButton());
+    expect(onSave).toHaveBeenCalledWith({
+      imageAngles: { b: "rear", c: "tyres" },
+    });
+  });
+
   it("can remove an angle, and changing it back is no change", () => {
     const { onSave } = setup({ photos: PHOTOS });
     change("Photo 1 angle", "");

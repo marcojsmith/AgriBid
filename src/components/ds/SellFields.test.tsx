@@ -71,8 +71,14 @@ describe("clearing an optional choice", () => {
         onClear={onClear}
       />
     );
-    fireEvent.click(screen.getByRole("radio", { name: "4WD" }));
-    expect(onClear).toHaveBeenCalledTimes(1);
+    const chosen = screen.getByRole("radio", { name: "4WD" });
+    // Space or Enter on the chosen button (detail 0) keeps it.
+    fireEvent.click(chosen);
+    expect(onClear).not.toHaveBeenCalled();
+    fireEvent.click(chosen, { detail: 1 });
+    fireEvent.keyDown(chosen, { key: "Delete" });
+    fireEvent.keyDown(chosen, { key: "Backspace" });
+    expect(onClear).toHaveBeenCalledTimes(3);
     expect(onChange).not.toHaveBeenCalled();
 
     rerender(

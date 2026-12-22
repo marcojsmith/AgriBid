@@ -392,24 +392,43 @@ export function imagesFromForm(form: SellForm): {
 }
 
 /**
- * A spec number for a save: `null` clears a blank field, and an invalid one is
- * left out so one bad field never blocks a save. Read with `Number`, so a
- * decimal an admin saved is not turned into another figure.
+ * A spec for a save. A blank field is sent as `null` (clear it) only when the
+ * seller blanked it: it had a value at the last save. Otherwise it is left
+ * out, so a value saved elsewhere since (an admin, another tab) is kept.
  *
- * @param text - The field text
- * @param max - Inclusive maximum
- * @returns The number, `null` when blank, or undefined when out of range
+ * @param text - The field text now
+ * @param saved - The field text at the last save
+ * @param read - Turns the text into the value; undefined leaves it out
+ * @returns The value, `null` to clear, or undefined to leave as it is
  */
-function specNumber(text: string, max: number): number | null | undefined {
-  if (text.trim() === "") return null;
-  const value = Number(text);
-  return value >= 0 && value <= max ? value : undefined;
+function specChange<T>(
+  text: string,
+  saved: string,
+  read: (text: string) => T | undefined
+): T | null | undefined {
+  if (text !== "") return read(text);
+  return saved.trim() === "" ? undefined : null;
 }
 
 /**
- * The `saveDraft` arguments for the form. A blank optional spec is sent as
- * `null` (it clears the saved value). An invalid one is left out (the lot
- * keeps what it has), and so is a price that can't be read, so a misread amount is never saved. The reserve choice is sent with
+ * A spec number when it is valid, so one bad field never blocks a save. Read
+ * with `Number`, so a decimal an admin saved is not turned into another figure.
+ *
+ * @param max - Inclusive maximum
+ * @returns The reader
+ */
+const numberUpTo =
+  (max: number) =>
+  (text: string): number | undefined => {
+    const value = Number(text);
+    return value >= 0 && value <= max ? value : undefined;
+  };
+
+/**
+ * The `saveDraft` arguments for the form. An optional spec the seller blanked
+ * since the last save is sent as `null` (it clears the saved value). A blank
+ * one that was already blank, or an invalid one, is left out (the lot keeps
+ * what it has), and so is a price that can't be read, so a misread amount is never saved. The reserve choice is sent with
  * the amount ("Set a reserve" with no amount is reserve 0 plus "set"). A null
  * address is sent as null: it clears an address the seller started
  * replacing, so the old one is never sent for approval. Photos are refs,
@@ -417,18 +436,42 @@ function specNumber(text: string, max: number): number | null | undefined {
  *
  * @param form - The form
  * @param lotId - The lot, once it exists
+ * @param saved - The form as last saved (or as loaded from the draft)
  * @returns The arguments
  */
 export function toSaveDraftArgs(
   form: SellForm,
-  lotId: string | null
+  lotId: string | null,
+  saved: SellForm = EMPTY_SELL_FORM
 ): SaveDraftArgs {
   const { images, imageAngles } = imagesFromForm(form);
-  const powerKw = specNumber(form.powerKw, 2000);
-  const frontTyrePct = specNumber(form.frontTyrePct, 100);
-  const rearTyrePct = specNumber(form.rearTyrePct, 100);
-  const transmission = form.transmission.trim();
-  const serialNumber = form.serialNumber.trim();
+  const text = (value: string) => value;
+  const drive = specChange(
+    form.drive ?? "",
+    saved.drive ?? "",
+    () => form.drive
+  );
+  const powerKw = specChange(form.powerKw, saved.powerKw, numberUpTo(2000));
+  const frontTyrePct = specChange(
+    form.frontTyrePct,
+    saved.frontTyrePct,
+    numberUpTo(100)
+  );
+  const rearTyrePct = specChange(
+    form.rearTyrePct,
+    saved.rearTyrePct,
+    numberUpTo(100)
+  );
+  const transmission = specChange(
+    form.transmission.trim(),
+    saved.transmission,
+    text
+  );
+  const serialNumber = specChange(
+    form.serialNumber.trim(),
+    saved.serialNumber,
+    text
+  );
   const opening = parseRands(form.openingBid);
   const reserve = form.hasReserve ? parseRands(form.reserve) : { value: 0 };
   return {
@@ -453,12 +496,12 @@ export function toSaveDraftArgs(
     images,
     imageAngles,
     coldStartVideo: form.coldStartVideo as Id<"_storage"> | null,
-    drive: form.drive ?? null,
+    ...(drive !== undefined && { drive }),
     ...(powerKw !== undefined && { powerKw }),
-    transmission: transmission || null,
+    ...(transmission !== undefined && { transmission }),
     ...(frontTyrePct !== undefined && { frontTyrePct }),
     ...(rearTyrePct !== undefined && { rearTyrePct }),
-    serialNumber: serialNumber || null,
+    ...(serialNumber !== undefined && { serialNumber }),
     collectionAddress: form.address,
   };
 }

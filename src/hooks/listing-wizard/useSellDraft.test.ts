@@ -201,4 +201,25 @@ describe("useSellDraft, PR #453 round 2", () => {
     });
     expect(onCreated).not.toHaveBeenCalled();
   });
+
+  it("clears a spec only after it was blanked since the last save", async () => {
+    const save = mutationMock(saveDraftRef).mockResolvedValue("lot1");
+    const { result } = renderHook(() => useSellDraft({ initial: null }));
+    const saveWith = async (serialNumber: string) => {
+      act(() => {
+        result.current.update({ serialNumber });
+      });
+      await act(async () => {
+        await result.current.flush();
+      });
+    };
+
+    await saveWith("");
+    expect(save.mock.lastCall?.[0]).not.toHaveProperty("serialNumber");
+    await saveWith("SN1");
+    await saveWith("");
+    expect(save.mock.lastCall?.[0]).toMatchObject({ serialNumber: null });
+    await saveWith("");
+    expect(save.mock.lastCall?.[0]).not.toHaveProperty("serialNumber");
+  });
 });
