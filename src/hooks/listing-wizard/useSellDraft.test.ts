@@ -277,4 +277,66 @@ describe("useSellDraft, PR #453 round 2", () => {
       imageAngles: { a: "front" },
     });
   });
+
+  const resume = (
+    photos: [string, string | null][],
+    images: SellDraft["images"],
+    imageAngles: SellDraft["imageAngles"]
+  ): SellDraft =>
+    ({
+      ...savedDraft(),
+      photos: photos.map(([ref, angle]) => ({
+        ref,
+        url: null,
+        angle,
+        uploaded: true,
+      })),
+      images,
+      imageAngles,
+    }) as SellDraft;
+
+  const saveTwice = async (initial: SellDraft) => {
+    const save = mutationMock(saveDraftRef).mockResolvedValue("lot1");
+    const { result } = renderHook(() => useSellDraft({ initial }));
+    for (const make of ["Claas", "Deutz"]) {
+      act(() => {
+        result.current.update({ make });
+      });
+      await act(async () => {
+        await result.current.flush();
+      });
+    }
+    return save.mock.calls.map(([args]) => args as Record<string, unknown>);
+  };
+
+  it("sends the angles once when only some photos have one stored", async () => {
+    const [first, second] = await saveTwice(
+      resume(
+        [
+          ["a", null],
+          ["b", "rear"],
+        ],
+        { front: "a", rear: "b", additional: [] },
+        { b: "rear" }
+      )
+    );
+    expect(first).toMatchObject({ imageAngles: { a: "front", b: "rear" } });
+    expect(second).not.toHaveProperty("imageAngles");
+  });
+
+  it("does not resend angles over a duplicate or stale stored caption", async () => {
+    // The form shows one photo per shot, so it computes fewer captions than
+    // are stored. Sending them would undo an admin's fix made since opening.
+    const calls = await saveTwice(
+      resume(
+        [
+          ["a", "front"],
+          ["b", "front"],
+        ],
+        { front: "a", additional: ["b"] },
+        { a: "front", b: "front", gone: "rear" }
+      )
+    );
+    for (const args of calls) expect(args).not.toHaveProperty("imageAngles");
+  });
 });

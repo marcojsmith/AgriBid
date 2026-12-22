@@ -76,13 +76,11 @@ export function useSellDraft({
   const [version, setVersion] = useState(0);
 
   const formRef = useRef(form);
-  // The form as the server last had it, to send only what changed since. A
-  // draft with no stored angles (saved before shots were captioned) counts as
-  // having no shots, so its first save sends them.
-  const savedRef = useRef(
-    initial && Object.keys(initial.imageAngles).length === 0
-      ? { ...form, photos: {} }
-      : form
+  // The form and angle map as the server last had them, to send only what
+  // changed since. The stored angles can lack shots the form shows.
+  const savedRef = useRef(form);
+  const savedAnglesRef = useRef<Readonly<Record<string, string>>>(
+    initial?.imageAngles ?? {}
   );
   const lotIdRef = useRef(lotId);
   const dirtyRef = useRef(false);
@@ -120,10 +118,15 @@ export function useSellDraft({
       againRef.current = false;
       dirtyRef.current = false;
       const sent = formRef.current;
-      const id = await saveDraft(
-        toSaveDraftArgs(sent, lotIdRef.current, savedRef.current)
+      const args = toSaveDraftArgs(
+        sent,
+        lotIdRef.current,
+        savedRef.current,
+        savedAnglesRef.current
       );
+      const id = await saveDraft(args);
       savedRef.current = sent;
+      savedAnglesRef.current = args.imageAngles ?? savedAnglesRef.current;
       if (lotIdRef.current === null) {
         lotIdRef.current = id;
         setLotId(id);

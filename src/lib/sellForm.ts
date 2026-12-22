@@ -445,26 +445,35 @@ const numberUpTo =
  * The `saveDraft` arguments for the form. An optional spec the seller blanked
  * since the last save is sent as `null` (it clears the saved value). A blank
  * one that was already blank, or an invalid one, is left out (the lot keeps
- * what it has). Angles are sent only when the seller's photos changed, so an
- * angle an admin fixed is not undone by an open form. A price that can't be
+ * what it has). Angles are sent only when the seller's photos changed or the
+ * server has none for a captioned photo, so an angle an admin fixed is not
+ * undone by an open form. A price that can't be
  * read is left out too, so a misread amount is never saved. The reserve choice
  * is sent with the amount ("Set a reserve" with no amount is reserve 0 plus
- * "set"). A null
- * address is sent as null: it clears an address the seller started
+ * "set"). A null address is
+ * sent as null: it clears an address the seller started
  * replacing, so the old one is never sent for approval. Photos are refs,
  * never URLs.
  *
  * @param form - The form
  * @param lotId - The lot, once it exists
  * @param saved - The form as last saved (or as loaded from the draft)
+ * @param savedAngles - The angle map the server stores
  * @returns The arguments
  */
 export function toSaveDraftArgs(
   form: SellForm,
   lotId: string | null,
-  saved: SellForm = EMPTY_SELL_FORM
+  saved: SellForm = EMPTY_SELL_FORM,
+  savedAngles: Readonly<Record<string, string>> = imagesFromForm(saved)
+    .imageAngles
 ): SaveDraftArgs {
   const { images, imageAngles } = imagesFromForm(form);
+  // Older drafts have photos in a named slot with no stored angle; submit
+  // needs one.
+  const uncaptioned = Object.keys(imageAngles).some(
+    (ref) => !(ref in savedAngles)
+  );
   const text = (value: string) => value;
   const drive = specChange(
     form.drive ?? "",
@@ -514,7 +523,7 @@ export function toSaveDraftArgs(
       notes: form.condition.notes.trim(),
     },
     images,
-    ...(photosChanged(form, saved) && { imageAngles }),
+    ...((uncaptioned || photosChanged(form, saved)) && { imageAngles }),
     coldStartVideo: form.coldStartVideo as Id<"_storage"> | null,
     ...(drive !== undefined && { drive }),
     ...(powerKw !== undefined && { powerKw }),
