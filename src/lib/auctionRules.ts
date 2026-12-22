@@ -45,3 +45,14 @@ export const WATCHING_MESSAGE =
  */
 export const WATCHING_SAVED_MESSAGE =
   "Watching. Find this lot in your watchlist.";
+
+/** {@link WATCHING_MESSAGE} for a buyer without the 1-hour alert. */
+export const WATCHING_OUTBID_MESSAGE =
+  "Watching. We'll notify you if you're outbid.";
+
+/** {@link WATCHING_MESSAGE} for a buyer without outbid alerts. */
+export const WATCHING_CLOSING_MESSAGE =
+  "Watching. We'll notify you 1 hour before close.";
+
+/** Toast once the buyer has turned alerts on for this phone. */
+export const ALERTS_ON_MESSAGE = "Alerts are on for this phone.";

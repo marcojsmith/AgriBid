@@ -5,7 +5,10 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { MemoryRouter } from "react-router-dom";
 import { createRoot } from "react-dom/client";
 
+import { BidPanel } from "@/components/ds/BidPanel";
+import { AlertsSummary } from "@/components/my-bids/AlertsSummary";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
+import { PushStatusOverride, type PushState } from "@/hooks/usePushStatus";
 import {
   fixtureLotId,
   makeBidRow,
@@ -176,6 +179,11 @@ function buildFrames(now: number): Frame[] {
     },
     [nameOf(api.admin.getVatRate)]: { vatRatePct: 15 },
     [nameOf(api.userPreferences.getMyPreferences)]: null,
+    [nameOf(api.admin.platformSettings.getPlatformSettings)]: {
+      watchAlertsEnabled: true,
+    },
+    [nameOf(api.push.getVapidPublicKey)]: "fixture-key",
+    [nameOf(api.push.hasMySubscription)]: false,
     [nameOf(api.admin.getBusinessInfo)]: { whatsapp: "+27 83 700 0000" },
     [nameOf(api.registration.getMyRegistration)]: {
       eligibility: { kind: "ok" },
@@ -358,6 +366,34 @@ function buildFrames(now: number): Frame[] {
 }
 
 /**
+ * Renders its children in their own React root, so a frame's router does not
+ * nest inside the app's router (which React Router forbids).
+ *
+ * @param props - Component props
+ * @param props.children - What to render; must be stable between renders
+ * @returns The host element
+ */
+function Isolated({ children }: { children: ReactNode }): ReactNode {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const el = document.createElement("div");
+    node.appendChild(el);
+    const root = createRoot(el);
+    root.render(children);
+    return () => {
+      // Unmount after the current render pass.
+      setTimeout(() => {
+        root.unmount();
+        el.remove();
+      }, 0);
+    };
+  }, [children]);
+  return <div ref={host} />;
+}
+
+/**
  * One frame: the real My bids page inside a fixture client and its own
  * in-memory router, so no frame touches the URL or any backend.
  *
@@ -366,35 +402,18 @@ function buildFrames(now: number): Frame[] {
  * @returns The titled frame
  */
 function FrameView({ frame }: { frame: Frame }): ReactNode {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    // Its own React root, so the frame's router does not nest inside the
-    // app's router (which React Router forbids).
-    const el = document.createElement("div");
-    node.appendChild(el);
-    const root = createRoot(el);
-    root.render(
-      <ConvexProviderWithAuth
-        client={fixtureClient(frame.answers)}
-        useAuth={useFixtureAuth}
-      >
-        <BrandingProvider>
-          <MemoryRouter initialEntries={[frame.url]}>
-            <MyBids />
-          </MemoryRouter>
-        </BrandingProvider>
-      </ConvexProviderWithAuth>
-    );
-    return () => {
-      // Unmount after the current render pass.
-      setTimeout(() => {
-        root.unmount();
-        el.remove();
-      }, 0);
-    };
-  }, [frame]);
+  const [page] = useState(() => (
+    <ConvexProviderWithAuth
+      client={fixtureClient(frame.answers)}
+      useAuth={useFixtureAuth}
+    >
+      <BrandingProvider>
+        <MemoryRouter initialEntries={[frame.url]}>
+          <MyBids />
+        </MemoryRouter>
+      </BrandingProvider>
+    </ConvexProviderWithAuth>
+  ));
   return (
     <section
       aria-label={frame.id}
@@ -403,8 +422,105 @@ function FrameView({ frame }: { frame: Frame }): ReactNode {
       <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
         {frame.id}: {frame.label}
       </h3>
-      <div ref={host} />
+      <Isolated>{page}</Isolated>
     </section>
+  );
+}
+
+/** The phone states the alerts row is shown in. */
+const ALERT_STATES: readonly {
+  label: string;
+  phone: PushState;
+  enabled: boolean;
+}[] = [
+  { label: "On", phone: "on", enabled: true },
+  { label: "Off", phone: "off", enabled: true },
+  { label: "Blocked", phone: "blocked", enabled: true },
+  { label: "iPhone, not installed", phone: "install", enabled: true },
+  { label: "Not available", phone: "unsupported", enabled: true },
+  { label: "Admin switch off", phone: "on", enabled: false },
+];
+
+/**
+ * Every state of the alerts row, and the bid panel of an outbid buyer while
+ * the close is extended.
+ *
+ * @returns The frames
+ */
+function AlertFrames(): ReactNode {
+  const [rows] = useState(() =>
+    ALERT_STATES.map((state) => ({
+      label: state.label,
+      row: (
+        <ConvexProviderWithAuth
+          client={fixtureClient({
+            [nameOf(api.userPreferences.getMyPreferences)]: null,
+            [nameOf(api.admin.platformSettings.getPlatformSettings)]: {
+              watchAlertsEnabled: state.enabled,
+            },
+          })}
+          useAuth={useFixtureAuth}
+        >
+          <PushStatusOverride.Provider
+            value={{
+              state: state.phone,
+              busy: false,
+              turnOn: () => Promise.resolve("on"),
+              turnOff: () => Promise.resolve(),
+            }}
+          >
+            <MemoryRouter>
+              <AlertsSummary />
+            </MemoryRouter>
+          </PushStatusOverride.Provider>
+        </ConvexProviderWithAuth>
+      ),
+    }))
+  );
+  const [closesAt] = useState(() => Date.now() + 112_000);
+  return (
+    <>
+      <section aria-label="alerts" className="space-y-4">
+        {rows.map((state) => (
+          <div key={state.label} className="border-b border-border pb-3">
+            <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+              alerts: {state.label}
+            </h3>
+            <Isolated>{state.row}</Isolated>
+          </div>
+        ))}
+      </section>
+      <section aria-label="outbid-extended">
+        <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+          Lot bid panel: outbid while extended
+        </h3>
+        <BidPanel
+          viewer="outbid"
+          price={428_000}
+          bidCount={9}
+          watchers={12}
+          closesAt={closesAt}
+          extended
+          reserve="met"
+          cost={{
+            bid: 431_500,
+            premiumPct: 12,
+            vatRatePct: 15,
+            onFeesClick: () => undefined,
+          }}
+          minimum={431_500}
+          quickAmounts={[431_500, 435_000, 438_500]}
+          amount={431_500}
+          onAmountChange={() => undefined}
+          onBid={() => undefined}
+          registerHref="#"
+          registrationHref="#"
+          registrationStatusHref="#"
+          eligibility={{ kind: "ok" }}
+          alertsNote="For outbid alerts on iPhone, add AgriBid to your Home Screen."
+        />
+      </section>
+    </>
   );
 }
 
@@ -423,6 +539,7 @@ export function DesignSystemMyBids() {
       {frames.map((frame) => (
         <FrameView key={frame.id} frame={frame} />
       ))}
+      <AlertFrames />
     </div>
   );
 }

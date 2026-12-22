@@ -37,37 +37,50 @@ export function defaultTab(input: {
   return input.biddingCount === 0 && input.awaitingPayment ? "won" : "bidding";
 }
 
-/** The facts of a Bidding row the confirm sheet and the badge need. */
+/** The facts of a Bidding row the badge needs. */
 export interface BiddingRowFacts {
   status: string;
   isWinning: boolean;
-  isLeadingConsideration: boolean;
-  isExtended?: boolean;
-  extendedEndTime?: number;
 }
 
 /** What the badge on a Bidding row says. */
-export type BidRowBadge = "outbid" | "leading" | "extended" | "consideration";
+export type BidRowBadge = "outbid" | "leading" | "consideration";
 
 /**
- * Chooses the badge of a Bidding row. A lot still open and inside its soft
- * close shows "Extended" first (the buyer's own position follows from the
- * button), an `under_consideration` lot always shows its own pill.
+ * Chooses the badge of a Bidding row. An open lot always says where the buyer
+ * stands, also while the close is extended (the row says that separately); an
+ * `under_consideration` lot shows its own pill.
  *
  * @param row - The row facts
- * @param now - Current time (ms)
  * @returns The badge
  */
-export function bidRowBadge(row: BiddingRowFacts, now: number): BidRowBadge {
+export function bidRowBadge(row: BiddingRowFacts): BidRowBadge {
   if (row.status === "under_consideration") return "consideration";
-  if (
-    row.isExtended === true &&
-    row.extendedEndTime !== undefined &&
-    row.extendedEndTime > now
-  ) {
-    return "extended";
-  }
   return row.isWinning ? "leading" : "outbid";
+}
+
+/**
+ * The order of the open lots on the Bidding tab: outbid lots first, then the
+ * lots closing soonest. A lot whose close has passed (waiting to be settled)
+ * goes last, as there is nothing left to do on it.
+ *
+ * @param rows - The open rows
+ * @param now - Current time (ms)
+ * @returns A new, sorted array
+ */
+export function sortLiveRows<
+  Row extends {
+    isWinning: boolean;
+    extendedEndTime?: number;
+    auctionEndTime?: number;
+  },
+>(rows: readonly Row[], now: number): Row[] {
+  const closes = (row: Row) => rowClosesAt(row) ?? Number.MAX_SAFE_INTEGER;
+  const rank = (row: Row) => {
+    if (closes(row) <= now) return 2;
+    return row.isWinning ? 1 : 0;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || closes(a) - closes(b));
 }
 
 /** What a registration banner shows. */

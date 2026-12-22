@@ -85,10 +85,14 @@ const wa = vi.hoisted(() => ({
   message: "Watching. Find this lot in your watchlist.",
   open: false,
   onAllow: vi.fn(),
+  afterBid: vi.fn(),
+  installHint: false,
 }));
 vi.mock("@/hooks/useWatchAlerts", () => ({
   useWatchAlerts: () => ({
     afterWatch: () => Promise.resolve(wa.message),
+    afterBid: wa.afterBid,
+    installHint: wa.installHint,
     promptProps: {
       open: wa.open,
       onOpenChange: vi.fn(),
@@ -494,6 +498,51 @@ describe("AuctionDetail (lot page)", () => {
     });
   });
 
+  it("offers alerts only after an accepted bid", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    expect(wa.afterBid).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(wa.afterBid).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("offers no alerts when the bid fails", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    h.mutations.placeBid = vi.fn().mockRejectedValue(new Error("boom"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    expect(await within(sheet).findByText("boom")).toBeInTheDocument();
+    expect(wa.afterBid).not.toHaveBeenCalled();
+  });
+
+  it("shows the quiet iPhone line under the leading banner", () => {
+    h.authed = true;
+    wa.installHint = true;
+    setup(
+      { bidCount: 1 },
+      { getMyLotBidState: { state: "leading", myHighest: 400_000 } }
+    );
+    renderPage();
+    expect(
+      screen.getByText(
+        "For outbid alerts on iPhone, add AgriBid to your Home Screen."
+      )
+    ).toBeInTheDocument();
+    wa.installHint = false;
+  });
+
   it("a Bid again link opens the confirm sheet at the minimum and places no bid", async () => {
     h.authed = true;
     renderPage("/auction/l1?bid=next");
@@ -828,6 +877,55 @@ describe("AuctionDetail (lot page)", () => {
       })
     );
     expect(scroll).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the top bidder", true],
+    ["everyone else", false],
+  ])(
+    "closed but not settled: no win and no outcome for %s",
+    (_who, isWinner) => {
+      h.authed = true;
+      setup({
+        auctionEndTime: NOW - HOUR,
+        extendedEndTime: undefined,
+        bidCount: 3,
+        isWinner,
+      });
+      renderPage();
+      expect(
+        screen.getByText("Bidding closed. Result coming.")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("You won this lot")).toBeNull();
+      expect(screen.queryByText("Not sold")).toBeNull();
+      expect(screen.queryByText("Sold")).toBeNull();
+    }
+  );
+
+  it("unsold: says Not sold and never that the top bidder won", () => {
+    h.authed = true;
+    setup({ status: "unsold", bidCount: 3, isWinner: true });
+    renderPage();
+    expect(screen.getByText("Not sold")).toBeInTheDocument();
+    expect(screen.queryByText("You won this lot")).toBeNull();
+    expect(screen.queryByText("Bidding closed. Result coming.")).toBeNull();
+  });
+
+  it("shows no urgent Extended banner while the buyer's position loads", () => {
+    h.authed = true;
+    setup(
+      { isExtended: true, extendedEndTime: Date.now() + 112_000 },
+      { getMyLotBidState: undefined }
+    );
+    renderPage();
+    expect(
+      screen.queryByText(
+        "Extended: a late bid restarted the 2-minute countdown"
+      )
+    ).toBeNull();
+    expect(
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown.")
+    ).toBeInTheDocument();
   });
 
   it("sold: one Sold pill, sold price, no sticky bar, no View & collect, seller strip", () => {

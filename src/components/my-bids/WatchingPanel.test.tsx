@@ -25,6 +25,7 @@ vi.mock("convex/react", async () => {
   return {
     useQuery: t.mockUseQuery,
     useMutation: t.mockUseMutation,
+    useConvexAuth: () => ({ isAuthenticated: true }),
     usePaginatedQuery: () => paginated.value,
   };
 });
@@ -49,6 +50,9 @@ describe("WatchingPanel", () => {
     showToast.mockReset();
     paginated.value = { results: [], status: "Exhausted", loadMore: vi.fn() };
     setQuery(api.userPreferences.getMyPreferences, null);
+    setQuery(api.admin.platformSettings.getPlatformSettings, {
+      watchAlertsEnabled: false,
+    });
   });
 
   it("shows skeletons while the first page loads", () => {
@@ -95,7 +99,7 @@ describe("WatchingPanel", () => {
       loadMore: vi.fn(),
     };
     renderPanel();
-    expect(screen.getByText("Alerts on")).toBeInTheDocument();
+    expect(screen.getByText("Alerts are paused")).toBeInTheDocument();
     expect(screen.getByText("John Deere 8370RT")).toBeVisible();
     expect(screen.getByText("Case JX45T")).toBeVisible();
     expect(screen.getByText("Opening bid")).toBeVisible();

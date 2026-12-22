@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MY_BIDS_TABS,
   bidRowBadge,
+  sortLiveRows,
   defaultTab,
   formatShortDay,
   lotMeta,
@@ -71,30 +72,23 @@ describe("bidRowBadge", () => {
   };
 
   it("shows Outbid when the buyer does not lead", () => {
-    expect(bidRowBadge(base, NOW)).toBe("outbid");
+    expect(bidRowBadge(base)).toBe("outbid");
   });
 
   it("shows Leading when the buyer leads", () => {
-    expect(bidRowBadge({ ...base, isWinning: true }, NOW)).toBe("leading");
+    expect(bidRowBadge({ ...base, isWinning: true })).toBe("leading");
   });
 
-  it("shows Extended while the soft close is running", () => {
-    expect(
-      bidRowBadge(
-        { ...base, isExtended: true, extendedEndTime: NOW + 60_000 },
-        NOW
-      )
-    ).toBe("extended");
-  });
-
-  it("ignores an extension that has passed", () => {
-    expect(
-      bidRowBadge({ ...base, isExtended: true, extendedEndTime: NOW - 1 }, NOW)
-    ).toBe("outbid");
+  it("says where the buyer stands while the close is extended", () => {
+    const extended = { isExtended: true, extendedEndTime: NOW + 60_000 };
+    expect(bidRowBadge({ ...base, ...extended })).toBe("outbid");
+    expect(bidRowBadge({ ...base, ...extended, isWinning: true })).toBe(
+      "leading"
+    );
   });
 
   it("shows the consideration pill for a lot with the seller", () => {
-    expect(bidRowBadge({ ...base, status: "under_consideration" }, NOW)).toBe(
+    expect(bidRowBadge({ ...base, status: "under_consideration" })).toBe(
       "consideration"
     );
   });
@@ -298,5 +292,49 @@ describe("watchedCardState", () => {
     expect(
       watchedCardState({ ...base, currentPrice: 150, status: "assigned" })
     ).toEqual({ state: "current-bid", price: 150 });
+  });
+});
+
+describe("sortLiveRows", () => {
+  const row = (id: string, isWinning: boolean, closesIn: number) => ({
+    id,
+    isWinning,
+    auctionEndTime: NOW + closesIn,
+  });
+
+  it("puts outbid lots first, then the lots closing soonest", () => {
+    const sorted = sortLiveRows(
+      [
+        row("leading-soon", true, 1_000),
+        row("outbid-late", false, 9_000),
+        row("leading-late", true, 8_000),
+        row("outbid-soon", false, 5_000),
+      ],
+      NOW
+    );
+    expect(sorted.map((r) => r.id)).toEqual([
+      "outbid-soon",
+      "outbid-late",
+      "leading-soon",
+      "leading-late",
+    ]);
+  });
+
+  it("uses the extended close, and puts lots already closed last", () => {
+    const sorted = sortLiveRows(
+      [
+        row("closed-outbid", false, -1_000),
+        { ...row("extended", false, -5_000), extendedEndTime: NOW + 60_000 },
+        row("leading", true, 1_000),
+        row("outbid", false, 30_000),
+      ],
+      NOW
+    );
+    expect(sorted.map((r) => r.id)).toEqual([
+      "outbid",
+      "extended",
+      "leading",
+      "closed-outbid",
+    ]);
   });
 });

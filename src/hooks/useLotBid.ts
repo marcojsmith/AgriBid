@@ -19,6 +19,8 @@ interface UseLotBidInput {
   minimum: number;
   /** The lot's window, checked again against the clock at confirm time. */
   window: LotLiveWindowInput | null;
+  /** Called once a bid is accepted, after the sheet has closed. */
+  onPlaced?: () => void;
 }
 
 /** The bid flow's state and actions. */
@@ -52,12 +54,14 @@ export interface LotBidFlow {
  * @param input.lotId - The lot
  * @param input.minimum - The current minimum bid
  * @param input.window - The lot's live window inputs
+ * @param input.onPlaced - Called after an accepted bid, never after a failed one
  * @returns The state and actions
  */
 export function useLotBid({
   lotId,
   minimum,
   window,
+  onPlaced,
 }: UseLotBidInput): LotBidFlow {
   const placeBid = useMutation(api.auctions.mutations.bidding.placeBid);
   const [typed, setTyped] = useState<number | null>(null);
@@ -110,6 +114,7 @@ export function useLotBid({
       toast.success(`Bid of ${formatRand(amount)} placed`);
       setConfirmOpen(false);
       setTyped(null);
+      onPlaced?.();
     } catch (caught) {
       setError(
         classifyBidError(
@@ -122,7 +127,7 @@ export function useLotBid({
       inFlight.current = false;
       setBusy(false);
     }
-  }, [amount, window, lotId, shownMinimum, placeBid]);
+  }, [amount, window, lotId, shownMinimum, placeBid, onPlaced]);
 
   return {
     amount,

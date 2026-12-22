@@ -162,6 +162,39 @@ describe("BidPanel", () => {
     expect(text(screen.getByRole("region"))).toMatch(/Closes in 1m \d+s/);
   });
 
+  it.each([
+    ["outbid", "You've been outbid"],
+    ["leading", "You're leading"],
+  ] as const)(
+    "extended and %s: where the buyer stands comes first",
+    (viewer, standing) => {
+      renderPanel({
+        viewer,
+        extended: true,
+        closesAt: NOW + 112_000,
+        bidCount: 9,
+      });
+      const banners = document.querySelectorAll('[data-slot="banner"]');
+      expect(banners).toHaveLength(1);
+      expect(banners[0]).toHaveTextContent(standing);
+      const note = screen.getByText(
+        "Extended: a late bid restarted the 2-minute countdown."
+      );
+      expect(
+        banners[0].compareDocumentPosition(note) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(text(screen.getByRole("region"))).not.toContain(
+        "A bid in the last 2 minutes restarts"
+      );
+    }
+  );
+
+  it("shows the alerts note only when one is given", () => {
+    renderPanel({ viewer: "leading", alertsNote: "A quiet line." });
+    expect(screen.getByText("A quiet line.")).toBeVisible();
+  });
+
   it("incomplete: warns with the step and continues registration", () => {
     renderPanel({
       eligibility: { kind: "incomplete", step: 2, totalSteps: 4 },

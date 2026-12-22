@@ -11,13 +11,7 @@ import { SoftPill, type PillTone } from "@/components/ds/SoftPill";
 
 /** Which badge a My bids row wears. */
 export type RowBadgeKind =
-  | "outbid"
-  | "leading"
-  | "extended"
-  | "consideration"
-  | "won"
-  | "lost"
-  | "not-sold";
+  "outbid" | "leading" | "consideration" | "won" | "lost" | "not-sold";
 
 /**
  * The tone and icon of a badge kind.
@@ -32,8 +26,6 @@ function configOf(kind: RowBadgeKind): { tone: PillTone; Icon: LucideIcon } {
     case "leading":
     case "won":
       return { tone: "ok", Icon: CheckCircle2 };
-    case "extended":
-      return { tone: "urgent", Icon: Clock };
     case "consideration":
       return { tone: "outline", Icon: Clock };
     case "lost":
@@ -49,7 +41,7 @@ interface RowBadgeProps {
 
 /**
  * The soft pill at the top of a My bids row: the buyer's position on a lot
- * (Outbid, Leading, Extended), what is happening to it (Under consideration)
+ * (Outbid, Leading), what is happening to it (Under consideration)
  * or how it ended (Won, Paid, Lost, Not sold). A `SoftPill` with the My bids
  * kinds mapped to tones and icons.
  *
