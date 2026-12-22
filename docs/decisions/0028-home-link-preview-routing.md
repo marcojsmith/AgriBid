@@ -12,4 +12,4 @@ Use Vercel's ordered `routes` to match allowlisted preview crawlers at `/` befor
 
 ## Consequences
 
-Both HTML variants send `Vary: User-Agent`. Keep the short shared cache for crawler metadata and the existing versioned image cache. The browser redirect from the share function uses `no-store`.
+Crawler metadata, `/` and the SPA fallback send `Vary: User-Agent` (a direct `/index.html` request does not). Lot and sale routes capture only id-shaped segments, because `routes` pastes captures into the destination as raw text. Keep the short shared cache for crawler metadata and the existing versioned image cache. The browser redirect from the share function uses `no-store`.

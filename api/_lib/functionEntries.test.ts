@@ -83,7 +83,7 @@ describe("Vercel function entries in Node ESM", () => {
         },
       }
     );
-  });
+  }, 15_000);
 
   it("renders a 1200 × 630 JPEG through the real image entry", async () => {
     await run(

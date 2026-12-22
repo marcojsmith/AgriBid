@@ -41,7 +41,7 @@ const noSecretsIgnoreContent = [
 ];
 
 export default defineConfig([
-  globalIgnores(["dist", "convex/_generated", "coverage", ".claude/worktrees"]),
+  globalIgnores(["dist", "convex/_generated", "coverage", ".claude/worktrees", ".share-esm-*"]),
 
   // -----------------------------------------------------------------------
   // Node/config files — vite.config.ts, vitest.config.ts, eslint.config.js

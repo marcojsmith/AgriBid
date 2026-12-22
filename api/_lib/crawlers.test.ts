@@ -29,6 +29,8 @@ const { routes } = JSON.parse(
     src?: string;
     dest?: string;
     handle?: string;
+    headers?: Record<string, string>;
+    continue?: boolean;
     has?: { type: string; key: string; value: string }[];
   }[];
 };
@@ -82,7 +84,39 @@ describe("vercel.json crawler rewrites", () => {
     );
   });
 
-  it("puts the crawler rewrites before the SPA catch-all", () => {
+  it("captures only a Convex id, so a path cannot add query parameters", () => {
+    for (const [prefix, route] of [
+      ["/auction/", crawlerRoutes[1]],
+      ["/auctions/", crawlerRoutes[2]],
+    ] as const) {
+      const src = new RegExp(route?.src ?? "$^");
+      const id = "md75rxd7tzff1ng634yktnent58jvxnp";
+      expect(src.exec(`${prefix}${id}`)?.[1]).toBe(id);
+      expect(src.test(`${prefix}${id}&path=/other`)).toBe(false);
+      expect(src.test(`${prefix}${id}=x`)).toBe(false);
+    }
+  });
+
+  it("keeps the service worker uncached and varies HTML by user agent", () => {
+    const filesystem = routes.findIndex(
+      (route) => route.handle === "filesystem"
+    );
+    const worker = routes.findIndex((route) => route.src === "^/sw\\.js$");
+    expect(worker).toBeGreaterThanOrEqual(0);
+    expect(worker).toBeLessThan(filesystem);
+    expect(routes[worker]).toMatchObject({
+      headers: { "Cache-Control": "no-cache" },
+      continue: true,
+    });
+    const home = routes.find((route) => route.src === "^/$" && !route.dest);
+    expect(home).toMatchObject({
+      headers: { Vary: "User-Agent" },
+      continue: true,
+    });
+    expect(routes.at(-1)?.headers).toEqual({ Vary: "User-Agent" });
+  });
+
+  it("ends with the SPA catch-all", () => {
     const last = routes.at(-1);
     expect(last).toMatchObject({ src: "^/(.*)$", dest: "/index.html" });
     expect(last?.has).toBeUndefined();
