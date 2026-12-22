@@ -4,6 +4,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import {
   CATEGORIES,
   KNOWN_ADDRESSES,
@@ -84,6 +85,21 @@ beforeEach(() => {
 });
 
 describe("Sell page", () => {
+  it("has no accessibility violations: draft choice and delete dialog", async () => {
+    setQuery(api.sell.getMyDraft, makeSellDraft());
+    renderSell();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getByRole("button", { name: "Delete this draft" }));
+    await screen.findByRole("button", { name: "Delete" });
+    await expectNoA11yViolations({ page: true });
+  });
+
+  it("has no accessibility violations: the photos step", async () => {
+    setQuery(api.sell.getMyDraft, null);
+    renderSell();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("waits for the settings", () => {
     setQuery(api.sell.getSellSettings, undefined);
     renderSell();

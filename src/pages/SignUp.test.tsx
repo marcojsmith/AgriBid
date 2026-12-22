@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { useAuth, SignUp as ClerkSignUp } from "@clerk/clerk-react";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { useCallbackLot } from "@/hooks/useCallbackLot";
 
 import SignUp from "./SignUp";
@@ -46,6 +47,16 @@ describe("SignUp Page", () => {
         </Routes>
       </MemoryRouter>
     );
+
+  it("has no accessibility violations around the Clerk form", async () => {
+    mockUseCallbackLot.mockReturnValue({
+      href: "/auction/l1",
+      label: "Lot 3 · New Holland T6070",
+      lot: { lotNumber: 3, title: "New Holland T6070" },
+    });
+    renderComponent(["/sign-up?callbackUrl=%2Fauction%2Fl1"]);
+    await expectNoA11yViolations({ page: true });
+  });
 
   it("renders the Clerk SignUp component", () => {
     renderComponent();

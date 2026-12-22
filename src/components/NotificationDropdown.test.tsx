@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 import { NotificationDropdown } from "./NotificationDropdown";
@@ -120,6 +121,22 @@ describe("NotificationDropdown", () => {
     vi.clearAllMocks();
     (useNavigate as unknown as Mock).mockReturnValue(navigate);
     (useMediaQuery as unknown as Mock).mockReturnValue(true);
+  });
+
+  it("has no accessibility violations open, popover and phone sheet", async () => {
+    wire({
+      inbox: { page: [row()], isDone: true, continueCursor: "" },
+      unread: { count: 1, capped: false },
+    });
+    const view = renderBell();
+    openBell();
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+
+    (useMediaQuery as unknown as Mock).mockReturnValue(false);
+    renderBell();
+    openBell();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("asks for the five newest inbox rows across all filters", () => {

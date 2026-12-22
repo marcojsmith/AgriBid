@@ -15,7 +15,7 @@ Last updated: 2026-12-22
 ## In progress
 
 - Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot; branch `feature/simple-registration`) is in review.
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, branch `feature/lot-upload-checks-wp14`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, branch `feature/a11y-checks-wp15`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -42,12 +42,13 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 15 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
+1. Backlog work packages 16 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): lint exceptions (#171), module splits (#302), mobile audit.
 2. Comment on and close or narrow #286 and #251; post #259's status after WP11 to WP15.
 3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
 Follow-ups not in the plan's work packages:
 
+- Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
 - Settlement writes no ledger row for setting-based seller commission, though the payout deducts it (#501; needs a decision).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).

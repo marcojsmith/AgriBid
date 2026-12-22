@@ -4,6 +4,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import {
   fixtureLotId,
   makeBidRow,
@@ -133,6 +134,28 @@ describe("MyBids", () => {
   beforeEach(() => {
     resetConvexState();
     pages.value = {};
+  });
+
+  it("has no accessibility violations: every tab and the bid sheet", async () => {
+    seed();
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    pages.value[getFunctionName(api.watchlist.getWatchedLots)] = {
+      results: [makeWatchedLot(NOW)],
+      status: "Exhausted",
+    };
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+    for (const tab of [/^Won/, /^Lost/, /^Watching/]) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      await expectNoA11yViolations({ page: true });
+    }
+    fireEvent.click(screen.getByRole("tab", { name: /^Bidding/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bid R/ }));
+    await screen.findByRole("dialog");
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows a loading state until the overview arrives", () => {

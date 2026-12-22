@@ -13,6 +13,8 @@ import { BrowserRouter } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import { UserDropdown } from "./UserDropdown";
 
 vi.mock("sonner", () => ({
@@ -81,6 +83,21 @@ describe("UserDropdown", () => {
       </BrowserRouter>
     );
   };
+
+  it("has no accessibility violations with the phone menu sheet open", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) =>
+      Object.assign(original(query), { matches: true })
+    );
+    try {
+      renderWithRouter();
+      fireEvent.click(screen.getByRole("button"));
+      await screen.findByRole("dialog");
+      await expectNoA11yViolations({ page: true });
+    } finally {
+      window.matchMedia = original;
+    }
+  });
 
   it("renders user name and verified badge", () => {
     renderWithRouter();

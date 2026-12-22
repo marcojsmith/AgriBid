@@ -348,6 +348,8 @@ export default function Home() {
               aria-label="Lots"
               className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
+              {/* Names the grid for screen readers: the cards are h3. */}
+              <h2 className="sr-only">Lots</h2>
               <HomeFilters
                 total={totalLots}
                 totalCapped={totalCapped}
