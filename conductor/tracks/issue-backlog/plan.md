@@ -70,7 +70,7 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 
 **WP17.** Largest first, one module per PR, mechanical moves only: `convex/auctions/internal.ts`, `convex/seed.ts`, `convex/admin/settings.ts`, `src/pages/AuctionDetail.tsx`, `src/pages/admin/AdminLots.tsx`.
 
-Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. Second (`convex/seed.ts` into `convex/seeding/`): branch `refactor/wp17-seed`. Third (`convex/admin/settings.ts` into `convex/admin/settingsParts/`): branch `refactor/wp17-admin-settings`. Fifth (`src/pages/admin/AdminLots.tsx` into `src/pages/admin/lots/`): branch `refactor/wp17-admin-lots`. `src/pages/AuctionDetail.tsx` is not started.
+Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. Second (`convex/seed.ts` into `convex/seeding/`): branch `refactor/wp17-seed`. Third (`convex/admin/settings.ts` into `convex/admin/settingsParts/`): branch `refactor/wp17-admin-settings`. Fifth (`src/pages/admin/AdminLots.tsx` into `src/pages/admin/lots/`): branch `refactor/wp17-admin-lots`. Fourth (`src/pages/AuctionDetail.tsx` into `src/pages/auction-detail/`): branch `refactor/wp17-auction-detail`.
 
 **WP18.** Read-only pass over buyer and admin routes at 375 x 812, then 768 and 1440. Fix clear bugs (overflow, small touch targets, broken focus, layout shift). Anything that changes the approved design becomes a mockup for the owner, not a change.
 
@@ -136,6 +136,7 @@ Not checked in a browser (they need sign-in): `/sell`, `/dashboard/*`, `/account
 - 2026-12-22: WP9 merged. After a full export, `migrations:backfillRegistrationCleared` was run once on the live backend (12 accounts, complete).
 - 2026-12-22: WP14 merged. The new upload check was tested on the live backend with a throwaway identity (a photo accepted, a fake video refused); the two unattached test files expire with the sweep.
 - 2026-12-22: WP15 merged. The coordinator handed over to a fresh one for WP16 to WP18.
+- 2026-12-22: WP17 fourth module (v0.72.1): `src/pages/AuctionDetail.tsx` split into `src/pages/auction-detail/`; markup, copy, queries and effect order unchanged. All five modules now have a PR.
 
 ## Follow-ups for the owner (collected from the run)
 

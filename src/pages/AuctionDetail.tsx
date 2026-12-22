@@ -1,107 +1,58 @@
 // app/src/pages/AuctionDetail.tsx
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
-import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 
-import { FeeBreakdown } from "@/components/auction/FeeBreakdown";
-import { BidHistory, type BidHistoryRow } from "@/components/ds/BidHistory";
-import { BidPanel, type PanelEligibility } from "@/components/ds/BidPanel";
-import { Banner } from "@/components/ds/Banner";
-import { ConfirmBidSheet } from "@/components/ds/ConfirmBidSheet";
-import { CostBox } from "@/components/ds/CostBox";
-import { DepositLines } from "@/components/ds/DepositLines";
-import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
-import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
-import { LotChip } from "@/components/ds/LotChip";
+import type { PanelEligibility } from "@/components/ds/BidPanel";
 import { BackLink, LotNav } from "@/components/ds/LotNav";
-import { Money } from "@/components/ds/Money";
-import { ReservePill, type ReserveState } from "@/components/ds/ReservePill";
-import { SectionHeader } from "@/components/ds/SectionHeader";
 import { SellerStrip } from "@/components/ds/SellerStrip";
-import { ShareButton } from "@/components/ds/ShareButton";
-import { StatusPill } from "@/components/ds/StatusPill";
-import { WatchButton } from "@/components/ds/WatchButton";
 import { showToast } from "@/components/ds/showToast";
-import { HomeLotGrid } from "@/components/home/HomeLotGrid";
 import { FlagLotDialog } from "@/components/lot/FlagLotDialog";
-import { ConsiderationActions } from "@/components/lot/ConsiderationActions";
 import { LotGallery } from "@/components/lot/LotGallery";
-import {
-  ConditionSection,
-  IfYouWinSection,
-  LotSection,
-  SpecsSection,
-  ViewCollect,
-} from "@/components/lot/LotSections";
-import {
-  LotStickyBar,
-  type LotStickyAction,
-} from "@/components/lot/LotStickyBar";
+import { ViewCollect } from "@/components/lot/LotSections";
+import { LotStickyBar } from "@/components/lot/LotStickyBar";
 import { LoadingPage } from "@/components/LoadingIndicator";
-import { Button } from "@/components/ui/button";
 import { useBranding } from "@/hooks/useBranding";
 import { useLotBid } from "@/hooks/useLotBid";
 import { useLotLiveWindow } from "@/hooks/useLotLiveWindow";
 import { useNow } from "@/hooks/useNow";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
-import { useVatRate } from "@/hooks/useVatRate";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
-import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
-import { formatSastDate } from "@/lib/dates";
 import { formatLotCount, telLink, whatsappLink } from "@/lib/homeSales";
 import {
   buildSlides,
-  confirmBreakdown,
   isInExtension,
   lotKeyFacts,
-  lotLabel,
   lotPlace,
-  lotShareText,
   meterPhotoIndex,
   nextMinimumBid,
   premiumPct,
-  quickBidAmounts,
-  registrationSticky,
   viewerState,
   type RegistrationBlock,
 } from "@/lib/lotPage";
 import { PROVINCE_LABELS } from "@/lib/provinces";
-import {
-  buildAuctionDescription,
-  buildCanonical,
-  buildTitle,
-  DEFAULT_OG_IMAGE,
-  SITE_NAME,
-  SITE_URL,
-} from "@/lib/seo";
+import { buildCanonical } from "@/lib/seo";
 import { lotTitle } from "@/lib/lotTitle";
-import type { ShareResult } from "@/lib/share";
 import { isValidCallbackUrl, signInHref, signUpHref } from "@/lib/utils";
-import { getViewSessionId } from "@/lib/viewSession";
 import { getRateLimit } from "@/lib/rateLimitError";
 
-/**
- * Maps the server's reserve state to the pill state.
- *
- * @param state - `none`, `applies`, `met` or `not_met`
- * @returns The pill state
- */
-function reserveOf(
-  state: "none" | "applies" | "met" | "not_met"
-): ReserveState {
-  return state === "not_met" ? "not-met" : state;
-}
+import { LotBidSection } from "./auction-detail/LotBidSection";
+import { LotDetailsColumn } from "./auction-detail/LotDetailsColumn";
+import { LotMoreInSale } from "./auction-detail/LotMoreInSale";
+import { LotNotFound } from "./auction-detail/LotNotFound";
+import { LotSeo } from "./auction-detail/LotSeo";
+import { LotSheets } from "./auction-detail/LotSheets";
+import { lotStickyAction } from "./auction-detail/lotStickyAction";
+import { LotTitleBlock } from "./auction-detail/LotTitleBlock";
+import { LotWatchActions } from "./auction-detail/LotWatchActions";
+import { reserveOf } from "./auction-detail/reserveOf";
+import { useBidFromLink } from "./auction-detail/useBidFromLink";
+import { useLotPageData } from "./auction-detail/useLotPageData";
+import { useRecordLotView } from "./auction-detail/useRecordLotView";
 
 /**
  * The lot page (`/auction/:lotId`, design `lot-r4`): back link and lot
@@ -136,50 +87,19 @@ function LotPage({ id }: { id: string | undefined }) {
   const branding = useBranding();
   const now = useNow(5000);
 
-  const lot = useQuery(
-    api.auctions.queries.browse.getLotById,
-    lotId ? { lotId } : "skip"
-  );
-  const settings = useQuery(
-    api.admin.platformSettings.getPlatformSettings,
-    lotId ? {} : "skip"
-  );
-  const vatRatePct = useVatRate();
-  const sale = useQuery(
-    api.auctions.getPublishedAuction,
-    lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
-  );
-  const facets = useQuery(
-    api.auctions.getEventFacets,
-    lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
-  );
-  const neighbours = useQuery(
-    api.auctions.getLotNeighbours,
-    lot && lotId ? { lotId } : "skip"
-  );
-  const moreLots = useQuery(
-    api.auctions.getEventLots,
-    lot?.auctionId
-      ? { auctionId: lot.auctionId, sort: "lot_number", limit: 5 }
-      : "skip"
-  );
-  const history = useQuery(
-    api.auctions.getLotBidHistory,
-    lot && lotId ? { lotId } : "skip"
-  );
-  const myBidState = useQuery(
-    api.auctions.getMyLotBidState,
-    lot && lotId && isAuthenticated ? { lotId } : "skip"
-  );
-  // Null while the profile is still being created: treated as loading.
-  const bidEligibility = useQuery(
-    api.registration.getMyBidEligibility,
-    isAuthenticated ? {} : "skip"
-  );
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
-  );
+  const {
+    lot,
+    settings,
+    vatRatePct,
+    sale,
+    facets,
+    neighbours,
+    moreLots,
+    history,
+    myBidState,
+    bidEligibility,
+    watchedIds,
+  } = useLotPageData(lotId, isAuthenticated);
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
   const recordLotView = useMutation(api.engagement.recordLotView);
 
@@ -199,13 +119,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [ctaRef, ctaGone] = useScrolledPast();
 
-  // One view per page view: the server dedupes repeats within the hour.
-  useEffect(() => {
-    if (!lotId) return;
-    void recordLotView({ lotId, sessionId: getViewSessionId() }).catch(() => {
-      // A view is a counter; never bother the visitor if it fails.
-    });
-  }, [lotId, recordLotView]);
+  useRecordLotView(lotId, recordLotView);
 
   const minimum = lot
     ? nextMinimumBid({
@@ -223,47 +137,15 @@ function LotPage({ id }: { id: string | undefined }) {
     },
   });
 
-  // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
-  // minimum, for a signed-in buyer who may bid now. It never places a bid: the
-  // sheet's own Confirm button does that. It opens only where the bid panel
-  // would offer a bid: a live lot, not the seller's own, and not one the viewer
-  // already leads. The link is spent once the page knows the answer, whether
-  // or not the sheet opened, so a later change (an outbid, say) never opens it.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const bidFromLink = searchParams.get("bid") === "next";
-  const openedFromLink = useRef(false);
-  const startBid = bid.startBid;
-  const leadState = myBidState?.state;
-  useEffect(() => {
-    if (!bidFromLink || openedFromLink.current || !isAuthenticated) return;
-    if (!lot) return;
-    // Wait for the lot, eligibility and bid state before deciding.
-    if (bidEligibility === undefined || leadState === undefined) {
-      return;
-    }
-    openedFromLink.current = true;
-    const mayBid =
-      isAuthenticated &&
-      liveWindow.isLive &&
-      bidEligibility?.kind === "ok" &&
-      !lot.isSeller &&
-      leadState !== "leading";
-    if (mayBid) startBid(minimum);
-    const next = new URLSearchParams(searchParams);
-    next.delete("bid");
-    setSearchParams(next, { replace: true });
-  }, [
-    bidFromLink,
-    bidEligibility,
-    isAuthenticated,
+  useBidFromLink({
     lot,
-    leadState,
-    liveWindow.isLive,
+    isAuthenticated,
+    bidEligibility,
+    leadState: myBidState?.state,
+    isLive: liveWindow.isLive,
     minimum,
-    searchParams,
-    setSearchParams,
-    startBid,
-  ]);
+    startBid: bid.startBid,
+  });
 
   const watchedSet = useMemo(
     () => new Set<string>(watchedIds ?? []),
@@ -271,13 +153,13 @@ function LotPage({ id }: { id: string | undefined }) {
   );
 
   if (!lotId) {
-    return <NotFound />;
+    return <LotNotFound />;
   }
   if (lot === undefined || settings === undefined || vatRatePct === undefined) {
     return <LoadingPage message="Loading lot..." />;
   }
   if (lot === null) {
-    return <NotFound />;
+    return <LotNotFound />;
   }
 
   const callbackUrl = isValidCallbackUrl(
@@ -314,15 +196,6 @@ function LotPage({ id }: { id: string | undefined }) {
   const financeTel = telLink(finance.phone);
 
   const canonical = buildCanonical(`/auction/${lot._id}`);
-  const pageTitle = buildTitle(title);
-  const description = buildAuctionDescription(
-    lot.title,
-    lot.year,
-    lot.make,
-    lot.model,
-    place || lot.location
-  );
-  const ogImage = lot.photos.at(0)?.url ?? DEFAULT_OG_IMAGE;
 
   const isLive = liveWindow.isLive;
   const isUpcoming = liveWindow.isUpcoming;
@@ -334,12 +207,6 @@ function LotPage({ id }: { id: string | undefined }) {
     isEnded && lot.status === "assigned" && lot.auctionStatus !== "draft";
   // Closed below the reserve; the seller has 48 hours to accept the top bid.
   const isConsidering = lot.status === "under_consideration";
-  // The server only sends the reserve to the seller and admins, who may decide.
-  const canDecide = lot.isSeller || lot.reservePrice !== undefined;
-  const decideBy =
-    lot.considerationDeadline !== undefined
-      ? formatSastDate(lot.considerationDeadline)
-      : undefined;
   const closesAt = liveWindow.effectiveEndTime ?? 0;
   const viewer = viewerState(isAuthenticated, myBidState?.state);
   const extended = isLive && isInExtension(lot, now);
@@ -358,9 +225,6 @@ function LotPage({ id }: { id: string | undefined }) {
     eligibility.kind === "ok" || eligibility.kind === "loading"
       ? undefined
       : eligibility;
-  const registrationCta = registration
-    ? registrationSticky(registration)
-    : undefined;
   const reserve = reserveOf(lot.reserveState);
   const deposit = settings.deposit.enabled
     ? {
@@ -369,15 +233,6 @@ function LotPage({ id }: { id: string | undefined }) {
       }
     : undefined;
   const hasBids = lot.bidCount > 0;
-  const quick = quickBidAmounts(minimum, lot.minIncrement);
-
-  const historyRows: BidHistoryRow[] = (history?.bids ?? []).map((row) => ({
-    id: row._id,
-    label: row.label,
-    amount: row.amount,
-    timestamp: row.timestamp,
-    isMine: row.isMine,
-  }));
 
   const handleToggleWatch = async (targetId: Id<"lots">) => {
     if (!isAuthenticated) {
@@ -393,257 +248,22 @@ function LotPage({ id }: { id: string | undefined }) {
       toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
-  const handleShare = (result: ShareResult) => {
-    if (result === "copied") toast.success("Link copied");
-    else if (result === "failed") toast.error("Couldn't share this link");
-  };
 
-  const scrollToPanel = () => {
-    document
-      .getElementById("bidding-panel")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-
-  const stickyAction: LotStickyAction | null = lot.isSeller
-    ? null
-    : viewer === "guest"
-      ? { kind: "link", href: registerHref, label: "Register to bid" }
-      : eligibility.kind === "loading"
-        ? null
-        : registration
-          ? {
-              kind: "link",
-              href:
-                registration.kind === "incomplete"
-                  ? registrationHref
-                  : registration.kind === "suspended"
-                    ? "/support"
-                    : registrationStatusHref,
-              label: registrationCta?.cta ?? "Continue",
-              ctaVariant: registrationCta?.ctaVariant,
-            }
-          : viewer === "leading"
-            ? { kind: "raise", onRaise: scrollToPanel }
-            : {
-                kind: "bid",
-                amount: minimum,
-                onBid: () => {
-                  bid.startBid(minimum);
-                },
-              };
-
-  const breakdown = confirmBreakdown({
-    bid: bid.amount,
-    premiumFraction: lot.buyerPremiumFraction,
-    fixedFees: lot.buyerFixedFees,
-    vatRatePct,
+  const stickyAction = lotStickyAction({
+    isSeller: lot.isSeller,
+    viewer,
+    eligibility,
+    registration,
+    registerHref,
+    registrationHref,
+    registrationStatusHref,
+    minimum,
+    startBid: bid.startBid,
   });
 
   const moreCards = (moreLots?.lots ?? [])
     .filter((row) => row._id !== lot._id)
     .slice(0, 4);
-
-  const watchActions = (
-    <>
-      <WatchButton
-        watching={watchedSet.has(lot._id)}
-        subject={`lot ${String(lot.lotNumber ?? "")}, ${title}`.replace(
-          "lot , ",
-          "this lot, "
-        )}
-        onToggle={() => {
-          void handleToggleWatch(lot._id);
-        }}
-      />
-      <ShareButton
-        title={title}
-        text={lotShareText({
-          title,
-          closesAt: liveWindow.effectiveEndTime,
-          now,
-        })}
-        url={canonical}
-        onResult={handleShare}
-        variant="overlay"
-      />
-    </>
-  );
-
-  const titleBlock = (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        {lot.lotNumber !== undefined ? (
-          <LotChip number={lot.lotNumber} />
-        ) : null}
-        {isSold ? (
-          <StatusPill outcome="sold" />
-        ) : isConsidering ? (
-          <StatusPill outcome="under-consideration" />
-        ) : awaitingResult ? null : isEnded ? (
-          <StatusPill outcome="not-sold" />
-        ) : (
-          <ReservePill state={reserve} />
-        )}
-      </div>
-      <h1 className="mt-2 font-display text-title-lg leading-tight font-semibold lg:text-title-xl">
-        {title}
-      </h1>
-      {keyFacts ? (
-        <p className="mt-1 text-body text-muted-foreground">{keyFacts}</p>
-      ) : null}
-    </div>
-  );
-
-  const panel =
-    isLive && lot.isSeller ? (
-      <section aria-label="Bidding" className="flex flex-col gap-3">
-        <Money
-          amount={lot.currentPrice}
-          label={hasBids ? "Current bid" : "Opening bid"}
-          display
-        />
-        <p className="text-body">
-          This is your lot. Sellers can't bid on their own lots.
-        </p>
-      </section>
-    ) : isLive ? (
-      <div className="scroll-mt-20">
-        <BidPanel
-          id="bidding-panel"
-          viewer={viewer}
-          price={lot.currentPrice}
-          bidCount={lot.bidCount}
-          watchers={lot.watcherCount}
-          closesAt={closesAt}
-          extended={extended}
-          positionPending={
-            authLoading || (isAuthenticated && myBidState === undefined)
-          }
-          reserve={reserve}
-          cost={{
-            bid: minimum,
-            premiumPct: premium,
-            fixedFees: lot.buyerFixedFees,
-            vatRatePct,
-            onFeesClick: () => {
-              setFeesOpen(true);
-            },
-          }}
-          deposit={deposit}
-          minimum={minimum}
-          quickAmounts={quick}
-          amount={bid.amount}
-          onAmountChange={bid.setAmount}
-          onBid={() => {
-            bid.startBid();
-          }}
-          registerHref={registerHref}
-          registrationHref={registrationHref}
-          registrationStatusHref={registrationStatusHref}
-          eligibility={eligibility}
-          alertsNote={
-            watchAlerts.installHint
-              ? "For outbid alerts on iPhone, add AgriBid to your Home Screen."
-              : undefined
-          }
-          ctaRef={ctaRef}
-        />
-      </div>
-    ) : isUpcoming ? (
-      <section aria-label="Bidding" className="flex flex-col gap-3">
-        <Money amount={lot.startingPrice} label="Opening bid" display />
-        <p className="text-body">
-          <b className="font-bold">
-            Opens {formatSastDate(liveWindow.effectiveStartTime ?? 0)}
-          </b>
-        </p>
-        <CostBox
-          bid={lot.startingPrice}
-          premiumPct={premium}
-          fixedFees={lot.buyerFixedFees}
-          vatRatePct={vatRatePct}
-          onFeesClick={() => {
-            setFeesOpen(true);
-          }}
-        />
-        {deposit && !isAuthenticated ? (
-          <DepositLines
-            amount={deposit.amount}
-            refundDays={deposit.refundDays}
-          />
-        ) : null}
-      </section>
-    ) : isConsidering ? (
-      <section aria-label="Result" className="flex flex-col gap-3">
-        <Money amount={lot.currentPrice} label="Top bid" display />
-        <p className="text-sm text-muted-foreground">
-          {String(lot.bidCount)} {lot.bidCount === 1 ? "bid" : "bids"} · Under
-          consideration
-        </p>
-        {lot.isWinner ? (
-          <Banner kind="info">
-            Your bid is with the seller. They have until {decideBy} to accept.
-            We&apos;ll notify you either way.
-          </Banner>
-        ) : null}
-        {canDecide ? (
-          <>
-            <p className="text-body">
-              {lot.isSeller
-                ? "This closed below your reserve."
-                : "This closed below the reserve."}{" "}
-              {decideBy ? (
-                <b className="font-bold">Decide by {decideBy}.</b>
-              ) : null}
-            </p>
-            <ConsiderationActions
-              lotId={lot._id}
-              amount={lot.currentPrice}
-              deadline={lot.considerationDeadline}
-            />
-          </>
-        ) : null}
-        <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current sales</Link>
-        </Button>
-      </section>
-    ) : isEnded ? (
-      <section aria-label="Result" className="flex flex-col gap-3">
-        {awaitingResult ? (
-          <Banner kind="info">Bidding closed. Result coming.</Banner>
-        ) : null}
-        {isSold && lot.isWinner ? (
-          <Banner kind="ok">You won this lot</Banner>
-        ) : null}
-        {isSold || hasBids ? (
-          <Money
-            amount={lot.currentPrice}
-            label={isSold ? "Sold for" : "Highest bid"}
-            display
-          />
-        ) : (
-          <p className="text-body text-muted-foreground">
-            No bids were placed.
-          </p>
-        )}
-        {hasBids ? (
-          <p className="text-sm text-muted-foreground">
-            {String(lot.bidCount)} {lot.bidCount === 1 ? "bid" : "bids"} ·{" "}
-            {String(lot.watcherCount)} watching
-          </p>
-        ) : null}
-        <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current sales</Link>
-        </Button>
-      </section>
-    ) : (
-      <section aria-label="Availability" className="flex flex-col gap-3">
-        <Banner kind="info">This lot isn&apos;t open for bidding yet.</Banner>
-        <Button asChild variant="outline" className="w-full">
-          <Link to="/auctions">See current sales</Link>
-        </Button>
-      </section>
-    );
 
   const showViewCollect = !isEnded;
   const openTransport = () => {
@@ -661,43 +281,13 @@ function LotPage({ id }: { id: string | undefined }) {
 
   return (
     <>
-      <Helmet>
-        <title>{pageTitle}</title>
-        <meta name="description" content={description} />
-        <link rel="canonical" href={canonical} />
-        <meta property="og:title" content={pageTitle} />
-        <meta property="og:description" content={description} />
-        <meta property="og:type" content="product" />
-        <meta property="og:url" content={canonical} />
-        <meta property="og:image" content={ogImage} />
-        <meta property="og:locale" content="en_ZA" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="robots" content={isLive ? "index, follow" : "noindex"} />
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            name: title,
-            description,
-            image: lot.photos.map((photo) => photo.url),
-            brand: { "@type": "Brand", name: lot.make },
-            offers: {
-              "@type": "Offer",
-              url: canonical,
-              priceCurrency: "ZAR",
-              price: lot.currentPrice,
-              availability: isLive
-                ? "https://schema.org/InStock"
-                : "https://schema.org/SoldOut",
-              seller: {
-                "@type": "Organization",
-                name: SITE_NAME,
-                url: SITE_URL,
-              },
-            },
-          })}
-        </script>
-      </Helmet>
+      <LotSeo
+        lot={lot}
+        title={title}
+        place={place}
+        canonical={canonical}
+        isLive={isLive}
+      />
 
       <div className="container mx-auto max-w-page pb-24 md:px-4 md:pb-12">
         <div className="flex flex-col pt-1">
@@ -727,14 +317,67 @@ function LotPage({ id }: { id: string | undefined }) {
             className="lg:col-start-1"
             slides={slides}
             title={title}
-            actions={watchActions}
+            actions={
+              <LotWatchActions
+                lot={lot}
+                title={title}
+                watching={watchedSet.has(lot._id)}
+                onToggle={() => {
+                  void handleToggleWatch(lot._id);
+                }}
+                closesAt={liveWindow.effectiveEndTime}
+                now={now}
+                url={canonical}
+              />
+            }
             viewerAt={viewerAt}
             onViewerChange={setViewerAt}
           />
 
           <aside className="flex flex-col gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-            {titleBlock}
-            {panel}
+            <LotTitleBlock
+              lot={lot}
+              title={title}
+              keyFacts={keyFacts}
+              reserve={reserve}
+              isSold={isSold}
+              isConsidering={isConsidering}
+              awaitingResult={awaitingResult}
+              isEnded={isEnded}
+            />
+            <LotBidSection
+              lot={lot}
+              isLive={isLive}
+              isUpcoming={isUpcoming}
+              isEnded={isEnded}
+              isSold={isSold}
+              isConsidering={isConsidering}
+              awaitingResult={awaitingResult}
+              isAuthenticated={isAuthenticated}
+              hasBids={hasBids}
+              viewer={viewer}
+              opensAt={liveWindow.effectiveStartTime}
+              closesAt={closesAt}
+              extended={extended}
+              positionPending={
+                authLoading || (isAuthenticated && myBidState === undefined)
+              }
+              reserve={reserve}
+              premium={premium}
+              vatRatePct={vatRatePct}
+              onFeesClick={() => {
+                setFeesOpen(true);
+              }}
+              deposit={deposit}
+              minimum={minimum}
+              bid={bid}
+              registerHref={registerHref}
+              registrationHref={registrationHref}
+              registrationStatusHref={registrationStatusHref}
+              eligibility={eligibility}
+              installHint={watchAlerts.installHint}
+              ctaRef={ctaRef}
+            />
             {showViewCollect ? (
               <div className="hidden lg:block">
                 <ViewCollect
@@ -753,66 +396,26 @@ function LotPage({ id }: { id: string | undefined }) {
             ) : null}
           </aside>
 
-          <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
-            <LotSection title="Bid history">
-              <BidHistory
-                rows={historyRows}
-                total={history?.total ?? lot.bidCount}
-                now={now}
-                expanded={historyOpen}
-                onToggle={() => {
-                  setHistoryOpen((open) => !open);
-                }}
-              />
-            </LotSection>
-
-            <ConditionSection
-              sellerNotes={lot.conditionChecklist?.notes}
-              sellerLabel={lot.sellerLabel}
-              sellerSlug={lot.sellerSlug}
-              sellerPublicName={lot.sellerPublicName}
-              reportHref={lot.conditionReportUrl}
-              phone={phone}
-            />
-
-            {isEnded ? null : <IfYouWinSection deposit={deposit?.amount} />}
-
-            <SpecsSection
-              lot={lot}
-              onSeeMeter={
-                meterAt >= 0
-                  ? () => {
-                      setViewerAt(meterAt);
-                    }
-                  : undefined
-              }
-            />
-
-            {showViewCollect ? (
-              <div className="lg:hidden">
-                <ViewCollect
-                  place={place}
-                  onTransportClick={openTransport}
-                  phone={phone}
-                  finance={{
-                    name: finance.name,
-                    company: finance.company,
-                    phone: finance.phone,
-                    tel: financeTel,
-                  }}
-                />
-              </div>
-            ) : null}
-
-            {isSold && (lot.isWinner || lot.isSeller) ? (
-              <FeeBreakdown
-                lotId={lot._id}
-                isWinner={lot.isWinner}
-                isSeller={lot.isSeller}
-                hammerPrice={lot.currentPrice}
-              />
-            ) : null}
-          </div>
+          <LotDetailsColumn
+            lot={lot}
+            history={history}
+            now={now}
+            historyOpen={historyOpen}
+            onToggleHistory={() => {
+              setHistoryOpen((open) => !open);
+            }}
+            phone={phone}
+            isEnded={isEnded}
+            isSold={isSold}
+            deposit={deposit}
+            meterAt={meterAt}
+            onSeeMeter={setViewerAt}
+            showViewCollect={showViewCollect}
+            place={place}
+            onTransportClick={openTransport}
+            finance={finance}
+            financeTel={financeTel}
+          />
         </div>
 
         {isEnded && waHref ? (
@@ -822,21 +425,15 @@ function LotPage({ id }: { id: string | undefined }) {
             className="-mx-4 mt-8 w-auto border-t md:mx-0 md:rounded-md"
           />
         ) : null}
-
         {moreCards.length > 0 ? (
-          <section aria-label="More in this sale" className="mt-10">
-            <SectionHeader title="More in this sale" className="mb-3" />
-            <HomeLotGrid
-              layout="strip"
-              lots={moreCards}
-              watchedIds={watchedSet}
-              onToggleWatch={(targetId) => {
-                void handleToggleWatch(targetId as Id<"lots">);
-              }}
-              showCloses={false}
-              now={now}
-            />
-          </section>
+          <LotMoreInSale
+            lots={moreCards}
+            watchedIds={watchedSet}
+            onToggleWatch={(targetId) => {
+              void handleToggleWatch(targetId);
+            }}
+            now={now}
+          />
         ) : null}
 
         {isAuthenticated && !lot.isSeller ? (
@@ -859,56 +456,20 @@ function LotPage({ id }: { id: string | undefined }) {
         />
       ) : null}
 
-      <ConfirmBidSheet
-        open={bid.confirmOpen}
-        onOpenChange={(open) => {
-          if (!open) bid.closeConfirm();
-        }}
-        lotLabel={lotLabel(title, lot.lotNumber)}
-        breakdown={breakdown}
-        onConfirm={() => {
-          void bid.confirm();
-        }}
-        onReviseBid={bid.reviseBid}
-        busy={bid.busy}
-        error={bid.error}
-      />
-      <TransportQuoteSheet
-        {...transport.sheetProps}
-        lot={{
-          label: lotLabel(title, lot.lotNumber),
-          place,
-        }}
-      />
-      <FeesRulesSheet
-        open={feesOpen}
-        onOpenChange={setFeesOpen}
-        premiumPct={premium}
-        fixedFees={lot.buyerFixedFees}
+      <LotSheets
+        lot={lot}
+        title={title}
+        place={place}
+        bid={bid}
+        transport={transport}
+        feesOpen={feesOpen}
+        onFeesOpenChange={setFeesOpen}
+        premium={premium}
         vatRatePct={vatRatePct}
         deposit={settings.deposit}
-        exampleBid={minimum}
+        minimum={minimum}
+        promptProps={watchAlerts.promptProps}
       />
-      <PermissionPrompt {...watchAlerts.promptProps} />
     </>
-  );
-}
-
-/**
- * The state for a lot that doesn't exist or isn't public.
- *
- * @returns The not-found message
- */
-function NotFound() {
-  return (
-    <div className="mx-auto max-w-lg space-y-4 py-24 text-center md:px-4">
-      <h1 className="font-display text-2xl font-semibold">Lot not found</h1>
-      <p className="text-muted-foreground">
-        This lot may not exist or is not yet published.
-      </p>
-      <Button asChild variant="outline">
-        <Link to="/auctions">See all sales</Link>
-      </Button>
-    </div>
   );
 }
