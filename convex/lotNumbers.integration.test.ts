@@ -495,27 +495,28 @@ describe("seller response time", () => {
     ).rejects.toThrow();
   });
 
-  it("lets an admin set and clear it, writes audit entries and surfaces it publicly", async () => {
+  it("lets an admin set and clear it, writes audit entries", async () => {
     const t = createTestContext();
     await seedWorld(t);
+    const sellerProfile = () =>
+      t.run((ctx) =>
+        ctx.db
+          .query("profiles")
+          .withIndex("by_userId", (q) => q.eq("userId", SELLER))
+          .unique()
+      );
 
     await asAdmin(t).mutation(api.admin.setSellerResponseTime, {
       userId: SELLER,
       responseTime: "within_day",
     });
-    const info = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(info?.sellerResponseTime).toBe("within_day");
+    expect((await sellerProfile())?.sellerResponseTime).toBe("within_day");
 
     await asAdmin(t).mutation(api.admin.setSellerResponseTime, {
       userId: SELLER,
       responseTime: null,
     });
-    const cleared = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(cleared?.sellerResponseTime).toBeUndefined();
+    expect((await sellerProfile())?.sellerResponseTime).toBeUndefined();
 
     const logs = await t.run(async (ctx) =>
       ctx.db

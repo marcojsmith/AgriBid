@@ -24,7 +24,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 
 /**
  * Validator for an auction (scheduled sale container) with a resolved banner
- * image URL.
+ * image URL, as admins see it.
  */
 export const AuctionValidator = v.object({
   _id: v.id("auctions"),
@@ -46,6 +46,12 @@ export const AuctionValidator = v.object({
   updatedAt: v.number(),
   lotCount: v.number(),
 });
+
+/** An auction as the public sees it: no creator and no seller commission. */
+const PublicAuctionValidator = AuctionValidator.omit(
+  "createdBy",
+  "defaultSellerCommissionPct"
+);
 
 /**
  * Public header of one sale for the event page: only what buyers see, plus the
@@ -69,7 +75,7 @@ export const AuctionDetailValidator = v.object({
   defaultBuyerPremiumPct: v.optional(v.number()),
 });
 
-/** Raw auction container document shape consumed by {@link toAuction}. */
+/** Raw auction container document shape consumed by {@link toPublicAuction}. */
 interface AuctionContainerDoc {
   _id: Id<"auctions">;
   _creationTime: number;
@@ -87,7 +93,7 @@ interface AuctionContainerDoc {
 }
 
 /**
- * Convert an auction container document into the client-facing shape,
+ * Convert an auction container document into the public shape,
  * resolving its banner image to an accessible URL and counting assigned lots.
  *
  * Without `knownLotCount`, the lot count reads every lot in the sale through
@@ -100,7 +106,7 @@ interface AuctionContainerDoc {
  *   lot read is skipped (public feed supplies its buyer-visible count).
  * @returns The auction with a resolved banner URL and lot count.
  */
-async function toAuction(
+async function toPublicAuction(
   ctx: QueryCtx,
   auction: AuctionContainerDoc,
   knownLotCount?: number
@@ -125,11 +131,24 @@ async function toAuction(
     endTime: auction.endTime,
     status: auction.status,
     defaultBuyerPremiumPct: auction.defaultBuyerPremiumPct,
-    defaultSellerCommissionPct: auction.defaultSellerCommissionPct,
-    createdBy: auction.createdBy,
     createdAt: auction.createdAt,
     updatedAt: auction.updatedAt,
     lotCount,
+  };
+}
+
+/**
+ * {@link toPublicAuction} plus the fields only admins may see.
+ *
+ * @param ctx - Query context.
+ * @param auction - The auction container document.
+ * @returns The admin view of the auction.
+ */
+async function toAdminAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
+  return {
+    ...(await toPublicAuction(ctx, auction)),
+    createdBy: auction.createdBy,
+    defaultSellerCommissionPct: auction.defaultSellerCommissionPct,
   };
 }
 
@@ -143,7 +162,7 @@ async function toAuction(
  * `lotCount` is exact (read from the per-sale `lots:<auctionId>` counter) and
  * `lotCountCapped` false, except for a sale the backfill has not reached.
  */
-export const PublishedAuctionValidator = AuctionValidator.extend({
+export const PublishedAuctionValidator = PublicAuctionValidator.extend({
   lotCountCapped: v.boolean(),
   fromPrice: v.union(v.number(), v.null()),
   leadImageUrls: v.array(v.string()),
@@ -284,7 +303,7 @@ export const getAllAuctionsHandler = async (ctx: QueryCtx) => {
     .query("auctions")
     .order("desc")
     .take(ADMIN_COLLECTION_CAP);
-  return await Promise.all(auctions.map((a) => toAuction(ctx, a)));
+  return await Promise.all(auctions.map((a) => toAdminAuction(ctx, a)));
 };
 
 export const getAllAuctions = query({
@@ -310,7 +329,7 @@ export const getAuctionByIdHandler = async (
 
   const auction = await ctx.db.get("auctions", args.auctionId);
   if (!auction) return null;
-  return await toAuction(ctx, auction);
+  return await toAdminAuction(ctx, auction);
 };
 
 export const getAuctionById = query({
@@ -385,7 +404,7 @@ export const getPublishedAuctionsHandler = async (
     paginatedSlice.map(async (auction) => {
       const summary = await summarizeAuction(ctx, auction);
       // The buyer-visible lotCount replaces the all-lots index count.
-      const view = await toAuction(ctx, auction, summary.lotCount);
+      const view = await toPublicAuction(ctx, auction, summary.lotCount);
       return { ...view, ...summary };
     })
   );

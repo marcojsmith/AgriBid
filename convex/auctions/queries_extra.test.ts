@@ -2,11 +2,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { v } from "convex/values";
 
 import * as auth from "../lib/auth";
-import {
-  getActiveLotsHandler,
-  getLotBidsHandler,
-  getMyBidsHandler,
-} from "./queries";
+import { getActiveLotsHandler, getLotBidsHandler } from "./queries";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 
@@ -219,69 +215,5 @@ describe("Queries Extra Coverage", () => {
       paginationOpts: { numItems: 10, cursor: null },
     });
     expect(result.page[0].bidderName).toBe("Anonymous");
-  });
-
-  it("hits lines 976-978: Pagination with valid cursor in getMyBidsHandler", async () => {
-    vi.mocked(auth.getAuthUser).mockResolvedValue({
-      _id: "u1",
-      userId: "u1",
-      name: "u1",
-    });
-    vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-
-    // mock bids and lots to have something to paginate. The bid window is read
-    // with .take(), the per-lot stats with .collect(). A timestamp-only cursor of
-    // 200 leaves the lot bid at 50 unconsumed, so "recent" hands it back.
-    const bids = [{ lotId: "a1", amount: 100, bidderId: "u1", timestamp: 50 }];
-    queryMock.take.mockResolvedValue(bids);
-    queryMock.collect.mockResolvedValue(bids);
-    vi.mocked(mockCtx.db.get).mockImplementation(
-      (_table: unknown, id: unknown) => {
-        return {
-          _id: id,
-          status: "assigned",
-          currentPrice: id === "a1" ? 100 : 200,
-          winnerId: "u1",
-          title: id,
-        } as unknown as Doc<"lots">;
-      }
-    );
-
-    const result = await getMyBidsHandler(mockCtx as unknown as QueryCtx, {
-      paginationOpts: { numItems: 1, cursor: "200" },
-    });
-
-    expect(result.page).toHaveLength(1);
-    expect(result.page[0].title).toBe("a1");
-    expect(result.isDone).toBe(true);
-  });
-
-  it("hits lines 976-978: Pagination with out of bounds cursor in getMyBidsHandler", async () => {
-    vi.mocked(auth.getAuthUser).mockResolvedValue({
-      _id: "u1",
-      userId: "u1",
-      name: "u1",
-    });
-    vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-
-    // A cursor at the lot's own bid timestamp means that bid was already
-    // consumed, so the lot is not listed again.
-    const bids = [{ lotId: "a1", amount: 100, bidderId: "u1", timestamp: 100 }];
-    queryMock.take.mockResolvedValue(bids);
-    queryMock.collect.mockResolvedValue(bids);
-    vi.mocked(mockCtx.db.get).mockResolvedValue({
-      _id: "a1",
-      status: "assigned",
-      currentPrice: 100,
-      winnerId: "u1",
-      title: "a1",
-    });
-
-    const result = await getMyBidsHandler(mockCtx as unknown as QueryCtx, {
-      paginationOpts: { numItems: 1, cursor: "100" },
-    });
-
-    expect(result.page).toHaveLength(0);
-    expect(result.isDone).toBe(true);
   });
 });

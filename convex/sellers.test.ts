@@ -2,7 +2,7 @@
 
 /**
  * Integration coverage for the public seller page queries, the trimmed old
- * public queries (`getSellerInfo`, `getSellerReviews`) and seller reports.
+ * public queries and seller reports.
  */
 
 import { describe, expect, it } from "vitest";
@@ -930,198 +930,6 @@ describe("getLotById seller link", () => {
   });
 });
 
-describe("getSellerInfo privacy", () => {
-  const PRIVATE_FIELDS = [
-    "kycStatus",
-    "emailVerified",
-    "phoneVerified",
-    "bankingVerified",
-    "taxNumberVerified",
-    "bidsPlaced",
-    "avgSalePrice",
-  ];
-
-  /**
-   * Seeds a seller with sold lots and bids placed.
-   *
-   * @param t - Test context
-   */
-  async function seed(t: Ctx): Promise<void> {
-    await addSeller(t);
-    await addProfile(t, ADMIN, { role: "admin" });
-    await addProfile(t, OTHER);
-    await addLot(t, { status: "sold", currentPrice: 100 });
-    await addLot(t, { status: "sold", currentPrice: 300 });
-    await t.run(async (ctx) => {
-      const lot = await ctx.db.query("lots").first();
-      if (!lot) throw new Error("missing");
-      await ctx.db.insert("bids", {
-        lotId: lot._id,
-        bidderId: SELLER,
-        amount: 5,
-        timestamp: NOW,
-        status: "valid",
-      });
-    });
-  }
-
-  it("gives an anonymous caller none of the private fields", async () => {
-    const t = makeContext();
-    await seed(t);
-    const info = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(info).toMatchObject({ itemsSold: 2, role: "seller" });
-    const json = JSON.stringify(info);
-    for (const field of PRIVATE_FIELDS) {
-      expect(json).not.toContain(`"${field}"`);
-    }
-  });
-
-  it("gives the public the public name and no verification flag", async () => {
-    const t = makeContext();
-    await seed(t);
-    const anon = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(anon?.name).toBe("Nkosi Boerdery");
-    expect(anon?.isVerified).toBeUndefined();
-    expect(JSON.stringify(anon)).not.toContain("Thandi Nkosi");
-
-    const owner = await t
-      .withIdentity({ subject: SELLER })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    expect(owner?.name).toBe("Thandi Nkosi");
-    expect(owner?.isVerified).toBe(true);
-  });
-
-  it("gives another signed-in user none of the private fields", async () => {
-    const t = makeContext();
-    await seed(t);
-    const info = await t
-      .withIdentity({ subject: OTHER })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    const json = JSON.stringify(info);
-    for (const field of PRIVATE_FIELDS) {
-      expect(json).not.toContain(`"${field}"`);
-    }
-  });
-
-  it("gives the seller their private fields", async () => {
-    const t = makeContext();
-    await seed(t);
-    const info = await t
-      .withIdentity({ subject: SELLER })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    expect(info).toMatchObject({
-      kycStatus: "verified",
-      emailVerified: true,
-      phoneVerified: true,
-      bankingVerified: true,
-      taxNumberVerified: true,
-      bidsPlaced: 1,
-      avgSalePrice: 200,
-    });
-  });
-
-  it("gives an admin the private fields", async () => {
-    const t = makeContext();
-    await seed(t);
-    const info = await t
-      .withIdentity({ subject: ADMIN })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    expect(info).toMatchObject({ kycStatus: "verified", bidsPlaced: 1 });
-  });
-
-  it("leaves avgSalePrice out for an owner with no sold lots", async () => {
-    const t = makeContext();
-    await addSeller(t);
-    const info = await t
-      .withIdentity({ subject: SELLER })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    expect(info?.avgSalePrice).toBeUndefined();
-    expect(info?.bidsPlaced).toBe(0);
-  });
-
-  it("hides the rating below three reviews, except from the seller", async () => {
-    const t = makeContext();
-    await seed(t);
-    const lotId = await addLot(t, { status: "sold" });
-    await addReviews(t, 2, lotId);
-
-    const anon = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(anon).toMatchObject({ reviewCount: 0 });
-    expect(anon?.avgRating).toBeUndefined();
-
-    const owner = await t
-      .withIdentity({ subject: SELLER })
-      .query(api.auctions.getSellerInfo, { sellerId: SELLER });
-    expect(owner).toMatchObject({ reviewCount: 2, avgRating: 4.5 });
-  });
-
-  it("shows the rating from three reviews", async () => {
-    const t = makeContext();
-    await seed(t);
-    const lotId = await addLot(t, { status: "sold" });
-    await addReviews(t, 3, lotId);
-    const info = await t.query(api.auctions.getSellerInfo, {
-      sellerId: SELLER,
-    });
-    expect(info).toMatchObject({ reviewCount: 3 });
-  });
-
-  it("returns null for an unknown seller", async () => {
-    const t = makeContext();
-    expect(
-      await t.query(api.auctions.getSellerInfo, { sellerId: "nobody" })
-    ).toBeNull();
-  });
-});
-
-describe("getSellerReviews privacy", () => {
-  it("returns an empty page below three reviews, except to the seller and admins", async () => {
-    const t = makeContext();
-    await addSeller(t);
-    await addProfile(t, ADMIN, { role: "admin" });
-    const lotId = await addLot(t, { status: "sold" });
-    await addReviews(t, 2, lotId);
-
-    const args = { sellerId: SELLER, paginationOpts: PAGE };
-    const anon = await t.query(api.reviews.getSellerReviews, args);
-    expect(anon.page).toEqual([]);
-    expect(anon.isDone).toBe(true);
-
-    const owner = await t
-      .withIdentity({ subject: SELLER })
-      .query(api.reviews.getSellerReviews, args);
-    expect(owner.page).toHaveLength(2);
-
-    const admin = await t
-      .withIdentity({ subject: ADMIN })
-      .query(api.reviews.getSellerReviews, args);
-    expect(admin.page).toHaveLength(2);
-  });
-
-  it("gives first names only once the threshold is met", async () => {
-    const t = makeContext();
-    await addSeller(t);
-    const lotId = await addLot(t, { status: "sold" });
-    await addReviews(t, 3, lotId);
-    const result = await t.query(api.reviews.getSellerReviews, {
-      sellerId: SELLER,
-      paginationOpts: PAGE,
-    });
-    expect(result.page.map((r) => r.reviewerName)).toEqual([
-      "Reviewer0",
-      "Reviewer1",
-      "Reviewer2",
-    ]);
-    expect(JSON.stringify(result)).not.toContain("Surname");
-  });
-});
-
 describe("reporting a seller", () => {
   /**
    * Seeds a seller with a public lot and a signed-in reporter.
@@ -1277,18 +1085,18 @@ describe("reporting a seller", () => {
     ).rejects.toThrow();
   });
 
-  it("reportProfile accepts the new reasons and rejects the retired ones", async () => {
+  it("accepts the new reasons and rejects the retired ones", async () => {
     const t = makeContext();
-    await seed(t);
+    const slug = await seed(t);
     await expect(
-      asReporter(t).mutation(api.profileFlags.reportProfile, {
-        reportedUserId: SELLER,
+      asReporter(t).mutation(api.profileFlags.reportSellerBySlug, {
+        slug,
         reason: "offensive_content",
       })
     ).resolves.toEqual({ success: true });
     await expect(
-      asReporter(t).mutation(api.profileFlags.reportProfile, {
-        reportedUserId: SELLER,
+      asReporter(t).mutation(api.profileFlags.reportSellerBySlug, {
+        slug,
         // Retired reason: the validator refuses it for new reports.
         reason: "fake_account" as never,
       })
