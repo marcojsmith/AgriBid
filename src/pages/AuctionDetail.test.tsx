@@ -111,7 +111,7 @@ vi.mock("@/components/auction/FeeBreakdown", () => ({
 const settings = {
   buyerPremiumPct: 12,
   deposit: { enabled: true, amount: 5000, refundDays: 3 },
-  sellerCosts: { commissionPct: 8, listingFee: 0, payoutDays: 7 },
+  sellerCosts: { commissionPct: 8, payoutDays: 7 },
   financeContact: {
     name: "Lee-Anne Vermeulen",
     company: null,

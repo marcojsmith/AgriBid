@@ -10,7 +10,6 @@ import {
   DEFAULT_DEPOSIT_REFUND_DAYS,
   DEFAULT_MIN_PHOTOS_PER_LOT,
   DEFAULT_SELLER_COMMISSION_PCT,
-  DEFAULT_SELLER_LISTING_FEE,
   DEFAULT_SELLER_PAYOUT_DAYS,
   MS_PER_DAY,
   MS_PER_HOUR,
@@ -512,11 +511,6 @@ async function seedPlatformSettingDefaults(
       "seller_commission_pct",
       DEFAULT_SELLER_COMMISSION_PCT,
       "Seller commission (percent, display only)",
-    ],
-    [
-      "seller_listing_fee",
-      DEFAULT_SELLER_LISTING_FEE,
-      "Seller listing fee in rand",
     ],
     [
       "seller_payout_days",

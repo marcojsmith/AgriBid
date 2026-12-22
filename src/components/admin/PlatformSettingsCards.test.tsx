@@ -35,7 +35,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const settings = {
   buyerPremiumPct: 12,
   deposit: { enabled: false, amount: 5000, refundDays: 5 },
-  sellerCosts: { commissionPct: 5, listingFee: 0, payoutDays: 7 },
+  sellerCosts: { commissionPct: 5, payoutDays: 7 },
   financeContact: { name: null, company: null, phone: null },
   pushRemindersEnabled: false,
   watchAlertsEnabled: false,
@@ -346,13 +346,11 @@ describe("PlatformSettingsCards", () => {
   it("saves seller costs", async () => {
     render(<PlatformSettingsCards />);
     fill("Commission (%)", "6.5");
-    fill("Listing fee (R)", "250");
     fill("Payout within (days)", "14");
     fireEvent.click(screen.getByRole("button", { name: "Save seller costs" }));
     await waitFor(() => {
       expect(mutations["ps:seller"]).toHaveBeenCalledWith({
         commissionPct: 6.5,
-        listingFee: 250,
         payoutDays: 14,
       });
     });
@@ -360,9 +358,7 @@ describe("PlatformSettingsCards", () => {
 
   it("validates seller costs", () => {
     render(<PlatformSettingsCards />);
-    fill("Listing fee (R)", "-1");
-    expect(screen.getByRole("alert")).toHaveTextContent("Listing fee");
-    fill("Listing fee (R)", "0");
+    expect(screen.queryByLabelText(/listing fee/i)).not.toBeInTheDocument();
     fill("Commission (%)", "101");
     expect(screen.getByRole("alert")).toHaveTextContent("Commission");
     fill("Commission (%)", "5");

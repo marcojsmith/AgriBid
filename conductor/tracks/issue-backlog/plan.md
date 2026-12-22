@@ -26,7 +26,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
-| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | doing  |      |
+| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | review |      |
 | 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |
 
 ## Findings behind the work packages

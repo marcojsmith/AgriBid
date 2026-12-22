@@ -86,7 +86,7 @@ describe("getPlatformSettings", () => {
     ).toEqual({
       buyerPremiumPct: 12,
       deposit: { enabled: true, amount: 5000, refundDays: 3 },
-      sellerCosts: { commissionPct: 8, listingFee: 0, payoutDays: 7 },
+      sellerCosts: { commissionPct: 8, payoutDays: 7 },
       financeContact: { name: null, company: null, phone: null },
       pushRemindersEnabled: false,
       watchAlertsEnabled: false,
@@ -104,7 +104,6 @@ describe("getPlatformSettings", () => {
         ["deposit_amount", 12.5],
         ["deposit_refund_days", 99],
         ["seller_commission_pct", -1],
-        ["seller_listing_fee", "free"],
         ["seller_payout_days", 0],
         ["push_reminders_enabled", 1],
         ["min_photos_per_lot", 100],
@@ -128,7 +127,6 @@ describe("getPlatformSettings", () => {
     });
     expect(result.sellerCosts).toEqual({
       commissionPct: 8,
-      listingFee: 0,
       payoutDays: 7,
     });
     expect(result.pushRemindersEnabled).toBe(false);
@@ -254,13 +252,12 @@ describe("updateSellerCosts", () => {
     await seed(t);
     await asAdmin(t).mutation(api.admin.platformSettings.updateSellerCosts, {
       commissionPct: 6.5,
-      listingFee: 250.5,
       payoutDays: 14,
     });
     expect(
       (await t.query(api.admin.platformSettings.getPlatformSettings, {}))
         .sellerCosts
-    ).toEqual({ commissionPct: 6.5, listingFee: 250.5, payoutDays: 14 });
+    ).toEqual({ commissionPct: 6.5, payoutDays: 14 });
     expect(await audits(t, "seller-costs")).toBe(1);
   });
 
@@ -272,31 +269,76 @@ describe("updateSellerCosts", () => {
         .withIdentity({ subject: BUYER })
         .mutation(api.admin.platformSettings.updateSellerCosts, {
           commissionPct: 1,
-          listingFee: 1,
           payoutDays: 1,
         })
     ).rejects.toThrow();
   });
 
   it.each([
-    [101, 0, 7],
-    [8, -1, 7],
-    [8, Number.NaN, 7],
-    [8, Number.POSITIVE_INFINITY, 7],
-    [8, 0, 0],
-    [8, 0, 61],
-    [8, 0, 1.5],
-  ])("rejects %s / %s / %s", async (commissionPct, listingFee, payoutDays) => {
+    [101, 7],
+    [-1, 7],
+    [Number.NaN, 7],
+    [Number.POSITIVE_INFINITY, 7],
+    [8, 0],
+    [8, 61],
+    [8, 1.5],
+  ])("rejects %s / %s", async (commissionPct, payoutDays) => {
     const t = makeContext();
     await seed(t);
     await expect(
       asAdmin(t).mutation(api.admin.platformSettings.updateSellerCosts, {
         commissionPct,
-        listingFee,
         payoutDays,
       })
     ).rejects.toThrow();
     expect(await audits(t, "seller-costs")).toBe(0);
+  });
+});
+
+describe("removed listing fee (#413)", () => {
+  it("leaves a stored listing fee row alone and never returns it", async () => {
+    const t = makeContext();
+    await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "seller_listing_fee",
+        value: 250,
+        updatedAt: 1,
+      });
+    });
+    await asAdmin(t).mutation(api.admin.platformSettings.updateSellerCosts, {
+      commissionPct: 8,
+      payoutDays: 7,
+    });
+    const settings = await t.query(
+      api.admin.platformSettings.getPlatformSettings,
+      {}
+    );
+    expect(settings.sellerCosts).toEqual({ commissionPct: 8, payoutDays: 7 });
+    const row = await t.run(async (ctx) =>
+      ctx.db
+        .query("settings")
+        .withIndex("by_key", (q) => q.eq("key", "seller_listing_fee"))
+        .unique()
+    );
+    expect(row).toMatchObject({ value: 250, updatedAt: 1 });
+  });
+
+  it("refuses the old argument from a stale tab and saves nothing", async () => {
+    const t = makeContext();
+    await seed(t);
+    const staleArgs = { commissionPct: 6, listingFee: 0, payoutDays: 14 };
+    await expect(
+      asAdmin(t).mutation(
+        api.admin.platformSettings.updateSellerCosts,
+        staleArgs
+      )
+    ).rejects.toThrow(/listingFee/);
+    expect(await audits(t, "seller-costs")).toBe(0);
+    expect(
+      (await t.query(api.admin.platformSettings.getPlatformSettings, {}))
+        .sellerCosts
+    ).toEqual({ commissionPct: 8, payoutDays: 7 });
   });
 });
 

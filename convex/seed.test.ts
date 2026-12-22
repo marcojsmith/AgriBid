@@ -447,7 +447,7 @@ describe("Seed Coverage", () => {
       expect(row("deposit_amount")?.value).toBe(5000);
       expect(row("deposit_refund_days")?.value).toBe(3);
       expect(row("seller_commission_pct")?.value).toBe(8);
-      expect(row("seller_listing_fee")?.value).toBe(0);
+      expect(row("seller_listing_fee")).toBeUndefined();
       expect(row("seller_payout_days")?.value).toBe(7);
       expect(row("min_photos_per_lot")?.value).toBe(8);
       expect(new Set(settings.map((s) => s.key)).size).toBe(settings.length);

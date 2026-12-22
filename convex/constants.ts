@@ -52,8 +52,6 @@ export const DEFAULT_DEPOSIT_REFUND_DAYS = 3;
 export const MAX_DEPOSIT_REFUND_DAYS = 30;
 // Seller commission percent (display only, not wired into settlement).
 export const DEFAULT_SELLER_COMMISSION_PCT = 8;
-// Seller listing fee in rand.
-export const DEFAULT_SELLER_LISTING_FEE = 0;
 // Days until a seller is paid out (integer 1-60).
 export const DEFAULT_SELLER_PAYOUT_DAYS = 7;
 export const MAX_SELLER_PAYOUT_DAYS = 60;

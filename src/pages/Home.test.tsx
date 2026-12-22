@@ -169,7 +169,7 @@ const lot = (id: string, over: Record<string, unknown> = {}) => ({
 const settings = {
   buyerPremiumPct: 12,
   deposit: { enabled: true, amount: 5000, refundDays: 3 },
-  sellerCosts: { commissionPct: 8, listingFee: 0, payoutDays: 7 },
+  sellerCosts: { commissionPct: 8, payoutDays: 7 },
   financeContact: { name: "Lee-Anne", company: null, phone: "083 277 0178" },
   pushRemindersEnabled: false,
   minPhotosPerLot: 8,
