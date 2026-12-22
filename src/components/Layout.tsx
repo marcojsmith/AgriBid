@@ -17,6 +17,7 @@ import {
   SITE_NAME,
   SITE_URL,
   buildCanonical,
+  buildOrganizationSchema,
 } from "@/lib/seo";
 
 import { Header } from "./header/Header";
@@ -60,32 +61,14 @@ const LayoutHelmet = ({
       <meta property="og:image" content={DEFAULT_OG_IMAGE} />
       <meta property="og:locale" content="en_ZA" />
       <meta name="twitter:card" content="summary_large_image" />
-      {businessInfo?.businessName && (
+      {businessInfo?.businessName?.trim() && (
         <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Organization",
-            name: businessInfo.businessName,
-            url: businessInfo.website ?? SITE_URL,
-            logo: businessInfo.logoUrl ?? `${SITE_URL}/logo.png`,
-            description:
-              businessInfo.businessDescription ?? DEFAULT_DESCRIPTION,
-            address: {
-              "@type": "PostalAddress",
-              streetAddress: businessInfo.streetAddress ?? "123 Harvest Road",
-              addressLocality:
-                businessInfo.addressLocality ?? "Agricultural Hub",
-              addressCountry: businessInfo.addressCountry ?? "ZA",
-              postalCode: businessInfo.postalCode ?? "4500",
-            },
-            contactPoint: {
-              "@type": "ContactPoint",
-              telephone: businessInfo.telephone ?? "+27-11-555-0123",
-              email: businessInfo.email ?? undefined,
-              contactType: "customer service",
-            },
-            sameAs: businessInfo.sameAs ?? [],
-          })}
+          {JSON.stringify(
+            buildOrganizationSchema({
+              ...businessInfo,
+              businessName: businessInfo.businessName.trim(),
+            })
+          )}
         </script>
       )}
       {seoSettings?.searchConsoleVerification && (

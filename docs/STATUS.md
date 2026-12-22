@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504, branch `fix/structured-data-logo-wp10`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -40,7 +40,7 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 9 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
+1. Backlog work packages 11 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
 2. Comment on and close or narrow #286 and #251; post #259's status after WP11 to WP15.
 3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 

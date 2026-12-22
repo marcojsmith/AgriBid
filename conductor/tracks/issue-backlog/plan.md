@@ -15,8 +15,8 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
 | 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
 | 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | review | #503 |
-| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |      |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503 |
+| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | review | #504 |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
 | 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | todo   |      |
@@ -111,3 +111,4 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 - 2026-12-22: WP1 to WP5 merged and deployed. Follow-up filed: #491. Read-only check of the live backend: the registration deposit is off, so the older "check the deposit setting" owed op does not block bidding.
 - 2026-12-22: WP8 merged. Follow-up filed: #498.
 - 2026-12-22: the owner authorised switching on the orphaned-upload sweep (`sweep_orphaned_uploads`). Done, after a full export with file storage. The setting row was added directly, so there is no admin audit entry. Every other cron is unchanged.
+- 2026-12-22: WP9 merged. After a full export, `migrations:backfillRegistrationCleared` was run once on the live backend (12 accounts, complete).

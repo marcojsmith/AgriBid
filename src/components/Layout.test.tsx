@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter } from "react-router-dom";
@@ -6,6 +9,7 @@ import * as convexReact from "convex/react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 
 import { useBranding } from "@/hooks/useBranding";
+import { DEFAULT_DESCRIPTION, DEFAULT_LOGO, SITE_URL } from "@/lib/seo";
 
 import { Layout } from "./Layout";
 
@@ -184,18 +188,84 @@ describe("Layout", () => {
     expect(container.innerHTML).toContain("hello@agribid.example");
   });
 
-  it("falls back to default organization data when admin settings are empty", async () => {
-    mockAdminSettings({}, { businessName: "AgriBid" });
-
+  /**
+   * Renders the home page and parses the organization JSON-LD it publishes.
+   *
+   * @param businessInfo - Business info exposed through BrandingContext
+   * @returns The parsed structured data
+   */
+  const renderOrganization = async (businessInfo: unknown) => {
+    mockAdminSettings({}, businessInfo);
     const { container } = renderLayout("/");
+    const selector = 'script[type="application/ld+json"]';
 
     await waitFor(() => {
-      expect(container.innerHTML).toContain("PostalAddress");
+      expect(container.querySelector(selector)).not.toBeNull();
     });
-    expect(container.innerHTML).toContain("123 Harvest Road");
-    expect(container.innerHTML).toContain("Agricultural Hub");
-    expect(container.innerHTML).toContain("+27-11-555-0123");
+    return JSON.parse(
+      container.querySelector(selector)?.textContent ?? "{}"
+    ) as Record<string, unknown>;
+  };
+
+  it.each([undefined, null, "", "  "])(
+    "publishes no invented contact details when the fields are %j",
+    async (empty) => {
+      const schema = await renderOrganization({
+        businessName: "AgriBid",
+        website: empty,
+        businessDescription: empty,
+        streetAddress: empty,
+        addressLocality: empty,
+        addressCountry: empty,
+        postalCode: empty,
+        telephone: empty,
+        email: empty,
+        sameAs: null,
+      });
+
+      expect(schema).toEqual({
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "AgriBid",
+        url: SITE_URL,
+        logo: DEFAULT_LOGO,
+        description: DEFAULT_DESCRIPTION,
+      });
+    }
+  );
+
+  it("publishes only the address and contact fields that are set", async () => {
+    const schema = await renderOrganization({
+      businessName: "AgriBid",
+      addressLocality: " Centurion ",
+      email: "hello@agribid.example",
+      sameAs: [],
+    });
+
+    expect(schema.address).toEqual({
+      "@type": "PostalAddress",
+      addressLocality: "Centurion",
+    });
+    expect(schema.contactPoint).toEqual({
+      "@type": "ContactPoint",
+      email: "hello@agribid.example",
+      contactType: "customer service",
+    });
+    expect(schema).not.toHaveProperty("sameAs");
   });
+
+  it.each([undefined, null, "", "  "])(
+    "uses a logo file that exists in public/ when the logo setting is %j",
+    async (logoUrl) => {
+      const { logo } = (await renderOrganization({
+        businessName: "AgriBid",
+        logoUrl,
+      })) as { logo: string };
+      expect(logo.startsWith(`${SITE_URL}/`)).toBe(true);
+      const file = logo.slice(SITE_URL.length + 1);
+      expect(existsSync(resolve(process.cwd(), "public", file))).toBe(true);
+    }
+  );
 
   it("omits the analytics scripts for a malformed GA4 measurement id", async () => {
     mockAdminSettings({ ga4MeasurementId: "UA-12345-1" }, undefined);
@@ -216,6 +286,16 @@ describe("Layout", () => {
 
     expect(screen.getByTestId("mock-footer")).toBeInTheDocument();
     expect(container.innerHTML).not.toContain("PostalAddress");
+  });
+
+  it("omits organization tags when the business name is blank", () => {
+    mockAdminSettings(undefined, { businessName: "  " });
+
+    const { container } = renderLayout("/");
+
+    expect(
+      container.querySelector('script[type="application/ld+json"]')
+    ).toBeNull();
   });
 
   it("uses the site name when branding has not loaded", () => {
