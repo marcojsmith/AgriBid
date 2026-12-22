@@ -8,8 +8,8 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 | 2   | Search results use the shared lot card; bidding goes through the lot page's full-cost sheet                                | crucial (bidding)                  | 1       | done   | #510 |
 | 2b  | `getLotById` stops serving lots of draft sales and flag-hidden lots to the public                                          | crucial (public data)              | 2       | done   | #511 |
 | 3   | Registration: account creation first, "what you'll need", deposit shown up front, approval returns to the lot              | crucial (auth, schema)             | 2       | done   | #515 |
-| 3b  | Someone registering to sell gets no deposit step, row or reminder; opened from Sell, the status page leads back to selling | standard                           | 3       | review |      |
-| 4   | Outbid shown first, alert prompt after the first bid, real alert status                                                    | standard                           | 3       | todo   |      |
+| 3b  | Someone registering to sell gets no deposit step, row or reminder; opened from Sell, the status page leads back to selling | standard                           | 3       | done   | #517 |
+| 4   | Outbid shown first, alert prompt after the first bid, real alert status                                                    | standard                           | 3       | review |      |
 | 5   | After winning: wait time, overdue message, help link, admin override of the pay-by date                                    | crucial (payment deadline, schema) | 4       | todo   |      |
 | 6   | Home page for newcomers: mockups for the owner, then build                                                                 | standard                           | 1       | todo   |      |
 
@@ -20,9 +20,12 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 - **Open (error messages):** `reviews.ts`, `admin/fees.ts`, `consideration.ts`, `assertLotOwnership` and `placeBid` answer differently for a missing and an existing lot. This reveals only that an id exists.
 - **WP3:** the Clerk rules are now style objects (inputs 52 px, checked in dev at 375, 768 and 1440 px; production not checked). The lot a buyer registers from is `profiles.registrationLotId`; a `?callbackUrl=` still wins. Beyond the brief's deposit step, the same refund wording was corrected in `DepositLines`, the Fees & rules sheet and the deposit page. The header's "Sign in" and "Register to bid" on `/login` and `/sign-up` now pass the return path on. Sellers skipping the deposit was left open here; see WP3b.
 - **WP3b:** display and routing only (`forReturnPath` in `src/lib/registrationCopy.ts`), keyed on a `/sell` return path. A deposit marked paid, received or refund-requested is always shown. Without the path the deposit appears, worded as needed to bid. The approval notice cannot know the path, so it says for everyone that selling needs no deposit.
+- **WP4:** an open lot always says "Outbid" or "Leading"; an extension is a second line, and outbid rows sort first (closed, unsettled ones last). The alerts row reads the admin switch, this phone and the saved preferences. The prompt after a bid uses the heart prompt's 30-day "Not now". "Subscribed" now means this phone, so a heart tap no longer promises alerts because another device has them. Review fixes: the lot page shows a win only for a sold lot; the Bidding order holds still under a finger, focus or an open sheet; phones show the alerts row on the Bidding tab.
 - **WP5:** today nothing happens when the pay-by date passes, and `claimLotPaid` still accepts a late claim. The override lets an admin set a later date with a reason and an audit entry, and tells the buyer. Do not add an automatic penalty or cancellation.
 - **Deposit:** the live setting was recorded as off on 2026-12-22. Before it is switched on, the real bank details must be in Admin, or buyers are asked to pay with no account to pay into.
 
 ## Open questions
 
 - How long does payment confirmation usually take? Blocks the wait time in WP5.
+- Outbid pushes that fall between 21:00 and 06:00 are dropped, not sent in the morning. Owner decides.
+- While the admin switch for watched-lot alerts is off, no outbid notice is written, not even in the app. Owner decides.

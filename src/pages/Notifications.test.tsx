@@ -37,6 +37,10 @@ vi.mock("convex/_generated/api", () => ({
       markAsRead: "notifications:markAsRead",
       markAllRead: "notifications:markAllRead",
     },
+    admin: {
+      platformSettings: { getPlatformSettings: "platform:settings" },
+    },
+    userPreferences: { getMyPreferences: "preferences:mine" },
   },
 }));
 
@@ -96,6 +100,10 @@ interface InboxArgs {
 
 interface PagedSetup {
   results: unknown[];
+  /** The admin has switched watched-lot alerts off. */
+  alertsPaused?: boolean;
+  /** The saved preferences; null is the default, "loading" is not loaded. */
+  prefs?: Record<string, unknown> | "loading";
   /** "Exhausted" (the default) when the list has no more rows. */
   status?: string;
   /** Whether a read with these arguments is still loading (returns undefined). */
@@ -145,6 +153,12 @@ function wire(
   (useQuery as unknown as Mock).mockImplementation(
     (ref: unknown, args?: unknown) => {
       if (ref === "notifications:getUnreadCountsByCategory") return counts;
+      if (ref === "preferences:mine") {
+        return paged.prefs === "loading" ? undefined : (paged.prefs ?? null);
+      }
+      if (ref === "platform:settings") {
+        return { watchAlertsEnabled: paged.alertsPaused !== true };
+      }
       if (ref === "notifications:listInbox") {
         if (paged.status === "LoadingFirstPage") return undefined;
         if (paged.pending?.(args as InboxArgs)) return undefined;
@@ -474,6 +488,35 @@ describe("Notifications page", () => {
       document.querySelectorAll("[data-slot='inbox-empty'] button")
     ).toHaveLength(0);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("promises no outbid notice while the admin switch is off", () => {
+    wire({ results: [], alertsPaused: true });
+    renderPage();
+    expect(
+      screen.getByText(
+        "No notifications yet. We'll tell you when to pay. Outbid alerts are paused, so check My bids."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/when you're outbid/)).toBeNull();
+  });
+
+  it.each<[string, Record<string, unknown> | "loading", string]>([
+    [
+      "outbid switched off",
+      { notificationsBidOutbid: false },
+      "No notifications yet. We'll tell you when a lot you watch is closing, and when to pay. Outbid alerts are off in your settings, so check My bids.",
+    ],
+    [
+      "closing switched off",
+      { notificationsWatchlistEnding: "disabled" },
+      "No notifications yet. We'll tell you when you're outbid, and when to pay. Tap ♡ on a lot to watch it.",
+    ],
+    ["still loading", "loading", "No notifications yet."],
+  ])("empty inbox, %s", (_name, prefs, copy) => {
+    wire({ results: [], prefs });
+    renderPage();
+    expect(screen.getByText(copy)).toBeInTheDocument();
   });
 
   it("draws one filled action across the view", () => {

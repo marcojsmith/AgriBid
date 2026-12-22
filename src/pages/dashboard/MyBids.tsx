@@ -9,10 +9,13 @@ import {
 import { api } from "convex/_generated/api";
 
 import { Banner } from "@/components/ds/Banner";
+import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertsSummary } from "@/components/my-bids/AlertsSummary";
 import { BidRow } from "@/components/my-bids/BidRow";
+import { LiveRows } from "@/components/my-bids/LiveRows";
 import { LostRow } from "@/components/my-bids/LostRow";
 import { MyBidsTabs } from "@/components/my-bids/MyBidsTabs";
 import { RegistrationBanner } from "@/components/my-bids/RegistrationBanner";
@@ -23,6 +26,7 @@ import { WatchingPanel } from "@/components/my-bids/WatchingPanel";
 import { WonRow } from "@/components/my-bids/WonRow";
 import { useNow } from "@/hooks/useNow";
 import { useVatRate } from "@/hooks/useVatRate";
+import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { formatSastDate } from "@/lib/dates";
 import {
   defaultTab,
@@ -141,22 +145,25 @@ function RowSkeletons() {
 
 /**
  * The Bidding tab: lots open for bids ("Live"), then lots with the seller
- * ("With the seller").
+ * ("With the seller"). Live lots show the outbid ones first.
  *
  * @param props - Component props
  * @param props.rows - The Bidding rows
  * @param props.vatRatePct - VAT rate in percent
  * @param props.canBid - Whether the buyer may bid
+ * @param props.onBidPlaced - Called after a bid from a row is accepted
  * @returns The panel contents
  */
 function BiddingPanel({
   rows,
   vatRatePct,
   canBid,
+  onBidPlaced,
 }: {
   rows: readonly MyBidRow[];
   vatRatePct: number | undefined;
   canBid: boolean;
+  onBidPlaced: (returnTo: HTMLElement | null) => void;
 }) {
   const now = useNow();
   const live = rows.filter((row) => row.status === "assigned");
@@ -172,6 +179,10 @@ function BiddingPanel({
   }
   return (
     <>
+      {/* From lg the side column shows the alerts instead. */}
+      <div className="border-b border-border pb-2 lg:hidden">
+        <AlertsSummary compact />
+      </div>
       {live.length > 0 ? (
         <section aria-labelledby="my-bids-live">
           <GroupHeading
@@ -179,14 +190,13 @@ function BiddingPanel({
             title="Live"
             note={liveNote(live, now)}
           />
-          {live.map((row) => (
-            <BidRow
-              key={row._id}
-              row={row}
-              vatRatePct={vatRatePct}
-              canBid={canBid}
-            />
-          ))}
+          <LiveRows
+            rows={live}
+            now={now}
+            vatRatePct={vatRatePct}
+            canBid={canBid}
+            onBidPlaced={onBidPlaced}
+          />
         </section>
       ) : null}
       {withSeller.length > 0 ? (
@@ -273,6 +283,7 @@ export default function MyBids() {
   const summary = useQuery(api.lotPayments.getMyPaymentSummary);
   const vatRatePct = useVatRate();
   const now = useNow();
+  const alerts = useWatchAlerts();
 
   const explicit = parseTab(params.get("tab"));
   const ready =
@@ -351,6 +362,9 @@ export default function MyBids() {
         rows={overview.bidding}
         vatRatePct={vatRatePct}
         canBid={canBid}
+        onBidPlaced={(returnTo) => {
+          void alerts.afterBid(returnTo);
+        }}
       />
     );
   } else if (tab === "won") {
@@ -427,6 +441,7 @@ export default function MyBids() {
         </div>
         <RegistrationRail />
       </div>
+      <PermissionPrompt {...alerts.promptProps} />
     </div>
   );
 }

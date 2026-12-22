@@ -105,9 +105,9 @@ describe("BidRow", () => {
         auctionEndTime: NOW - 60_000,
       })
     );
-    expect(screen.getByText("Extended")).toBeVisible();
+    expect(screen.getByText("Outbid")).toBeVisible();
     expect(
-      screen.getByText("A late bid restarted the 2-minute countdown.")
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown.")
     ).toBeVisible();
     expect(screen.getByRole("timer")).toHaveAttribute("data-tone", "urgent");
   });
@@ -213,10 +213,44 @@ describe("BidRow", () => {
     expect(await screen.findByText(/closed/i)).toBeVisible();
   });
 
-  it("tells a screen reader an extended row is outbid", () => {
+  it.each([
+    ["Outbid", false, false],
+    ["Outbid", false, true],
+    ["Leading", true, false],
+    ["Leading", true, true],
+  ])("says %s (winning %s, extended %s)", (label, isWinning, extended) => {
     renderRow(
-      makeBidRow(NOW, { isExtended: true, extendedEndTime: NOW + 60_000 })
+      makeBidRow(NOW, {
+        isWinning,
+        ...(extended
+          ? { isExtended: true, extendedEndTime: NOW + 60_000 }
+          : {}),
+      })
     );
-    expect(screen.getByText(", you're outbid")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeVisible();
+    const note = screen.queryByText(
+      "Extended: a late bid restarted the 2-minute countdown."
+    );
+    if (extended) expect(note).toBeVisible();
+    else expect(note).toBeNull();
+  });
+
+  it("tells the page when a bid from the row is placed", async () => {
+    const onBidPlaced = vi.fn();
+    render(
+      <MemoryRouter>
+        <BidRow
+          row={makeBidRow(NOW)}
+          canBid
+          vatRatePct={15}
+          onBidPlaced={onBidPlaced}
+        />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Bid R.421.000/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(onBidPlaced).toHaveBeenCalledTimes(1);
+    });
   });
 });

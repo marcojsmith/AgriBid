@@ -131,7 +131,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const lotId = id as Id<"lots"> | undefined;
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const watchAlerts = useWatchAlerts();
   const branding = useBranding();
   const now = useNow(5000);
@@ -218,6 +218,9 @@ function LotPage({ id }: { id: string | undefined }) {
     lotId,
     minimum,
     window: lot ?? null,
+    onPlaced: () => {
+      void watchAlerts.afterBid(document.getElementById("bidding-panel"));
+    },
   });
 
   // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
@@ -325,6 +328,10 @@ function LotPage({ id }: { id: string | undefined }) {
   const isUpcoming = liveWindow.isUpcoming;
   const isEnded = liveWindow.isEnded;
   const isSold = lot.status === "sold";
+  // Closed but not settled: the server's `winnerId` is only the top bidder
+  // here, so there is no winner and no outcome to show yet.
+  const awaitingResult =
+    isEnded && lot.status === "assigned" && lot.auctionStatus !== "draft";
   // Closed below the reserve; the seller has 48 hours to accept the top bid.
   const isConsidering = lot.status === "under_consideration";
   // The server only sends the reserve to the seller and admins, who may decide.
@@ -472,7 +479,7 @@ function LotPage({ id }: { id: string | undefined }) {
           <StatusPill outcome="sold" />
         ) : isConsidering ? (
           <StatusPill outcome="under-consideration" />
-        ) : isEnded ? (
+        ) : awaitingResult ? null : isEnded ? (
           <StatusPill outcome="not-sold" />
         ) : (
           <ReservePill state={reserve} />
@@ -509,6 +516,9 @@ function LotPage({ id }: { id: string | undefined }) {
           watchers={lot.watcherCount}
           closesAt={closesAt}
           extended={extended}
+          positionPending={
+            authLoading || (isAuthenticated && myBidState === undefined)
+          }
           reserve={reserve}
           cost={{
             bid: minimum,
@@ -531,6 +541,11 @@ function LotPage({ id }: { id: string | undefined }) {
           registrationHref={registrationHref}
           registrationStatusHref={registrationStatusHref}
           eligibility={eligibility}
+          alertsNote={
+            watchAlerts.installHint
+              ? "For outbid alerts on iPhone, add AgriBid to your Home Screen."
+              : undefined
+          }
           ctaRef={ctaRef}
         />
       </div>
@@ -594,7 +609,12 @@ function LotPage({ id }: { id: string | undefined }) {
       </section>
     ) : isEnded ? (
       <section aria-label="Result" className="flex flex-col gap-3">
-        {lot.isWinner ? <Banner kind="ok">You won this lot</Banner> : null}
+        {awaitingResult ? (
+          <Banner kind="info">Bidding closed. Result coming.</Banner>
+        ) : null}
+        {isSold && lot.isWinner ? (
+          <Banner kind="ok">You won this lot</Banner>
+        ) : null}
         {isSold || hasBids ? (
           <Money
             amount={lot.currentPrice}

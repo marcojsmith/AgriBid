@@ -230,3 +230,39 @@ describe("useLotBid", () => {
     });
   });
 });
+
+describe("useLotBid onPlaced", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const run = async () => {
+    const onPlaced = vi.fn();
+    const { result } = renderHook(() =>
+      useLotBid({
+        lotId: LOT,
+        minimum: 414_000,
+        window: liveWindow,
+        onPlaced,
+      })
+    );
+    act(() => {
+      result.current.startBid();
+    });
+    expect(onPlaced).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.confirm();
+    });
+    return onPlaced;
+  };
+
+  it("calls it once the bid is accepted", async () => {
+    placeBid.mockResolvedValue(undefined);
+    expect(await run()).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call it when the bid fails", async () => {
+    placeBid.mockRejectedValue(new Error("Bid must be at least R 420 000"));
+    expect(await run()).not.toHaveBeenCalled();
+  });
+});

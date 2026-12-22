@@ -209,6 +209,22 @@ describe("turnOn", () => {
     expect(m.save).not.toHaveBeenCalled();
   });
 
+  it("reports dismissed when the browser's question was closed", async () => {
+    const { result } = renderHook(() => usePushStatus());
+    await waitFor(() => {
+      expect(result.current.state).toBe("off");
+    });
+    m.requestResult = "denied";
+    m.permission = "default";
+    let outcome = "";
+    await act(async () => {
+      outcome = await result.current.turnOn();
+    });
+    expect(outcome).toBe("dismissed");
+    expect(result.current.state).toBe("off");
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
   it("reports install, unsupported and failed", async () => {
     const { result } = renderHook(() => usePushStatus());
     await waitFor(() => {
