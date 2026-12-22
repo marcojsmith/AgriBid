@@ -84,9 +84,26 @@ describe("SaleLotGroup", () => {
     expect(screen.getByText(/20\+ lots/)).toBeVisible();
   });
 
-  it("renders nothing while loading or when every lot has closed", () => {
+  it("holds its place while loading", () => {
     const { container } = renderGroup();
+    expect(container.firstChild).toHaveClass("min-h-[28rem]");
+  });
+
+  it("holds no place for a sale with no lots", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <SaleLotGroup
+          sale={{ ...sale, lotCount: 0 }}
+          now={NOW}
+          watchedIds={new Set()}
+          onToggleWatch={() => undefined}
+        />
+      </MemoryRouter>
+    );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders nothing when every lot has closed", () => {
     data.home = { matched: 1, lots: [lot("l1", -1000)] };
     const second = renderGroup();
     expect(second.container).toBeEmptyDOMElement();

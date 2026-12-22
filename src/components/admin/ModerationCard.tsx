@@ -83,7 +83,7 @@ export function ModerationCard({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-4 p-3 bg-muted/20 rounded-md border border-dashed">
+          <div className="grid grid-cols-2 gap-4 p-3 sm:grid-cols-4 bg-muted/20 rounded-md border border-dashed">
             <ConditionItem
               label="Engine"
               value={auction.conditionChecklist?.engine}

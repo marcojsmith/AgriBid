@@ -431,6 +431,12 @@ describe("AuctionContainerDetail", () => {
     expect(screen.queryByText("Loading lots")).toBeNull();
   });
 
+  it("holds the page height while the first lots load", () => {
+    setup({ getEventLots: undefined });
+    renderPage();
+    expect(screen.getByText("Loading lots")).toHaveClass("min-h-dvh");
+  });
+
   it("shows more lots 24 at a time", () => {
     setup({ getEventLots: { matched: 85, lots: [lot()] } });
     renderPage();

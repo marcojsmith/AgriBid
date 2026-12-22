@@ -524,7 +524,7 @@ function EventPage({ id }: { id: string | undefined }) {
             ) : null}
           </>
         ) : (
-          <p role="status" className="py-8 text-muted-foreground">
+          <p role="status" className="min-h-dvh py-8 text-muted-foreground">
             Loading lots
           </p>
         )}
