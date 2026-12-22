@@ -67,7 +67,7 @@ const withIndexRunner = <T extends { withIndex: ReturnType<typeof vi.fn> }>(
   return query;
 };
 
-describe("reportProfile mutation", () => {
+describe("reportProfileHandler", () => {
   let mockCtx: MutationCtx;
 
   beforeEach(() => {

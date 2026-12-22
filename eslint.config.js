@@ -33,7 +33,6 @@ const noSecretsIgnoreContent = [
   "isGitHubReportingEnabled",
   "publishAuctionHandler",
   "bulkUpdateAuctionsHandler",
-  "getMyBidsCountHandler",
   "submitKYCHandler",
   "getWatchedAuctionIdsHandler",
   "ALLOW_PII_DEV_FALLBACK=true",
@@ -41,7 +40,7 @@ const noSecretsIgnoreContent = [
 ];
 
 export default defineConfig([
-  globalIgnores(["dist", "convex/_generated", "coverage", ".claude/worktrees"]),
+  globalIgnores(["dist", "convex/_generated", "coverage", ".claude/worktrees", ".share-esm-*"]),
 
   // -----------------------------------------------------------------------
   // Node/config files — vite.config.ts, vitest.config.ts, eslint.config.js

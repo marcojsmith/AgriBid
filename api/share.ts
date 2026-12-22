@@ -39,7 +39,10 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = safePath(url.searchParams.get("path"));
   if (!isPreviewCrawler(request.headers.get("user-agent"))) {
-    return new Response(null, { status: 302, headers: { Location: path } });
+    return new Response(null, {
+      status: 302,
+      headers: { Location: path, "Cache-Control": "no-store" },
+    });
   }
   const origin = siteOrigin();
   const now = roundToMinute(Date.now());
@@ -62,6 +65,7 @@ export async function GET(request: Request): Promise<Response> {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": CACHE_CONTROL,
+      Vary: "User-Agent",
     },
   });
 }

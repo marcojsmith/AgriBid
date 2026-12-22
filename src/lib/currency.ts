@@ -1,4 +1,4 @@
-import { formatRandToCent } from "../../convex/lib/money";
+import { formatRandToCent } from "../../convex/lib/money.js";
 
 /**
  * Groups digit characters with an ASCII space every three digits from the right.

@@ -30,6 +30,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0022 | [Draft ordering and published sale safeguards](0022-sale-builder-publication.md)       | 2026-12-01 |
 | 0023 | [Admin payout queue order](0023-admin-payout-queue-order.md)                           | 2026-12-01 |
 | 0026 | [Standing proxy bids belong to one sale assignment](0026-proxy-bids-per-assignment.md) | 2026-12-12 |
+| 0028 | [Route home link previews before the static index](0028-home-link-preview-routing.md)  | 2026-12-19 |
 
 ## Template
 

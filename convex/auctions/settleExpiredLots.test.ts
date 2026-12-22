@@ -10,6 +10,9 @@ import type { Id } from "../_generated/dataModel";
 
 vi.mock("../_generated/api", () => ({
   internal: {
+    cronJobs: {
+      settleExpiredAuctions: "mock-settle-expired-auctions",
+    },
     auctions: {
       settleExpiredLots: "mock-settle-expired-lots",
       internal: {
@@ -97,6 +100,7 @@ describe("settleExpiredLots mutation", () => {
     }
   ) => {
     const tableResults: Record<string, Record<string, unknown>[]> = {
+      auctions: [{ _id: "auction1", endTime: Date.now() - 1000 }],
       lots: assignedLots,
       bids,
       platformFees: [],
@@ -314,7 +318,7 @@ describe("settleExpiredLots mutation", () => {
     expect(result.hasMore).toBe(true);
     expect(mockCtx.scheduler.runAfter).toHaveBeenCalledWith(
       0,
-      expect.anything(),
+      "mock-settle-expired-auctions",
       {}
     );
   });

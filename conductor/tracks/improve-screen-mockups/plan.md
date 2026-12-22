@@ -105,7 +105,7 @@ M9 done as: new `countUpTo(query, limit)` in `convex/admin_utils.ts` (reads `lim
 
 - Reassigning a winner after a sale (`voidBid`, status changes out of `sold`, `syncLotWinners`, refund of a credited deposit are blocked while a payment row exists); no backfill of `lotPayments` for lots sold before M1, and showcase lots never get one.
 - `getMyBidsOverview` finds legacy wins only among the 200 lots read, and Watching is capped at 500.
-- Old public queries still return the full name and `isVerified` (`getSellerInfo`, `getSellerReviews`) and are now unused, with `getSellerActivity`, `getSellerListings`, `reportProfile`, `messages.startConversation`, `getMyBids`, `getMyBidsStats`, `getMyBidsCount`: remove them.
+- Old public queries still return the full name and `isVerified` (`getSellerInfo`, `getSellerReviews`) and are now unused, with `getSellerActivity`, `getSellerListings`, `reportProfile`, `messages.startConversation`, `getMyBids`, `getMyBidsStats`, `getMyBidsCount`: remove them. Done in #420 (v0.62.11).
 - The lot page shows no seller and its query returns no slug, so there is no link to `/sellers/<slug>` (needs a backend field).
 - Seller pages: `getSellerPageLots` has no pagination (24 current, 50 sold); the rating is approximate beyond 1,000 reviews; a seller with no public lot has no page and no slug; a slug is only made for a seller's first submitted lot; seller page lot cards show no watcher count.
 - My bids: Won breakdown uses the current VAT rate and shows no premium percentage; the payment banner counts only the loaded page; Watching cards show no watcher count.

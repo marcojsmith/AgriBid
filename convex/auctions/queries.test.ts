@@ -8,7 +8,7 @@ describe("Auctions Queries Re-exports", () => {
     expect(queries.moduleName).toBe("auctions/queries");
     // Verify some expected exports from various sub-modules
     expect(queries.getLotById).toBeDefined();
-    expect(queries.getMyBids).toBeDefined();
+    expect(queries.getMyBidsOverview).toBeDefined();
     expect(queries.getPendingLots).toBeDefined();
     expect(queries.getMyListingsStats).toBeDefined();
     expect(queries.getActiveLots).toBeDefined();
@@ -61,6 +61,5 @@ describe("Auctions Queries Re-exports", () => {
  * Behavioral test coverage for these queries is implemented in:
  * - convex/auctions/queries/admin.test.ts (getPendingLots, getAllLots, getCategories, and other admin queries)
  * - convex/auctions/queries/browse.test.ts (getLotById, getActiveLots)
- * - convex/auctions/queries/bids.test.ts (getMyBids)
  * - convex/auctions/queries/listings.test.ts (getMyListingsStats)
  */

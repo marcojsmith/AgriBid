@@ -58,3 +58,6 @@ conductor/opencode_tasks/
 conductor/tracks/*/assets/
 conductor/tracks/*/final/
 conductor/tracks/*/screenshots/
+
+# Temporary output of the function entry test
+.share-esm-*/

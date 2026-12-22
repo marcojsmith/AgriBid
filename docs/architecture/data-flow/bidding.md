@@ -343,41 +343,12 @@ sold   unsold
 
 ### Settlement Implementation
 
-```typescript
-// convex/auctions/internal.ts
+`settleExpiredLotsHandler` in `convex/auctions/internal.ts`:
 
-export const settleExpiredLots = internalMutation({
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    const now = Date.now();
-    const assignedLots = await ctx.db
-      .query("lots")
-      .withIndex("by_status", (q) => q.eq("status", "assigned"))
-      .collect();
-
-    for (const lot of assignedLots) {
-      const auction = lot.auctionId
-        ? await ctx.db.get("auctions", lot.auctionId)
-        : null;
-
-      // Liveness is derived: settle only while the parent auction is
-      // `published` and the lot's effective end time has passed.
-      const effectiveEnd = lot.extendedEndTime ?? auction?.endTime ?? 0;
-      if (auction?.status !== "published" || effectiveEnd > now) continue;
-
-      // `settleLot` resolves the highest valid bid (sold if reserve met),
-      // patches the lot, records fees and logs activity. Unsold lots are
-      // returned to the pool (`auctionId` cleared) for reassignment.
-      await settleLot(ctx, lot, now);
-    }
-
-    // Retire containers whose window elapsed with no lots left to settle.
-    await closeCompletedAuctions(ctx, now);
-    return null;
-  },
-});
-```
+1. Reads each `published` sale and takes its due `assigned` lots through `by_status_and_auctionId_and_extendedEndTime`. A lot is due once `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are not read.
+2. Settles up to `SETTLEMENT_BATCH_SIZE` of them with `settleLot`: highest valid bid, then `sold`, `under_consideration` or `unsold` (or `pending_review` when a legacy bid history cannot be verified). Each result takes the lot out of `assigned`.
+3. Closes ended sales that have no assigned lots left.
+4. If due lots remain, continues at once. The cron path continues through `cronJobs.settleExpiredAuctions`, so the admin switch also stops a backlog. A manual run of `settleExpiredLots` continues ungated.
 
 ---
 

@@ -25,21 +25,3 @@ export async function getViewer(ctx: QueryCtx): Promise<Viewer> {
     .unique();
   return { userId, isAdmin: profile?.role === "admin" };
 }
-
-/**
- * Whether the caller may see private data about a seller: only the seller
- * themselves and admins.
- *
- * @param ctx - Query context
- * @param sellerId - The seller's user id
- * @returns True for the seller and for admins
- */
-export async function canSeeSellerPrivate(
-  ctx: QueryCtx,
-  sellerId: string
-): Promise<boolean> {
-  const viewer = await getViewer(ctx);
-  return (
-    viewer.isAdmin || (viewer.userId !== null && viewer.userId === sellerId)
-  );
-}

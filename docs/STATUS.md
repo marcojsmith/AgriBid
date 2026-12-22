@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-19
+Last updated: 2026-12-22
 
 ## How to keep this file useful
 
@@ -14,6 +14,8 @@ Last updated: 2026-12-19
 
 ## In progress
 
+- Branch `fix/settlement-gated-due-lots` (v0.62.10): settlement reads only due lots and its continuation obeys the cron switch (#425).
+- Branch `fix/rich-link-preview-esm` (v0.62.9): restore the D7 home, lot and sale link previews. Node now loads the share and image functions, and the Vercel router serves live or upcoming sale metadata to preview crawlers at `/`. See ADR 0028.
 - Branch `fix/dependency-security-advisories-1` (v0.62.8) is ready for independent review. The production audit is clear and the critical `cross-spawn` advisory is resolved. Two moderate advisories remain on the `minimatch` 10.x line required by TypeScript ESLint: [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [incorrect literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). The patched releases for both are in 11.x.
 
 - Branch `fix/dependency-security-advisories` (v0.62.4) prepared for review. Vite 8.2.6 and Convex 1.52.0 resolve the reported [Vite](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) and [ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) findings.
@@ -28,6 +30,7 @@ Last updated: 2026-12-19
 
 - PR #475 second review: cap-aware queue emptiness, timed deposit ages, bounded live-sale uncertainty and candidate limits, fee-ledger overflow detection, and the `lotsStillUnsold` relisting semantics are addressed; see ADR 0025 for read budgets and frontend flags.
 
+- Branch `fix/public-data-exposure` (0.62.11, #420): public sale lists drop the creator and seller commission; nine uncalled public functions deleted (seller activity, reviews, info and listings, `reportProfile`, `startConversation`, the three old My bids queries). No owed ops beyond the production build's Convex deploy.
 - Branch `feature/admin-dashboard-backend` (track `improve-screen-mockups`, AD2, 0.60.0; ADR 0025): the backend reads for the admin Today screen, in `convex/admin/dashboard.ts`. `getTodayQueues` (13 "Needs you" rows; overdue first; a failed read is left out and listed in `unavailable`, never 0), `getLiveNow` (two sales closing soonest) and `getBidsToday` (bids today, two busiest open lots; split from the sales read, which can still re-run when a scanned lot changes) and `getBusinessComparison` (month to date against the same SAST cutoff last month: sold value, lots sold and lots still unsold, fee income with VAT apart). Every read is bounded (`take`) and index-driven; counts stop at 500 (`capped`: show `${count}+`); no counters, no backfill. **Deviations for AD3 and follow-ups:** draft sales are counted by opening time (`readinessUnchecked: true`), because the publish checks cannot run in a bounded read; first-time registrations are `{ available: false }` until a `registrationClearedAt` is written when a registration first clears; fee VAT is summed from the buyer payment and seller payout records that exist, with `lotsMissingBuyerVat` and `lotsMissingSellerVat` counting the lots without one; the four queries take an optional `tick` the screen should change at SAST midnight and close times. Backend and docs only. **Owed ops:** `bunx convex deploy` before the AD3 frontend ships (four public queries and four indexes: `lotPayments.by_status_and_paidClaimedAt` and `by_status_and_payBy`, `registrationDeposits.by_status_and_paidClaimedAt` and `by_status_and_refundRequestedAt`); no migration or backfill.
 - Branch `fix/admin-shell-single-layout` (track `improve-screen-mockups`, AD1, 0.59.0; closes #462): every admin page renders the admin shell once (`AdminRoute` no longer wraps pages in `AdminLayout`; each page supplies its own title, which was the one rule applied to all 24 admin routes, checked by `src/App.adminRoutes.test.tsx`). The menu is Today plus five collapsible groups (Lots and sales, Money, People, Content, System) from one model (`adminMenu.ts`) shared by the desktop sidebar and the phone menu; a page opens its own group and highlights its link, Today restores the last open group from localStorage. The old KPI strip is gone from the shared layout; `/admin/dashboard` redirects to `/admin`. Audit log: details wrap or fold open, the signed-in admin shows by name (other admins as a shortened id), empty `database:` targets are hidden, Reset moved to the filter row, actions in one sentence case. Frontend and docs only; nothing to deploy. **Not done (AD2 and AD3):** the Today queues and queries, per-queue deep links such as `?view=review`, and splitting Moderation into Lot reports, Seller reports and Verify buyers (the menu keeps one Moderation entry until then). Audit log names for other admins need a backend change (`getAuditLogs` returns ids only).
 - Branch `fix/lot-event-page-polish` (track `improve-screen-mockups`, 0.58.1): polish from a read-only audit of the lot and event pages. The lot page shares a sentence with the closing time; the transport and confirm sheets share the `lotLabel` helper (the garbled label is fixed); the event page uses the admin VAT rate; a guest's Register to bid goes back to the same sale after sign-in. Plan rows 5, 6, 6b, 7 and 8 are marked superseded. Frontend and docs only; nothing to deploy. Not done: `convex/schema.ts` (line 693 comment) still has a replacement character, left because it is a backend file; the header's Register to bid on other pages still goes to `/login` with no return path.
@@ -103,6 +106,7 @@ Last updated: 2026-12-19
 
 ## Done (last 10)
 
+- 2026-12-22 · Dependency bundle (v0.62.12, [#493](https://github.com/marcojsmith/AgriBid/pull/493), closes #308): radix-ui 1.9.1, Tailwind 4.3.5, eslint-plugin-react-refresh 0.5.8, `actions/setup-node` v7; unused `@convex-dev/aggregate` removed (supersedes #484-#488).
 - 2026-12-18 · [#441](https://github.com/marcojsmith/AgriBid/pull/441) updates React and React DOM together to 19.3.1 and `@types/react` to 19.3.4 (v0.62.7).
 - 2026-12-18 · [#409](https://github.com/marcojsmith/AgriBid/pull/409) updates React Router DOM from 7.13.1 to 7.18.7 (v0.62.6).
 - 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
@@ -129,7 +133,6 @@ Last updated: 2026-12-19
 - 2026-10-04: Cursor-based `getMyBids` pagination over a bidder/timestamp index (ending sort bounded to 200 lots) with integration tests (#335) (v0.17.25).
 - 2026-10-04: Index-driven batched settlement, unified reserve check, fee-total counters (run `admin_utils:recomputeLotFeeCounters` once after deploy) (#305) (v0.17.24).
 - 2026-10-04: Dedupe `useListingWizard` and split the Profile page into components (backend duplication and other 500+ line files still open) (#302) (v0.17.23).
-- 2026-10-04: Drop unused autoprefixer/postcss/coverage-istanbul deps, add `engines`, align packageManager, ignore stale `app/` dir (Radix import strategy still open) (#308) (v0.17.22).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
@@ -145,7 +148,6 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 ## Open questions
 
-- Is `@convex-dev/aggregate` registered and used at all? Blocks _Next_ 1 (issue #308).
 - `AGENTS.md` says "DO NOT RUN `bun run test`" but the `test` script is already `vitest run`, and the README says to use `bun run test`. Which is right?
 - Why was Clerk chosen over Better Auth? Not recorded anywhere (see ADR 0001).
 - `phoneVerified`, `bankingVerified` and `taxNumberVerified` have no write path yet (OTP, payments or a manual admin process are undecided).

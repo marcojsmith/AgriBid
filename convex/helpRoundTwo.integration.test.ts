@@ -68,9 +68,9 @@ it("sorts the staff queue and presents the newest replies first", async () => {
     ticketId,
     body: "Staff response",
   });
-  expect(
-    await owner.query(api.userActivity.getSellerActivity, { userId: "owner" })
-  ).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query("userActivity").collect())).toEqual(
+    []
+  );
   await t.run((ctx) =>
     ctx.db.patch("supportTickets", ticketId, { replyCount: 200 })
   );
