@@ -123,7 +123,8 @@ async function seed(
  */
 async function seedDeposit(
   t: Ctx,
-  status: "awaiting" | "paid_claimed" | "received" | "refunded",
+  status:
+    "awaiting" | "paid_claimed" | "received" | "refund_requested" | "refunded",
   userId = BUYER,
   reference = "AB-7K3F2"
 ): Promise<void> {
@@ -460,7 +461,7 @@ describe("reviewDocument", () => {
       {
         title: "Documents approved",
         message:
-          "You can bid once your deposit is received. You don't need the deposit to send lots for approval.",
+          "You can bid once your deposit is received. You don't need a deposit to sell.",
         link: "/register/status",
       },
     ]);
@@ -509,6 +510,55 @@ describe("reviewDocument", () => {
       "You can bid.",
     ]);
   });
+
+  const DUE =
+    "You can bid once your deposit is received. You don't need a deposit to sell.";
+
+  it.each([
+    ["no", undefined, false, DUE],
+    ["an awaiting", "awaiting", false, DUE],
+    ["a claimed", "paid_claimed", false, DUE],
+    ["a received", "received", false, "You can bid."],
+    [
+      "a refund-requested",
+      "refund_requested",
+      false,
+      "Cancel your deposit refund request to bid. You don't need a deposit to sell.",
+    ],
+    ["a refunded", "refunded", false, DUE],
+    ["no", undefined, true, "Your documents are approved."],
+    [
+      "a refund-requested",
+      "refund_requested",
+      true,
+      "Your documents are approved.",
+    ],
+  ] as const)(
+    "words the approval notice for %s deposit (%s, suspended: %s)",
+    async (_name, status, suspended, message) => {
+      const t = makeContext();
+      const docs = await seed(t);
+      if (status) await seedDeposit(t, status);
+      if (suspended) {
+        const profile = await buyerProfile(t);
+        await t.run(async (ctx) => {
+          if (profile) {
+            await ctx.db.patch("profiles", profile._id, {
+              suspendedAt: Date.now(),
+            });
+          }
+        });
+      }
+      for (const id of Object.values(docs)) {
+        await asAdmin(t).mutation(api.admin.registration.reviewDocument, {
+          documentId: id,
+          expectedUploadedAt: UPLOADED_AT,
+          decision: "approve",
+        });
+      }
+      expect((await buyerNotes(t)).map((n) => n.message)).toEqual([message]);
+    }
+  );
 
   it("approving a rejected document clears its reason", async () => {
     const t = makeContext();

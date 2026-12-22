@@ -10,8 +10,8 @@ import { DocumentStep } from "./DocumentStep";
 
 /**
  * Step 3: proof of address. "Next: deposit" (or "Send documents" when the
- * deposit is off, or for someone on their way to sell) submits the registration for review. Redirects to the
- * earlier steps until they are done.
+ * deposit is off, or for someone on their way to sell) submits the
+ * registration for review. Redirects to the earlier steps until they are done.
  *
  * @returns The proof-of-address step
  */

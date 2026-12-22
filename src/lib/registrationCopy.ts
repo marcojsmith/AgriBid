@@ -435,12 +435,12 @@ export function buildStatusBanners(
   selling = false
 ): StatusBanner[] {
   const { eligibility, submittedAt } = registration;
-  // Approved documents are all that selling needs from registration.
+  // Selling needs approved documents from registration, never a deposit.
   if (selling && isApproved(eligibility)) {
     return [
       {
         kind: "ok",
-        text: "Your documents are approved. You can send lots for approval.",
+        text: "Your documents are approved. You don't need a deposit to sell.",
       },
     ];
   }
@@ -485,7 +485,10 @@ export function buildStatusBanners(
       ];
     case "suspended":
       return [
-        { kind: "warn", text: "Your account is suspended. You can't bid." },
+        {
+          kind: "warn",
+          text: "Your account is suspended. You can't bid or send lots.",
+        },
       ];
     case "incomplete":
       return [];

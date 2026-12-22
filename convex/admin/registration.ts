@@ -390,6 +390,11 @@ export const reviewDocument = mutation({
         loadDeposit(ctx, doc.userId),
       ]);
       const depositDue = setting.enabled && deposit?.status !== "received";
+      // The notice can't know whether they came to buy or sell, so it says both.
+      const bidStep =
+        deposit?.status === "refund_requested"
+          ? "Cancel your deposit refund request to bid."
+          : "You can bid once your deposit is received.";
       await notify(ctx, {
         recipientId: doc.userId,
         kind: "registrationUpdate",
@@ -399,7 +404,7 @@ export const reviewDocument = mutation({
         message: isSuspended(profile)
           ? "Your documents are approved."
           : depositDue
-            ? "You can bid once your deposit is received. You don't need the deposit to send lots for approval."
+            ? `${bidStep} You don't need a deposit to sell.`
             : "You can bid.",
         severity: "success",
         link: STATUS_LINK,

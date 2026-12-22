@@ -43,7 +43,8 @@ const DOCS = [
   makeDoc("proof_of_address"),
 ];
 const OFF = { enabled: false, amount: 5000, refundDays: 3 };
-const APPROVED = "Your documents are approved. You can send lots for approval.";
+const APPROVED =
+  "Your documents are approved. You don't need a deposit to sell.";
 const DUE = { kind: "deposit_due", amount: 5000 } as const;
 const UNDER_REVIEW = { kind: "under_review", depositReceived: false } as const;
 
@@ -180,17 +181,31 @@ describe("status page on the way to selling", () => {
   });
 
   it.each([
-    ["paid_claimed", /payment being checked/],
-    ["received", /received/],
-    ["refund_requested", /Refund requested/],
-  ] as const)("shows a seller's %s deposit", (status, text) => {
+    ["paid_claimed", DUE, "R 5 000 · payment being checked"],
+    ["received", { kind: "ok" }, "R 5 000 received"],
+    [
+      "refund_requested",
+      { kind: "refund_requested" },
+      "R 5 000 · Refund requested",
+    ],
+  ] as const)("shows a seller's %s deposit", (status, eligibility, rowText) => {
     given({
-      eligibility: DUE,
+      eligibility,
       deposit: { reference: "AB-1", status, amount: 5000 },
     });
     renderStatus(SELL);
     expect(screen.getByText("Deposit")).toBeInTheDocument();
-    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText(rowText)).toBeInTheDocument();
+    expect(screen.getByText(APPROVED)).toBeInTheDocument();
+  });
+
+  it("suspended seller: says they can't send lots, not that they're approved", () => {
+    given({ eligibility: { kind: "suspended" } });
+    renderStatus(SELL);
+    expect(
+      screen.getByText("Your account is suspended. You can't bid or send lots.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(APPROVED)).not.toBeInTheDocument();
   });
 
   it.each(["awaiting", "refunded"] as const)(
