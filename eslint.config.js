@@ -33,7 +33,6 @@ const noSecretsIgnoreContent = [
   "isGitHubReportingEnabled",
   "publishAuctionHandler",
   "bulkUpdateAuctionsHandler",
-  "getMyBidsCountHandler",
   "submitKYCHandler",
   "getWatchedAuctionIdsHandler",
   "ALLOW_PII_DEV_FALLBACK=true",

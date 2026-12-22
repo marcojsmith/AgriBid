@@ -75,7 +75,7 @@ export const AuctionDetailValidator = v.object({
   defaultBuyerPremiumPct: v.optional(v.number()),
 });
 
-/** Raw auction container document shape consumed by {@link toAuction}. */
+/** Raw auction container document shape consumed by {@link toPublicAuction}. */
 interface AuctionContainerDoc {
   _id: Id<"auctions">;
   _creationTime: number;
