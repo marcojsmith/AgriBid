@@ -23,14 +23,14 @@ Last updated: 2026-12-22
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
-- #385: enable the wanted cron jobs on `/admin/performance` (all default off). Lots settle only with `settle_expired_auctions` on (#423). Leave the orphan sweep off (#395).
+- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). Leave the orphan sweep off (#395).
 - #412: `migrations:convertPercentageFeesToFractions`, then `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`); set the finance contact in System Settings.
 - #417: set `BIDDER_LABEL_SALT` on the backend.
-- #421: retire the old US demo data (`bun scripts/import-wbt.ts x --retire-old-demo`, review, then `--apply`; [runbook](runbooks/import-wbt.md)). The import itself is recorded there as done.
+- #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #424: `migrations:backfillAuctionLotCounts`.
 - #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend.
 - #432: owner switches "Watched-lot alerts" on in Admin settings.
-- #433, #437, #438: enter the real deposit bank details in Admin, then switch the registration deposit back on with the owner.
+- #433, #437, #438: check the registration deposit setting is off (the code default is on, and it was to be switched off before #433 merged); enter the real deposit bank details in Admin; then switch the deposit on with the owner.
 - #436, in order: set `DOCUMENT_ENCRYPTION_KEY`; run `migrations:encryptLegacyKycDocuments`; check `VITE_CONVEX_SITE_URL` on Vercel; check a raw `/api/storage/<id>` fetch of a document returns ciphertext.
 - #442, in order: `wbtImport:ensureSeller`, then `migrations:backfillSellerSlugs`.
 - #452: `wbtImport:markShowcaseSellerDealer` (repeat with the returned `cursor` until `done`).
@@ -50,6 +50,9 @@ Follow-ups not in the plan's work packages:
 - A Help FAQ editor (H2, #454).
 - Audit log names for other admins need a backend change (#474).
 - Splitting Moderation into Lot reports, Seller reports and Verify buyers (#474).
+- Live search in `AdminLots` is not deferred and some listeners are always on (left from #303, closed).
+- Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
+- `AGENTS.md` says not to run `bun run test` but the README uses it. Both run once (`vitest run`), so tidy the wording.
 - No browser E2E tests yet; they need a Clerk test user and a live Convex deployment (#299, closed).
 
 ## Done (last 10)
