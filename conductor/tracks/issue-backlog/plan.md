@@ -25,9 +25,9 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
-| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | review | #499 |
+| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
 | 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | todo   |      |
-| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | todo   |      |
+| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | doing  |      |
 
 ## Findings behind the work packages
 
@@ -110,3 +110,4 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 
 - 2026-12-22: WP1 to WP5 merged and deployed. Follow-up filed: #491. Read-only check of the live backend: the registration deposit is off, so the older "check the deposit setting" owed op does not block bidding.
 - 2026-12-22: WP8 merged. Follow-up filed: #498.
+- 2026-12-22: the owner authorised switching on the orphaned-upload sweep (`sweep_orphaned_uploads`). Done, after a full export with file storage. The setting row was added directly, so there is no admin audit entry. Every other cron is unchanged.
