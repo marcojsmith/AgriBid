@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildSpecArgs,
+  buildSpecChanges,
   getLotSpecsError,
   parseDrive,
   parseOptionalNumber,
@@ -60,34 +60,44 @@ describe("lotSpecs helpers", () => {
     });
   });
 
-  describe("buildSpecArgs", () => {
-    it("drops blank values and trims text", () => {
-      expect(
-        buildSpecArgs({
-          transmission: "  ",
-          serialNumber: "",
-          powerKw: undefined,
-        })
-      ).toEqual({});
+  describe("buildSpecChanges", () => {
+    const saved = {
+      powerKw: 90,
+      drive: "4wd" as const,
+      transmission: "CVT",
+      frontTyrePct: 60,
+      rearTyrePct: 40,
+      serialNumber: "SN1",
+    };
+
+    it("sends nothing when nothing changed", () => {
+      expect(buildSpecChanges(saved, { ...saved })).toEqual({});
+      expect(buildSpecChanges({}, { transmission: "  " })).toEqual({});
     });
 
-    it("keeps provided values including zero", () => {
+    it("sends only changed values, trimmed", () => {
       expect(
-        buildSpecArgs({
-          powerKw: 0,
-          drive: "tracks",
-          transmission: " Powershift ",
-          frontTyrePct: 50,
-          rearTyrePct: 60,
-          serialNumber: " SN9 ",
+        buildSpecChanges(saved, { ...saved, powerKw: 0, serialNumber: " X " })
+      ).toEqual({ powerKw: 0, serialNumber: "X" });
+    });
+
+    it("sends null for a saved value that was blanked", () => {
+      expect(
+        buildSpecChanges(saved, {
+          powerKw: undefined,
+          drive: undefined,
+          transmission: " ",
+          frontTyrePct: undefined,
+          rearTyrePct: undefined,
+          serialNumber: "",
         })
       ).toEqual({
-        powerKw: 0,
-        drive: "tracks",
-        transmission: "Powershift",
-        frontTyrePct: 50,
-        rearTyrePct: 60,
-        serialNumber: "SN9",
+        powerKw: null,
+        drive: null,
+        transmission: null,
+        frontTyrePct: null,
+        rearTyrePct: null,
+        serialNumber: null,
       });
     });
   });

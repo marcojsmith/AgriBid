@@ -58,6 +58,51 @@ describe("SegmentedField", () => {
   });
 });
 
+describe("clearing an optional choice", () => {
+  it("clears a segmented choice pressed again, only when clearable", () => {
+    const onChange = vi.fn();
+    const onClear = vi.fn();
+    const { rerender } = render(
+      <SegmentedField
+        label="Drive"
+        options={DRIVES}
+        value="4wd"
+        onChange={onChange}
+        onClear={onClear}
+      />
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "4WD" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+
+    rerender(
+      <SegmentedField
+        label="Drive"
+        options={DRIVES}
+        value="4wd"
+        onChange={onChange}
+      />
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "4WD" }));
+    expect(onChange).toHaveBeenCalledWith("4wd");
+  });
+
+  it("lets an optional select go back to nothing, a required one not", () => {
+    const props = {
+      id: "gearbox",
+      label: "Gearbox",
+      value: "a",
+      onChange: vi.fn(),
+      options: [{ value: "a", label: "CVT" }],
+      placeholder: "Choose",
+    };
+    const { rerender } = render(<SelectField {...props} optional />);
+    expect(screen.getByRole("option", { name: "Choose" })).toBeEnabled();
+    rerender(<SelectField {...props} />);
+    expect(screen.getByRole("option", { name: "Choose" })).toBeDisabled();
+  });
+});
+
 describe("SelectField", () => {
   it("shows the placeholder, the options and passes the choice on", () => {
     const onChange = vi.fn();

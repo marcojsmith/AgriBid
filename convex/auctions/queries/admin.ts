@@ -13,6 +13,12 @@ import { requireAdmin } from "../../lib/auth";
 import { resolveDisplayNames } from "../../lib/userNames";
 import { countQuery } from "../../admin_utils";
 import { ADMIN_COLLECTION_CAP } from "../../constants";
+import { resolveUrlCached } from "../../image_cache";
+import {
+  collectImageRefs,
+  driveValidator,
+  photoAngleValidator,
+} from "../../lib/lotSpecs";
 
 /**
  * Returns lots pending review (admin only), capped at
@@ -117,6 +123,73 @@ export const getAllLots = query({
     splitCursor: v.optional(v.union(v.string(), v.null())),
   }),
   handler: getAllLotsHandler,
+});
+
+/**
+ * The saved specs and photos the admin lot dialog edits (admin only). The list
+ * summaries leave these out, so the dialog loads them when it opens.
+ *
+ * @param ctx - Convex Query context
+ * @param args - Query arguments
+ * @param args.lotId - The lot ID
+ * @returns The specs and each distinct photo with its angle, or null
+ */
+export const getLotEditDetailsHandler = async (
+  ctx: QueryCtx,
+  args: { lotId: Id<"lots"> }
+) => {
+  await requireAdmin(ctx);
+
+  const lot = await ctx.db.get("lots", args.lotId);
+  if (!lot) return null;
+
+  const angles = lot.imageAngles ?? {};
+  const photos = await Promise.all(
+    [...new Set(collectImageRefs(lot.images))].map(async (ref) => ({
+      ref,
+      url: (await resolveUrlCached(ctx.storage, ref)) ?? null,
+      angle: angles[ref],
+    }))
+  );
+
+  return {
+    powerKw: lot.powerKw,
+    drive: lot.drive,
+    transmission: lot.transmission,
+    frontTyrePct: lot.frontTyrePct,
+    rearTyrePct: lot.rearTyrePct,
+    serialNumber: lot.serialNumber,
+    photos,
+  };
+};
+
+/**
+ * Query: a lot's editable specs and photo angles (admin only).
+ * Args: lotId
+ *
+ * @returns The details, or null when the lot does not exist
+ */
+export const getLotEditDetails = query({
+  args: { lotId: v.id("lots") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      powerKw: v.optional(v.number()),
+      drive: v.optional(driveValidator),
+      transmission: v.optional(v.string()),
+      frontTyrePct: v.optional(v.number()),
+      rearTyrePct: v.optional(v.number()),
+      serialNumber: v.optional(v.string()),
+      photos: v.array(
+        v.object({
+          ref: v.string(),
+          url: v.union(v.string(), v.null()),
+          angle: v.optional(photoAngleValidator),
+        })
+      ),
+    })
+  ),
+  handler: getLotEditDetailsHandler,
 });
 
 /**

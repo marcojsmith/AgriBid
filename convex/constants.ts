@@ -104,6 +104,12 @@ export const ENGAGEMENT_DEFAULT_LIMIT = 1;
 // Largest accepted cold start video file (bytes).
 export const COLD_START_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
+/**
+ * Longest cold start video. Checked in the browser only: stored file metadata
+ * has no duration, so the server caps the size instead.
+ */
+export const COLD_START_VIDEO_MAX_SECONDS = 30;
+
 // Default presence heartbeat interval in ms. Must stay in sync with the
 // client-side fallback in src/components/PresenceListener.tsx.
 export const PRESENCE_HEARTBEAT_INTERVAL_MS_DEFAULT = 60 * MS_PER_SECOND;

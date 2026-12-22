@@ -105,13 +105,38 @@ export const lotSpecFields = {
 };
 
 /**
- * Lot spec fields for edit mutations: like {@link lotSpecFields} but
- * `coldStartVideo` also accepts `null` to remove the video.
+ * Lot spec fields for edit mutations: like {@link lotSpecFields} but each
+ * optional spec and `coldStartVideo` also accept `null` to remove the saved
+ * value. A field that is not sent is left as it is.
  */
 export const lotSpecEditFields = {
   ...lotSpecFields,
+  powerKw: v.optional(v.union(v.number(), v.null())),
+  drive: v.optional(v.union(driveValidator, v.null())),
+  transmission: v.optional(v.union(v.string(), v.null())),
+  frontTyrePct: v.optional(v.union(v.number(), v.null())),
+  rearTyrePct: v.optional(v.union(v.number(), v.null())),
+  serialNumber: v.optional(v.union(v.string(), v.null())),
   coldStartVideo: v.optional(v.union(v.id("_storage"), v.null())),
 };
+
+/**
+ * Turns the `null` ("remove this") values of an edit into `undefined`, which a
+ * db patch removes and validation and inserts ignore. Keys are kept.
+ *
+ * @param value - Edit values
+ * @returns The same keys with every `null` replaced by `undefined`
+ */
+export function nullsToUndefined<T extends object>(
+  value: T
+): { [K in keyof T]: Exclude<T[K], null> } {
+  return Object.fromEntries(
+    (Object.entries(value) as [string, unknown][]).map(([key, entry]) => [
+      key,
+      entry ?? undefined,
+    ])
+  ) as { [K in keyof T]: Exclude<T[K], null> };
+}
 
 /** Image references of a lot (object form or legacy array of refs). */
 export type LotImageRefs =

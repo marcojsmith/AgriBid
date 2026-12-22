@@ -15,6 +15,8 @@ interface SegmentedFieldProps<T extends string> {
   /** The chosen value, or undefined when nothing is chosen yet. */
   value: T | undefined;
   onChange: (value: T) => void;
+  /** When given, pressing the chosen button again clears the choice. */
+  onClear?: () => void;
   /** Marks the field "optional" next to its label. */
   optional?: boolean;
   className?: string;
@@ -31,6 +33,7 @@ interface SegmentedFieldProps<T extends string> {
  * @param props.options - The choices
  * @param props.value - The chosen value
  * @param props.onChange - Called with the new value
+ * @param props.onClear - Lets the chosen button be pressed again to clear it
  * @param props.optional - Shows "optional" after the label
  * @param props.className - Extra classes merged onto the root element
  * @returns The field
@@ -40,6 +43,7 @@ export function SegmentedField<T extends string>({
   options,
   value,
   onChange,
+  onClear,
   optional,
   className,
 }: SegmentedFieldProps<T>) {
@@ -91,7 +95,8 @@ export function SegmentedField<T extends string>({
               aria-checked={selected}
               tabIndex={selected || (!hasValue && i === 0) ? 0 : -1}
               onClick={() => {
-                onChange(option.value);
+                if (selected && onClear) onClear();
+                else onChange(option.value);
               }}
               onKeyDown={(e) => {
                 onKeyDown(e, i);

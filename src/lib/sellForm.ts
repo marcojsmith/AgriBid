@@ -392,21 +392,24 @@ export function imagesFromForm(form: SellForm): {
 }
 
 /**
- * A spec number when it is valid, so one bad field never blocks a save.
+ * A spec number for a save: `null` clears a blank field, and an invalid one is
+ * left out so one bad field never blocks a save. Read with `Number`, so a
+ * decimal an admin saved is not turned into another figure.
  *
  * @param text - The field text
  * @param max - Inclusive maximum
- * @returns The number, or undefined when blank or out of range
+ * @returns The number, `null` when blank, or undefined when out of range
  */
-function validSpec(text: string, max: number): number | undefined {
-  const value = toNumber(text);
-  return value !== undefined && value <= max ? value : undefined;
+function specNumber(text: string, max: number): number | null | undefined {
+  if (text.trim() === "") return null;
+  const value = Number(text);
+  return value >= 0 && value <= max ? value : undefined;
 }
 
 /**
- * The `saveDraft` arguments for the form. Blank or invalid optional fields
- * are left out (the lot keeps what it has), and so is a price that can't be
- * read, so a misread amount is never saved. The reserve choice is sent with
+ * The `saveDraft` arguments for the form. A blank optional spec is sent as
+ * `null` (it clears the saved value). An invalid one is left out (the lot
+ * keeps what it has), and so is a price that can't be read, so a misread amount is never saved. The reserve choice is sent with
  * the amount ("Set a reserve" with no amount is reserve 0 plus "set"). A null
  * address is sent as null: it clears an address the seller started
  * replacing, so the old one is never sent for approval. Photos are refs,
@@ -421,9 +424,9 @@ export function toSaveDraftArgs(
   lotId: string | null
 ): SaveDraftArgs {
   const { images, imageAngles } = imagesFromForm(form);
-  const powerKw = validSpec(form.powerKw, 2000);
-  const frontTyrePct = validSpec(form.frontTyrePct, 100);
-  const rearTyrePct = validSpec(form.rearTyrePct, 100);
+  const powerKw = specNumber(form.powerKw, 2000);
+  const frontTyrePct = specNumber(form.frontTyrePct, 100);
+  const rearTyrePct = specNumber(form.rearTyrePct, 100);
   const transmission = form.transmission.trim();
   const serialNumber = form.serialNumber.trim();
   const opening = parseRands(form.openingBid);
@@ -450,12 +453,12 @@ export function toSaveDraftArgs(
     images,
     imageAngles,
     coldStartVideo: form.coldStartVideo as Id<"_storage"> | null,
-    ...(form.drive !== undefined && { drive: form.drive }),
+    drive: form.drive ?? null,
     ...(powerKw !== undefined && { powerKw }),
-    ...(transmission !== "" && { transmission }),
+    transmission: transmission || null,
     ...(frontTyrePct !== undefined && { frontTyrePct }),
     ...(rearTyrePct !== undefined && { rearTyrePct }),
-    ...(serialNumber !== "" && { serialNumber }),
+    serialNumber: serialNumber || null,
     collectionAddress: form.address,
   };
 }

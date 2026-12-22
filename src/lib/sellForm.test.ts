@@ -249,9 +249,38 @@ describe("imagesFromForm and toSaveDraftArgs", () => {
       coldStartVideo: null,
       collectionAddress: ADDRESS,
     });
+    // Out of range is left out (keeps the saved value); blank clears it.
     expect(args).not.toHaveProperty("powerKw");
-    expect(args).not.toHaveProperty("transmission");
+    expect(args.transmission).toBeNull();
     expect(args).not.toHaveProperty("title");
+  });
+
+  it("sends null for each optional spec the seller blanked", () => {
+    const args = toSaveDraftArgs(
+      fullForm({
+        drive: undefined,
+        powerKw: "",
+        transmission: "",
+        frontTyrePct: "",
+        rearTyrePct: "",
+        serialNumber: " ",
+      }),
+      "lot1"
+    );
+    expect(args).toMatchObject({
+      drive: null,
+      powerKw: null,
+      transmission: null,
+      frontTyrePct: null,
+      rearTyrePct: null,
+      serialNumber: null,
+    });
+  });
+
+  it("keeps a decimal power figure an admin saved", () => {
+    expect(
+      toSaveDraftArgs(fullForm({ powerKw: "129.5" }), "lot1").powerKw
+    ).toBe(129.5);
   });
 
   it("sends reserve 0 for No reserve and nothing for a new, empty lot", () => {

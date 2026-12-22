@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   upload: vi.fn(),
   resize: vi.fn(),
   toast: vi.fn(),
+  duration: vi.fn(),
 }));
 
 vi.mock("convex/react", async () => {
@@ -19,6 +20,7 @@ vi.mock("convex/react", async () => {
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));
 vi.mock("@/lib/image-resize", () => ({ resizeImageFile: m.resize }));
 vi.mock("@/components/ds/showToast", () => ({ showToast: m.toast }));
+vi.mock("@/lib/videoDuration", () => ({ readVideoDuration: m.duration }));
 
 const photo = new File(["x"], "front.jpg", { type: "image/jpeg" });
 const video = new File(["v"], "start.mp4", { type: "video/mp4" });
@@ -27,6 +29,7 @@ beforeEach(() => {
   resetConvexState();
   vi.clearAllMocks();
   m.resize.mockImplementation((file: File) => Promise.resolve(file));
+  m.duration.mockResolvedValue(20);
   mutationMock(
     api.auctions.mutations.create.generateUploadUrl
   ).mockResolvedValue("https://up");
@@ -210,5 +213,30 @@ describe("usePhotoUploads, PR #453 round 2", () => {
     });
     expect(result.current.pendingCount).toBe(0);
     expect(result.current.failedCount).toBe(1);
+  });
+
+  it("refuses a video over 30 seconds before uploading it", async () => {
+    m.duration.mockResolvedValue(41.2);
+    const { result, onUploaded } = setup();
+    await act(async () => {
+      await result.current.upload("video", video);
+    });
+    expect(m.toast).toHaveBeenCalledWith(
+      "That video is 42 seconds. The limit is 30 seconds.",
+      "error"
+    );
+    expect(m.upload).not.toHaveBeenCalled();
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(result.current.uploads.video).toBeUndefined();
+  });
+
+  it.each([30.4, null])("uploads a video of length %s", async (seconds) => {
+    m.duration.mockResolvedValue(seconds);
+    m.upload.mockResolvedValue("s_video");
+    const { result, onUploaded } = setup();
+    await act(async () => {
+      await result.current.upload("video", video);
+    });
+    expect(onUploaded).toHaveBeenCalledWith("video", "s_video");
   });
 });

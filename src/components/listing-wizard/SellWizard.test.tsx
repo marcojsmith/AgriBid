@@ -32,6 +32,9 @@ const m = vi.hoisted(() => ({
   upload: vi.fn(),
 }));
 
+vi.mock("@/lib/videoDuration", () => ({
+  readVideoDuration: () => Promise.resolve(10),
+}));
 vi.mock("convex/react", async () => {
   const t = await import("@/pages/register/testing");
   return { useQuery: t.mockUseQuery, useMutation: t.mockUseMutation };

@@ -135,6 +135,7 @@ vi.mock("convex/_generated/api", () => ({
     auctions: {
       getAllLots: "auctions:getAllLots",
       adminUpdateLot: "auctions:adminUpdateLot",
+      getLotEditDetails: "auctions:getLotEditDetails",
       mutations: {
         publish: {
           closeLotEarly: "auctions/mutations/publish:closeLotEarly",
@@ -222,6 +223,7 @@ describe("AdminLots", () => {
 
     (useQuery as Mock).mockImplementation((name: string) => {
       if (name === "admin:getAdminStats") return mockAdminStats;
+      if (name === "auctions:getLotEditDetails") return { photos: [] };
       return undefined;
     });
 
