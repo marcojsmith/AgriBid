@@ -139,7 +139,11 @@ export default function FAQ() {
           />
         )}
         <div className="min-w-0 lg:col-start-2">
-          {answers === undefined && <LoadingIndicator />}
+          {answers === undefined && (
+            <div className="min-h-dvh">
+              <LoadingIndicator />
+            </div>
+          )}
           {answers && groups.length === 0 && (
             <div className="mb-7 space-y-3 pt-4">
               <Search aria-hidden="true" className="size-5 text-primary" />

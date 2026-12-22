@@ -54,7 +54,7 @@ describe("FAQ Page", () => {
   it("shows loading spinner while data is loading", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     renderFAQ();
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("status").parentElement).toHaveClass("min-h-dvh");
   });
 
   it("shows empty state when no published FAQs", () => {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 
@@ -41,6 +41,9 @@ export function BottomSheet({
   actions,
   className,
 }: BottomSheetProps) {
+  // Sheets are opened by state, not a Radix trigger, so Radix has nowhere to
+  // send focus on close. Remember what had it and send it back.
+  const openerRef = useRef<Element | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -55,10 +58,17 @@ export function BottomSheet({
           // Start focus on the sheet itself, not the close button, so no ring
           // shows on open; keyboard users still get one once they tab.
           onOpenAutoFocus={(event) => {
+            openerRef.current = document.activeElement;
             event.preventDefault();
             if (event.currentTarget instanceof HTMLElement) {
               event.currentTarget.focus();
             }
+          }}
+          onCloseAutoFocus={(event) => {
+            const opener = openerRef.current;
+            if (!(opener instanceof HTMLElement) || !opener.isConnected) return;
+            event.preventDefault();
+            opener.focus({ preventScroll: true });
           }}
           className={cn(
             "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90dvh] w-full flex-col overflow-y-auto rounded-t-lg border-t border-border bg-card px-4 pt-2 pb-5 outline-none md:max-w-lg",
