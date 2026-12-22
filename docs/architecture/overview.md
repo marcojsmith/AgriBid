@@ -7,12 +7,12 @@ AgriBid is a real-time auction platform for agricultural machinery. This is the 
 | Layer           | Technology                                          | Version (package.json)   |
 | --------------- | --------------------------------------------------- | ------------------------ |
 | Frontend        | React + Vite + TypeScript                           | 19.3 / 8.2 / 5.9         |
-| Routing         | React Router                                        | 7.13                     |
+| Routing         | React Router                                        | 7.18                     |
 | Styling / UI    | Tailwind CSS (via `@tailwindcss/vite`), shadcn/ui   | 4.x, Radix primitives    |
-| Backend / DB    | Convex (reactive queries, cron, file storage)       | 1.45                     |
+| Backend / DB    | Convex (reactive queries, cron, file storage)       | 1.52                     |
 | Authentication  | Clerk (email/password + Google), JWT read by Convex | `@clerk/clerk-react` 5.x |
-| Testing         | Vitest, Testing Library, `convex-test`              | 5.0 / 16 / 0.0.41        |
-| Lint / format   | ESLint 9, Prettier 3, Husky + lint-staged           |                          |
+| Testing         | Vitest, Testing Library, `convex-test`              | 5.0 / 16 / 0.0.59        |
+| Lint / format   | ESLint 10, Prettier 3, Husky + lint-staged          |                          |
 | Type-check      | `tsgo` (`@typescript/native-preview`)               |                          |
 | Package manager | Bun                                                 | 1.3.11                   |
 | Deployment      | Vercel frontend + self-hosted Convex (see below)    |                          |
