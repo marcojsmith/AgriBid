@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## How to keep this file useful
 
@@ -14,8 +14,8 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot, #515) is merged. WP3b (sellers skip the deposit step, #517) is merged. WP4 (outbid shown first, alerts offered after a bid, the phone's real alert status, #520) is merged and live. WP5 (after winning: overdue message, help link, admin can move the pay-by date; branch `feature/after-winning`) is in review.
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is merged. WP17 (split oversized modules, #302, one PR per module; first: `convex/auctions/internal.ts`, #518, is merged; second: `convex/seed.ts`, #519, is merged; third: `convex/admin/settings.ts`, #521, is merged; fifth: `src/pages/admin/AdminLots.tsx`, #522, is merged; fourth: `src/pages/AuctionDetail.tsx`, v0.72.1, branch `refactor/wp17-auction-detail`, is in review). WP18 (mobile audit, v0.71.1, #523) is merged; signed-in and admin screens still need a visual mobile check.
+- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot, #515) is merged. WP3b (sellers skip the deposit step, #517) is merged. WP4 (outbid shown first, alerts offered after a bid, the phone's real alert status, #520) is merged and live. WP5 (after winning: overdue message, help link, admin can move the pay-by date; #524) is merged.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is merged. WP17 (split oversized modules, #302, one PR per module; first: `convex/auctions/internal.ts`, #518, is merged; second: `convex/seed.ts`, #519, is merged; third: `convex/admin/settings.ts`, #521, is merged; fifth: `src/pages/admin/AdminLots.tsx`, #522, is merged; fourth: `src/pages/AuctionDetail.tsx`, #525, is merged). WP18 (mobile audit, v0.71.1, #523) is merged; signed-in and admin screens still need a visual mobile check.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -42,9 +42,7 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Merge the last backlog work package 17 PR (`src/pages/AuctionDetail.tsx` split), in the [plan](../conductor/tracks/issue-backlog/plan.md).
-2. Comment on and close or narrow #286 and #251; post #259's status after WP11 to WP15.
-3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
+1. Owner decisions still open in the [backlog plan](../conductor/tracks/issue-backlog/plan.md) (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
 Follow-ups not in the plan's work packages:
 
