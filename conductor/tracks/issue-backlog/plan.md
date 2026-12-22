@@ -19,9 +19,9 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504 |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | done   | #505 |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508 |
-| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | doing  | #509 |
-| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |      |
-| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | todo   |      |
+| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509 |
+| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512 |
+| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | doing  |      |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
@@ -112,3 +112,4 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 - 2026-12-22: WP8 merged. Follow-up filed: #498.
 - 2026-12-22: the owner authorised switching on the orphaned-upload sweep (`sweep_orphaned_uploads`). Done, after a full export with file storage. The setting row was added directly, so there is no admin audit entry. Every other cron is unchanged.
 - 2026-12-22: WP9 merged. After a full export, `migrations:backfillRegistrationCleared` was run once on the live backend (12 accounts, complete).
+- 2026-12-22: WP14 merged. The new upload check was tested on the live backend with a throwaway identity (a photo accepted, a fake video refused); the two unattached test files expire with the sweep.
