@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, branch `feature/account-suspension-wp11`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505, branch `feature/account-suspension-wp11`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
