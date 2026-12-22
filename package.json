@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.61.12",
-    "@convex-dev/aggregate": "^0.2.1",
+    "@convex-dev/aggregate": "^0.4.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vercel/analytics": "^2.0.1",
     "@vercel/og": "1.4.0",
