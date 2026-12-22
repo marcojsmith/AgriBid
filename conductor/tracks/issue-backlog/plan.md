@@ -70,7 +70,7 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 
 **WP17.** Largest first, one module per PR, mechanical moves only: `convex/auctions/internal.ts`, `convex/seed.ts`, `convex/admin/settings.ts`, `src/pages/AuctionDetail.tsx`, `src/pages/admin/AdminLots.tsx`.
 
-Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. Second (`convex/seed.ts` into `convex/seeding/`): branch `refactor/wp17-seed`. The other three are not started.
+Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. Second (`convex/seed.ts` into `convex/seeding/`): branch `refactor/wp17-seed`. Third (`convex/admin/settings.ts` into `convex/admin/settingsParts/`): branch `refactor/wp17-admin-settings`. The other two are not started.
 
 **WP18.** Read-only pass over buyer and admin routes at 375 x 812, then 768 and 1440. Fix clear bugs (overflow, small touch targets, broken focus, layout shift). Anything that changes the approved design becomes a mockup for the owner, not a change.
 
@@ -128,3 +128,4 @@ Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `conve
 - 2026-12-22: WP16 opened as #516 (v0.69.1): no `eslint-disable` left in production code. #171 stays open for the unreviewed `as unknown as` casts and the pre-commit hook accepting documented disables.
 - 2026-12-22: WP17 first module opened as #518 (v0.69.3): `convex/auctions/internal.ts` split into `convex/auctions/settlement/`, function paths unchanged. Four modules remain, one PR each.
 - 2026-12-22: WP17 second module (v0.69.4): `convex/seed.ts` split into `convex/seeding/`; function paths, validators and seeded data checked identical. Three modules remain.
+- 2026-12-22: WP17 third module (v0.70.1): `convex/admin/settings.ts` split into `convex/admin/settingsParts/`; function paths, visibility, args and returns validators checked identical. Two modules remain.
