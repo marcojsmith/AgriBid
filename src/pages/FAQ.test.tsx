@@ -3,6 +3,8 @@ import { describe, it, expect, vi, type Mock } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import { useQuery } from "convex/react";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import FAQ from "./FAQ";
 
 vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
@@ -35,6 +37,20 @@ const renderFAQ = (hash = "") => (
 );
 
 describe("FAQ Page", () => {
+  it("has no accessibility violations", async () => {
+    (useQuery as Mock).mockReturnValue([
+      {
+        _id: "1",
+        topic: "buying",
+        question: "How do I bid?",
+        answer: "Click the bid button.",
+      },
+    ]);
+    renderFAQ();
+    fireEvent.click(screen.getByText("How do I bid?"));
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows loading spinner while data is loading", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     renderFAQ();

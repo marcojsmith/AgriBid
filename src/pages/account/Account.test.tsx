@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, matchPath } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import {
   makeDetails,
   makeDoc,
@@ -149,6 +150,12 @@ beforeEach(() => {
 });
 
 describe("Account", () => {
+  it("has no accessibility violations", async () => {
+    seed({ awaiting: 1 });
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows a skeleton while loading", () => {
     renderPage();
     expect(

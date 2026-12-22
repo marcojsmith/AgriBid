@@ -4,6 +4,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { showToast } from "@/components/ds/showToast";
 
 import Home from "./Home";
@@ -223,6 +224,11 @@ describe("Home page", () => {
     data.businessInfo = { whatsapp: "+27 82 555 0100" };
     data.ctaGone = false;
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
+  });
+
+  it("has no accessibility violations", async () => {
+    renderHome();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows the sale hero, the featured lot and the grid for one live sale", () => {

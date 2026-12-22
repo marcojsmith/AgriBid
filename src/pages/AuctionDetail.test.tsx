@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { formatSastDate } from "@/lib/dates";
 
 import AuctionDetail from "./AuctionDetail";
@@ -265,6 +266,29 @@ describe("AuctionDetail (lot page)", () => {
     h.authed = false;
     h.pastCta = false;
     setup();
+  });
+
+  it("has no accessibility violations: lot page and bid sheet", async () => {
+    h.authed = true;
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Bid R\s403|^Bid R\s400/ })
+    );
+    await screen.findByRole("dialog", { name: "Confirm your bid" });
+    await expectNoA11yViolations({ page: true });
+  });
+
+  it("has no accessibility violations: lot page fees and transport sheets", async () => {
+    const view = renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: /Fees & rules/ })[0]);
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+    renderPage();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Request a transport quote/ })[0]
+    );
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows loading, then not found for a missing lot", () => {

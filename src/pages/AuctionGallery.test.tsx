@@ -4,6 +4,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import { usePaginatedQuery } from "convex/react";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { PAGINATION_LOAD_MORE_ITEMS } from "@/lib/constants";
 
 import AuctionGallery from "./AuctionGallery";
@@ -75,7 +76,7 @@ describe("AuctionGallery Page", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders event cards with title, window and lot count", () => {
+  it("renders event cards with title, window and lot count", async () => {
     (usePaginatedQuery as Mock).mockReturnValue({
       results: [
         gallery({
@@ -97,6 +98,7 @@ describe("AuctionGallery Page", () => {
     expect(screen.getByText("Tractors and combines")).toBeInTheDocument();
     expect(screen.getByText("3 lots")).toBeInTheDocument();
     expect(screen.getByText("Closing soon")).toBeInTheDocument();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("does not show the Live badge for a closed event", () => {

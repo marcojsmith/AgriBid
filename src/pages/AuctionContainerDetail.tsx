@@ -460,6 +460,8 @@ function EventPage({ id }: { id: string | undefined }) {
 
         {lotsResult && facets ? (
           <>
+            {/* Names the grid for screen readers: the cards are h3. */}
+            <h2 className="sr-only">Lots</h2>
             <SortControl
               countText={formatLotCount(
                 filtersOn ? matched : facets.total,

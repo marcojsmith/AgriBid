@@ -65,11 +65,15 @@ function AdminLayoutContent({
   useEffect(() => {
     if (!isMobileNavOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsMobileNavOpen(false);
+      if (event.key !== "Escape") return;
+      // Claim the key, so the header menu under the drawer stays as it is.
+      event.preventDefault();
+      setIsMobileNavOpen(false);
     };
-    document.addEventListener("keydown", onKeyDown);
+    // Capture: runs before the header menu's listener on the same key.
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [isMobileNavOpen]);
 

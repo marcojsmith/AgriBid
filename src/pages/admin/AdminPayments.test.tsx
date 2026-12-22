@@ -11,6 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { formatRand } from "@/lib/currency";
 
 import AdminPayments from "./AdminPayments";
@@ -150,6 +151,13 @@ describe("AdminPayments", () => {
     confirmMutation = vi.fn().mockResolvedValue({ success: true });
     (useMutation as Mock).mockReturnValue(confirmMutation);
     setList([claimed]);
+  });
+
+  it("has no accessibility violations: the list and the confirm dialog", async () => {
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getByRole("button", { name: /Confirm/ }));
+    await expectNoA11yViolations({ page: true });
   });
 
   it("opens on the paid-to-check queue", () => {

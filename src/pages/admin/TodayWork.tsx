@@ -246,7 +246,7 @@ export function TodayWork({
           );
           if (previous && queueBand(previous) === band) return [item];
           return [
-            <li key={band} role="presentation">
+            <li key={band}>
               <h3 className="px-1 pt-3 pb-1 font-sans text-meta font-medium text-muted-foreground">
                 {band}
               </h3>
