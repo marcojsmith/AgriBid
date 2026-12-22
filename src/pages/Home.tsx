@@ -462,7 +462,7 @@ export default function Home() {
               whatsappHref={waHref}
               cta={isAuthenticated ? "My bids" : "Register to bid"}
               onCta={() => {
-                void navigate(isAuthenticated ? "/dashboard/bids" : "/login");
+                void navigate(isAuthenticated ? "/dashboard/bids" : "/sign-up");
               }}
               label={isAuthenticated ? "My bids" : "Register to bid"}
             />

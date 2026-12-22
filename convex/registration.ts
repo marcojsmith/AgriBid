@@ -28,6 +28,8 @@ import {
 } from "./lib/depositRefund";
 import { applyDepositCredit, isReferenceTaken } from "./lib/lotPayments";
 import { notifyAdmins } from "./lib/notify";
+import { canViewLot } from "./lib/lotVisibility";
+import { getReturnLot, returnLotValidator } from "./lib/returnLot";
 import { bidEligibilityValidator, hasAllDetails } from "./lib/bidEligibility";
 import { getBidEligibility, getBiddingState } from "./lib/bidGuard";
 import { isSuspended } from "./lib/suspension";
@@ -172,6 +174,8 @@ export const getMyRegistration = query({
         refundDays: v.number(),
       }),
       submittedAt: v.optional(v.number()),
+      /** The lot they started registering from; null when none was stored. */
+      returnLot: v.union(v.null(), returnLotValidator),
     })
   ),
   handler: async (ctx) => {
@@ -264,6 +268,7 @@ export const getMyRegistration = query({
         : null,
       depositSettings,
       submittedAt: profile.registrationSubmittedAt,
+      returnLot: await getReturnLot(ctx, profile.registrationLotId),
     };
   },
 });
@@ -283,6 +288,26 @@ export const getMyBidEligibility = query({
     } catch {
       return null;
     }
+  },
+});
+
+/**
+ * Buyer: remember the lot they are registering to bid on, replacing any
+ * earlier one. Takes a lot id only, never an address, and stores nothing for
+ * anything that is not a lot the caller may see.
+ */
+export const rememberMyRegistrationLot = mutation({
+  args: { lotId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await limitCaller(ctx, "registration_lot");
+    const { profile } = await loadCaller(ctx);
+    const lotId = ctx.db.normalizeId("lots", args.lotId);
+    if (!lotId || lotId === profile.registrationLotId) return null;
+    const lot = await ctx.db.get("lots", lotId);
+    if (!lot || !(await canViewLot(ctx, lot))) return null;
+    await ctx.db.patch("profiles", profile._id, { registrationLotId: lotId });
+    return null;
   },
 });
 

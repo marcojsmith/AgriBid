@@ -29,6 +29,10 @@ import {
 } from "../lib/depositRefund";
 import { applyDepositCredit } from "../lib/lotPayments";
 import { getBiddingState } from "../lib/bidGuard";
+import {
+  DEPOSIT_RECEIVED_KEY,
+  DOCS_APPROVED_KEY,
+} from "../lib/registrationNotices";
 import { isSuspended } from "../lib/suspension";
 import type { RegDocKind } from "../lib/registration";
 import {
@@ -390,7 +394,7 @@ export const reviewDocument = mutation({
         recipientId: doc.userId,
         kind: "registrationUpdate",
         target: { type: "registration" },
-        eventKey: `docs-approved:${doc._id}:${String(Date.now())}`,
+        eventKey: `${DOCS_APPROVED_KEY}${doc._id}:${String(Date.now())}`,
         title: "Documents approved",
         message: isSuspended(profile)
           ? "Your documents are approved."
@@ -526,7 +530,7 @@ export const markDepositReceived = mutation({
       recipientId: args.userId,
       kind: "registrationUpdate",
       target: { type: "registration" },
-      eventKey: `deposit-received:${deposit._id}:${String(now)}`,
+      eventKey: `${DEPOSIT_RECEIVED_KEY}${deposit._id}:${String(now)}`,
       title: "Deposit received",
       message:
         state?.kind === "ok"

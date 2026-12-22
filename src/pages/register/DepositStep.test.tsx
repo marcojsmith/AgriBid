@@ -77,7 +77,7 @@ describe("DepositStep", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Refunded within 3 working days if you don't buy. If you win, it counts towards payment."
+        "If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within 3 working days of your request."
       )
     ).toBeInTheDocument();
     expect(
@@ -140,6 +140,20 @@ describe("DepositStep", () => {
       expect(showToast).toHaveBeenCalledWith(expect.any(String), "error");
     });
     expect(screen.getByRole("button", { name: "I've paid" })).toBeDisabled();
+  });
+
+  it("offers Try again and shows the reference once it works", async () => {
+    const start = mutationMock(api.registration.startMyDeposit);
+    start.mockRejectedValueOnce(new Error("nope"));
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({ eligibility: UNDER_REVIEW, details: SA_DETAILS })
+    );
+    renderStep();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("AB-NEW99")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(start).toHaveBeenCalledTimes(2);
   });
 
   it("builds the WhatsApp link from the business number and the reference", () => {

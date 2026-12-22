@@ -13,7 +13,7 @@ interface DepositLinesProps {
 
 /**
  * The two deposit lines shown near every bid call to action:
- * "R 5 000 deposit, refunded within 3 working days if you don't buy" and
+ * "R 5 000 deposit. Ask for it back and it's refunded within 3 working days" and
  * "Have ready: ID + proof of address". 14px.
  *
  * @param props - Component props
@@ -38,8 +38,8 @@ export function DepositLines({
         className
       )}
     >
-      {formatRand(amount)} deposit, refunded within {refundDays} working days if
-      you don&apos;t buy
+      {formatRand(amount)} deposit. Ask for it back and it&apos;s refunded
+      within {refundDays} working days
       <br />
       Have ready: ID + proof of address
     </p>

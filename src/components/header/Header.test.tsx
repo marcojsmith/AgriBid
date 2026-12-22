@@ -237,7 +237,7 @@ describe("Header", () => {
     );
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login?callbackUrl=%2F");
+    ).toHaveAttribute("href", "/sign-up");
     expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
     expect(screen.queryByTestId("user-dropdown")).toBeNull();
   });
@@ -253,8 +253,8 @@ describe("Header", () => {
       "/login?callbackUrl=%2Fauction%2Flot-1",
     ],
     ["/faq?bid=next", "/login?callbackUrl=%2Ffaq"],
-    ["/login?callbackUrl=%2Ffaq", "/login"],
-    ["/sign-up?callbackUrl=%2Ffaq", "/login"],
+    ["/login?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/sign-up?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
     [
       "/auction/abc/?bid=next",
       "/login?callbackUrl=%2Fauction%2Fabc%2F%3Fbid%3Dnext",
@@ -267,16 +267,23 @@ describe("Header", () => {
       "/%61uction/abc?bid=next",
       "/login?callbackUrl=%2F%2561uction%2Fabc%3Fbid%3Dnext",
     ],
-    ["/login/?callbackUrl=%2Ffaq", "/login"],
-    ["/LOGIN?callbackUrl=%2Ffaq", "/login"],
-    ["/%6Cogin?callbackUrl=%2Ffaq", "/login"],
-    ["/sign-up/?callbackUrl=%2Ffaq", "/login"],
+    ["/login/?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/LOGIN?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/%6Cogin?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/sign-up/?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/login", "/login"],
+    ["/sign-up?callbackUrl=https%3A%2F%2Fevil.com", "/login"],
+    ["/login?callbackUrl=%2F%2Fevil.com", "/login"],
   ])("sanitises the header return path from %s", (path, href) => {
     auth.signedIn = false;
     renderHeader(path);
-    for (const name of ["Sign in", "Register to bid"]) {
-      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
-    }
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      href
+    );
+    expect(
+      screen.getByRole("link", { name: "Register to bid" })
+    ).toHaveAttribute("href", href.replace("/login", "/sign-up"));
   });
 
   it("shows a Sell link for the phone layout", () => {

@@ -17,6 +17,51 @@ export type Registration = NonNullable<
   FunctionReturnType<typeof api.registration.getMyRegistration>
 >;
 
+/** How long the document check takes, as promised to buyers. */
+export const REVIEW_TIME_TEXT = "2 business days";
+
+/** For a need list with no deposit line, such as a seller's. */
+export const NO_DEPOSIT = { enabled: false, amount: 0 };
+
+/**
+ * What a buyer needs before they start, one short line each.
+ *
+ * @param deposit - The deposit setting
+ * @param deposit.enabled - Whether a deposit is required
+ * @param deposit.amount - The amount in rand
+ * @returns The documents, plus the deposit when it is on
+ */
+export function needItems(deposit: {
+  enabled: boolean;
+  amount: number;
+}): string[] {
+  const items = [
+    "Your ID or passport",
+    "Proof of address, not older than 3 months",
+  ];
+  if (deposit.enabled) {
+    items.push(
+      `${formatRand(deposit.amount)} deposit. It counts towards payment if you win, and can be refunded on request`
+    );
+  }
+  return items;
+}
+
+/**
+ * Why "Next" is disabled on a document step.
+ *
+ * @param missing - The empty slots, at least one
+ * @returns For example "To continue, add your ID front and ID back."
+ */
+export function missingDocumentsText(missing: readonly RegDocKind[]): string {
+  const names = missing.map((kind) =>
+    kind === "id_front" || kind === "id_back"
+      ? KIND_TITLES[kind]
+      : KIND_TITLES[kind].toLowerCase()
+  );
+  return `To continue, add your ${names.join(" and ")}.`;
+}
+
 /** A step of the registration flow. */
 export type RegStep = "details" | "id" | "address" | "deposit";
 
@@ -33,6 +78,11 @@ export type StatusAction =
       label: string;
       /** Take back the buyer's deposit refund request. */
       command: "cancel_refund";
+    }
+  | {
+      label: string;
+      /** Open the deposit page, where a refund is asked for. */
+      command: "deposit_page";
     };
 
 /** One row of the status page. */
@@ -98,6 +148,40 @@ export function safeCallbackPath(
 }
 
 /**
+ * Where the registration flow itself returns to. A return path under
+ * `/register` would lead back into the flow, so it is unwrapped to the path
+ * nested inside it.
+ *
+ * @param url - The candidate callback URL
+ * @returns A safe path outside `/register`, or null
+ */
+export function registrationReturnPath(
+  url: string | null | undefined
+): string | null {
+  let path = safeCallbackPath(url);
+  // Each nested path is shorter than the one holding it, so this ends.
+  while (path) {
+    const { pathname, searchParams } = new URL(path, "https://agribid.invalid");
+    if (pathname !== "/register" && !pathname.startsWith("/register/")) break;
+    path = safeCallbackPath(searchParams.get("callbackUrl"));
+  }
+  return path;
+}
+
+/**
+ * Whether the caller is registering in order to sell: selling needs the ID
+ * check but no deposit.
+ *
+ * @param path - A safe return path, or null
+ * @returns True for `/sell` and the pages under it
+ */
+export function isSellPath(path: string | null): boolean {
+  if (!path) return false;
+  const { pathname } = new URL(path, "https://agribid.invalid");
+  return pathname === "/sell" || pathname.startsWith("/sell/");
+}
+
+/**
  * Builds a registration path, carrying the callback URL (and replace mode).
  *
  * @param step - The step, or "" for the index
@@ -111,7 +195,7 @@ export function registerPath(
   options: { callbackUrl?: string | null; replace?: boolean } = {}
 ): string {
   const params = new URLSearchParams();
-  const callback = safeCallbackPath(options.callbackUrl);
+  const callback = registrationReturnPath(options.callbackUrl);
   if (callback) params.set("callbackUrl", callback);
   if (options.replace) params.set("replace", "1");
   const query = params.toString();
@@ -270,6 +354,7 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
             ? `${amount} received`
             : `${amount} received ${formatSastDate(deposit.receivedAt)}`,
         tone: "ok",
+        action: { label: "Deposit details", command: "deposit_page" },
       });
     } else if (deposit?.status === "paid_claimed") {
       rows.push({
@@ -320,8 +405,8 @@ export function buildStatusBanners(registration: Registration): StatusBanner[] {
               kind: "info",
               text:
                 submittedAt === undefined
-                  ? "Documents sent. We check them within 2 business days."
-                  : `Documents sent ${formatSastDate(submittedAt)}. We check them within 2 business days.`,
+                  ? `Documents sent. We check them within ${REVIEW_TIME_TEXT}.`
+                  : `Documents sent ${formatSastDate(submittedAt)}. We check them within ${REVIEW_TIME_TEXT}.`,
             },
       ];
     case "deposit_due":

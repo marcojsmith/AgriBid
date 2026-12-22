@@ -10,7 +10,7 @@ describe("DepositLines", () => {
     const { container } = render(<DepositLines />);
     const el = container.querySelector("[data-slot=deposit-lines]");
     expect(el?.textContent).toBe(
-      `R${NBSP}5${NBSP}000 deposit, refunded within 3 working days if you don't buyHave ready: ID + proof of address`
+      `R${NBSP}5${NBSP}000 deposit. Ask for it back and it's refunded within 3 working daysHave ready: ID + proof of address`
     );
     expect(el).toHaveClass("text-muted-foreground");
   });

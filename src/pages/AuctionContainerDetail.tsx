@@ -47,7 +47,7 @@ import {
 } from "@/lib/seo";
 import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
-import { signInHref } from "@/lib/utils";
+import { signInHref, signUpHref } from "@/lib/utils";
 
 /** Lots added by each "Show more" tap. */
 const PAGE_SIZE = 24;
@@ -217,8 +217,9 @@ function EventPage({ id }: { id: string | undefined }) {
   const canonical = buildCanonical(`/auctions/${auction._id}`);
   const pageTitle = buildTitle(auction.title);
   const description = auction.description ?? DEFAULT_DESCRIPTION;
-  // A guest who registers comes back to this sale, not the home page.
-  const registerHref = signInHref(`/auctions/${auction._id}`);
+  // A guest who registers or signs in comes back to this sale.
+  const registerHref = signUpHref(`/auctions/${auction._id}`);
+  const loginHref = signInHref(`/auctions/${auction._id}`);
 
   const featuredRow = featuredRows?.[0];
   const firstLot = lotsResult?.lots[0];
@@ -317,7 +318,7 @@ function EventPage({ id }: { id: string | undefined }) {
       setSheet("home-screen");
     } else if (step === "sign-in") {
       toast.info("Please sign in to get reminders");
-      void navigate(registerHref);
+      void navigate(loginHref);
     } else if (step === "unsupported") {
       toast.error("This browser can't show notifications.");
     } else if (step === "subscribe") {

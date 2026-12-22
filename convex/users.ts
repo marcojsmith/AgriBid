@@ -123,7 +123,9 @@ export const KYCDetailsValidator = v.object({
  * `getMyCollectionAddress` and a confirmed winner's collection details return
  * it, decrypted), which the strict profile validator does not carry.
  *
- * It also drops `registrationClearedAt`, which only admin figures read, and
+ * It also drops `registrationClearedAt`, which only admin figures read,
+ * `registrationLotId` (the buyer reads it through `getMyRegistration`, which
+ * checks they may still see the lot) and
  * the suspension fields: the reason is for admins (`listAllProfiles`).
  *
  * @param profile - The profile row
@@ -137,6 +139,7 @@ function withoutDocumentRefs(
   | "kycDocumentsEncrypted"
   | "collectionAddress"
   | "registrationClearedAt"
+  | "registrationLotId"
   | "suspendedAt"
   | "suspendedBy"
   | "suspensionReason"
@@ -146,6 +149,7 @@ function withoutDocumentRefs(
   delete rest.kycDocumentsEncrypted;
   delete rest.collectionAddress;
   delete rest.registrationClearedAt;
+  delete rest.registrationLotId;
   delete rest.suspendedAt;
   delete rest.suspendedBy;
   delete rest.suspensionReason;
@@ -155,6 +159,7 @@ function withoutDocumentRefs(
     | "kycDocumentsEncrypted"
     | "collectionAddress"
     | "registrationClearedAt"
+    | "registrationLotId"
   >;
 }
 

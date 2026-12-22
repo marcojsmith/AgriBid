@@ -62,6 +62,8 @@ User authentication page.
 - Google OAuth integration
 - Registration redirect
 
+"Register to bid" opens `/sign-up`, not this page. Sign-up shows the "What you'll need" list above the form; each page links to the other, keeping `?callbackUrl=`.
+
 ---
 
 ### Auction Detail Page (`/auction/:id`)
@@ -258,7 +260,7 @@ Multi-step listing wizard for creating new auction listings.
 
 ### Registration (`/register`, replaces `/kyc`)
 
-Buyer and seller registration, one step per page: `/register/details` (personal and address details, SA ID or passport), `/register/id` (ID or passport photo), `/register/address` (proof of address), `/register/deposit` (EFT deposit, only when the deposit setting is on) and `/register/status` ("Your registration"). `/register` redirects to the first unfinished step, or to the status page once submitted; `/kyc` redirects to `/register`. Every page keeps `?callbackUrl=` so the buyer returns to the lot. Full spec: `design-system.md`, "Register pages".
+Buyer and seller registration, one step per page: `/register/details` (personal and address details, SA ID or passport), `/register/id` (ID or passport photo), `/register/address` (proof of address), `/register/deposit` (EFT deposit, only when the deposit setting is on) and `/register/status` ("Your registration"). `/register` shows a start screen ("What you'll need" and "Start") to a buyer who has saved nothing, and otherwise redirects to the first unfinished step, or to the status page once submitted; `/kyc` redirects to `/register`. Every page keeps `?callbackUrl=` so the buyer returns to the lot. Full spec: `design-system.md`, "Register pages".
 
 **Features:**
 

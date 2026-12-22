@@ -8,17 +8,37 @@ describe("clerkAppearance", () => {
     expect(appearance.variables?.borderRadius).toBe("6px");
   });
 
+  it("takes text and input colours from the tokens, for dark mode", () => {
+    expect(appearance.variables).toMatchObject({
+      colorForeground: "hsl(var(--foreground))",
+      colorMutedForeground: "hsl(var(--muted-foreground))",
+      colorInput: "hsl(var(--background))",
+      colorInputForeground: "hsl(var(--foreground))",
+    });
+  });
+
   it("puts Clerk in the CSS layer that index.css orders below utilities", () => {
     expect(appearance.cssLayerName).toBe("clerk");
   });
 
+  // Style objects: Clerk's own styles outrank utility classes.
   it("styles the form to the design", () => {
     expect(appearance.elements).toMatchObject({
-      card: expect.stringContaining("shadow-none"),
-      formFieldInput: "h-[52px] rounded-md",
-      headerTitle: expect.stringContaining("font-display"),
-      footerActionLink: expect.stringContaining("underline"),
+      card: { boxShadow: "none" },
+      formFieldInput: {
+        height: "52px",
+        maxHeight: "52px",
+        borderRadius: "6px",
+      },
+      cardBox: { boxShadow: "none" },
+      formButtonPrimary: { height: "48px", textTransform: "none" },
+      socialButtonsBlockButton: { height: "48px" },
+      headerTitle: { fontFamily: "var(--font-display)" },
+      footerActionLink: { textDecoration: "underline" },
     });
+    for (const style of Object.values(appearance.elements ?? {})) {
+      expect(typeof style).toBe("object");
+    }
   });
 
   it("carries the owner-approved sign-in and sign-up copy", () => {

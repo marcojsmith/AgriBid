@@ -86,3 +86,14 @@ describe("useCallbackLot", () => {
     });
   });
 });
+
+describe("useCallbackLot, a lot the public can't see", () => {
+  it("marks it as missing", () => {
+    resetConvexState();
+    setQuery(api.auctions.getLotHeadline, null);
+    const { result } = renderHook(() =>
+      useCallbackLot("/auction/k57abcdefghjkmnpqrstvwxyz2345678")
+    );
+    expect(result.current?.missing).toBe(true);
+  });
+});

@@ -10,12 +10,15 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { getBiddingState } from "./bidGuard";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
 import type {
   NotificationCategory,
   NotificationTarget,
 } from "./notificationSpecs";
+import { DEPOSIT_RECEIVED_KEY, DOCS_APPROVED_KEY } from "./registrationNotices";
+import { getReturnLot } from "./returnLot";
 
 /**
  * Most rows one inbox read returns. The inbox loads its list as one growing
@@ -318,6 +321,8 @@ export interface ResolvedInboxRow {
   resolution: InboxResolution;
   card?: InboxCard;
   action?: InboxAction;
+  /** Replaces the stored message when that has gone out of date. */
+  message?: string;
   /**
    * For a buyer's payment row: unpaid and due within a day, so it stays at the
    * top of Today until it is paid (owner decision D-2).
@@ -420,6 +425,53 @@ async function lotActionOf(
     return { label: "View listing", href: "/dashboard/listings" };
   }
   return { label: "View lot", href: `/auction/${lot._id}` };
+}
+
+/** Said on a "step done" notice once the buyer may bid; true before a sale opens too. */
+const APPROVED_MESSAGE = "You're approved to bid.";
+
+/**
+ * What a "step done" registration notice says and offers once the buyer may
+ * bid: a current message, since the stored one may still ask for the other
+ * step, and the way back to the lot they started from. While anything is still
+ * outstanding the row is left as stored and opens the status page.
+ *
+ * @param ctx - Query context
+ * @param row - The notification row
+ * @param viewer - The caller
+ * @returns The message and action to overlay, or nothing
+ */
+async function approvedNotice(
+  ctx: QueryCtx,
+  row: Doc<"notifications">,
+  viewer: InboxViewer
+): Promise<Pick<ResolvedInboxRow, "message" | "action">> {
+  const stepDone = [DOCS_APPROVED_KEY, DEPOSIT_RECEIVED_KEY].some(
+    (prefix) => row.eventKey?.startsWith(prefix) === true
+  );
+  if (!stepDone || row.recipientId !== viewer.userId) return {};
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", viewer.userId))
+    .unique();
+  if (!profile || (await getBiddingState(ctx, profile)).kind !== "ok") {
+    return {};
+  }
+  const message = APPROVED_MESSAGE;
+  const lot = await getReturnLot(ctx, profile.registrationLotId);
+  if (lot === null) return { message };
+  if (lot.state === "gone") {
+    return { message, action: { label: "See sales", href: "/" } };
+  }
+  const name =
+    lot.lotNumber === undefined ? "lot" : `Lot ${String(lot.lotNumber)}`;
+  return {
+    message,
+    action: {
+      label: `${lot.started ? "Bid on" : "View"} ${name}`,
+      href: `/auction/${lot.lotId}`,
+    },
+  };
 }
 
 /**
@@ -586,6 +638,9 @@ export async function resolveInboxRow(
       };
     }
     case "registration":
-      return { resolution: "current" };
+      return {
+        resolution: "current",
+        ...(await approvedNotice(ctx, row, viewer)),
+      };
   }
 }

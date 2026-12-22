@@ -126,7 +126,7 @@ interface BidPanelProps {
   onAmountChange: (amount: number) => void;
   /** Opens the confirm sheet for the field's amount. */
   onBid: () => void;
-  /** Where "Register to bid" goes (the sign-in page, back to this lot). */
+  /** Where "Register to bid" goes (account creation, back to this lot). */
   registerHref: string;
   /** Where "Continue registration" goes (`/register?callbackUrl=…`). */
   registrationHref: string;
@@ -202,7 +202,7 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.amount - The bid field's value
  * @param props.onAmountChange - Called when the field or a quick amount changes it
  * @param props.onBid - Opens the confirm sheet
- * @param props.registerHref - Sign-in link for guests
+ * @param props.registerHref - Account creation link for guests
  * @param props.registrationHref - Registration flow link
  * @param props.registrationStatusHref - Registration status link
  * @param props.eligibility - Whether the viewer may bid, or what stops them

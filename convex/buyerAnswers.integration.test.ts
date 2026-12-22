@@ -160,3 +160,49 @@ describe("installBuyerAnswers", () => {
     }
   );
 });
+
+const oldDeposit =
+  "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, the refund goes back to the account you paid from.";
+
+describe("correctDepositAnswer", () => {
+  async function seeded(answer: string) {
+    const t = convexTest(schema, modules);
+    const id = await t.run((ctx) =>
+      ctx.db.insert("faqItems", {
+        question: "How does the deposit work?",
+        slug: "deposit",
+        topic: "payment",
+        answer,
+        isPublished: true,
+        order: 1,
+      })
+    );
+    const read = async () =>
+      (await t.run((ctx) => ctx.db.get("faqItems", id)))?.answer;
+    return { t, id, read };
+  }
+
+  it("replaces the unmodified seed text, once", async () => {
+    const { t, id, read } = await seeded(oldDeposit);
+    await expect(
+      t.mutation(internal.faq.correctDepositAnswer, {})
+    ).resolves.toEqual({ corrected: 1 });
+    expect(await read()).toBe(
+      "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, ask for a refund under Account, Deposit. It goes back to the account you paid from."
+    );
+
+    await t.run((ctx) => ctx.db.patch("faqItems", id, { answer: oldDeposit }));
+    await expect(
+      t.mutation(internal.faq.correctDepositAnswer, {})
+    ).resolves.toEqual({ corrected: 0 });
+    expect(await read()).toBe(oldDeposit);
+  });
+
+  it("leaves an admin-edited answer alone", async () => {
+    const { t, read } = await seeded(`${oldDeposit} Call us.`);
+    await expect(
+      t.mutation(internal.faq.correctDepositAnswer, {})
+    ).resolves.toEqual({ corrected: 0 });
+    expect(await read()).toBe(`${oldDeposit} Call us.`);
+  });
+});

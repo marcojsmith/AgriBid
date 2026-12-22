@@ -373,7 +373,7 @@ describe("Home page", () => {
       "https://wa.me/27825550100"
     );
     fireEvent.click(screen.getByRole("button", { name: "Register to bid" }));
-    expect(data.navigate).toHaveBeenCalledWith("/login");
+    expect(data.navigate).toHaveBeenCalledWith("/sign-up");
   });
 
   it("sticky bar says when an upcoming sale opens and routes signed-in users to My bids", () => {

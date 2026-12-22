@@ -80,6 +80,22 @@ export function signInHref(returnTo: string): string {
 }
 
 /**
+ * The account creation address for "Register to bid", returning the visitor to
+ * `returnTo` afterwards. The same return paths are refused as for
+ * {@link signInHref}; the home page needs none.
+ *
+ * @param returnTo - The site path to return to, e.g. `/auction/l1`
+ * @returns `/sign-up?callbackUrl=…`, or `/sign-up`
+ */
+export function signUpHref(returnTo: string): string {
+  return returnTo !== "/" &&
+    returnTo.length <= 512 &&
+    safeCallbackPath(returnTo)
+    ? `/sign-up?callbackUrl=${encodeURIComponent(returnTo)}`
+    : "/sign-up";
+}
+
+/**
  * Extracts a user-friendly error message from various error types.
  * Safely handles ConvexError: string data is returned as is, and typed error
  * data (e.g. `{ code, message }`) yields its `message` string.
