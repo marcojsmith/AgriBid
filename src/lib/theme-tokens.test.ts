@@ -133,14 +133,14 @@ const ALLOWLIST: AllowEntry[] = [
   },
   {
     match: "text-[10px]",
-    files: ["src/pages/admin/AdminLots.tsx"],
+    files: ["src/pages/admin/lots/LotRow.tsx"],
     reason: BELOW_FLOOR,
   },
   {
     match: "text-[8px]",
     files: [
       "src/components/header/UserDropdown.tsx",
-      "src/pages/admin/AdminLots.tsx",
+      "src/pages/admin/lots/LotRow.tsx",
     ],
     reason: BELOW_FLOOR,
   },
