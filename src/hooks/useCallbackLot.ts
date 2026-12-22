@@ -10,6 +10,8 @@ export interface CallbackLot {
   closesAt?: number;
   /** False once it can no longer be bid on. */
   open?: boolean;
+  /** False until its sale opens for bidding. */
+  started?: boolean;
   photoUrl?: string;
 }
 

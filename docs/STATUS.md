@@ -23,6 +23,7 @@ Last updated: 2026-12-22
 
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- buyer-simplicity WP3 (0.69.0): after it deploys, run `faq:correctDepositAnswer` once (idempotent; leaves an edited answer alone).
 - WP14 (0.68.0): after it deploys, upload one photo and one video in the Sell wizard, to confirm the Node action can read storage on the self-hosted backend.
 - WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.

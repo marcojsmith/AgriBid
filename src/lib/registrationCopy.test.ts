@@ -17,6 +17,8 @@ import {
   needItems,
   registerPath,
   rejectedDocuments,
+  isSellPath,
+  registrationReturnPath,
   safeCallbackPath,
   statusFootnote,
   stepProgress,
@@ -442,5 +444,33 @@ describe("missingDocumentsText", () => {
     [["proof_of_address"], "To continue, add your proof of address."],
   ] as const)("names %j", (kinds, text) => {
     expect(missingDocumentsText([...kinds])).toBe(text);
+  });
+});
+
+describe("registrationReturnPath", () => {
+  it.each([
+    ["/auction/abc", "/auction/abc"],
+    ["/registered", "/registered"],
+    ["/register", null],
+    ["/register/status?callbackUrl=%2Fauction%2Fabc", "/auction/abc"],
+    ["/register?callbackUrl=%2Fregister%3FcallbackUrl%3D%252Fsell", "/sell"],
+    ["/register?callbackUrl=%2F%2Fevil.com", null],
+    ["/register?callbackUrl=https%3A%2F%2Fevil.com", null],
+    ["//evil.com/register", null],
+  ])("reads %s as %s", (url, expected) => {
+    expect(registrationReturnPath(url)).toBe(expected);
+  });
+});
+
+describe("isSellPath", () => {
+  it.each([
+    ["/sell", true],
+    ["/sell?edit=l1", true],
+    ["/sell/new", true],
+    ["/seller/abc", false],
+    ["/auction/sell", false],
+    [null, false],
+  ])("%s → %s", (path, expected) => {
+    expect(isSellPath(path)).toBe(expected);
   });
 });

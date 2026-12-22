@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import {
   registerPath,
-  safeCallbackPath,
+  registrationReturnPath,
   type RegStep,
 } from "@/lib/registrationCopy";
 
@@ -28,7 +28,7 @@ export interface RegisterParams {
  */
 export function useRegisterParams(): RegisterParams {
   const [params] = useSearchParams();
-  const callbackUrl = safeCallbackPath(params.get("callbackUrl"));
+  const callbackUrl = registrationReturnPath(params.get("callbackUrl"));
   const replace = params.get("replace") === "1";
   const path = useCallback(
     (step: RegStep | "status" | "", options?: { replace?: boolean }) =>

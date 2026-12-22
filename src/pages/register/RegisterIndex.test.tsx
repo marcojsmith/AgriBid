@@ -121,7 +121,7 @@ describe("RegisterIndex", () => {
       );
       expect(
         screen.getByText(
-          "We check your documents within 2 business days. Your progress is saved."
+          "We check your documents within 2 business days. Your progress is saved after each step."
         )
       ).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Start" })).toHaveAttribute(
@@ -158,6 +158,43 @@ describe("RegisterIndex", () => {
       );
       expect(remember()).not.toHaveBeenCalled();
     });
+  });
+
+  it.each(["%2Fsell", "%2Fsell%3Fedit%3Dl1"])(
+    "asks a new seller to check their ID, with no deposit: %s",
+    (callback) => {
+      setQuery(api.registration.getMyRegistration, makeRegistration());
+      renderIndex(`/register?callbackUrl=${callback}`);
+      expect(
+        screen.getByRole("heading", { name: "Check your ID" })
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.queryByText(/deposit/i)).toBeNull();
+    }
+  );
+
+  it.each(["%2Fregister", "%2Fregister%2Fstatus"])(
+    "drops a return path that leads back into registration: %s",
+    (callback) => {
+      setQuery(api.registration.getMyRegistration, makeRegistration());
+      renderIndex(`/register?callbackUrl=${callback}`);
+      expect(screen.getByRole("link", { name: "Start" })).toHaveAttribute(
+        "href",
+        "/register/details"
+      );
+    }
+  );
+
+  it("remembers a lot nested inside a registration return path", () => {
+    setQuery(api.registration.getMyRegistration, makeRegistration());
+    renderIndex(
+      "/register?callbackUrl=%2Fregister%3FcallbackUrl%3D%252Fauction%252Fabc"
+    );
+    expect(remember()).toHaveBeenCalledWith({ lotId: "abc" });
+    expect(screen.getByRole("link", { name: "Start" })).toHaveAttribute(
+      "href",
+      "/register/details?callbackUrl=%2Fauction%2Fabc"
+    );
   });
 
   it("does not show the start screen once a document is uploaded", () => {

@@ -321,6 +321,8 @@ export interface ResolvedInboxRow {
   resolution: InboxResolution;
   card?: InboxCard;
   action?: InboxAction;
+  /** Replaces the stored message when that has gone out of date. */
+  message?: string;
   /**
    * For a buyer's payment row: unpaid and due within a day, so it stays at the
    * top of Today until it is paid (owner decision D-2).
@@ -425,40 +427,50 @@ async function lotActionOf(
   return { label: "View lot", href: `/auction/${lot._id}` };
 }
 
+/** Said on a "step done" notice once the buyer may bid; true before a sale opens too. */
+const APPROVED_MESSAGE = "You're approved to bid.";
+
 /**
- * The way back to the lot a buyer started registering from. Offered only on a
- * notice that says a step is done, and only once they may bid: while anything
- * is still outstanding the row keeps opening the status page.
+ * What a "step done" registration notice says and offers once the buyer may
+ * bid: a current message, since the stored one may still ask for the other
+ * step, and the way back to the lot they started from. While anything is still
+ * outstanding the row is left as stored and opens the status page.
  *
  * @param ctx - Query context
  * @param row - The notification row
  * @param viewer - The caller
- * @returns The action, or undefined to open the row by its link
+ * @returns The message and action to overlay, or nothing
  */
-async function returnToLotAction(
+async function approvedNotice(
   ctx: QueryCtx,
   row: Doc<"notifications">,
   viewer: InboxViewer
-): Promise<InboxAction | undefined> {
+): Promise<Pick<ResolvedInboxRow, "message" | "action">> {
   const stepDone = [DOCS_APPROVED_KEY, DEPOSIT_RECEIVED_KEY].some(
     (prefix) => row.eventKey?.startsWith(prefix) === true
   );
-  if (!stepDone || row.recipientId !== viewer.userId) return undefined;
+  if (!stepDone || row.recipientId !== viewer.userId) return {};
   const profile = await ctx.db
     .query("profiles")
     .withIndex("by_userId", (q) => q.eq("userId", viewer.userId))
     .unique();
-  if (profile?.registrationLotId === undefined) return undefined;
-  if ((await getBiddingState(ctx, profile)).kind !== "ok") return undefined;
+  if (!profile || (await getBiddingState(ctx, profile)).kind !== "ok") {
+    return {};
+  }
+  const message = APPROVED_MESSAGE;
   const lot = await getReturnLot(ctx, profile.registrationLotId);
-  if (lot === null) return undefined;
-  if (lot.state === "gone") return { label: "See sales", href: "/" };
+  if (lot === null) return { message };
+  if (lot.state === "gone") {
+    return { message, action: { label: "See sales", href: "/" } };
+  }
+  const name =
+    lot.lotNumber === undefined ? "lot" : `Lot ${String(lot.lotNumber)}`;
   return {
-    label:
-      lot.lotNumber === undefined
-        ? "Bid on lot"
-        : `Bid on Lot ${String(lot.lotNumber)}`,
-    href: `/auction/${lot.lotId}`,
+    message,
+    action: {
+      label: `${lot.started ? "Bid on" : "View"} ${name}`,
+      href: `/auction/${lot.lotId}`,
+    },
   };
 }
 
@@ -628,7 +640,7 @@ export async function resolveInboxRow(
     case "registration":
       return {
         resolution: "current",
-        action: await returnToLotAction(ctx, row, viewer),
+        ...(await approvedNotice(ctx, row, viewer)),
       };
   }
 }

@@ -290,6 +290,7 @@ export async function getLotHeadlineHandler(
     title: lot.title,
     closesAt: lot.extendedEndTime ?? auction.endTime,
     open: isLotStillOn(lot, auction, Date.now()),
+    started: auction.startTime <= Date.now(),
     photoUrl: photoUrl ?? undefined,
   };
 }
@@ -305,6 +306,8 @@ export const getLotHeadline = query({
       closesAt: v.optional(v.number()),
       /** Whether it can still be bid on, now or once its sale opens. */
       open: v.boolean(),
+      /** False until the sale opens for bidding. */
+      started: v.boolean(),
       photoUrl: v.optional(v.string()),
     })
   ),

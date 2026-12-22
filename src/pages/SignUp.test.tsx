@@ -119,7 +119,24 @@ describe("SignUp Page", () => {
     convex.settings = undefined;
     renderComponent();
     expect(screen.getByTestId("clerk-sign-up")).toBeInTheDocument();
-    expect(screen.queryByText("What you'll need")).toBeNull();
+    // Held in the page, unseen, so the form does not jump.
+    expect(screen.getByText("What you'll need").closest(".invisible")).not.toBe(
+      null
+    );
+  });
+
+  it.each([
+    "%2Fsell",
+    "%2Fsell%3Fedit%3Dl1",
+    "%2Fregister%3FcallbackUrl%3D%252Fsell",
+  ])("lists no deposit for someone on their way to sell: %s", (callback) => {
+    convex.settings = undefined;
+    renderComponent([`/sign-up?callbackUrl=${callback}`]);
+    expect(screen.getByText("Your ID or passport")).toBeInTheDocument();
+    expect(screen.queryByText(/deposit/)).toBeNull();
+    expect(screen.getByText("What you'll need").closest(".invisible")).toBe(
+      null
+    );
   });
 
   it.each(["https://evil.com", "//evil.com", "/%5Cevil.com"])(

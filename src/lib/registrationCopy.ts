@@ -20,6 +20,9 @@ export type Registration = NonNullable<
 /** How long the document check takes, as promised to buyers. */
 export const REVIEW_TIME_TEXT = "2 business days";
 
+/** For a need list with no deposit line, such as a seller's. */
+export const NO_DEPOSIT = { enabled: false, amount: 0 };
+
 /**
  * What a buyer needs before they start, one short line each.
  *
@@ -145,6 +148,40 @@ export function safeCallbackPath(
 }
 
 /**
+ * Where the registration flow itself returns to. A return path under
+ * `/register` would lead back into the flow, so it is unwrapped to the path
+ * nested inside it.
+ *
+ * @param url - The candidate callback URL
+ * @returns A safe path outside `/register`, or null
+ */
+export function registrationReturnPath(
+  url: string | null | undefined
+): string | null {
+  let path = safeCallbackPath(url);
+  // Each nested path is shorter than the one holding it, so this ends.
+  while (path) {
+    const { pathname, searchParams } = new URL(path, "https://agribid.invalid");
+    if (pathname !== "/register" && !pathname.startsWith("/register/")) break;
+    path = safeCallbackPath(searchParams.get("callbackUrl"));
+  }
+  return path;
+}
+
+/**
+ * Whether the caller is registering in order to sell: selling needs the ID
+ * check but no deposit.
+ *
+ * @param path - A safe return path, or null
+ * @returns True for `/sell` and the pages under it
+ */
+export function isSellPath(path: string | null): boolean {
+  if (!path) return false;
+  const { pathname } = new URL(path, "https://agribid.invalid");
+  return pathname === "/sell" || pathname.startsWith("/sell/");
+}
+
+/**
  * Builds a registration path, carrying the callback URL (and replace mode).
  *
  * @param step - The step, or "" for the index
@@ -158,7 +195,7 @@ export function registerPath(
   options: { callbackUrl?: string | null; replace?: boolean } = {}
 ): string {
   const params = new URLSearchParams();
-  const callback = safeCallbackPath(options.callbackUrl);
+  const callback = registrationReturnPath(options.callbackUrl);
   if (callback) params.set("callbackUrl", callback);
   if (options.replace) params.set("replace", "1");
   const query = params.toString();

@@ -8,6 +8,15 @@ describe("clerkAppearance", () => {
     expect(appearance.variables?.borderRadius).toBe("6px");
   });
 
+  it("takes text and input colours from the tokens, for dark mode", () => {
+    expect(appearance.variables).toMatchObject({
+      colorForeground: "hsl(var(--foreground))",
+      colorMutedForeground: "hsl(var(--muted-foreground))",
+      colorInput: "hsl(var(--background))",
+      colorInputForeground: "hsl(var(--foreground))",
+    });
+  });
+
   it("puts Clerk in the CSS layer that index.css orders below utilities", () => {
     expect(appearance.cssLayerName).toBe("clerk");
   });

@@ -27,6 +27,13 @@ export const appearance: ClerkAppearance = {
   cssLayerName: "clerk",
   variables: {
     colorPrimary: "hsl(var(--primary))",
+    // Clerk's text and inputs are dark by default, unreadable on the dark card.
+    colorForeground: "hsl(var(--foreground))",
+    colorMutedForeground: "hsl(var(--muted-foreground))",
+    colorBackground: "hsl(var(--card))",
+    colorInput: "hsl(var(--background))",
+    colorInputForeground: "hsl(var(--foreground))",
+    colorNeutral: "hsl(var(--foreground))",
     borderRadius: "6px",
     fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
   },

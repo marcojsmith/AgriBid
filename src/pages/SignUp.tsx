@@ -6,7 +6,12 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { ContinuingTo } from "@/components/auth/ContinuingTo";
 import { NeedList } from "@/components/auth/NeedList";
 import { LoadingPage } from "@/components/LoadingIndicator";
-import { safeCallbackPath } from "@/lib/registrationCopy";
+import {
+  isSellPath,
+  NO_DEPOSIT,
+  registrationReturnPath,
+  safeCallbackPath,
+} from "@/lib/registrationCopy";
 
 /**
  * Sign-up page (`/sign-up`, design `register-r2`): "Continuing to Lot 3 · New
@@ -26,6 +31,10 @@ export default function SignUp() {
   const callback = safeCallbackPath(searchParams.get("callbackUrl"));
   const query = callback ? `?callbackUrl=${encodeURIComponent(callback)}` : "";
   const registerTarget = `/register${query}`;
+  // Selling needs the ID check only, so there is no deposit to wait for.
+  const deposit = isSellPath(registrationReturnPath(callback))
+    ? NO_DEPOSIT
+    : settings?.deposit;
 
   if (!isLoaded) {
     return <LoadingPage message="Authenticating..." />;
@@ -38,7 +47,10 @@ export default function SignUp() {
   return (
     <div className="mx-auto mt-4 mb-16 flex w-full max-w-form flex-col gap-4 sm:mt-10">
       <ContinuingTo callbackUrl={callback} />
-      {settings ? <NeedList deposit={settings.deposit} /> : null}
+      {/* Until the setting arrives the longest list holds the space, unseen. */}
+      <div className={deposit ? undefined : "invisible"}>
+        <NeedList deposit={deposit ?? { enabled: true, amount: 0 }} />
+      </div>
       <ClerkSignUp
         routing="hash"
         forceRedirectUrl={registerTarget}

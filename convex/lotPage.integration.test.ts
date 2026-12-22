@@ -397,6 +397,7 @@ describe("getLotHeadline", () => {
       title: "Lot",
       closesAt: 9_999_999_999_999,
       open: true,
+      started: true,
     });
   });
 

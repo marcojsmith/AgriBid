@@ -12,7 +12,14 @@ import { canViewLot } from "./lotVisibility";
 
 /** Where the buyer's lot stands: still to be had, or not any more. */
 export type ReturnLot =
-  { state: "open"; lotId: Id<"lots">; lotNumber?: number } | { state: "gone" };
+  | {
+      state: "open";
+      lotId: Id<"lots">;
+      lotNumber?: number;
+      /** False until the sale opens: `placeBid` refuses before then. */
+      started: boolean;
+    }
+  | { state: "gone" };
 
 /** Validator matching {@link ReturnLot}. */
 export const returnLotValidator = v.union(
@@ -20,6 +27,7 @@ export const returnLotValidator = v.union(
     state: v.literal("open"),
     lotId: v.id("lots"),
     lotNumber: v.optional(v.number()),
+    started: v.boolean(),
   }),
   v.object({ state: v.literal("gone") })
 );
@@ -62,7 +70,13 @@ export async function getReturnLot(
     return { state: "gone" };
   }
   const sale = await ctx.db.get("auctions", lot.auctionId);
-  return isLotStillOn(lot, sale, Date.now())
-    ? { state: "open", lotId: lot._id, lotNumber: lot.lotNumber }
+  const now = Date.now();
+  return sale && isLotStillOn(lot, sale, now)
+    ? {
+        state: "open",
+        lotId: lot._id,
+        lotNumber: lot.lotNumber,
+        started: sale.startTime <= now,
+      }
     : { state: "gone" };
 }

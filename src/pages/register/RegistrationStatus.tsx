@@ -14,6 +14,7 @@ import {
   type CallbackTarget,
 } from "@/hooks/useCallbackLot";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
+import { useRememberLot } from "@/hooks/useRememberLot";
 import {
   buildStatusBanners,
   buildStatusRows,
@@ -42,13 +43,15 @@ function returnLink(
   canBid: boolean
 ): { to: string; label: string; primary: boolean } {
   const sales = { to: "/", label: "See sales", primary: canBid };
-  const toLot = (to: string, lotNumber: number | undefined) => {
+  const toLot = (
+    to: string,
+    lotNumber: number | undefined,
+    started: boolean | undefined
+  ) => {
     const name = lotNumber === undefined ? "lot" : `Lot ${String(lotNumber)}`;
-    return {
-      to,
-      label: canBid ? `Bid on ${name}` : `Back to ${name}`,
-      primary: canBid,
-    };
+    // Bids are refused until the sale opens.
+    const verb = !canBid ? "Back to" : started === false ? "View" : "Bid on";
+    return { to, label: `${verb} ${name}`, primary: canBid };
   };
 
   if (callback) {
@@ -57,10 +60,10 @@ function returnLink(
     }
     return callback.missing || callback.lot?.open === false
       ? sales
-      : toLot(callback.href, callback.lot?.lotNumber);
+      : toLot(callback.href, callback.lot?.lotNumber, callback.lot?.started);
   }
   return stored?.state === "open"
-    ? toLot(`/auction/${stored.lotId}`, stored.lotNumber)
+    ? toLot(`/auction/${stored.lotId}`, stored.lotNumber, stored.started)
     : sales;
 }
 
@@ -77,6 +80,8 @@ export default function RegistrationStatus() {
   const cancelRefund = useMutation(api.registration.cancelDepositRefundRequest);
   const { callbackUrl, path } = useRegisterParams();
   const callback = useCallbackLot(callbackUrl);
+  // "Pay deposit" on a lot page comes straight here, past `/register`.
+  useRememberLot(callbackUrl, registration);
 
   if (!registration) return <LoadingPage message="Loading registration..." />;
   if (registration.eligibility.kind === "incomplete") {
@@ -118,6 +123,12 @@ export default function RegistrationStatus() {
   const rejected = rejectedDocuments(registration);
   const canBid = registration.eligibility.kind === "ok";
   const link = returnLink(callback, registration.returnLot, canBid);
+  // Until the lot loads, whether it can be bid on isn't known.
+  const lotLoading =
+    callback !== null &&
+    lotIdOf(callback.href) !== null &&
+    !callback.lot &&
+    !callback.missing;
 
   return (
     <RegisterLayout
@@ -151,13 +162,19 @@ export default function RegistrationStatus() {
           {footnote}
         </p>
       ) : null}
-      <Button
-        asChild
-        variant={link.primary ? "default" : "outline"}
-        className="w-full"
-      >
-        <Link to={link.to}>{link.label}</Link>
-      </Button>
+      {lotLoading ? (
+        <Button type="button" variant="outline" className="w-full" disabled>
+          Loading lot...
+        </Button>
+      ) : (
+        <Button
+          asChild
+          variant={link.primary ? "default" : "outline"}
+          className="w-full"
+        >
+          <Link to={link.to}>{link.label}</Link>
+        </Button>
+      )}
     </RegisterLayout>
   );
 }

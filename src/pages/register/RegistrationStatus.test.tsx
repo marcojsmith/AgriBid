@@ -300,6 +300,7 @@ describe("RegistrationStatus", () => {
       state: "open",
       lotId: "lot52" as never,
       lotNumber: 52,
+      started: true,
     } as const;
     const approved = (returnLot: unknown) => {
       setQuery(api.registration.getMyRegistration, {
@@ -317,6 +318,61 @@ describe("RegistrationStatus", () => {
       expect(
         screen.getByRole("link", { name: "Bid on Lot 52" })
       ).toHaveAttribute("href", "/auction/lot52");
+    });
+
+    it("says View until the sale opens, for the stored lot", () => {
+      approved({ ...STORED, started: false });
+      renderStatus();
+      expect(screen.getByRole("link", { name: "View Lot 52" })).toHaveAttribute(
+        "href",
+        "/auction/lot52"
+      );
+    });
+
+    it("says View until the sale opens, for the lot in the address", () => {
+      setQuery(api.auctions.getLotHeadline, {
+        title: "Baler",
+        lotNumber: 3,
+        open: true,
+        started: false,
+      });
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        screen.getByRole("link", { name: "View Lot 3" })
+      ).toBeInTheDocument();
+    });
+
+    it("holds the button until the lot in the address has loaded", () => {
+      setQuery(api.auctions.getLotHeadline, undefined);
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        screen.getByRole("button", { name: "Loading lot..." })
+      ).toBeDisabled();
+      expect(screen.queryByRole("link", { name: /Bid on/ })).toBeNull();
+    });
+
+    it("remembers the lot in the address while the buyer cannot bid", () => {
+      setQuery(
+        api.registration.getMyRegistration,
+        makeRegistration({
+          eligibility: { kind: "deposit_due", amount: 5000 },
+          details: SA_DETAILS,
+        })
+      );
+      renderStatus(LOT_ENTRY);
+      expect(
+        mutationMock(api.registration.rememberMyRegistrationLot)
+      ).toHaveBeenCalledWith({ lotId: LOT_ID });
+    });
+
+    it("remembers nothing once the buyer may bid", () => {
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        mutationMock(api.registration.rememberMyRegistrationLot)
+      ).not.toHaveBeenCalled();
     });
 
     it("says Back to Lot 52 while the deposit is outstanding", () => {

@@ -1,11 +1,10 @@
-import { useEffect } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Navigate } from "react-router-dom";
 
 import { LoadingPage } from "@/components/LoadingIndicator";
-import { lotIdOf } from "@/hooks/useCallbackLot";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
+import { useRememberLot } from "@/hooks/useRememberLot";
 import { entryStep, type Registration } from "@/lib/registrationCopy";
 
 import { RegisterStart } from "./RegisterStart";
@@ -36,19 +35,8 @@ function hasBegun(registration: Registration): boolean {
  */
 export default function RegisterIndex() {
   const registration = useQuery(api.registration.getMyRegistration);
-  const rememberLot = useMutation(api.registration.rememberMyRegistrationLot);
   const { callbackUrl, path } = useRegisterParams();
-
-  const lotId = callbackUrl ? lotIdOf(callbackUrl) : null;
-  const registering =
-    registration != null && registration.eligibility.kind !== "ok";
-  useEffect(() => {
-    if (!lotId || !registering) return;
-    // Only a convenience: registration carries on if it can't be saved.
-    rememberLot({ lotId }).catch((err: unknown) => {
-      console.warn("Couldn't remember the lot:", err);
-    });
-  }, [lotId, registering, rememberLot]);
+  useRememberLot(callbackUrl, registration);
 
   if (!registration) return <LoadingPage message="Loading registration..." />;
   if (!hasBegun(registration)) {

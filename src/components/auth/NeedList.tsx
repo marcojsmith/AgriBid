@@ -34,7 +34,7 @@ export function NeedList({ deposit, className }: NeedListProps) {
       </ul>
       <p className="mt-2 text-sm text-muted-foreground">
         We check your documents within {REVIEW_TIME_TEXT}. Your progress is
-        saved.
+        saved after each step.
       </p>
     </section>
   );

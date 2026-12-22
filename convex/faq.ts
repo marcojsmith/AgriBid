@@ -226,3 +226,44 @@ export const installBuyerAnswers = internalMutation({
     return result;
   },
 });
+
+const depositAnswerKey = "deposit_faq_answer_v1";
+/** The seeded wording that implied the refund is automatic. */
+const oldDepositAnswer =
+  "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, the refund goes back to the account you paid from.";
+
+/**
+ * Once, replace the seeded deposit answer, which implied an automatic refund,
+ * with the current wording. A row whose text an admin has changed is left as
+ * it is.
+ *
+ * @returns How many rows were corrected
+ */
+export const correctDepositAnswer = internalMutation({
+  args: {},
+  returns: v.object({ corrected: v.number() }),
+  handler: async (ctx) => {
+    const result = { corrected: 0 };
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", depositAnswerKey))
+      .unique();
+    if (marker) return result;
+
+    const deposit = helpFaqs.find(({ slug }) => slug === "deposit");
+    const rows = await ctx.db.query("faqItems").withIndex("by_order").take(200);
+    for (const item of rows) {
+      if (deposit && item.answer === oldDepositAnswer) {
+        await ctx.db.patch("faqItems", item._id, { answer: deposit.answer });
+        result.corrected++;
+      }
+    }
+
+    await ctx.db.insert("settings", {
+      key: depositAnswerKey,
+      value: true,
+      updatedAt: Date.now(),
+    });
+    return result;
+  },
+});
