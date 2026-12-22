@@ -365,6 +365,10 @@ export async function assertMinPhotos(
 /** Shown when a seller sends a photo that is not one of our uploads. */
 export const UPLOADED_PHOTOS_ONLY = "Photos must be uploaded through AgriBid.";
 
+/** Shown when a photo's file has since been deleted, e.g. it expired. */
+export const PHOTO_NO_LONGER_AVAILABLE =
+  "A photo is no longer available. Upload it again.";
+
 /**
  * Whether an image ref is a stored image from our upload flow (a `_storage`
  * id that exists and is not a non-image file).
@@ -399,7 +403,12 @@ export async function assertUploadedImageRefs(
   for (const ref of new Set(collectImageRefs(images))) {
     if (known.has(ref)) continue;
     if (!(await isUploadedImage(ctx, ref))) {
-      throw new ConvexError(UPLOADED_PHOTOS_ONLY);
+      const id = ctx.db.system.normalizeId("_storage", ref);
+      const gone =
+        id !== null && (await ctx.db.system.get("_storage", id)) === null;
+      throw new ConvexError(
+        gone ? PHOTO_NO_LONGER_AVAILABLE : UPLOADED_PHOTOS_ONLY
+      );
     }
   }
 }

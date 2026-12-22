@@ -104,6 +104,26 @@ function validateSaleFields(
 }
 
 /**
+ * Rejects a banner whose file no longer exists (a form left open long enough
+ * for the upload to expire), so a sale never stores a dead reference.
+ *
+ * @param ctx - Mutation context.
+ * @param bannerImage - The banner being saved, if any.
+ * @throws ConvexError when the file is gone.
+ */
+async function assertBannerExists(
+  ctx: MutationCtx,
+  bannerImage: Id<"_storage"> | undefined
+): Promise<void> {
+  if (bannerImage === undefined) return;
+  if ((await ctx.db.system.get("_storage", bannerImage)) === null) {
+    throw new ConvexError(
+      "That banner image is no longer available. Choose it again."
+    );
+  }
+}
+
+/**
  * Admin creates a new auction (container) in `draft` status.
  *
  * @param ctx - Mutation context.
@@ -118,6 +138,7 @@ export const createAuctionHandler = async (
   const userId = resolveUserId(authUser) ?? authUser._id;
 
   validateSaleFields(args, args.startTime, args.endTime);
+  await assertBannerExists(ctx, args.bannerImage);
 
   const now = Date.now();
 
@@ -242,6 +263,8 @@ export const updateAuctionHandler = async (
       }
     }
   }
+
+  await assertBannerExists(ctx, args.bannerImage);
 
   await ctx.db.patch("auctions", args.auctionId, {
     ...(args.title !== undefined && { title: args.title.trim() }),

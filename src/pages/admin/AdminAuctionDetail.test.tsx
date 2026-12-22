@@ -164,6 +164,35 @@ describe("sale builder page", () => {
     ).toBeVisible();
   });
 
+  it("registers a chosen banner as the admin's upload before saving", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ storageId: "banner-id" }),
+      })
+    );
+    const { container } = renderPage();
+    const input = container.querySelector('input[type="file"]');
+    if (!input) throw new Error("No banner input");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "b.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => {
+      expect(mutate).toHaveBeenCalledWith(
+        "auctions/mutations/adminCrud:updateAuction",
+        expect.objectContaining({ bannerImage: "banner-id" })
+      );
+    });
+    expect(mutate).toHaveBeenCalledWith("uploads:registerUpload", {
+      storageId: "banner-id",
+      kind: "sale_banner",
+    });
+    vi.unstubAllGlobals();
+  });
+
   it("shows invalid date and server errors without leaving the form", async () => {
     renderPage();
     fireEvent.change(screen.getByLabelText("Closes (SAST)"), {

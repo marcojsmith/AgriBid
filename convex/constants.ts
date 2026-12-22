@@ -214,6 +214,13 @@ export const STORAGE_SWEEP_LOOKBACK_MS = 7 * MS_PER_DAY;
 // scan may delete it. Under the 24 h cron interval so the next run qualifies.
 export const STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS = 20 * 60 * 60 * 1000;
 
+// How long after upload a registered file that nothing refers to is kept, e.g.
+// one picked on a form that was never saved.
+export const UPLOAD_EXPIRY_MS = 7 * MS_PER_DAY;
+
+// Registry rows each of the sweep's two `uploads` walks reads per run.
+export const STORAGE_SWEEP_UPLOAD_BATCH_SIZE = 200;
+
 // Batch size for scanning reference tables during the orphaned-upload sweep.
 // This bounds the number of documents read from each table per sweep run.
 export const STORAGE_SWEEP_REFERENCE_BATCH_SIZE = 500;

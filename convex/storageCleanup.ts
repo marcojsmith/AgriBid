@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalAction,
   internalMutation,
@@ -15,6 +15,8 @@ import {
   STORAGE_SWEEP_MIN_AGE_MS,
   STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS,
   STORAGE_SWEEP_REFERENCE_BATCH_SIZE,
+  STORAGE_SWEEP_UPLOAD_BATCH_SIZE,
+  UPLOAD_EXPIRY_MS,
 } from "./constants";
 
 /**
@@ -44,7 +46,7 @@ type ReferenceTable = (typeof REFERENCE_TABLES)[number];
 /** Tables that hold storage ids but are not scanned, and why. */
 export const SWEEP_EXCLUDED_TABLES = {
   uploads:
-    "Looked up per candidate: a row not yet on a lot or ticket protects its file.",
+    "The registry says who uploaded a file, not whether it is used. A row protects its file only while it is young.",
   storageSweepCandidates:
     "The sweep's own list of files waiting to be deleted.",
   pushSubscriptions: "Push service endpoints, not stored files.",
@@ -98,29 +100,108 @@ function collectReferences(
 }
 
 /**
- * Whether an indexed lookup already shows the file is in use: an upload that
- * is registered but not on a lot or ticket yet, or a registration document.
+ * Whether the lot or ticket a registry row names refers to the row's file.
+ * Read directly, so a save made while the tables were being scanned counts.
+ *
+ * @param ctx - Query context.
+ * @param row - The registry row.
+ * @param keys - What would count as a reference.
+ * @returns True when that lot or ticket mentions the file.
+ */
+async function isOnItsOwner(
+  ctx: QueryCtx,
+  row: Doc<"uploads">,
+  keys: string[]
+): Promise<boolean> {
+  const owners = [
+    row.lotId && (await ctx.db.get("lots", row.lotId)),
+    row.ticketId && (await ctx.db.get("supportTickets", row.ticketId)),
+  ];
+  const found = new Set<string>();
+  collectReferences(owners, new Set(keys), found);
+  return found.size > 0;
+}
+
+/**
+ * Whether an indexed lookup shows the file must be kept: it was registered less
+ * than {@link UPLOAD_EXPIRY_MS} ago (a form may still be holding its id), its
+ * lot or ticket refers to it, or it is a registration document.
  *
  * @param ctx - Mutation context.
- * @param storageId - The file.
+ * @param candidate - The file.
+ * @param rows - The file's registry rows.
  * @returns True when the file must be kept.
  */
 async function isProtectedByIndex(
   ctx: MutationCtx,
-  storageId: Id<"_storage">
+  candidate: SweepCandidate,
+  rows: Doc<"uploads">[]
 ): Promise<boolean> {
-  const uploads = await ctx.db
-    .query("uploads")
-    .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
-    .take(10);
-  if (uploads.some((u) => u.lotId === undefined && u.ticketId === undefined)) {
-    return true;
+  const expiredBefore = Date.now() - UPLOAD_EXPIRY_MS;
+  for (const row of rows) {
+    if (row.createdAt >= expiredBefore) return true;
+    if (await isOnItsOwner(ctx, row, keysOf(candidate))) return true;
   }
   const document = await ctx.db
     .query("registrationDocuments")
-    .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
+    .withIndex("by_storageId", (q) => q.eq("storageId", candidate.storageId))
     .first();
   return document !== null;
+}
+
+const walkValidator = v.union(v.literal("unattached"), v.literal("all"));
+type UploadWalk = typeof walkValidator.type;
+
+const walkPositionValidator = v.object({
+  walk: walkValidator,
+  after: v.number(),
+});
+type WalkPosition = typeof walkPositionValidator.type;
+
+/**
+ * The next batch of expired registry rows of one walk, oldest first.
+ *
+ * `unattached` covers rows with no lot and no ticket, so an abandoned upload is
+ * not queued behind every attached one. `all` covers every row, to catch files
+ * a lot has since dropped, or whose lot or ticket is gone. Both start again
+ * from the oldest once they reach the end.
+ *
+ * @param ctx - Query context.
+ * @param walk - Which walk.
+ * @returns The rows, and the new position when it has moved.
+ */
+async function walkExpiredUploads(
+  ctx: QueryCtx,
+  walk: UploadWalk
+): Promise<{ rows: Doc<"uploads">[]; next: WalkPosition | null }> {
+  const state = await ctx.db
+    .query("storageSweepState")
+    .withIndex("by_walk", (q) => q.eq("walk", walk))
+    .unique();
+  const after = state?.after ?? 0;
+  const before = Date.now() - UPLOAD_EXPIRY_MS;
+  const query =
+    walk === "unattached"
+      ? ctx.db
+          .query("uploads")
+          .withIndex("by_lotId_and_ticketId", (q) =>
+            q
+              .eq("lotId", undefined)
+              .eq("ticketId", undefined)
+              .gt("_creationTime", after)
+              .lt("_creationTime", before)
+          )
+      : ctx.db
+          .query("uploads")
+          .withIndex("by_creation_time", (q) =>
+            q.gt("_creationTime", after).lt("_creationTime", before)
+          );
+  const rows = await query.take(STORAGE_SWEEP_UPLOAD_BATCH_SIZE);
+  const end =
+    rows.length < STORAGE_SWEEP_UPLOAD_BATCH_SIZE
+      ? 0
+      : rows[rows.length - 1]._creationTime;
+  return { rows, next: end === after ? null : { walk, after: end } };
 }
 
 /**
@@ -215,13 +296,20 @@ export const findReferencesPage = internalQuery({
 
 /**
  * Lists the files to check this run: those already on the candidate list
- * (longest waiting first), and the newest `_storage` files inside the moving
- * lookback window that are older than the minimum age. Files older than the
+ * (longest waiting first), the newest `_storage` files inside the moving
+ * lookback window that are older than the minimum age, and the files of the
+ * next expired registry rows (any age). Unregistered files older than the
  * window that were never listed (legacy files) are never examined.
+ *
+ * Also returns where the registry walks got to, to be saved only once the run
+ * has succeeded.
  */
 export const listSweepCandidates = internalQuery({
   args: {},
-  returns: v.array(candidateValidator),
+  returns: v.object({
+    candidates: v.array(candidateValidator),
+    advance: v.array(walkPositionValidator),
+  }),
   handler: async (ctx) => {
     const cutoff = Date.now() - STORAGE_SWEEP_MIN_AGE_MS;
     const windowStart = cutoff - STORAGE_SWEEP_LOOKBACK_MS;
@@ -240,10 +328,41 @@ export const listSweepCandidates = internalQuery({
       ...recorded.map((row) => row.storageId),
       ...files.map((file) => file._id),
     ]);
+    const advance: WalkPosition[] = [];
+    for (const walk of walkValidator.members.map((member) => member.value)) {
+      const { rows, next } = await walkExpiredUploads(ctx, walk);
+      if (next) advance.push(next);
+      for (const row of rows) {
+        // Files plainly still on their lot or ticket need no full scan.
+        if (!(await isOnItsOwner(ctx, row, [row.storageId]))) {
+          ids.add(row.storageId);
+        }
+      }
+    }
     // One at a time: Convex caps concurrent operations per function.
     const candidates: SweepCandidate[] = [];
     for (const id of ids) candidates.push(await describeCandidate(ctx, id));
-    return candidates;
+    return { candidates, advance };
+  },
+});
+
+/** Saves where the registry walks got to, after a successful run. */
+export const saveWalkPositions = internalMutation({
+  args: { positions: v.array(walkPositionValidator) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    for (const { walk, after } of args.positions) {
+      const state = await ctx.db
+        .query("storageSweepState")
+        .withIndex("by_walk", (q) => q.eq("walk", walk))
+        .unique();
+      if (state) {
+        await ctx.db.patch("storageSweepState", state._id, { after });
+      } else {
+        await ctx.db.insert("storageSweepState", { walk, after });
+      }
+    }
+    return null;
   },
 });
 
@@ -251,17 +370,19 @@ export const listSweepCandidates = internalQuery({
  * Applies one completed scan to a chunk of files.
  *
  * Referenced files come off the candidate list. An unreferenced file is put on
- * the list the first time, and deleted only when a later scan, at least
+ * the list the first time (if it is inside the lookback window or has an
+ * expired registry row), and deleted only when a later scan, at least
  * {@link STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS} on, still finds it unused.
  *
  * Race guard: the scan spans many transactions. Here, in ONE transaction, rows
  * of the reference tables created at or after `scanStartedAt` are re-read (for
- * ids and URLs), and uploads and registration documents are looked up by
- * index. If more than
+ * ids and URLs), and uploads (with their lot or ticket) and registration
+ * documents are looked up by id. If more than
  * {@link RECHECK_ROW_CAP} new rows exist in any table the re-check cannot
  * finish, so nothing changes.
  *
- * @returns The number of files deleted.
+ * @returns The number of files deleted, or null when the re-check could not
+ *   finish.
  */
 export const applySweepResults = internalMutation({
   args: {
@@ -269,7 +390,7 @@ export const applySweepResults = internalMutation({
     referencedIds: v.array(v.id("_storage")),
     scanStartedAt: v.number(),
   },
-  returns: v.number(),
+  returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const wanted = new Set<string>(args.orphans.flatMap(keysOf));
     const fresh = new Set<string>();
@@ -280,7 +401,7 @@ export const applySweepResults = internalMutation({
           q.gte("_creationTime", args.scanStartedAt)
         )
         .take(RECHECK_ROW_CAP + 1);
-      if (rows.length > RECHECK_ROW_CAP) return 0;
+      if (rows.length > RECHECK_ROW_CAP) return null;
       for (const row of rows) collectReferences(row, wanted, fresh);
     }
 
@@ -302,11 +423,19 @@ export const applySweepResults = internalMutation({
     for (const candidate of args.orphans) {
       const { storageId } = candidate;
       const file = await ctx.db.system.get("_storage", storageId);
+      const uploads = await ctx.db
+        .query("uploads")
+        .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
+        .collect();
       if (
         !file ||
         keysOf(candidate).some((key) => fresh.has(key)) ||
-        (await isProtectedByIndex(ctx, storageId))
+        (await isProtectedByIndex(ctx, candidate, uploads))
       ) {
+        // A row whose file is gone has nothing left to own.
+        if (!file) {
+          for (const row of uploads) await ctx.db.delete("uploads", row._id);
+        }
         await forget(storageId);
         continue;
       }
@@ -317,7 +446,8 @@ export const applySweepResults = internalMutation({
         .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
         .first();
       if (!listed) {
-        if (file._creationTime >= windowStart) {
+        // Any registry row left here has expired.
+        if (file._creationTime >= windowStart || uploads.length > 0) {
           await ctx.db.insert("storageSweepCandidates", {
             storageId,
             firstSeenAt: now,
@@ -335,10 +465,6 @@ export const applySweepResults = internalMutation({
         console.warn(`Failed to delete orphaned upload: ${storageId}`, error);
         continue;
       }
-      const uploads = await ctx.db
-        .query("uploads")
-        .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
-        .collect();
       for (const row of uploads) await ctx.db.delete("uploads", row._id);
       await forget(storageId);
       deleted++;
@@ -360,8 +486,9 @@ export const applySweepResults = internalMutation({
  * Remaining (accepted) window: on the second run, an EXISTING row edited after
  * its table was scanned to point at a file that has been unused for a day.
  * That needs a client to hold the id of such a file for that long and save it
- * within the seconds the scan takes. Uploads not yet on a lot are protected
- * regardless.
+ * within the seconds the scan takes. Registered uploads are protected for
+ * {@link UPLOAD_EXPIRY_MS}, and after that a save onto the lot or ticket the
+ * registry names is still seen.
  *
  * With nothing to check, no reference table is read.
  *
@@ -387,10 +514,11 @@ export async function runOrphanSweep(
   // never hide a row created at the very start of the scan.
   const scanStartedAt = Date.now() - 60_000;
 
-  const candidates: SweepCandidate[] = await ctx.runQuery(
-    internal.storageCleanup.listSweepCandidates,
-    {}
-  );
+  const {
+    candidates,
+    advance,
+  }: { candidates: SweepCandidate[]; advance: WalkPosition[] } =
+    await ctx.runQuery(internal.storageCleanup.listSweepCandidates, {});
   const keys = candidates.flatMap(keysOf);
   const found = new Set<string>();
 
@@ -430,8 +558,9 @@ export async function runOrphanSweep(
   }
 
   let deleted = 0;
+  let complete = true;
   for (let i = 0; i < candidates.length; i += APPLY_CHUNK_SIZE) {
-    deleted += await ctx.runMutation(
+    const count: number | null = await ctx.runMutation(
       internal.storageCleanup.applySweepResults,
       {
         orphans: orphans.slice(i, i + APPLY_CHUNK_SIZE),
@@ -439,6 +568,15 @@ export async function runOrphanSweep(
         scanStartedAt,
       }
     );
+    if (count === null) complete = false;
+    else deleted += count;
+  }
+
+  // A chunk that changed nothing must be offered again, so stay put.
+  if (complete && advance.length > 0) {
+    await ctx.runMutation(internal.storageCleanup.saveWalkPositions, {
+      positions: advance,
+    });
   }
 
   console.warn(

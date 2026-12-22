@@ -289,12 +289,21 @@ export default defineSchema({
       v.literal("lot_photo"),
       v.literal("condition_report"),
       v.literal("cold_start_video"),
-      v.literal("ticket_photo")
+      v.literal("ticket_photo"),
+      v.literal("sale_banner")
     ),
     lotId: v.optional(v.id("lots")),
     ticketId: v.optional(v.id("supportTickets")),
     createdAt: v.number(),
-  }).index("by_storageId", ["storageId"]),
+  })
+    .index("by_storageId", ["storageId"])
+    .index("by_lotId_and_ticketId", ["lotId", "ticketId"]),
+
+  // Where each of the orphan sweep's walks over `uploads` has got to.
+  storageSweepState: defineTable({
+    walk: v.union(v.literal("unattached"), v.literal("all")),
+    after: v.number(),
+  }).index("by_walk", ["walk"]),
 
   // Files the orphan sweep found unused. A later scan, after a minimum gap,
   // deletes them only if they are still unused (convex/storageCleanup.ts).

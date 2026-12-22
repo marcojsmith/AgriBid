@@ -18,7 +18,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 export const uploadKindValidator = v.union(
   v.literal("lot_photo"),
   v.literal("condition_report"),
-  v.literal("cold_start_video")
+  v.literal("cold_start_video"),
+  v.literal("sale_banner")
 );
 /** What a lot file is. */
 export type UploadKind = typeof uploadKindValidator.type | "ticket_photo";

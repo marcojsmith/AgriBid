@@ -45,13 +45,21 @@ describe("assertUploadedImageRefs", () => {
   });
 
   it.each([
-    ["an external URL", "https://evil.example/x.jpg"],
-    ["a missing upload", "kg404"],
-    ["a non-image upload", "kgpdf"],
-  ])("rejects %s", async (_label, ref) => {
+    [
+      "an external URL",
+      "https://evil.example/x.jpg",
+      "Photos must be uploaded through AgriBid.",
+    ],
+    [
+      "a missing upload",
+      "kg404",
+      "A photo is no longer available. Upload it again.",
+    ],
+    ["a non-image upload", "kgpdf", "Photos must be uploaded through AgriBid."],
+  ])("rejects %s", async (_label, ref, message) => {
     const ctx = ctxWith({ kgpdf: "application/pdf" });
     await expect(assertUploadedImageRefs(ctx, { front: ref })).rejects.toThrow(
-      "Photos must be uploaded through AgriBid."
+      message
     );
   });
 });

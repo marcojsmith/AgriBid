@@ -74,6 +74,28 @@ async function setup() {
 }
 
 describe("sale builder", () => {
+  it("refuses a banner whose file has been deleted", async () => {
+    const { t, admin, auctionId, now } = await setup();
+    const bannerImage = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["banner"]));
+      await ctx.storage.delete(id);
+      return id;
+    });
+
+    await expect(
+      admin.mutation(sales.updateAuction, { auctionId, bannerImage })
+    ).rejects.toThrow("no longer available");
+    await expect(
+      admin.mutation(sales.createAuction, {
+        title: "Second sale",
+        location: "Online",
+        startTime: now,
+        endTime: now + 3_600_000,
+        bannerImage,
+      })
+    ).rejects.toThrow("no longer available");
+  });
+
   it("gates publication and published additions on the same readiness checks", async () => {
     const { admin, auctionId, createLot } = await setup();
     await expect(
