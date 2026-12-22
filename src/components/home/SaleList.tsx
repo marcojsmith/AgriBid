@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 
-import { StatusBadge } from "@/components/ds/StatusBadge";
-import { formatClosesIn } from "@/lib/countdown";
+import { formatClosing } from "@/lib/countdown";
 import { formatSastDate } from "@/lib/dates";
 import { formatLotCount } from "@/lib/homeSales";
 import { cn } from "@/lib/utils";
@@ -26,10 +25,9 @@ interface SaleListProps {
 }
 
 /**
- * The compact sale rows inside the multi-sale hero band (home-r8): status
- * pill, sale name, "Closes in 1d 3h · 5 lots" (upcoming: "Opens Wed 25 Nov,
- * 11:00 · 4 lots") and a chevron. Each row opens the sale. Meant for the dark
- * hero band; live sales come first, then upcoming ones.
+ * Plain sale rows with dividers: the name, then "Closes 28 Mar · 22 lots" (a
+ * countdown within 7 days; "Opens …" before it opens) and a chevron. Each row
+ * opens the sale. One column on phones, up to three from `lg`.
  *
  * @param props - Component props
  * @param props.sales - The sales in display order
@@ -43,51 +41,33 @@ export function SaleList({ sales, now, className }: SaleListProps) {
       data-slot="sale-list"
       aria-label="Sales"
       className={cn(
-        "divide-y divide-hero-muted/30 border-y border-hero-muted/30",
+        "border-t border-border lg:grid lg:grid-cols-3 lg:gap-x-8",
         className
       )}
     >
-      {sales.map((sale) => {
-        const lots = formatLotCount(sale.lotCount, sale.lotCountCapped);
-        return (
-          <li key={sale._id}>
-            <Link
-              to={`/auctions/${sale._id}`}
-              className="flex min-h-12 items-center gap-3 py-2.5"
-            >
-              {sale.bucket === "live" ? (
-                <StatusBadge
-                  variant="solid"
-                  status={{ kind: "live" }}
-                  className="w-20 shrink-0 justify-center"
-                />
-              ) : (
-                <span
-                  data-slot="status-badge"
-                  data-tone="soon"
-                  className="inline-flex w-20 shrink-0 items-center justify-center rounded-sm bg-soon-solid px-2 py-0.5 text-xs font-semibold text-white"
-                >
-                  Upcoming
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-hero-foreground">
-                  {sale.title}
-                </span>
-                <span className="num block text-sm text-hero-muted">
-                  {sale.bucket === "live"
-                    ? `${formatClosesIn(sale.effectiveEndTime - now)} · ${lots}`
-                    : `Opens ${formatSastDate(sale.startTime)} · ${lots}`}
-                </span>
+      {sales.map((sale) => (
+        <li key={sale._id} className="border-b border-border">
+          <Link
+            to={`/auctions/${sale._id}`}
+            className="flex min-h-14 items-center gap-3 rounded-sm py-2.5"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{sale.title}</span>
+              <span className="num block text-sm text-muted-foreground">
+                {sale.bucket === "live"
+                  ? formatClosing(sale.effectiveEndTime, now)
+                  : `Opens ${formatSastDate(sale.startTime)}`}
+                {" · "}
+                {formatLotCount(sale.lotCount, sale.lotCountCapped)}
               </span>
-              <ChevronRight
-                aria-hidden="true"
-                className="size-5 shrink-0 text-hero-muted"
-              />
-            </Link>
-          </li>
-        );
-      })}
+            </span>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-5 shrink-0 text-muted-foreground"
+            />
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }

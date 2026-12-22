@@ -26,6 +26,8 @@ export type ActiveAuctionsArgs = {
   paginationOpts: PaginationOptions;
   search?: string;
   make?: string;
+  /** A category id as it came from the URL; one that matches nothing is fine. */
+  categoryId?: string;
   minYear?: number;
   maxYear?: number;
   minPrice?: number;
@@ -80,6 +82,8 @@ function matchesLotFilter(
   if (args.auctionId !== undefined && lot.auctionId !== args.auctionId)
     return false;
   if (args.make !== undefined && lot.make !== args.make) return false;
+  if (args.categoryId !== undefined && lot.categoryId !== args.categoryId)
+    return false;
   // A stored year or hours value of 0 means "unknown" (imported lots, drafts):
   // it never matches a year range or an hours cap.
   if (
@@ -228,6 +232,15 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.eq(f.field("make"), args.make));
       }
 
+      if (args.categoryId !== undefined) {
+        expressions.push(
+          f.eq(
+            f.field("categoryId"),
+            args.categoryId as Id<"equipmentCategories">
+          )
+        );
+      }
+
       if (args.minYear !== undefined || args.maxYear !== undefined)
         expressions.push(
           f.gte(f.field("year"), Math.max(1, args.minYear ?? 1))
@@ -367,7 +380,7 @@ export const getBrowseLotsHandler = async (
 
 /**
  * Query: Get paginated list of active lots with filtering.
- * Args: paginationOpts, search, make, minYear, maxYear, minPrice, maxPrice, maxHours, statusFilter, auctionId
+ * Args: paginationOpts, search, make, categoryId, minYear, maxYear, minPrice, maxPrice, maxHours, statusFilter, auctionId
  *
  * @returns Paginated lot results
  */
@@ -376,6 +389,7 @@ export const getActiveLots = query({
     paginationOpts: paginationOptsValidator,
     search: v.optional(v.string()),
     make: v.optional(v.string()),
+    categoryId: v.optional(v.string()),
     minYear: v.optional(v.number()),
     maxYear: v.optional(v.number()),
     minPrice: v.optional(v.number()),

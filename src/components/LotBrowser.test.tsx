@@ -2,6 +2,7 @@ import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 
 import { useSession } from "@/lib/auth-client";
 
@@ -443,6 +444,66 @@ describe("LotBrowser", () => {
     expect(clearLink).toHaveAttribute("href", "/");
   });
 
+  it("heads the all-lots view, and clearing its filters stays on it", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("lots=all&make=John+Deere"),
+      vi.fn(),
+    ]);
+    renderLotBrowser();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "All open lots" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Clear All Filters/i)).toHaveAttribute(
+      "href",
+      "/?lots=all"
+    );
+  });
+
+  it("filters by a category from the URL, with a chip to remove it", () => {
+    const setSearchParams = vi.fn();
+    (useQuery as Mock).mockImplementation(
+      (ref: unknown, args: unknown): unknown => {
+        if (args === "skip") return undefined;
+        return getFunctionName(ref as FunctionReference<"query">).endsWith(
+          "getCategories"
+        )
+          ? [{ _id: "c1", name: "Tractors" }]
+          : [];
+      }
+    );
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("lots=all&category=c1"),
+      setSearchParams,
+    ]);
+    renderLotBrowser();
+    expect(usePaginatedQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ categoryId: "c1" }) as unknown,
+      expect.anything()
+    );
+    const chip = screen.getByTestId("filter-chip-category");
+    expect(chip).toHaveTextContent("Category: Tractors");
+    fireEvent.click(chip);
+    const calledWith = setSearchParams.mock.calls[0][0] as URLSearchParams;
+    expect(calledWith.toString()).toBe("lots=all");
+  });
+
+  it("offers selling only as a small link after the results", () => {
+    renderLotBrowser();
+    expect(screen.queryByRole("link", { name: "Sell" })).toBeNull();
+    const link = screen.getByRole("link", { name: "Get a free valuation" });
+    expect(link).toHaveAttribute("href", "/sell");
+    const list = screen.getAllByRole("article")[1];
+    expect(
+      list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it("handles missing search query and filters gracefully", () => {
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
     renderLotBrowser();
@@ -679,21 +740,6 @@ describe("LotBrowser", () => {
     fireEvent.click(screen.getByText(/Show Filters/i));
 
     expect(mockMutate).toHaveBeenCalledWith({ sidebarOpen: true });
-  });
-
-  it("shows the Sell button by default", () => {
-    renderLotBrowser();
-    expect(screen.getByRole("link", { name: "Sell" })).toHaveAttribute(
-      "href",
-      "/sell"
-    );
-  });
-
-  it("hides the Sell button when showSellButton is false", () => {
-    renderLotBrowser({ showSellButton: false });
-    expect(
-      screen.queryByRole("link", { name: "Sell" })
-    ).not.toBeInTheDocument();
   });
 
   it("renders the heading prop instead of the status-derived heading", () => {

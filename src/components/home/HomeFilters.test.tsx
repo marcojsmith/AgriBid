@@ -17,7 +17,7 @@ const base = {
   onCategory: vi.fn(),
   onMake: vi.fn(),
   onPrice: vi.fn(),
-  onSearch: vi.fn(),
+  onSearchChange: vi.fn(),
 };
 
 describe("HomeFilters", () => {
@@ -94,17 +94,6 @@ describe("HomeFilters", () => {
     expect(screen.queryByRole("button", { name: /Price/ })).toBeNull();
   });
 
-  it("submits a trimmed search and ignores an empty one", () => {
-    const onSearch = vi.fn();
-    render(<HomeFilters {...base} onSearch={onSearch} />);
-    const box = screen.getByRole("searchbox", { name: "Search make or model" });
-    fireEvent.submit(box);
-    expect(onSearch).not.toHaveBeenCalled();
-    fireEvent.change(box, { target: { value: "  John Deere " } });
-    fireEvent.submit(box);
-    expect(onSearch).toHaveBeenCalledWith("John Deere");
-  });
-
   it("applies a price range from the sheet", () => {
     const onPrice = vi.fn();
     render(<HomeFilters {...base} onPrice={onPrice} />);
@@ -132,23 +121,17 @@ describe("HomeFilters", () => {
     expect(onPrice).toHaveBeenCalledWith({});
   });
 
-  it("filters live on every keystroke when the page owns the search text", () => {
+  it("filters live on every keystroke, and submitting changes nothing", () => {
     const onSearchChange = vi.fn();
-    const onSearch = vi.fn();
     render(
-      <HomeFilters
-        {...base}
-        onSearch={onSearch}
-        searchValue="jx"
-        onSearchChange={onSearchChange}
-      />
+      <HomeFilters {...base} searchValue="jx" onSearchChange={onSearchChange} />
     );
     const box = screen.getByRole("searchbox", { name: "Search make or model" });
     expect(box).toHaveValue("jx");
     fireEvent.change(box, { target: { value: "jx4" } });
     expect(onSearchChange).toHaveBeenLastCalledWith("jx4");
     fireEvent.submit(box);
-    expect(onSearch).not.toHaveBeenCalled();
+    expect(onSearchChange).toHaveBeenCalledTimes(1);
   });
 
   it("treats a missing searchValue as empty in live mode", () => {

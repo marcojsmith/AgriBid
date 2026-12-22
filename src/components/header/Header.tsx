@@ -24,8 +24,9 @@ const NAV_LINKS: readonly { name: string; href: string }[] = [
 /**
  * Main application header component (design system Header).
  *
- * Phone: logo, a call icon (when a phone number is set), "Sell", the account
- * control and a menu button that opens the navigation and search. Desktop: the
+ * Phone: logo, a call icon (when a phone number is set), the account control
+ * and a menu button that opens the navigation (with "Sell equipment") and
+ * search. Desktop: the
  * navigation, search, the phone number and the account controls. Signed out it
  * shows "Sign in" and, from `md`, a filled "Register to bid"; signed in it
  * shows the notification bell, a "My bids" link and the account menu (avatar).
@@ -189,13 +190,6 @@ export const Header = () => {
               <span className="num hidden lg:inline">{telephone}</span>
             </a>
           ) : null}
-          <Link
-            to="/sell"
-            className="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-semibold hover:text-primary lg:hidden"
-          >
-            Sell
-          </Link>
-
           <Authenticated>
             <NotificationDropdown />
             {/* Below 400 px the account menu lists My bids, so the header has room for its controls. */}

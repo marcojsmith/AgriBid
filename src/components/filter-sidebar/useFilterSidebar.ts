@@ -34,6 +34,22 @@ export interface UseFilterSidebarOptions {
 }
 
 /**
+ * The URL with every filter cleared: the search text and the all-lots view
+ * stay, so resetting never leaves the results page.
+ *
+ * @param current - The current search params
+ * @returns The params to keep
+ */
+function withoutFilters(current: URLSearchParams): URLSearchParams {
+  const kept = new URLSearchParams();
+  for (const key of ["q", "lots"]) {
+    const value = current.get(key);
+    if (value) kept.set(key, value);
+  }
+  return kept;
+}
+
+/**
  * Owns the sidebar's filter state and keeps it in sync with the URL and the
  * signed-in user's saved default filters.
  *
@@ -46,7 +62,7 @@ export interface UseFilterSidebarOptions {
  * - `isSignedIn` — whether a session exists, gating the defaults actions.
  * - `pendingDefaultsAction` — "save" or "clear" while a defaults mutation runs.
  * - `updateParam(key, value)` — updates a single filter.
- * - `resetFilters()` — clears filters and URL params, keeping `q`.
+ * - `resetFilters()` — clears filters and URL params, keeping `q` and `lots`.
  * - `saveDefaults()` — persists the current filters as the user's defaults.
  * - `clearDefaults()` — clears the saved defaults and resets the filters.
  */
@@ -152,10 +168,7 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   const resetFilters = useCallback(() => {
     prefsAppliedRef.current = true;
     isLocalUpdateRef.current = true;
-    const q = searchParams.get("q");
-    const newParams = new URLSearchParams();
-    if (q) newParams.set("q", q);
-    setSearchParams(newParams);
+    setSearchParams(withoutFilters(searchParams));
     setFilters(getDefaultFilters());
     onClose?.();
   }, [onClose, searchParams, setSearchParams]);
@@ -189,10 +202,7 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
       prefsAppliedRef.current = true;
       isLocalUpdateRef.current = true;
       setFilters(getDefaultFilters());
-      const newParams = new URLSearchParams();
-      const q = searchParams.get("q");
-      if (q) newParams.set("q", q);
-      setSearchParams(newParams);
+      setSearchParams(withoutFilters(searchParams));
       toast.success("Default filters cleared");
     } catch {
       toast.error("Failed to clear default filters");

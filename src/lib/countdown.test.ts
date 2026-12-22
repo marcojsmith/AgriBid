@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { countdownTone, formatClosesIn, formatRemaining } from "./countdown";
+import {
+  countdownTone,
+  formatClosesIn,
+  formatRemaining,
+  formatClosing,
+} from "./countdown";
 
 describe("countdownTone", () => {
   it("is neutral at or above one hour, amber below, red below ten minutes", () => {
@@ -50,5 +55,53 @@ describe("formatClosesIn", () => {
     expect(formatClosesIn(0)).toBe("Closed");
     expect(formatClosesIn(-5)).toBe("Closed");
     expect(formatClosesIn(Number.NaN)).toBe("Closed");
+  });
+});
+
+describe("formatClosing", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  // 23 Dec 2026, 12:00 SAST.
+  const now = Date.UTC(2026, 11, 23, 10, 0);
+
+  it("counts down up to and including 7 days away", () => {
+    expect(formatClosing(now + 7 * DAY, now)).toBe("Closes in 7d 0h");
+    expect(formatClosing(now + 2 * DAY, now)).toBe("Closes in 2d 0h");
+  });
+
+  it("shows the date beyond 7 days, with the year when it is not this one", () => {
+    const later = Date.UTC(2026, 2, 1, 10, 0);
+    expect(formatClosing(Date.UTC(2026, 2, 28, 10, 0), later)).toBe(
+      "Closes 28 Mar"
+    );
+    expect(formatClosing(now + 7 * DAY + 1, now)).toBe("Closes 30 Dec");
+    expect(formatClosing(Date.UTC(2027, 2, 28, 10, 0), now)).toBe(
+      "Closes 28 Mar 2027"
+    );
+  });
+
+  it("uses the South African day around midnight", () => {
+    // 22:30 UTC on 9 Jan is 00:30 on 10 Jan in South Africa.
+    expect(formatClosing(Date.UTC(2027, 0, 9, 22, 30), now)).toBe(
+      "Closes 10 Jan 2027"
+    );
+    expect(formatClosing(Date.UTC(2027, 0, 9, 21, 30), now)).toBe(
+      "Closes 9 Jan 2027"
+    );
+  });
+
+  it("uses the South African year around New Year", () => {
+    // Already 2027 in South Africa, so a 2027 date needs no year.
+    const newYear = Date.UTC(2026, 11, 31, 22, 30);
+    expect(formatClosing(Date.UTC(2027, 0, 20, 10, 0), newYear)).toBe(
+      "Closes 20 Jan"
+    );
+    // Still 2026 in South Africa an hour earlier.
+    expect(
+      formatClosing(Date.UTC(2027, 0, 20, 10, 0), newYear - 3_600_000)
+    ).toBe("Closes 20 Jan 2027");
+  });
+
+  it("says Closed once the time has passed", () => {
+    expect(formatClosing(now, now)).toBe("Closed");
   });
 });

@@ -8,35 +8,24 @@ This document describes all pages in the AgriBid application, their layouts, com
 
 ### Home Page (`/`)
 
-The main marketplace landing page displaying active auctions.
+For a first-time visitor on a phone ("machine first", 2026-12-23).
 
-**Layout:**
+**Order, signed out:**
 
-- Hero section with search bar and featured auctions
-- Filter sidebar (left, collapsible on mobile)
-- Auction grid (main content area)
-- Footer
+1. Photo of the most engaged lot (links to it; name and price small on it). Below it on solid green: the h1 "Buy farm machinery by online auction", the number of lots open, "Register to bid", the deposit lines while a deposit is on, "1 Register, 2 Bid, 3 Pay, collect" and "How it works" (bottom sheet). From `md` the photo is on the right. All text sits on solid green; without a photo the band is plain.
+2. Search box (phones; the header has it from `md`) and category chips.
+3. "Open for bids" (2 lots on phones, 4 from `md`) and "See all N lots".
+4. "Sales": at most 3, soonest first, then "See all N sales". Sales with no lots are left out.
+5. "Selling a machine? Get a free valuation".
+6. "Before you bid".
 
-**Components:**
+Signed in, "My bids" replaces the register button, deposit lines and steps. With no live sale there is no search, chips or "See all lots"; upcoming lots are headed "Opening soon". A closing time more than 7 days away reads as a date.
 
-- `Header` - Navigation bar with search
-- `SearchBar` - Global search input
-- `FilterSidebar` - Advanced filtering options
-- `LotCard` - The shared lot card (search results use it through `HomeLotGrid`)
-- `Skeleton` - Loading placeholder
+**Components:** `HomeHero`, `HowItWorksSheet`, `HomeLotGrid`, `SaleList`, `SellerLine` (`src/components/home`), `BeforeYouBid`.
 
-**Features:**
+### Search results (`/?q=…`, `/?lots=all`)
 
-- One card layout; bidding happens on the lot page
-- Closing time on each search result
-- Quick watch action
-- Advanced filtering (Make, Year, Price, Hours)
-
-**Responsive:**
-
-- Desktop: Sidebar visible, 3-4 column grid
-- Tablet: Collapsible sidebar, 2-3 column grid
-- Mobile: Hidden sidebar (drawer), 1-2 column grid
+The lot browser: all open lots or the matches, with filters (make, year, price, hours, status; category from a Home chip), one lot card, "Load More Lots" and a small selling line after the results. Bidding happens on the lot page.
 
 ---
 

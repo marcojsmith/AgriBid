@@ -736,10 +736,9 @@ export default function DesignSystem() {
         <SectionHeader id="ds-frame" title="Page frame and Home blocks" />
         <p className="text-sm text-muted-foreground">
           The Header and Footer are the real ones: this page sits between them.
-          Phone: logo, call icon (when a phone is set), Sell, Sign in, menu.
-          Desktop: navigation, search, phone number, Sign in and Register to
-          bid. The Footer shows each company detail only when an admin has set
-          it.
+          Phone: logo, call icon (when a phone is set), Sign in, menu. Desktop:
+          navigation, search, phone number, Sign in and Register to bid. The
+          Footer shows each company detail only when an admin has set it.
         </p>
         <HomeFilters
           total={85}
@@ -758,7 +757,7 @@ export default function DesignSystem() {
           onCategory={() => undefined}
           onMake={() => undefined}
           onPrice={() => undefined}
-          onSearch={() => undefined}
+          onSearchChange={() => undefined}
         />
         <Button
           variant="outline"
