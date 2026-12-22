@@ -5,7 +5,8 @@ import { getFunctionName } from "convex/server";
 
 import AdminAuctionDetail from "./AdminAuctionDetail";
 
-const { readSale, mutate, candidates } = vi.hoisted(() => ({
+const { readSale, mutate, candidates, check } = vi.hoisted(() => ({
+  check: vi.fn(),
   readSale: vi.fn(),
   mutate: vi.fn().mockResolvedValue({ success: true }),
   candidates: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("convex/react", () => ({
     (args: unknown): Promise<unknown> =>
       mutate(getFunctionName(ref), args) as Promise<unknown>,
   usePaginatedQuery: candidates,
+  useAction: () => check,
 }));
 vi.mock("@/components/admin/AdminLayout", () => ({
   AdminLayout: ({ children }: { children: React.ReactNode }) => (
@@ -64,6 +66,7 @@ const draft = {
 
 describe("sale builder page", () => {
   beforeEach(() => {
+    check.mockReset().mockResolvedValue(null);
     vi.clearAllMocks();
     readSale.mockReturnValue(draft);
     candidates.mockReturnValue({
@@ -186,10 +189,37 @@ describe("sale builder page", () => {
         expect.objectContaining({ bannerImage: "banner-id" })
       );
     });
-    expect(mutate).toHaveBeenCalledWith("uploads:registerUpload", {
+    expect(check).toHaveBeenCalledWith({
       storageId: "banner-id",
       kind: "sale_banner",
     });
+    vi.unstubAllGlobals();
+  });
+
+  it("shows why a banner was refused and does not save it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ storageId: "banner-id" }),
+      })
+    );
+    check.mockResolvedValue("That file isn't an image we can use.");
+    const { container } = renderPage();
+    const input = container.querySelector('input[type="file"]');
+    if (!input) throw new Error("No banner input");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "b.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    expect(
+      await screen.findByText("That file isn't an image we can use.")
+    ).toBeVisible();
+    expect(mutate).not.toHaveBeenCalledWith(
+      "auctions/mutations/adminCrud:updateAuction",
+      expect.anything()
+    );
     vi.unstubAllGlobals();
   });
 

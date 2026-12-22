@@ -4,6 +4,7 @@ import { mutation } from "../../_generated/server";
 import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
+import { getUploadRow, UPLOAD_NOT_CHECKED } from "../../lib/uploads";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
 import { notifyLotApprovedInSale } from "./assignment";
@@ -104,22 +105,29 @@ function validateSaleFields(
 }
 
 /**
- * Rejects a banner whose file no longer exists (a form left open long enough
- * for the upload to expire), so a sale never stores a dead reference.
+ * Rejects a new banner whose file no longer exists (a form left open long
+ * enough for the upload to expire) or was not checked as an image, so a sale
+ * never stores a dead or unusable reference. The sale's current banner is kept.
  *
  * @param ctx - Mutation context.
  * @param bannerImage - The banner being saved, if any.
- * @throws ConvexError when the file is gone.
+ * @param current - The sale's current banner.
+ * @throws ConvexError when the file is gone or was not checked.
  */
-async function assertBannerExists(
+async function assertUsableBanner(
   ctx: MutationCtx,
-  bannerImage: Id<"_storage"> | undefined
+  bannerImage: Id<"_storage"> | undefined,
+  current?: Id<"_storage">
 ): Promise<void> {
-  if (bannerImage === undefined) return;
+  if (bannerImage === undefined || bannerImage === current) return;
   if ((await ctx.db.system.get("_storage", bannerImage)) === null) {
     throw new ConvexError(
       "That banner image is no longer available. Choose it again."
     );
+  }
+  const row = await getUploadRow(ctx, bannerImage);
+  if (row?.checkedAs !== "sale_banner") {
+    throw new ConvexError(UPLOAD_NOT_CHECKED);
   }
 }
 
@@ -138,7 +146,7 @@ export const createAuctionHandler = async (
   const userId = resolveUserId(authUser) ?? authUser._id;
 
   validateSaleFields(args, args.startTime, args.endTime);
-  await assertBannerExists(ctx, args.bannerImage);
+  await assertUsableBanner(ctx, args.bannerImage);
 
   const now = Date.now();
 
@@ -264,7 +272,7 @@ export const updateAuctionHandler = async (
     }
   }
 
-  await assertBannerExists(ctx, args.bannerImage);
+  await assertUsableBanner(ctx, args.bannerImage, auction.bannerImage);
 
   await ctx.db.patch("auctions", args.auctionId, {
     ...(args.title !== undefined && { title: args.title.trim() }),

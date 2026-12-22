@@ -162,6 +162,10 @@ export const getUserProfile = query({
 
 ---
 
+## Lot files and sale banners
+
+These are public, unencrypted files. Before one can be attached, `uploadChecks.checkUpload` checks its size and leading bytes against the allowed formats for its kind (ADR 0032).
+
 ## Uploaded Personal Documents (ID, passport, proof of address)
 
 Convex serves every stored file at `/api/storage/<id>` with no access check, so a document is never left readable in storage:
