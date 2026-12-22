@@ -86,7 +86,9 @@ describe("RegistrationStatus", () => {
       within(row("Proof of address")).getByText("Under review")
     ).toBeInTheDocument();
     expect(
-      within(row("Deposit")).getByText(`R${SP}5${SP}000 · not yet received`)
+      within(row("Deposit")).getByText(
+        `R${SP}5${SP}000 · needed to bid, not yet received`
+      )
     ).toBeInTheDocument();
     expect(
       within(row("Deposit")).getByRole("link", { name: "Pay now" })

@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot; branch `feature/simple-registration`) is in review.
+- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot, #515) is merged. WP3b (sellers skip the deposit step; branch `fix/seller-skips-deposit`) is in review.
 - Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
@@ -23,7 +23,6 @@ Last updated: 2026-12-22
 
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
-- buyer-simplicity WP3 (0.69.0): after it deploys, run `faq:correctDepositAnswer` once (idempotent; leaves an edited answer alone).
 - WP14 (0.68.0): after it deploys, upload one photo and one video in the Sell wizard, to confirm the Node action can read storage on the self-hosted backend.
 - WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
