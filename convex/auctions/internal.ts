@@ -39,7 +39,7 @@ import {
   CONSIDERATION_WINDOW_MS,
 } from "../constants";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /**
  * A fee line item derived from a lot's auction-level defaults (the values
@@ -1442,21 +1442,18 @@ async function closeCompletedAuctions(
  * `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are never
  * read, so they cannot fill a batch.
  *
- * @param ctx - The mutation context.
- * @param now - The current timestamp.
+ * @param ctx - The query or mutation context.
+ * @param published - The published sales to look in, earliest-closing first.
+ * @param now - The time a lot must have closed by.
  * @param limit - The most lots to return.
  * @returns The due lots, earliest-closing sales first.
  */
-async function findDueLots(
-  ctx: MutationCtx,
+export async function findDueLots(
+  ctx: QueryCtx | MutationCtx,
+  published: Doc<"auctions">[],
   now: number,
   limit: number
 ): Promise<Doc<"lots">[]> {
-  const published = await ctx.db
-    .query("auctions")
-    .withIndex("by_status_endTime", (q) => q.eq("status", "published"))
-    .collect();
-
   const due: Doc<"lots">[] = [];
   for (const auction of published) {
     if (due.length >= limit) break;
@@ -1501,7 +1498,11 @@ export const settleExpiredLotsHandler = async (
   { manual = false }: { manual?: boolean } = {}
 ) => {
   const now = Date.now();
-  const due = await findDueLots(ctx, now, SETTLEMENT_BATCH_SIZE + 1);
+  const published = await ctx.db
+    .query("auctions")
+    .withIndex("by_status_endTime", (q) => q.eq("status", "published"))
+    .collect();
+  const due = await findDueLots(ctx, published, now, SETTLEMENT_BATCH_SIZE + 1);
   const hasMore = due.length > SETTLEMENT_BATCH_SIZE;
 
   let settled = 0;

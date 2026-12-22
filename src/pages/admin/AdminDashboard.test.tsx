@@ -101,6 +101,44 @@ describe("Admin Today", () => {
     }
   });
 
+  it("warns about overdue lots, and says when job health cannot be read", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      health: {
+        jobs: [],
+        overdue: { count: 3, capped: false, settleEnabled: false },
+      },
+    });
+    const { unmount } = showToday();
+    expect(
+      screen.getByText(/3 lots are past their close.*The settle job is off/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Background jobs" })
+    ).toHaveAttribute("href", "/admin/performance");
+    unmount();
+
+    vi.mocked(useQueries).mockReturnValue({ health: new Error("limit") });
+    showToday();
+    expect(
+      screen.getByText("Background jobs could not be checked.")
+    ).toBeInTheDocument();
+  });
+
+  it("does not claim all is well under a job warning", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: { allClear: true, queues: [], unavailable: [] },
+      health: {
+        jobs: [],
+        overdue: { count: 1, capped: false, settleEnabled: true },
+      },
+    });
+    showToday();
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("No work is waiting in the queues.")
+    ).toBeInTheDocument();
+  });
+
   it("groups work in server order and preserves capped, unavailable and draft states", () => {
     const base = {
       count: 1,
