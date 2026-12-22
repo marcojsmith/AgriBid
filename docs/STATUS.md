@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP4 are merged (#489, #490, #492, #493). WP5 is merged (#494). WP6 (Sell and admin lot gaps, #414, branch `feature/lot-edit-gaps-wp6`) is in review. WP7 (proclaimed holidays for review deadlines, #458, branch `feature/proclaimed-holidays-wp7`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 are merged (#489, #490, #492 to #497). WP19 (buyer pay-by dates skip public holidays, #499, branch `feature/payby-holidays-wp19`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -39,9 +39,9 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 6 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Sell and admin lot gaps (#414), holidays (#458), safe orphan sweep (#395), Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
+1. Backlog work packages 9 to 18, 20 and 21, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413), expiring unattached uploads.
 2. Comment on and close or narrow #286, #413 and #251; post #259's status after WP11 to WP15.
-3. Owner decisions listed in the plan (payments, email, chatbot, listing fee, legal, MFA and others).
+3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
 Follow-ups not in the plan's work packages:
 
@@ -54,6 +54,16 @@ Follow-ups not in the plan's work packages:
 - Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
 - `AGENTS.md` says not to run `bun run test` but the README uses it. Both run once (`vitest run`), so tidy the wording.
 - No browser E2E tests yet; they need a Clerk test user and a live Convex deployment (#299, closed).
+
+## Owner decisions (2026-12-22)
+
+- Payments stay EFT with manual confirmation; no payment provider or escrow.
+- Email (#251) comes later; the issue stays open, narrowed to email.
+- The AI chatbot (#129) is deferred.
+- There is no listing fee (#413); WP20 removes the unused setting.
+- A buyer's pay-by date skips public holidays (WP19), for new payments only.
+- Uploads not attached to anything expire after 7 days (WP21). The sweep cron stays off until the owner switches it on.
+- Legal pages are not published: the stored rows are still the starter template and the real text has been asked for.
 
 ## Done (last 10)
 

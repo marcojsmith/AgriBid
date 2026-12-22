@@ -8,7 +8,10 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { getBuyerPremiumPct } from "../admin/platformSettings";
+import {
+  getBuyerPremiumPct,
+  readProclaimedHolidays,
+} from "../admin/platformSettings";
 import { getVatRateHandler } from "../admin/settings";
 import { activeBuyerFees } from "../auctions/helpers";
 import { PAY_BY_BUSINESS_DAYS } from "../constants";
@@ -110,6 +113,9 @@ export async function resolveLotBuyerFees(
  * Creates the payment record for a lot that was just sold to `winnerId`.
  * Idempotent: an existing record for the lot is returned untouched.
  *
+ * The pay-by date skips weekends, public holidays and the admin's proclaimed
+ * dates (ADR 0020).
+ *
  * Amounts use the lot-page maths (`calculateBuyerTotal`, whole rand). The
  * winner's received registration deposit is credited once, against their first
  * won lot. Notifies the winner.
@@ -136,10 +142,11 @@ export async function createLotPayment(
     .first();
   if (existing) return existing;
 
-  const [vatRate, buyerFees, reference] = await Promise.all([
+  const [vatRate, buyerFees, reference, proclaimed] = await Promise.all([
     getVatRateHandler(ctx),
     resolveLotBuyerFees(ctx, lot),
     generateUniqueReference(ctx),
+    readProclaimedHolidays(ctx),
   ]);
   // VAT on the premium only, never on the bid (ADR 0017).
   const { premium, vat, total } = calculateBuyerTotal({
@@ -148,7 +155,8 @@ export async function createLotPayment(
     vatRatePct: vatRate.vatRatePct,
   });
 
-  const payBy = addBusinessDays(at, PAY_BY_BUSINESS_DAYS);
+  // Fixed at the sale: a later change to the holiday list does not move it.
+  const payBy = addBusinessDays(at, PAY_BY_BUSINESS_DAYS, proclaimed);
 
   const paymentId = await ctx.db.insert("lotPayments", {
     lotId: lot._id,

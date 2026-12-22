@@ -742,7 +742,7 @@ function MinPhotosForm({ settings }: { settings: PlatformSettings }) {
 
 /**
  * One-off proclaimed public holidays (election days and the like) that lot
- * review deadlines skip. Dates are added and removed one at a time.
+ * review deadlines and new buyer pay-by dates skip. Dates are added and removed one at a time.
  *
  * @returns The section, or a loading line while the dates load
  */
@@ -784,7 +784,7 @@ function ProclaimedHolidaysForm() {
     <SettingsSection
       id="proclaimed-holidays"
       title="Proclaimed public holidays"
-      description="One-off holidays, such as election days, that lot review deadlines skip. For a Sunday holiday, add the Monday too. Buyer payment dates are not affected."
+      description="One-off holidays, such as election days, that lot review deadlines and buyer pay-by dates skip. For a Sunday holiday, add the Monday too. Pay-by dates already set do not change."
       error={error}
       unchanged={date === ""}
       saveLabel="Add holiday"
