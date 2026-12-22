@@ -8,7 +8,7 @@ The showcase environment needs a coherent mock dataset that stays fresh, using t
 
 ## Decision
 
-`performSeed(ctx)` in `convex/seed.ts` is the single seeding body for `runSeed` and the `weeklyReset` internal mutation (cron). Seeding is idempotent (insert-if-absent by natural key; keyless tables seeded only when empty). `weeklyReset` clears transactional tables and non-admin profiles (static catalog, FAQ, and platform fees are kept), then inserts a synthetic display-only `userId: "mock-seller"` profile so the next seed does not throw. It deliberately skips `checkDestructiveAccess`, as internal mutations have no caller identity.
+`performSeed(ctx)` (now in `convex/seeding/performSeed.ts`) is the single seeding body for `runSeed` and the `weeklyReset` internal mutation (cron). Seeding is idempotent (insert-if-absent by natural key; keyless tables seeded only when empty). `weeklyReset` clears transactional tables and non-admin profiles (static catalog, FAQ, and platform fees are kept), then inserts a synthetic display-only `userId: "mock-seller"` profile so the next seed does not throw. It deliberately skips `checkDestructiveAccess`, as internal mutations have no caller identity.
 
 ## Consequences
 
