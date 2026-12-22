@@ -38,6 +38,13 @@ import {
 /** Won lots loaded per page. */
 const WON_PAGE_SIZE = 10;
 
+/** Screen-reader heading of each tab panel that has no heading of its own. */
+const PANEL_HEADINGS: Record<Exclude<MyBidsTab, "bidding">, string> = {
+  won: "Won lots",
+  lost: "Lost lots",
+  watching: "Watched lots",
+};
+
 /**
  * A section heading with an optional note on the right ("Live", "Closes Wed
  * 25 Nov, 11:00").
@@ -404,6 +411,10 @@ export default function MyBids() {
                 aria-labelledby={tabId(tab)}
                 tabIndex={0}
               >
+                {/* Bidding has its own group headings; the other tabs' rows are h3. */}
+                {tab === "bidding" ? null : (
+                  <h2 className="sr-only">{PANEL_HEADINGS[tab]}</h2>
+                )}
                 <RouteErrorBoundary>{panel}</RouteErrorBoundary>
               </div>
             </>

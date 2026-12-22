@@ -294,6 +294,16 @@ export default defineSchema({
     ),
     lotId: v.optional(v.id("lots")),
     ticketId: v.optional(v.id("supportTickets")),
+    // The kind the file's own bytes were checked as (`uploadChecks`). A file
+    // can't be newly attached without it.
+    checkedAs: v.optional(
+      v.union(
+        v.literal("lot_photo"),
+        v.literal("condition_report"),
+        v.literal("cold_start_video"),
+        v.literal("sale_banner")
+      )
+    ),
     createdAt: v.number(),
   })
     .index("by_storageId", ["storageId"])

@@ -140,7 +140,10 @@ function createBrowseCtx(
     lotsQuery,
     ctx: {
       db: {
-        query: vi.fn(() => lotsQuery),
+        // The draft-sale read finds none; every other read is of lots.
+        query: vi.fn((table: string) =>
+          table === "auctions" ? createFakeQuery([]) : lotsQuery
+        ),
         get: vi.fn(async (_table: string, id: string) => {
           if (id in auctions) return auctions[id];
           return lots.find((lot) => lot._id === id) ?? null;

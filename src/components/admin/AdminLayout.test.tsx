@@ -2,6 +2,8 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import { AdminLayout } from "./AdminLayout";
 
 const { mockLocationRef } = vi.hoisted(() => {
@@ -34,6 +36,21 @@ describe("AdminLayout", () => {
       state: null,
     };
     window.localStorage.clear();
+  });
+
+  it("has no accessibility violations with the phone menu open", async () => {
+    renderWithRouter(
+      <AdminLayout title="Today">
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    // The drawer only shows below `lg`, where CSS hides the sidebar. jsdom
+    // applies no CSS, so hide it here or axe sees the menu twice.
+    const sidebar = document.querySelector("aside");
+    if (sidebar) sidebar.hidden = true;
+    await expectNoA11yViolations({ page: true });
   });
 
   it("renders default title and subtitle", () => {

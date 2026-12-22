@@ -4,6 +4,8 @@ import { useLayoutEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AdminDashboard from "./AdminDashboard";
 
 vi.mock("convex/react", () => ({ useQueries: vi.fn(), useQuery: vi.fn() }));
@@ -139,7 +141,7 @@ describe("Admin Today", () => {
     ).toBeInTheDocument();
   });
 
-  it("groups work in server order and preserves capped, unavailable and draft states", () => {
+  it("groups work in server order and preserves capped, unavailable and draft states", async () => {
     const base = {
       count: 1,
       capped: false,
@@ -214,6 +216,10 @@ describe("Admin Today", () => {
     expect(work.getByText("0+")).toBeInTheDocument();
     expect(work.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+
+    // axe schedules its own work, so it needs the real clock.
+    vi.useRealTimers();
+    await expectNoA11yViolations({ page: true });
   });
 
   it.each([
@@ -312,7 +318,7 @@ describe("Admin Today", () => {
     expect(screen.getByText("No open sales.")).toBeInTheDocument();
   });
 
-  it("shows an incomplete live ranking, real and uncertain close times, and today's bids", () => {
+  it("shows an incomplete live ranking, real and uncertain close times, and today's bids", async () => {
     vi.mocked(useQueries).mockReturnValue({
       sales: {
         closingSoon: [
@@ -348,6 +354,10 @@ describe("Admin Today", () => {
     expect(
       screen.getByRole("heading", { name: "Top lots from the latest bids" })
     ).toBeInTheDocument();
+
+    // axe schedules its own work, so it needs the real clock.
+    vi.useRealTimers();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("retries a failed section in place while the other sections keep their data", () => {

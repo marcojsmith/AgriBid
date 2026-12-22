@@ -8,6 +8,10 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-22 - `src/lib/lotTitle.ts` is also run by the Vercel share functions under Node ESM, so a relative import without `.js` passes type-check and build but breaks link previews → write `.js` on relative imports in any `src` file `api/` reaches (`api/_lib/functionEntries.test.ts` catches it).
+- 2026-12-22 - Two lot cards drifted apart: the older one on search results placed bids with its own confirmation, which showed no premium or VAT and asked one step too much on a lot with no bids → money flows belong to one component (`ConfirmBidSheet` on the lot page); a card only links there.
+- 2026-12-22 - `getActiveLots` returned lots of draft sales and flag-hidden lots for "all" and "closed" → a public list query must check the parent sale and `hiddenByFlags`, not only the lot status.
+- 2026-12-22 - Offsets into a list filtered by the clock skip rows when something expires between page loads, because nothing re-runs the cached first page → index a list the clock cannot shrink, then filter the slice (`findLots` in `convex/auctions/queries/browse.ts`).
 - 2026-12-22 - A seed-text retirement list matched by prefix missed a row seeded from an earlier wording, which stayed live on `/faq` → match every wording the seed has used (`git log -p convex/seed.ts`).
 - 2026-12-22 - A mutation that throws takes any "it failed" row with it, and so does anything it scheduled → run the work with `ctx.runMutation` (a sub-transaction) inside the wrapper, catch, and record in the outer mutation. Record heartbeats on a throttle: a 1-minute job would otherwise write 1440 times a day.
 - 2026-12-22 - A stored file can be referenced by its URL (`/api/storage/<uuid>`, which does not contain the storage id) as well as by id, e.g. admin markdown or legacy image refs → any "is this file used" check must match both (`convex/storageCleanup.ts`, ADR 0029) (#395).
@@ -75,6 +79,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-22 - axe in jsdom sees no CSS: a sidebar hidden by a breakpoint class still counts, and colour contrast cannot be computed. Hide what CSS would hide in the test, and check contrast from the tokens. `vitest-axe` is unmaintained; `src/test/axe.ts` calls `axe-core` directly.
 - 2026-12-18 - jsdom 31.3.0 loads on newer Node releases, but its Undici dependency stops Vitest before DOM tests run on Node 22.14.0. Check the Node engine intersection across lint, test and build dependencies, and pin CI to the exact oldest version the project declares. [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-09 - Vitest 4 asymmetric matchers (`expect.any`, `stringContaining`, `arrayContaining`, `objectContaining`) return `any`; as object-literal properties they trip `no-unsafe-assignment` → cast the property value (`as unknown` / `as Record<string, unknown>`).
 - 2026-09 - `vi.fn()` implementation params are contextually `any` for the linter → annotate them explicitly; mock `useQuery` with `(...args: unknown[])`, never `any[]`.
@@ -200,3 +205,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-22 - Bidding has two readers of eligibility: the caller's guard and the check on other people's standing proxies. A new block on bidding belongs in `getBiddingState` (`convex/lib/bidGuard.ts`), which both use; `getBidEligibility` is the registration state alone and also feeds registration figures.
 - 2026-12-22 - A generic wrapper around a Convex `handler` cannot infer `args` for an inline arrow function (`unknown`). Wrap named handlers, and call the check as the first line of inline ones (`limitCaller`, `convex/lib/rateLimit.ts`).
 - 2026-12-22 - A rate-limit counter is rolled back with a mutation that throws, so only successful calls count. Limit writes that succeed; it cannot limit a stream of refused ones.
+- 2026-12-22 - `_storage.contentType` is whatever the uploading client sent, so it proves nothing about a file. Contents can only be checked in an action; attach mutations require the mark it leaves (`uploads.checkedAs`, ADR 0032). Tests that attach a new file seed it with `markUploadsChecked` (`convex/testUploads.helpers.ts`).

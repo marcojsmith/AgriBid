@@ -375,8 +375,14 @@ export default function AdminUsers() {
                           className="h-8 w-8"
                           asChild
                         >
-                          <Link to={`/profile/${p.userId}`}>
-                            <ArrowRight className="h-4 w-4" />
+                          <Link
+                            to={`/profile/${p.userId}`}
+                            aria-label={`View public profile of ${p.name ?? p.email ?? "this user"}`}
+                          >
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="h-4 w-4"
+                            />
                           </Link>
                         </Button>
                       </div>

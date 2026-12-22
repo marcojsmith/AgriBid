@@ -12,6 +12,8 @@ import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AdminUsers from "./AdminUsers";
 
 vi.mock("@/components/admin/AdminLayout", () => ({
@@ -192,6 +194,19 @@ describe("AdminUsers Page", () => {
         <AdminUsers />
       </BrowserRouter>
     );
+
+  it("has no accessibility violations: the list, suspend and KYC dialogs", async () => {
+    const view = renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Suspend" })[0]);
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Review KYC" }));
+    await screen.findByRole("dialog");
+    await expectNoA11yViolations({ page: true });
+  });
 
   it("offers Suspend for members only, never for admins", () => {
     renderPage();

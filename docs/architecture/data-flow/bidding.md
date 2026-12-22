@@ -57,7 +57,7 @@ User Views Auction Detail
     Clicks "Place Bid"
            │
            ▼
-    BidConfirmation Modal
+    ConfirmBidSheet (bid, premium, VAT)
            │
      ┌─────┴─────┐
      │           │

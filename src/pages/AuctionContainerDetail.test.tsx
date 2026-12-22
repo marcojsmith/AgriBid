@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AuctionContainerDetail from "./AuctionContainerDetail";
 
 const SPACES = /[\u202f\u00a0]/g;
@@ -255,6 +257,19 @@ describe("AuctionContainerDetail", () => {
     h.push.result = "granted";
     h.push.disable.mockResolvedValue(undefined);
     setup();
+  });
+
+  it("has no accessibility violations: sale page, fees and transport sheets", async () => {
+    const view = renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Fees & rules" })[0]);
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+    renderPage();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Request a transport quote/ })[0]
+    );
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows a loading state, then not-found for a missing sale", () => {

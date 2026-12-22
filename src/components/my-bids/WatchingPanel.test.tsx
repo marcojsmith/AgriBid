@@ -77,6 +77,8 @@ describe("WatchingPanel", () => {
         makeWatchedLot(NOW, {
           _id: fixtureLotId("case"),
           title: "Case JX45T",
+          make: "Case",
+          model: "JX45T",
           currentPrice: 99_000,
           startingPrice: 95_000,
           reserveState: "not_met",
@@ -84,6 +86,8 @@ describe("WatchingPanel", () => {
         makeWatchedLot(NOW, {
           _id: fixtureLotId("sold"),
           title: "Sold lot",
+          make: "Claas",
+          model: "Arion",
           status: "sold",
         }),
       ],
@@ -93,6 +97,7 @@ describe("WatchingPanel", () => {
     renderPanel();
     expect(screen.getByText("Alerts on")).toBeInTheDocument();
     expect(screen.getByText("John Deere 8370RT")).toBeVisible();
+    expect(screen.getByText("Case JX45T")).toBeVisible();
     expect(screen.getByText("Opening bid")).toBeVisible();
     expect(screen.getByText("Current bid")).toBeVisible();
     expect(screen.getByText("Sold for")).toBeVisible();

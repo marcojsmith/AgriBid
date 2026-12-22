@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import Support from "./Support";
 
 const fixture = vi.hoisted(() => ({
@@ -46,6 +48,11 @@ describe("Help contact", () => {
     fixture.signedIn = true;
     fixture.loading = false;
     fixture.create.mockReset();
+  });
+
+  it("has no accessibility violations", async () => {
+    show();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows the sign-in return path to a guest", () => {

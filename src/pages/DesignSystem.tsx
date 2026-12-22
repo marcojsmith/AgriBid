@@ -67,6 +67,7 @@ import { contrastRatio, readHslTokens } from "@/lib/color-contrast";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { formatClosesIn } from "@/lib/countdown";
+import { lotTitle } from "@/lib/lotTitle";
 import type { DisplayStatus } from "@/lib/auction-badges";
 
 import { faqTopics } from "../../convex/lib/helpTopics";
@@ -479,6 +480,20 @@ export default function DesignSystem() {
             state="not-sold"
             price={310_000}
             count={4}
+          />
+          <LotCard
+            lot={{
+              ...LOT,
+              number: 8,
+              title: lotTitle({
+                make: "John Deere",
+                model: "",
+                title: "Tractor",
+              }),
+            }}
+            state="closed"
+            price={298_000}
+            count={3}
           />
           <LotCard
             lot={{ ...LOT, number: 7, photoSrc: null, hours: null }}

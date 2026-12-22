@@ -16,6 +16,7 @@ import { encryptPII } from "./lib/encryption";
 import { REQUIRED_PHOTO_ANGLES } from "./lib/lotSpecs";
 import { MAX_MIN_PHOTOS_PER_LOT } from "./constants";
 import schema from "./schema";
+import { markUploadsChecked } from "./testUploads.helpers";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -128,14 +129,20 @@ async function seedWorld(t: Ctx): Promise<Id<"equipmentCategories">> {
  * Stores eight photos and maps them to the required angles.
  *
  * @param t - Test context
+ * @param owner - Who uploaded them
  * @returns The images object and the angle map
  */
-async function eightPhotos(t: Ctx) {
+async function eightPhotos(t: Ctx, owner = SELLER) {
   const pairs = await t.run(async (ctx) => {
     const out: [string, (typeof REQUIRED_PHOTO_ANGLES)[number]][] = [];
     for (const angle of REQUIRED_PHOTO_ANGLES) {
       out.push([await ctx.storage.store(new Blob([`photo-${angle}`])), angle]);
     }
+    await markUploadsChecked(
+      ctx,
+      owner,
+      out.map(([id]) => id)
+    );
     return out;
   });
   const [front, rear, left, right, cab, hours, engine, tyres] = pairs.map(
@@ -168,7 +175,7 @@ async function completeDraft(
   subject = SELLER,
   overrides: Record<string, unknown> = {}
 ): Promise<Id<"lots">> {
-  const photos = await eightPhotos(t);
+  const photos = await eightPhotos(t, subject);
   const id = await as(t, subject).mutation(
     api.auctions.mutations.create.saveDraft,
     {
@@ -674,7 +681,10 @@ describe("submitLotForReview (wizard rules)", () => {
     };
 
     const data = await errorData(
-      as(t, NEW_SELLER).mutation(api.auctions.mutations.create.createLot, args)
+      as(t, NEW_SELLER).mutation(api.auctions.mutations.create.createLot, {
+        ...args,
+        ...(await eightPhotos(t, NEW_SELLER)),
+      })
     );
     expect(data).toMatchObject({ code: "SELLER_DETAILS_REQUIRED" });
 
@@ -1656,6 +1666,27 @@ describe("ID check (owner decision 2026-11-29)", () => {
 const storeFile = (t: Ctx, label: string) =>
   t.run(async (ctx) => await ctx.storage.store(new Blob([label])));
 
+/**
+ * A new upload that passed the content check.
+ *
+ * @param t - Test context
+ * @param label - File contents
+ * @param userId - Who uploaded it
+ * @param kind - What it was checked as
+ * @returns The storage id
+ */
+const storeChecked = (
+  t: Ctx,
+  label: string,
+  userId = SELLER,
+  kind: Parameters<typeof markUploadsChecked>[3] = "lot_photo"
+) =>
+  t.run(async (ctx) => {
+    const id = await ctx.storage.store(new Blob([label]));
+    await markUploadsChecked(ctx, userId, [id], kind);
+    return id;
+  });
+
 const fileExists = (t: Ctx, id: Id<"_storage">) =>
   t.run(async (ctx) => (await ctx.db.system.get("_storage", id)) !== null);
 
@@ -1671,7 +1702,7 @@ describe("round 3: upload ownership (A)", () => {
       kind: "lot_photo",
     });
     // OTHER attaches a fresh unregistered upload: it becomes theirs.
-    const attached = await storeFile(t, "other-attached");
+    const attached = await storeChecked(t, "other-attached", OTHER);
     await as(t, OTHER).mutation(api.auctions.mutations.create.saveDraft, {
       categoryId,
       images: { front: attached },
@@ -1723,7 +1754,7 @@ describe("round 3: upload ownership (A)", () => {
   it("does not let one upload go on two lots", async () => {
     const t = makeContext();
     const categoryId = await seedWorld(t);
-    const photo = await storeFile(t, "shared");
+    const photo = await storeChecked(t, "shared");
     await as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
       categoryId,
       images: { front: photo },
@@ -1742,7 +1773,7 @@ describe("round 3: upload ownership (A)", () => {
     const categoryId = await seedWorld(t);
     const legacy = await storeFile(t, "legacy");
     tick(2 * DAY);
-    const own = await storeFile(t, "own");
+    const own = await storeChecked(t, "own");
     const lotId = await as(t, SELLER).mutation(
       api.auctions.mutations.create.saveDraft,
       { categoryId, images: { front: own } }
@@ -1767,7 +1798,7 @@ describe("round 3: upload ownership (A)", () => {
   it("the draft cleanup never deletes another seller's photo", async () => {
     const t = makeContext();
     const categoryId = await seedWorld(t);
-    const theirs = await storeFile(t, "theirs");
+    const theirs = await storeChecked(t, "theirs", OTHER);
     const theirLot = await as(t, OTHER).mutation(
       api.auctions.mutations.create.saveDraft,
       { categoryId, images: { front: theirs } }
@@ -1819,11 +1850,16 @@ describe("round 3: upload ownership (A)", () => {
     await t.run(async (ctx) => {
       await ctx.db.patch("lots", lotId, { conditionReportUrl: legacy });
     });
-    const first = await storeFile(t, "report-1");
+    const first = await storeChecked(t, "report-1", SELLER, "condition_report");
     await upload(first);
     expect(await fileExists(t, legacy)).toBe(true);
 
-    const second = await storeFile(t, "report-2");
+    const second = await storeChecked(
+      t,
+      "report-2",
+      SELLER,
+      "condition_report"
+    );
     await upload(second);
     expect(await fileExists(t, first)).toBe(false);
 
@@ -2244,7 +2280,7 @@ describe("PR #453 round 2", () => {
     tick();
     const oldFront = photos.images.front;
     const [left, ...otherExtras] = photos.images.additional;
-    const newFront = await storeFile(t, "new-front");
+    const newFront = await storeChecked(t, "new-front");
     const angles = Object.fromEntries(
       Object.entries(photos.imageAngles).filter(
         ([ref]) => ref !== oldFront && ref !== left
@@ -2273,7 +2309,7 @@ describe("PR #453 round 2", () => {
     const categoryId = await seedWorld(t);
     const legacy = await storeFile(t, "legacy");
     tick(2 * DAY);
-    const own = await storeFile(t, "own");
+    const own = await storeChecked(t, "own");
     const lotId = await as(t, SELLER).mutation(
       api.auctions.mutations.create.saveDraft,
       { categoryId, images: { front: own } }

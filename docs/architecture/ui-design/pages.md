@@ -22,13 +22,13 @@ The main marketplace landing page displaying active auctions.
 - `Header` - Navigation bar with search
 - `SearchBar` - Global search input
 - `FilterSidebar` - Advanced filtering options
-- `AuctionCard` - Auction listing cards
-- `AuctionCardSkeleton` - Loading placeholder
+- `LotCard` - The shared lot card (search results use it through `HomeLotGrid`)
+- `Skeleton` - Loading placeholder
 
 **Features:**
 
-- Dynamic view toggle (Detailed/Compact)
-- Real-time countdown timers
+- One card layout; bidding happens on the lot page
+- Closing time on each search result
 - Quick watch action
 - Advanced filtering (Make, Year, Price, Hours)
 
@@ -80,7 +80,7 @@ Detailed view of a single auction listing.
 - `AuctionHeader` - Title, make, model, year
 - `BiddingPanel` - Current bid, bid form
 - `BidHistory` - List of all bids
-- `CountdownTimer` - Live countdown
+- `Countdown` - Live countdown
 - `SellerInfo` - Seller profile summary
 
 **Features:**
@@ -152,7 +152,7 @@ User's saved auctions.
 **Components:**
 
 - `Watchlist` - Main page component
-- `AuctionCard` - Watched auction cards
+- `LotCard` - Watched lot cards
 
 **Features:**
 

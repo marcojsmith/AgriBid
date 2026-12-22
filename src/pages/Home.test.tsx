@@ -4,6 +4,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { showToast } from "@/components/ds/showToast";
 
 import Home from "./Home";
@@ -225,6 +226,11 @@ describe("Home page", () => {
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
   });
 
+  it("has no accessibility violations", async () => {
+    renderHome();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows the sale hero, the featured lot and the grid for one live sale", () => {
     renderHome();
     expect(
@@ -258,6 +264,19 @@ describe("Home page", () => {
     renderHome();
     expect(screen.queryByText(/→ pay/)).toBeNull();
     expect(screen.getByText("No lots match these filters.")).toBeVisible();
+  });
+
+  it("offers Clear filters when the picked filters match nothing", () => {
+    renderHome();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    data.home = { matched: 0, lots: [] };
+    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 
   it("uses the multi-sale list when two sales are open", () => {

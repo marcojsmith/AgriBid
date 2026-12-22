@@ -8,6 +8,7 @@ import { getAuthUser, resolveUserId, getAuthenticatedUserId } from "./lib/auth";
  * and the mutation args to prevent drift.
  */
 const preferenceFields = {
+  /** Unused since results moved to one lot card; kept for stored rows. */
   viewMode: v.optional(v.union(v.literal("compact"), v.literal("detailed"))),
   sidebarOpen: v.optional(v.boolean()),
   defaultStatusFilter: v.optional(

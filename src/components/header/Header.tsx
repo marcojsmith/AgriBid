@@ -1,5 +1,5 @@
 // app/src/components/header/Header.tsx
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, matchPath, useLocation } from "react-router-dom";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { ArrowRight, Menu, Phone, X } from "lucide-react";
@@ -71,6 +71,21 @@ export const Header = () => {
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === location.pathname;
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  // Escape closes the menu and puts focus back on its button. A popover or
+  // sheet opened above it handles its own Escape and marks the event.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setMenuPath(null);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
   const activePath = /^\/support(?:\/|$)/.test(location.pathname)
     ? "/faq"
     : location.pathname;
@@ -200,6 +215,7 @@ export const Header = () => {
           </Unauthenticated>
 
           <Button
+            ref={menuButtonRef}
             variant="ghost"
             size="icon"
             className="lg:hidden"

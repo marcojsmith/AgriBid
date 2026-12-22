@@ -1,12 +1,12 @@
 // app/src/pages/AuctionContainerDetail.tsx
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Link,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 import { Helmet } from "react-helmet-async";
@@ -20,7 +20,6 @@ import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
 import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { SellerStrip } from "@/components/ds/SellerStrip";
 import { StickyBar } from "@/components/ds/StickyBar";
-import { showToast } from "@/components/ds/showToast";
 import { EventHeader } from "@/components/event/EventHeader";
 import { SortControl } from "@/components/event/SortControl";
 import { HomeFilters, type PriceFilter } from "@/components/home/HomeFilters";
@@ -33,7 +32,7 @@ import { usePushReminders } from "@/hooks/usePushReminders";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { useVatRate } from "@/hooks/useVatRate";
-import { useWatchAlerts } from "@/hooks/useWatchAlerts";
+import { useCardWatch } from "@/hooks/useCardWatch";
 import { URGENT_MS } from "@/lib/auction-badges";
 import { getEventBucket } from "@/lib/auction-utils";
 import { formatClosesIn, formatRemaining } from "@/lib/countdown";
@@ -49,7 +48,6 @@ import {
 import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
 import { signInHref } from "@/lib/utils";
-import { getRateLimit } from "@/lib/rateLimitError";
 
 /** Lots added by each "Show more" tap. */
 const PAGE_SIZE = 24;
@@ -101,7 +99,7 @@ function EventPage({ id }: { id: string | undefined }) {
   const auctionId = id as Id<"auctions"> | undefined;
   const navigate = useNavigate();
   const { isAuthenticated } = useConvexAuth();
-  const watchAlerts = useWatchAlerts();
+  const watch = useCardWatch(signInHref(`/auctions/${auctionId ?? ""}`));
   const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
@@ -184,16 +182,6 @@ function EventPage({ id }: { id: string | undefined }) {
     setKeptLots(latestLots);
   }
   const lotsResult = latestLots ?? keptLots;
-
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
-  );
-  const watchedSet = useMemo(
-    () => new Set<string>(watchedIds ?? []),
-    [watchedIds]
-  );
-  const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
 
   if (
     auction === undefined ||
@@ -296,21 +284,6 @@ function EventPage({ id }: { id: string | undefined }) {
         },
         { replace: true }
       );
-    }
-  };
-
-  const handleToggleWatch = async (lotId: string) => {
-    if (!isAuthenticated) {
-      toast.info("Please sign in to watch a lot");
-      void navigate(registerHref);
-      return;
-    }
-    try {
-      const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
-      if (watching) showToast(await watchAlerts.afterWatch());
-      else toast.success("Removed from watchlist");
-    } catch (error) {
-      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
 
@@ -487,6 +460,8 @@ function EventPage({ id }: { id: string | undefined }) {
 
         {lotsResult && facets ? (
           <>
+            {/* Names the grid for screen readers: the cards are h3. */}
+            <h2 className="sr-only">Lots</h2>
             <SortControl
               countText={formatLotCount(
                 filtersOn ? matched : facets.total,
@@ -501,9 +476,9 @@ function EventPage({ id }: { id: string | undefined }) {
             {lots.length > 0 ? (
               <HomeLotGrid
                 lots={lots}
-                watchedIds={watchedSet}
+                watchedIds={watch.watchedIds}
                 onToggleWatch={(lotId) => {
-                  void handleToggleWatch(lotId);
+                  void watch.toggleWatch(lotId);
                 }}
                 showCloses={false}
                 now={now}
@@ -589,7 +564,7 @@ function EventPage({ id }: { id: string | undefined }) {
           if (!open) setSheet(null);
         }}
       />
-      <PermissionPrompt {...watchAlerts.promptProps} />
+      <PermissionPrompt {...watch.promptProps} />
       <PermissionPrompt
         open={sheet === "permission"}
         onOpenChange={(open) => {
