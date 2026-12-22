@@ -23,7 +23,7 @@ Last updated: 2026-12-22
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
-- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). Leave the orphan sweep off (#395).
+- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). Leave the orphan sweep off (made safer in #395, not yet run against real data; enabling it is an owner decision).
 - #412: `migrations:convertPercentageFeesToFractions`, then `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`); set the finance contact in System Settings.
 - #417: set `BIDDER_LABEL_SALT` on the backend.
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.

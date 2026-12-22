@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-22 - A stored file can be referenced by its URL (`/api/storage/<uuid>`, which does not contain the storage id) as well as by id, e.g. admin markdown or legacy image refs → any "is this file used" check must match both (`convex/storageCleanup.ts`, ADR 0029) (#395).
 - 2026-12-22 - Replacing a screen leaves its public functions callable by anyone, leaks and all: nine sat unused after the redesign and `getSellerReviews` still paired lot ids with their winners (#420) → delete the public function in the PR that removes its last caller.
 - 2026-12-22 - A batch job that takes the first N rows of a status and filters them in code starves: rows that are not ready stay in front, and "the batch was full" re-queues it with no delay for ever (#425) → put the readiness condition in the index range, and continue only while rows that the run will change remain. A missing optional field sorts before every number, so `.lte("field", now)` includes rows without it and `.gte("field", 0)` excludes them. A manual run of a gated job and its cron wrapper need separate continuations.
 - 2026-12-12 - `bunx convex run seed` names no function, and the README and STATUS both quoted it. The seed entry points are `seed:runSeed` (local only: `NODE_ENV=development` and `ALLOW_DEV_SEED=true`, plus the mock seller profile) and `seed:weeklyReset` (showcase) → quote those names, and check any seed command against `convex/seed.ts` before writing it down.
