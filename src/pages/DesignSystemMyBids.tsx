@@ -174,9 +174,9 @@ function buildFrames(now: number): Frame[] {
       awaitingCount: 1,
       claimedCount: 0,
       nextPayBy: now + 26 * HOUR,
-      nextAmountDue: 113_496,
+      nextAmountDue: 99_696,
       nextLotId: fixtureLotId("jcb3cx"),
-      awaiting: [{ payBy: now + 26 * HOUR, amountDue: 113_496 }],
+      awaiting: [{ payBy: now + 26 * HOUR, amountDue: 99_696 }],
     },
     [nameOf(api.admin.getVatRate)]: { vatRatePct: 15 },
     [nameOf(api.userPreferences.getMyPreferences)]: null,
@@ -230,6 +230,18 @@ function buildFrames(now: number): Frame[] {
     amountDue: 113_496,
   });
   const collectionKey = nameOf(api.lotPayments.getMyCollectionDetails);
+  // Nothing left to pay, so the paid frames show the collection banner.
+  const nothingDue = {
+    [nameOf(api.lotPayments.getMyPaymentSummary)]: {
+      unpaidCount: 0,
+      awaitingCount: 0,
+      claimedCount: 0,
+      nextPayBy: null,
+      nextAmountDue: null,
+      nextLotId: null,
+      awaiting: [],
+    },
+  };
   const empty = {
     bidding: [],
     lost: [],
@@ -284,6 +296,7 @@ function buildFrames(now: number): Frame[] {
       url: "/dashboard/bids?tab=won",
       answers: {
         ...base,
+        ...nothingDue,
         [overviewKey]: overview([...live, ...withSeller]),
         [wonKey]: [paid],
         [collectionKey]: {
@@ -343,6 +356,7 @@ function buildFrames(now: number): Frame[] {
       url: "/dashboard/bids?tab=won",
       answers: {
         ...base,
+        ...nothingDue,
         [overviewKey]: overview([...live, ...withSeller]),
         [wonKey]: [paid],
         [collectionKey]: {
