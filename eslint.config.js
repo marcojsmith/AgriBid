@@ -219,7 +219,10 @@ export default defineConfig([
   // and fails Convex's args constraint. Only these files declare one.
   // -----------------------------------------------------------------------
   {
-    files: ["convex/admin/settings.ts", "convex/auctions/queries/browse.ts"],
+    files: [
+      "convex/admin/settingsParts/github.ts",
+      "convex/auctions/queries/browse.ts",
+    ],
     rules: { "@typescript-eslint/consistent-type-definitions": "off" },
   },
 
