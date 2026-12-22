@@ -22,7 +22,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509 |
 | 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512 |
 | 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513 |
-| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
+| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516 |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
@@ -123,3 +123,4 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 - Should outbid alerts to suspended accounts be suppressed, and should a suspended account still accept a top bid (today it can)?
 - Low-contrast theme colours found by the accessibility checks (see docs/STATUS.md follow-ups).
 - Older owed operations in docs/STATUS.md have no evidence of having run.
+- 2026-12-22: WP16 opened as #516 (v0.69.1): no `eslint-disable` left in production code. #171 stays open for the unreviewed `as unknown as` casts and the pre-commit hook accepting documented disables.
