@@ -897,7 +897,9 @@ export const addProclaimedHoliday = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (!isCalendarDate(args.date)) {
-      throw new ConvexError("Holiday date must be a real date as YYYY-MM-DD");
+      throw new ConvexError(
+        "Holiday date must be a real date as YYYY-MM-DD, from 2000 to 2099"
+      );
     }
     const dates = await readProclaimedHolidays(ctx);
     if (dates.includes(args.date)) {

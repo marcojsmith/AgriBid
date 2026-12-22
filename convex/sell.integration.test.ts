@@ -1278,9 +1278,13 @@ describe("coordinator review fixes", () => {
     });
     expect(draftPage.page).toMatchObject([{ _id: draft, photoCount: 8 }]);
     expect(draftPage.page[0]).not.toHaveProperty("collectionAddress");
+    await admin.mutation(api.admin.platformSettings.addProclaimedHoliday, {
+      date: "2026-11-04",
+    });
     expect(
       await admin.query(api.admin.lots.getReviewSettings, {})
     ).toMatchObject({
+      proclaimedHolidays: ["2026-11-04"],
       pending: 0,
       returned: 1,
       drafts: 1,

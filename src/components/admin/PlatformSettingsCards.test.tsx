@@ -156,6 +156,13 @@ describe("PlatformSettingsCards", () => {
     expect(screen.getByRole("button", { name: "Add holiday" })).toBeDisabled();
   });
 
+  it("blocks a date outside the accepted years", () => {
+    render(<PlatformSettingsCards />);
+    fill("Holiday date", "2100-01-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("2000 to 2099");
+    expect(screen.getByRole("button", { name: "Add holiday" })).toBeDisabled();
+  });
+
   it("blocks adding when the list is full", () => {
     storedHolidays = Array.from({ length: 50 }, (_, index) =>
       new Date(Date.UTC(2027, 0, 1 + index)).toISOString().slice(0, 10)

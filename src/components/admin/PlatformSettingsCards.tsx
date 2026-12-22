@@ -19,6 +19,7 @@ import {
   MAX_PROCLAIMED_HOLIDAYS,
   MAX_SELLER_PAYOUT_DAYS,
 } from "../../../convex/constants";
+import { isCalendarDate } from "../../../convex/lib/businessDays";
 
 type PlatformSettings = FunctionReturnType<
   typeof api.admin.platformSettings.getPlatformSettings
@@ -763,6 +764,8 @@ function ProclaimedHolidaysForm() {
     error = "The list is full. Remove a past date first.";
   } else if (dates.includes(date)) {
     error = "That date is already listed.";
+  } else if (date !== "" && !isCalendarDate(date)) {
+    error = "Choose a date from 2000 to 2099.";
   }
 
   const handleRemove = async (value: string): Promise<void> => {
@@ -781,7 +784,7 @@ function ProclaimedHolidaysForm() {
     <SettingsSection
       id="proclaimed-holidays"
       title="Proclaimed public holidays"
-      description="One-off holidays, such as election days, that lot review deadlines skip. Buyer payment dates are not affected."
+      description="One-off holidays, such as election days, that lot review deadlines skip. For a Sunday holiday, add the Monday too. Buyer payment dates are not affected."
       error={error}
       unchanged={date === ""}
       saveLabel="Add holiday"
@@ -826,6 +829,8 @@ function ProclaimedHolidaysForm() {
         <Input
           id="proclaimed-holiday-date"
           type="date"
+          min="2000-01-01"
+          max="2099-12-31"
           value={date}
           aria-describedby={error ? "proclaimed-holidays-error" : undefined}
           onChange={(event) => {
