@@ -29,6 +29,7 @@ const row = {
 const hiddenAt = Date.UTC(2026, 11, 2, 8);
 const reports = { count: 2, reasons: ["misleading", "suspicious"] };
 let showHidden = false;
+let proclaimedHolidays: string[] = [];
 
 const lot = {
   ...row,
@@ -67,6 +68,7 @@ vi.mock("convex/react", () => ({
         : lot
       : {
           approvalBusinessDays: 2,
+          proclaimedHolidays,
           minPhotos: 8,
           pending: 1,
           returned: 1,
@@ -117,6 +119,7 @@ describe("admin lot review", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     showHidden = false;
+    proclaimedHolidays = [];
   });
 
   it("switches to read-only returned and draft lists", () => {
@@ -151,6 +154,13 @@ describe("admin lot review", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("1 business day")).toBeInTheDocument();
     expect(screen.queryByText("Overdue")).toBeNull();
+  });
+
+  it("leaves proclaimed holidays out of the queue age", () => {
+    showHidden = true;
+    proclaimedHolidays = ["2026-12-03"];
+    renderReview();
+    expect(screen.getByText("0 business days in queue")).toBeInTheDocument();
   });
 
   it("labels an approval with the reviewer and date", () => {

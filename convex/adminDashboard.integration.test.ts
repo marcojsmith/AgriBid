@@ -92,7 +92,11 @@ async function seedUsers(t: Ctx): Promise<void> {
  * @param key - Setting key
  * @param value - Setting value
  */
-async function setSetting(t: Ctx, key: string, value: number): Promise<void> {
+async function setSetting(
+  t: Ctx,
+  key: string,
+  value: number | string
+): Promise<void> {
   await t.run(async (ctx) => {
     await ctx.db.insert("settings", { key, value, updatedAt: Date.now() });
   });
@@ -415,6 +419,25 @@ describe("getTodayQueues: lots awaiting review", () => {
     vi.setSystemTime(sast(2026, 9, 25, 12));
     expect((await queueOf(t, "lotReview")).dueTodayCount).toBe(1);
     vi.setSystemTime(sast(2026, 9, 26, 0, 0));
+    expect((await queueOf(t, "lotReview")).overdueCount).toBe(1);
+  });
+
+  it("skips an admin-listed proclaimed holiday", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "lot_approval_business_days", 1);
+    await setSetting(t, "proclaimed_holidays", "2026-11-04");
+    await insertLot(t, {
+      status: "pending_review",
+      submittedAt: sast(2026, 11, 3, 10),
+    });
+    vi.setSystemTime(sast(2026, 11, 4, 12));
+    const onHoliday = await queueOf(t, "lotReview");
+    expect(onHoliday.overdueCount).toBe(0);
+    expect(onHoliday.dueTodayCount).toBe(0);
+    vi.setSystemTime(sast(2026, 11, 5, 12));
+    expect((await queueOf(t, "lotReview")).dueTodayCount).toBe(1);
+    vi.setSystemTime(sast(2026, 11, 6, 0, 0));
     expect((await queueOf(t, "lotReview")).overdueCount).toBe(1);
   });
 

@@ -15,4 +15,4 @@ Use the latest `submittedAt` as the start. Dated submissions use the current con
 
 ## Consequences
 
-The recurring calendar needs no annual data refresh. One-off holidays proclaimed separately are tracked in [issue #458](https://github.com/marcojsmith/AgriBid/issues/458). Buyer payment deadlines can adopt the calendar when their rule changes. Existing payment deadlines and the buyer's current time-of-day helper continue to follow the payment implementation.
+The recurring calendar needs no annual data refresh. One-off holidays proclaimed separately ([issue #458](https://github.com/marcojsmith/AgriBid/issues/458)) are an admin-edited list of up to 50 SAST dates, stored in the `proclaimed_holidays` setting and added to the recurring set. A date listed as proclaimed is taken as entered, with no Sunday to Monday substitution. Review deadlines are not stored, so a change to the list applies to lots already waiting. Buyer payment deadlines can adopt the calendar when their rule changes. Existing payment deadlines and the buyer's current time-of-day helper continue to follow the payment implementation.

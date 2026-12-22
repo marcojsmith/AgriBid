@@ -21,6 +21,7 @@ import { resolveDisplayNames } from "../lib/userNames";
 import { resolveUrlCached } from "../image_cache";
 import {
   getLotApprovalBusinessDays,
+  readProclaimedHolidays,
   getMinPhotosPerLot,
 } from "./platformSettings";
 
@@ -71,6 +72,8 @@ export const getReviewSettings = query({
   args: {},
   returns: v.object({
     approvalBusinessDays: v.number(),
+    /** One-off holidays the review deadline skips (`YYYY-MM-DD`). */
+    proclaimedHolidays: v.array(v.string()),
     minPhotos: v.number(),
     pending: v.number(),
     returned: v.number(),
@@ -86,6 +89,7 @@ export const getReviewSettings = query({
       returned,
       drafts,
       approved,
+      proclaimedHolidays,
     ] = await Promise.all([
       getLotApprovalBusinessDays(ctx),
       getMinPhotosPerLot(ctx),
@@ -109,9 +113,11 @@ export const getReviewSettings = query({
           q.eq("reviewDecision", "approved")
         )
         .take(COUNT_LIMIT + 1),
+      readProclaimedHolidays(ctx),
     ]);
     return {
       approvalBusinessDays,
+      proclaimedHolidays,
       minPhotos: Math.max(REQUIRED_PHOTO_ANGLES.length, minPhotos),
       pending: pending.length,
       returned: returned.length,

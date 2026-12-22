@@ -17,7 +17,10 @@ import {
   type QueueKey,
   type QueueSummary,
 } from "../lib/dashboardQueues";
-import { getLotApprovalBusinessDays } from "./platformSettings";
+import {
+  getLotApprovalBusinessDays,
+  readProclaimedHolidays,
+} from "./platformSettings";
 
 /** One queue's read. */
 export type QueueReader = (ctx: QueryCtx, now: number) => Promise<QueueSummary>;
@@ -40,7 +43,10 @@ const READ = QUEUE_LIMIT + 1;
  * @returns The queue row
  */
 const lotReview: QueueReader = async (ctx, now) => {
-  const days = await getLotApprovalBusinessDays(ctx);
+  const [days, proclaimed] = await Promise.all([
+    getLotApprovalBusinessDays(ctx),
+    readProclaimedHolidays(ctx),
+  ]);
   const [timed, legacy] = await Promise.all([
     ctx.db
       .query("lots")
@@ -74,7 +80,7 @@ const lotReview: QueueReader = async (ctx, now) => {
       dueAt:
         lot.submittedAt === undefined
           ? undefined
-          : closeOfBusinessDay(lot.submittedAt, days),
+          : closeOfBusinessDay(lot.submittedAt, days, proclaimed),
     })),
     ...legacyCounted.map(() => ({})),
   ];
