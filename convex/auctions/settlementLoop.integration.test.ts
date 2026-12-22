@@ -273,6 +273,22 @@ describe("expiry settlement job", () => {
     await drain(t);
   });
 
+  it("fills a batch across sales, including an extension ending now", async () => {
+    const t = await setup();
+    const older = await createSale(t, -2 * HOUR);
+    const first = await createLots(t, older, SETTLEMENT_BATCH_SIZE - 1);
+    const newer = await createSale(t, -HOUR);
+    const second = await createLots(t, newer, 2, { extendsInMs: 0 });
+
+    expect(await runCron(t)).toEqual({
+      settled: SETTLEMENT_BATCH_SIZE,
+      hasMore: true,
+    });
+    await drain(t);
+
+    expect(await statuses(t, [...first, ...second])).toEqual(["unsold"]);
+  });
+
   it("terminates when a full batch is sent to admin review", async () => {
     const t = await setup();
     const ended = await createSale(t, -HOUR);
