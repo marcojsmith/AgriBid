@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import {
   STORAGE_SWEEP_BATCH_SIZE,
@@ -534,8 +534,8 @@ describe("orphaned-upload sweep", () => {
     // The save lands after the scan read the lots: an existing row changes, so
     // only the direct read of the lot the registry names can see it.
     await t.run(async (ctx) => {
-      const row = await ctx.db.query("uploads").first();
-      if (row) await ctx.db.patch("uploads", row._id, { lotId });
+      const row = (await ctx.db.query("uploads").first()) as Doc<"uploads">;
+      await ctx.db.patch("uploads", row._id, { lotId });
       await ctx.db.patch("lots", lotId, { images: { front: file } });
     });
 
