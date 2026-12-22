@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { toast } from "sonner";
+import { ConvexError } from "convex/values";
 
 import { showToast } from "@/components/ds/showToast";
 
@@ -82,6 +83,17 @@ describe("useCardWatch", () => {
     await act(() => result.current.toggleWatch("l2"));
     expect(toast.error).toHaveBeenCalledWith("Failed to update watchlist");
     expect(result.current.promptProps).toEqual({ open: false });
+  });
+
+  it("says when to try again after a rate limit refusal", async () => {
+    data.signedIn = true;
+    const message = "Too many watch changes. Try again in 1 second.";
+    data.toggle.mockRejectedValueOnce(
+      new ConvexError({ code: "RATE_LIMITED", message, retryAfterMs: 1000 })
+    );
+    const { result } = renderHook(() => useCardWatch("/login"));
+    await act(() => result.current.toggleWatch("l2"));
+    expect(toast.error).toHaveBeenCalledWith(message);
   });
 
   it("does nothing while sign-in is still loading", async () => {

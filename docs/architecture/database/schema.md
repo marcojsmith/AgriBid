@@ -15,6 +15,7 @@ This document describes the complete database schema for AgriBid, including all 
 | `reviews`             | Seller reviews from auction winners                      |
 | `bids`                | Bid records for all bidding activity                     |
 | `bidCooldowns`        | Per-user bid cooldown state                              |
+| `rateLimits`          | Per-user write limit windows                             |
 | `proxy_bids`          | Automated proxy bidding configurations                   |
 | `profiles`            | User profiles linking auth users to application metadata |
 | `auditLogs`           | Administrative action audit trail                        |
@@ -292,6 +293,25 @@ Immutable record of all bids placed.
 - `by_bidder`: Find bids by bidder
 - `by_bidder_lot`: Find bid by bidder + lot
 - `by_timestamp`: Sort all bids by timestamp
+
+---
+
+## rateLimits
+
+Per-user limits on public writes (`convex/lib/rateLimit.ts`, which holds the numbers). One row per user and action.
+
+### Fields
+
+| Field         | Type     | Required | Description                      |
+| ------------- | -------- | -------- | -------------------------------- |
+| `userId`      | `string` | Yes      | User ID                          |
+| `action`      | `string` | Yes      | The limited action               |
+| `windowStart` | `number` | Yes      | When the window opened (Unix ms) |
+| `count`       | `number` | Yes      | Calls made in the window         |
+
+### Indexes
+
+- `by_userId_and_action`: The row for one user's action
 
 ---
 
@@ -609,7 +629,7 @@ Per-user UI and notification preferences.
 | Field                                | Type                 | Required | Description                                               |
 | ------------------------------------ | -------------------- | -------- | --------------------------------------------------------- |
 | `userId`                             | `string`             | Yes      | User ID                                                   |
-| `viewMode`                           | `union` (optional)   | No       | Unused since 0.66.0 (no view toggle); stored rows keep it |
+| `viewMode`                           | `union` (optional)   | No       | Unused since 0.67.0 (no view toggle); stored rows keep it |
 | `sidebarOpen`                        | `boolean` (optional) | No       | Sidebar state                                             |
 | `defaultStatusFilter`                | `union` (optional)   | No       | Default status filter: `active`, `closed`, `all`          |
 | `defaultMake`                        | `string` (optional)  | No       | Default make filter                                       |

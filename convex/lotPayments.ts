@@ -28,6 +28,7 @@ import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
 import { notify, notifyAdmins } from "./lib/notify";
 import { publicNameForProfile } from "./lib/sellerSlugs";
+import { limitCaller } from "./lib/rateLimit";
 
 const paymentStatusValidator = v.union(
   v.literal("awaiting"),
@@ -328,6 +329,7 @@ export const updateMyCollectionAddress = mutation({
   args: { address: v.string() },
   returns: SuccessValidator,
   handler: async (ctx, args) => {
+    await limitCaller(ctx, "profile_edit");
     const { profile } = await requireProfile(ctx);
     const address = args.address.trim();
     if (address.length > MAX_COLLECTION_ADDRESS_LENGTH) {

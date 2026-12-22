@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { showToast } from "@/components/ds/showToast";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 /**
  * The watch heart of a lot grid (Home, the sale page and search results): the
@@ -47,8 +48,8 @@ export function useCardWatch(signInHref: string) {
       const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
       if (watching) showToast(await watchAlerts.afterWatch());
       else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     } finally {
       pending.current.delete(lotId);
     }

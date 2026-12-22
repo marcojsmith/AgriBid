@@ -14,6 +14,7 @@ import { requireAuth, resolveUserId, getAuthUser } from "./lib/auth";
 import { adjustWatcherCount } from "./lib/lotCounters";
 import { ensureWatching } from "./lib/watching";
 import type { Id, Doc } from "./_generated/dataModel";
+import { rateLimited } from "./lib/rateLimit";
 
 /** Lot statuses buyers can see (and therefore watch). */
 const PUBLIC_LOT_STATUSES: readonly string[] = [
@@ -66,7 +67,7 @@ export const toggleWatchlistHandler = async (
 export const toggleWatchlist = mutation({
   args: { lotId: v.id("lots") },
   returns: v.boolean(),
-  handler: toggleWatchlistHandler,
+  handler: rateLimited("watch_toggle", toggleWatchlistHandler),
 });
 
 /**

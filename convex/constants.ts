@@ -370,3 +370,6 @@ export const MAX_SALE_LOTS = 100;
  * (epoch ms), written by `migrations:backfillRegistrationCleared`.
  */
 export const REGISTRATION_TRACKING_SINCE_KEY = "registration_tracking_since";
+
+/** `code` of the ConvexError a per-user write limit throws (lib/rateLimit). */
+export const RATE_LIMITED_CODE = "RATE_LIMITED";
