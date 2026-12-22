@@ -108,6 +108,7 @@ function buildFrames(now: number): Frame[] {
     deposit: received,
     depositSettings: { enabled: true, amount: 5000, refundDays: 3 },
     submittedAt: now - 4 * DAY,
+    returnLot: null,
     ...over,
   });
   const noneToPay = {

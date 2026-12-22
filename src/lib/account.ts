@@ -333,13 +333,13 @@ export function idEndsIn(last3: string | undefined): string {
 }
 
 /**
- * "Refunded within 3 working days".
+ * "Refunded within 3 working days of your request".
  *
  * @param days - Working days
  * @returns The sentence
  */
 export function refundWithin(days: number): string {
-  return `Refunded within ${String(days)} working ${days === 1 ? "day" : "days"}.`;
+  return `Refunded within ${String(days)} working ${days === 1 ? "day" : "days"} of your request.`;
 }
 
 /**

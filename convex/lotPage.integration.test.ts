@@ -396,6 +396,8 @@ describe("getLotHeadline", () => {
       lotNumber: 3,
       title: "Lot",
       closesAt: 9_999_999_999_999,
+      open: true,
+      started: true,
     });
   });
 
@@ -408,6 +410,8 @@ describe("getLotHeadline", () => {
     );
     const result = await t.query(api.auctions.getLotHeadline, { lotId });
     expect(result?.closesAt).toBe(5_000);
+    // That time has passed, so there is nothing left to bid on.
+    expect(result?.open).toBe(false);
   });
 
   it("hides a lot in a draft sale", async () => {

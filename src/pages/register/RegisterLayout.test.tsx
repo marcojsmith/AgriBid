@@ -83,7 +83,7 @@ describe("RegisterLayout", () => {
       "https://img.test/t6070.jpg"
     );
     expect(card).toHaveTextContent(
-      `R${SP}5${SP}000 deposit, refunded within 3 working days if you don't buy`
+      `R${SP}5${SP}000 deposit. Ask for it back and it's refunded within 3 working days`
     );
     expect(card).toHaveTextContent("Have ready: ID + proof of address");
   });

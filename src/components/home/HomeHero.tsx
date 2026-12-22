@@ -253,7 +253,7 @@ export function HomeHero({
             {signedIn ? (
               <Link to="/dashboard/bids">My bids</Link>
             ) : (
-              <Link to="/login">Register to bid</Link>
+              <Link to="/sign-up">Register to bid</Link>
             )}
           </Button>
           {multi ? null : (

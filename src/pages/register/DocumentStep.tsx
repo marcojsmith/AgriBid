@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -14,6 +14,7 @@ import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { useRegistrationUpload } from "@/hooks/useRegistrationUpload";
 import {
   kindTitle,
+  missingDocumentsText,
   stepProgress,
   type Registration,
   type RegStep,
@@ -125,9 +126,11 @@ export function DocumentStep({
   const rejected = registration.documents.filter(
     (doc) => kinds.includes(doc.kind) && doc.status === "rejected"
   );
-  const complete = kinds.every(
-    (kind) => filledDoc(registration, kind) !== undefined
+  const missing = kinds.filter(
+    (kind) => filledDoc(registration, kind) === undefined
   );
+  const complete = missing.length === 0;
+  const missingId = useId();
 
   const onFile = async (kind: RegDocKind, file: File) => {
     const attached = await upload(kind, file);
@@ -196,11 +199,17 @@ export function DocumentStep({
           </li>
         ))}
       </ul>
+      {replace || complete ? null : (
+        <p id={missingId} className="mb-2 text-center text-base">
+          {missingDocumentsText(missing)}
+        </p>
+      )}
       {replace ? null : (
         <Button
           type="button"
           className="w-full"
           disabled={!complete || busy || uploadingKind !== null}
+          aria-describedby={complete ? undefined : missingId}
           onClick={() => {
             void next();
           }}

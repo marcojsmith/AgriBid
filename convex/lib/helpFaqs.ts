@@ -35,7 +35,7 @@ export const helpFaqs: readonly {
     topic: "payment",
     question: "How does the deposit work?",
     answer:
-      "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, the refund goes back to the account you paid from.",
+      "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, ask for a refund under Account, Deposit. It goes back to the account you paid from.",
   },
   {
     slug: "pay-by",
