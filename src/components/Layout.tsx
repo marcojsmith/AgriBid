@@ -61,12 +61,12 @@ const LayoutHelmet = ({
       <meta property="og:image" content={DEFAULT_OG_IMAGE} />
       <meta property="og:locale" content="en_ZA" />
       <meta name="twitter:card" content="summary_large_image" />
-      {businessInfo?.businessName && (
+      {businessInfo?.businessName?.trim() && (
         <script type="application/ld+json">
           {JSON.stringify(
             buildOrganizationSchema({
               ...businessInfo,
-              businessName: businessInfo.businessName,
+              businessName: businessInfo.businessName.trim(),
             })
           )}
         </script>

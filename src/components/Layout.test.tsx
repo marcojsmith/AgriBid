@@ -207,7 +207,7 @@ describe("Layout", () => {
     ) as Record<string, unknown>;
   };
 
-  it.each([undefined, null, "  "])(
+  it.each([undefined, null, "", "  "])(
     "publishes no invented contact details when the fields are %j",
     async (empty) => {
       const schema = await renderOrganization({
@@ -286,6 +286,16 @@ describe("Layout", () => {
 
     expect(screen.getByTestId("mock-footer")).toBeInTheDocument();
     expect(container.innerHTML).not.toContain("PostalAddress");
+  });
+
+  it("omits organization tags when the business name is blank", () => {
+    mockAdminSettings(undefined, { businessName: "  " });
+
+    const { container } = renderLayout("/");
+
+    expect(
+      container.querySelector('script[type="application/ld+json"]')
+    ).toBeNull();
   });
 
   it("uses the site name when branding has not loaded", () => {
