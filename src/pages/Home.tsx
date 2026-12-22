@@ -43,6 +43,7 @@ import {
   DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
 import { PAGINATION_INITIAL_ITEMS } from "@/lib/constants";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 /** The grid size on Home. */
 const GRID_SIZE = 6;
@@ -199,8 +200,8 @@ export default function Home() {
       });
       if (watching) showToast(await watchAlerts.afterWatch());
       else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
 

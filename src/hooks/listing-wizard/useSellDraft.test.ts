@@ -402,3 +402,48 @@ describe("useSellDraft, saving too often", () => {
     expect(save).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("useSellDraft, a retry left behind", () => {
+  it("is dropped once the draft is saved by a reopened wizard", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockRejectedValueOnce(
+      new ConvexError({
+        code: "RATE_LIMITED",
+        message: "Too many saves. Try again in 30 seconds.",
+        retryAfterMs: 30_000,
+      })
+    );
+    save.mockResolvedValue("lot1");
+    const first = renderHook(() => useSellDraft({ initial: savedDraft() }));
+    act(() => {
+      first.result.current.update({ make: "Massey" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    // The close-time save is refused too.
+    save.mockRejectedValueOnce(
+      new ConvexError({
+        code: "RATE_LIMITED",
+        message: "Too many saves. Try again in 29 seconds.",
+        retryAfterMs: 29_000,
+      })
+    );
+    await act(async () => {
+      first.unmount();
+      await Promise.resolve();
+    });
+
+    const second = renderHook(() => useSellDraft({ initial: savedDraft() }));
+    act(() => {
+      second.result.current.update({ make: "Deere" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ make: "Deere" })
+    );
+  });
+});

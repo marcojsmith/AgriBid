@@ -376,8 +376,54 @@ describe("every gap is limited", () => {
   });
 });
 
+describe("steps that notify admins", () => {
+  it("counts a lot sent straight from createLot, but not a new draft", async () => {
+    const t = makeContext();
+    const { categoryId } = await seed(t);
+    await fill(t, SELLER, "lot_submit");
+    const lot = {
+      categoryId,
+      title: "Lot",
+      make: "Case",
+      model: "JX",
+      year: 2012,
+      operatingHours: 1,
+      location: "Malmesbury",
+      description: "",
+      startingPrice: 100,
+      reservePrice: 0,
+      images: {},
+      conditionChecklist: {
+        engine: true,
+        hydraulics: true,
+        tires: true,
+        serviceHistory: true,
+      },
+    };
+    const create = (isDraft: boolean) =>
+      as(t, SELLER).mutation(api.auctions.mutations.create.createLot, {
+        ...lot,
+        isDraft,
+      });
+
+    expect(await refusal(create(false))).toEqual(limited);
+    await expect(create(true)).resolves.toEqual(expect.any(String));
+  });
+
+  it("limits new About texts for review, not other profile changes", async () => {
+    const t = makeContext();
+    await seed(t);
+    await fill(t, SELLER, "bio_review");
+    const update = (args: { bio?: string; location?: string }) =>
+      as(t, SELLER).mutation(api.users.updateMyProfile, args);
+
+    expect(await refusal(update({ bio: "A new text" }))).toEqual(limited);
+    await expect(update({ location: "Paarl" })).resolves.toBeNull();
+  });
+});
+
 describe("document upload over HTTP", () => {
-  it("answers 429 with the reason and keeps no file", async () => {
+  it("answers 429 before reading the file, and keeps none", async () => {
     process.env.ENCRYPTION_KEY ??= "0".repeat(64);
     const t = makeContext();
     await seed(t);
@@ -397,7 +443,8 @@ describe("document upload over HTTP", () => {
       {
         method: "POST",
         headers: { "X-File-Name": "id.jpg" },
-        body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+        // Not a document: a 415 would mean the file was read first.
+        body: new Uint8Array([0, 0, 0, 0]),
       }
     );
 

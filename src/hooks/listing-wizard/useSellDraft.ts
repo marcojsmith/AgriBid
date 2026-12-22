@@ -15,6 +15,12 @@ import { getErrorMessage } from "@/lib/utils";
 /** How long after the last change a draft is saved. */
 export const AUTOSAVE_DELAY_MS = 800;
 
+/**
+ * Pending retry per lot. A newer save of the lot, from this wizard or a
+ * reopened one, drops it, so old values are never written over new ones.
+ */
+const pendingRetries = new Map<string, ReturnType<typeof setTimeout>>();
+
 /** Where the latest save stands. */
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -130,6 +136,8 @@ export function useSellDraft({
         savedAnglesRef.current
       );
       const id = await saveDraft(args);
+      clearTimeout(pendingRetries.get(id));
+      pendingRetries.delete(id);
       savedRef.current = sent;
       savedAnglesRef.current = args.imageAngles ?? savedAnglesRef.current;
       if (lotIdRef.current === null) {
@@ -167,6 +175,9 @@ export function useSellDraft({
               retryRef.current = setTimeout(() => {
                 flushDraft().catch(() => undefined);
               }, limit.retryAfterMs);
+              if (lotIdRef.current !== null) {
+                pendingRetries.set(lotIdRef.current, retryRef.current);
+              }
             }
             setSaveError(
               limit

@@ -7,7 +7,7 @@
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { MAX_REG_DOC_BYTES } from "./constants";
 import {
   cleanRequired,
@@ -16,7 +16,7 @@ import {
   syncKycStatus,
 } from "./lib/registration";
 import { safeDelete } from "./lib/storage";
-import { enforceRateLimit } from "./lib/rateLimit";
+import { enforceRateLimit, peekRateLimit } from "./lib/rateLimit";
 
 const docKindValidator = v.union(
   v.literal("id_front"),
@@ -128,6 +128,14 @@ export const attachEncryptedDocument = internalMutation({
     }
     return { documentId };
   },
+});
+
+/** Why the caller's next document upload would be refused, or null. */
+export const documentUploadRefusal = internalQuery({
+  args: { userId: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) =>
+    await peekRateLimit(ctx, args.userId, "document_upload"),
 });
 
 /** What the download action needs to serve one stored document. */

@@ -25,7 +25,7 @@ import { getPresenceThresholdMs } from "./presence";
 import { notifyAdmins } from "./lib/notify";
 import { sellerTypeValidator, type SellerType } from "./lib/lotSpecs";
 import { MAX_PROFILE_BIO_LENGTH, MAX_PROFILE_FIELD_LENGTH } from "./constants";
-import { rateLimited } from "./lib/rateLimit";
+import { enforceRateLimit, rateLimited } from "./lib/rateLimit";
 
 /** Where an About-text edit stands in the admin review. */
 export const bioStatusValidator = v.union(
@@ -713,6 +713,7 @@ export const updateMyProfileHandler = async (
     bioFields.bioStatus === "pending" &&
     bioFields.bioSubmittedAt !== undefined
   ) {
+    await enforceRateLimit(ctx, userId, "bio_review");
     await notifyAdmins(ctx, {
       kind: "sellerBioReviewRequested",
       target: { type: "sellerBio", userId },

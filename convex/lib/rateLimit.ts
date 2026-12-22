@@ -18,7 +18,8 @@ import {
   RATE_LIMITED_CODE,
 } from "../constants";
 import { getAuthUser, getCallerRole, resolveUserId } from "./auth";
-import type { MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /** Calls allowed per window, and what the refusal says there was too much of. */
 export const RATE_LIMITS = {
@@ -29,8 +30,9 @@ export const RATE_LIMITS = {
   // The Sell wizard saves 800 ms after the last change, one save at a time:
   // 75 a minute at the very most.
   lot_edit: { max: 120, windowMs: MS_PER_MINUTE, what: "saves" },
-  // 60 lots in a sitting, sent again after a withdrawal or a rejection.
-  lot_submit: { max: 200, windowMs: MS_PER_HOUR, what: "lots sent" },
+  // Each send notifies every admin, so this is counted over a day: three
+  // sittings of 60 lots, with some sent again.
+  lot_submit: { max: 200, windowMs: MS_PER_DAY, what: "lots sent" },
   lot_withdraw: { max: 200, windowMs: MS_PER_HOUR, what: "withdrawals" },
   // A seller holds 20 drafts at most; this clears them five times over.
   draft_delete: { max: 100, windowMs: MS_PER_HOUR, what: "deletions" },
@@ -44,6 +46,8 @@ export const RATE_LIMITS = {
   lot_flag: { max: 20, windowMs: MS_PER_DAY, what: "reports" },
   // Seller details saves the profile and the address: 30 full saves.
   profile_edit: { max: 60, windowMs: MS_PER_HOUR, what: "profile changes" },
+  // Each new About text notifies every admin.
+  bio_review: { max: 10, windowMs: MS_PER_DAY, what: "About text changes" },
   // Each submission is logged and queued for review.
   registration_submit: { max: 10, windowMs: MS_PER_HOUR, what: "submissions" },
   // Four documents at most per registration, with room for retakes.
@@ -97,6 +101,69 @@ export function rateLimitMessage(error: unknown): string | null {
 }
 
 /**
+ * A user's window row for an action.
+ *
+ * @param ctx - Query or mutation context
+ * @param userId - The caller
+ * @param action - The limited action
+ * @returns The row, or null before the first call
+ */
+async function windowRow(
+  ctx: QueryCtx,
+  userId: string,
+  action: RateLimitAction
+): Promise<Doc<"rateLimits"> | null> {
+  return await ctx.db
+    .query("rateLimits")
+    .withIndex("by_userId_and_action", (q) =>
+      q.eq("userId", userId).eq("action", action)
+    )
+    .unique();
+}
+
+/**
+ * What a full window is refused with.
+ *
+ * @param row - The window row
+ * @param action - The limited action
+ * @param now - Current time in ms
+ * @returns The refusal, or null while another call is allowed
+ */
+function refusalFor(
+  row: Doc<"rateLimits"> | null,
+  action: RateLimitAction,
+  now: number
+): { message: string; retryAfterMs: number } | null {
+  const { max, windowMs, what } = RATE_LIMITS[action];
+  if (!row || now - row.windowStart >= windowMs || row.count < max) return null;
+  const retryAfterMs = row.windowStart + windowMs - now;
+  return {
+    message: `Too many ${what}. Try again in ${waitInWords(retryAfterMs)}.`,
+    retryAfterMs,
+  };
+}
+
+/**
+ * Looks without counting, for work that is costly before its mutation runs
+ * (the document upload).
+ *
+ * @param ctx - Query context
+ * @param userId - The caller
+ * @param action - The limited action
+ * @returns Why the next call would be refused, or null
+ */
+export async function peekRateLimit(
+  ctx: QueryCtx,
+  userId: string,
+  action: RateLimitAction
+): Promise<string | null> {
+  const row = await windowRow(ctx, userId, action);
+  const refusal = refusalFor(row, action, Date.now());
+  if (!refusal || (await getCallerRole(ctx)) === "admin") return null;
+  return refusal.message;
+}
+
+/**
  * Counts one call against a user's limit for an action.
  *
  * @param ctx - Mutation context
@@ -110,14 +177,9 @@ export async function enforceRateLimit(
   userId: string,
   action: RateLimitAction
 ): Promise<void> {
-  const { max, windowMs, what } = RATE_LIMITS[action];
+  const { windowMs } = RATE_LIMITS[action];
   const now = Date.now();
-  const row = await ctx.db
-    .query("rateLimits")
-    .withIndex("by_userId_and_action", (q) =>
-      q.eq("userId", userId).eq("action", action)
-    )
-    .unique();
+  const row = await windowRow(ctx, userId, action);
 
   if (!row) {
     await ctx.db.insert("rateLimits", {
@@ -132,15 +194,11 @@ export async function enforceRateLimit(
     await ctx.db.patch("rateLimits", row._id, { windowStart: now, count: 1 });
     return;
   }
-  if (row.count >= max) {
+  const refusal = refusalFor(row, action, now);
+  if (refusal) {
     // Looked up only here, so normal calls pay nothing for it.
     if ((await getCallerRole(ctx)) === "admin") return;
-    const retryAfterMs = row.windowStart + windowMs - now;
-    throw new ConvexError({
-      code: RATE_LIMITED_CODE,
-      message: `Too many ${what}. Try again in ${waitInWords(retryAfterMs)}.`,
-      retryAfterMs,
-    });
+    throw new ConvexError({ code: RATE_LIMITED_CODE, ...refusal });
   }
   await ctx.db.patch("rateLimits", row._id, { count: row.count + 1 });
 }

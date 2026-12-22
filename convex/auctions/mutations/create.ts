@@ -48,7 +48,7 @@ import {
 } from "../../lib/lotSpecs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { rateLimited } from "../../lib/rateLimit";
+import { limitCaller, rateLimited } from "../../lib/rateLimit";
 
 /** Optional machine spec fields accepted by lot creation and draft saving. */
 type LotSpecArgs = ObjectType<typeof lotSpecFields>;
@@ -375,7 +375,11 @@ export const createLot = mutation({
     ...lotSpecFields,
   },
   returns: v.id("lots"),
-  handler: createLotHandler,
+  handler: async (ctx, args) => {
+    // Sending straight for approval counts like `submitLotForReview`.
+    if (!args.isDraft) await limitCaller(ctx, "lot_submit");
+    return await createLotHandler(ctx, args);
+  },
 });
 
 /**

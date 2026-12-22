@@ -156,6 +156,15 @@ export const uploadDocument = httpAction(async (ctx, request) => {
   }
   const fileName = readFileName(request);
 
+  // Refuse before reading and encrypting up to 10 MB. The upload is counted
+  // when the document is attached.
+  const refused = await ctx.runQuery(internal.documents.documentUploadRefusal, {
+    userId,
+  });
+  if (refused !== null) {
+    return jsonResponse(request, 429, { error: refused });
+  }
+
   // Read the body through a byte counter so a missing or false Content-Length
   // can never make us buffer more than the limit.
   const body = await readBodyWithLimit(request, MAX_REG_DOC_BYTES);

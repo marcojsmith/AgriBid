@@ -26,6 +26,7 @@ import { useNow } from "@/hooks/useNow";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { buildCanonical, SITE_NAME } from "@/lib/seo";
 import { getErrorMessage } from "@/lib/utils";
+import { getRateLimit } from "@/lib/rateLimitError";
 import type { ReportReason } from "@/types/profile";
 
 import NotFound from "./NotFound";
@@ -117,8 +118,8 @@ function SellerPageBody({ slug }: { slug: string }) {
       const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
       if (watching) showToast(await watchAlerts.afterWatch());
       else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
 
