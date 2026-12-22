@@ -3,33 +3,6 @@ const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Adds business days to a timestamp, counting in SAST (UTC+2, no DST).
- * Saturdays and Sundays are skipped and the time of day is kept, so Tue 11:00
- * plus 2 is Thu 11:00 and Fri 11:00 plus 2 is Tue 11:00.
- *
- * A start on a weekend is treated as if it were Monday morning's queue: each
- * step moves one calendar day and only counts when it lands on a weekday, so
- * Sat 11:00 plus 2 is Tue 11:00 (Mon is day 1, Tue is day 2).
- *
- * Public holidays are NOT handled (no holiday calendar); a deadline can fall on
- * one.
- *
- * @param fromMs - Start, epoch milliseconds
- * @param days - Business days to add (whole number, 0 or more)
- * @returns The deadline, epoch milliseconds
- */
-export function addBusinessDays(fromMs: number, days: number): number {
-  let local = fromMs + SAST_OFFSET_MS;
-  let remaining = Math.max(0, Math.floor(days));
-  while (remaining > 0) {
-    local += DAY_MS;
-    const weekday = new Date(local).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) remaining--;
-  }
-  return local - SAST_OFFSET_MS;
-}
-
 const FIXED_HOLIDAYS = [
   [0, 1],
   [2, 21],
@@ -121,6 +94,66 @@ function proclaimedDays(dates: readonly string[]): Set<number> {
 }
 
 /**
+ * The Nth South African business day after a date: weekends, the recurring
+ * public holidays and the proclaimed dates do not count.
+ *
+ * @param start - Start date in UTC calendar-date coordinates, never counted.
+ * @param days - Number of business days (whole number, 1 or more).
+ * @param proclaimed - One-off public holidays as `YYYY-MM-DD` SAST dates.
+ * @returns That date in UTC calendar-date coordinates.
+ */
+function nthBusinessDayAfter(
+  start: number,
+  days: number,
+  proclaimed: readonly string[]
+): number {
+  const oneOff = proclaimedDays(proclaimed);
+  let day = start;
+  let year = new Date(day).getUTCFullYear();
+  let publicHolidays = holidays(year);
+  for (let remaining = days; remaining > 0;) {
+    day += DAY_MS;
+    const dayYear = new Date(day).getUTCFullYear();
+    if (dayYear !== year) {
+      year = dayYear;
+      publicHolidays = holidays(year);
+    }
+    if (isWeekday(day) && !publicHolidays.has(day) && !oneOff.has(day)) {
+      remaining--;
+    }
+  }
+  return day;
+}
+
+/**
+ * Adds business days to a timestamp, counting SAST (UTC+2, no DST) calendar
+ * dates. Weekends, South African public holidays and proclaimed dates are
+ * skipped and the time of day is kept, so Tue 11:00 plus 2 is Thu 11:00 and
+ * Fri 11:00 plus 2 is Tue 11:00.
+ *
+ * The start date is never counted, so a start on a day off counts from the next
+ * business day: Sat 11:00 plus 2 is Tue 11:00.
+ *
+ * @param fromMs - Start, epoch milliseconds
+ * @param days - Business days to add (whole number, 0 or more)
+ * @param proclaimed - One-off public holidays as `YYYY-MM-DD` SAST dates
+ * @returns The deadline, epoch milliseconds
+ */
+export function addBusinessDays(
+  fromMs: number,
+  days: number,
+  proclaimed: readonly string[] = []
+): number {
+  const start = localDay(fromMs);
+  const due = nthBusinessDayAfter(
+    start,
+    Math.max(0, Math.floor(days)),
+    proclaimed
+  );
+  return fromMs + (due - start);
+}
+
+/**
  * Closes the Nth South African business day after submission at 23:59:59.999 SAST.
  * @param fromMs - Submission instant.
  * @param days - Number of business days, beginning on the next business day.
@@ -132,22 +165,12 @@ export function closeOfBusinessDay(
   days: number,
   proclaimed: readonly string[] = []
 ): number {
-  const oneOff = proclaimedDays(proclaimed);
-  let day = localDay(fromMs);
-  let year = new Date(day).getUTCFullYear();
-  let publicHolidays = holidays(year);
-  for (let remaining = Math.floor(days); remaining > 0;) {
-    day += DAY_MS;
-    const dayYear = new Date(day).getUTCFullYear();
-    if (dayYear !== year) {
-      year = dayYear;
-      publicHolidays = holidays(year);
-    }
-    if (isWeekday(day) && !publicHolidays.has(day) && !oneOff.has(day)) {
-      remaining--;
-    }
-  }
-  return day + DAY_MS - SAST_OFFSET_MS - 1;
+  const due = nthBusinessDayAfter(
+    localDay(fromMs),
+    Math.floor(days),
+    proclaimed
+  );
+  return due + DAY_MS - SAST_OFFSET_MS - 1;
 }
 
 /**

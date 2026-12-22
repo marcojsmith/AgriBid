@@ -71,6 +71,56 @@ describe("addBusinessDays", () => {
   });
 });
 
+describe("addBusinessDays public holidays", () => {
+  it.each([
+    ["Easter", sast(2026, 4, 2), sast(2026, 4, 8)],
+    ["24 to 28 December 2026", sast(2026, 12, 24), sast(2026, 12, 29)],
+    [
+      "a Sunday Boxing Day observed on Monday",
+      sast(2027, 12, 24),
+      sast(2027, 12, 29),
+    ],
+    [
+      "a Sunday holiday observed on Monday",
+      sast(2026, 8, 7),
+      sast(2026, 8, 12),
+    ],
+    ["the year boundary", sast(2026, 12, 30), sast(2027, 1, 4)],
+    [
+      "a sale on a holiday",
+      sast(2026, 12, 25, 15, 30),
+      sast(2026, 12, 29, 15, 30),
+    ],
+  ])("skips %s and keeps the time of day", (_name, from, due) => {
+    expect(addBusinessDays(from, 2)).toBe(due);
+    expect(addBusinessDays(from, 2, [])).toBe(due);
+  });
+
+  it("uses the SAST date when the UTC date is still the day before", () => {
+    // Thu 31 Dec 22:30 UTC is Fri 1 Jan 00:30 SAST.
+    expect(addBusinessDays(Date.UTC(2026, 11, 31, 22, 30), 2)).toBe(
+      sast(2027, 1, 5, 0, 30)
+    );
+    // 3 Nov 23:30 SAST and 4 Nov 00:30 SAST, around a proclaimed 4 Nov.
+    const proclaimed = ["2026-11-04"];
+    expect(addBusinessDays(sast(2026, 11, 3, 23, 30), 1, proclaimed)).toBe(
+      sast(2026, 11, 5, 23, 30)
+    );
+    expect(addBusinessDays(sast(2026, 11, 4, 0, 30), 1, proclaimed)).toBe(
+      sast(2026, 11, 5, 0, 30)
+    );
+  });
+
+  it("skips proclaimed dates, without moving a Sunday one to Monday", () => {
+    expect(addBusinessDays(sast(2026, 11, 3), 2, ["2026-11-04"])).toBe(
+      sast(2026, 11, 6)
+    );
+    expect(addBusinessDays(sast(2026, 11, 6), 1, ["2026-11-08"])).toBe(
+      sast(2026, 11, 9)
+    );
+  });
+});
+
 describe("South African review calendar", () => {
   it("skips Good Friday and Family Day, with the deadline at SAST midnight minus one millisecond", () => {
     expect(closeOfBusinessDay(sast(2026, 4, 2), 2)).toBe(
@@ -188,10 +238,6 @@ describe("proclaimed one-off holidays", () => {
     expect(closeOfBusinessDay(sast(2026, 11, 6), 1, ["2026-11-08"])).toBe(
       sast(2026, 11, 10, 0) - 1
     );
-  });
-
-  it("leaves the buyer's pay-by helper unchanged", () => {
-    expect(addBusinessDays(sast(2026, 9, 23), 1)).toBe(sast(2026, 9, 24));
   });
 });
 

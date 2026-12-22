@@ -375,6 +375,29 @@ describe("createLotPayment amounts", () => {
     expect(payment.createdAt).toBe(FRIDAY);
   });
 
+  it("skips an admin-listed proclaimed holiday, leaving earlier payments alone", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const before = await pay(t, await insertLot(t, auctionId), 10_000);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "proclaimed_holidays",
+        value: "2026-11-30",
+        updatedAt: 1,
+      });
+    });
+
+    const after = await pay(t, await insertLot(t, auctionId), 10_000);
+
+    // Friday + 2 with Monday proclaimed: Wednesday 2 December, same time.
+    expect(after.payBy).toBe(Date.UTC(2026, 11, 2, 9, 0));
+    expect((await payments(t)).map((p) => p.payBy)).toEqual([
+      before.payBy,
+      after.payBy,
+    ]);
+    expect(before.payBy).toBe(TUESDAY);
+  });
+
   it("is idempotent: a second call returns the same record", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);

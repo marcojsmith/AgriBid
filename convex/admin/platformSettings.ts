@@ -190,8 +190,8 @@ export async function getLotApprovalBusinessDays(
 }
 
 /**
- * One-off proclaimed public holidays that review deadlines skip, stored as one
- * comma-separated setting. Invalid and repeated entries are ignored.
+ * One-off proclaimed public holidays that review deadlines and new buyer pay-by
+ * dates skip, stored as one comma-separated setting. Invalid and repeated entries are ignored.
  *
  * @param ctx - Query context
  * @returns Sorted `YYYY-MM-DD` SAST calendar dates
@@ -872,7 +872,7 @@ async function saveProclaimedHolidays(
         key: KEYS.proclaimedHolidays,
         value: dates.sort((a, b) => a.localeCompare(b)).join(","),
         description:
-          "One-off public holidays (YYYY-MM-DD, SAST) that review deadlines skip",
+          "One-off public holidays (YYYY-MM-DD, SAST) that review deadlines and buyer pay-by dates skip",
       },
     ],
     "proclaimed-holidays",
