@@ -5,26 +5,26 @@ One worker at a time. Each row is one PR unless it says otherwise.
 
 ## Tracker
 
-| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR  |
-| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | --- |
-| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | todo   |     |
-| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | todo   |     |
-| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | todo   |     |
-| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | todo   |     |
-| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | todo   |     |
-| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | todo   |     |
-| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | todo   |     |
-| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | todo   |     |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | todo   |     |
-| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |     |
-| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |     |
-| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |     |
-| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | todo   |     |
-| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |     |
-| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | todo   |     |
-| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |     |
-| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |     |
-| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |     |
+| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR   |
+| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | ---- |
+| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | done   | #489 |
+| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490 |
+| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492 |
+| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493 |
+| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | doing  |      |
+| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | todo   |      |
+| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | todo   |      |
+| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | todo   |      |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | todo   |      |
+| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |      |
+| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
+| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
+| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | todo   |      |
+| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |      |
+| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | todo   |      |
+| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
+| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
+| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 
 ## Findings behind the work packages
 
@@ -91,3 +91,4 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 11. **Brand theming** (#269): decided "not now" in September. Close it as not planned?
 12. **Uptime monitoring** (#259 item 19): which service?
 13. **Signed-in bidding and settlement** still need an owner pass in a browser. They are unverified.
+14. **Preview backend:** the Convex deployment used by Vercel previews is paused, so previews have no data. Should it be resumed?
