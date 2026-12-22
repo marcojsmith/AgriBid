@@ -29,7 +29,8 @@ import {
 import { applyDepositCredit, isReferenceTaken } from "./lib/lotPayments";
 import { notifyAdmins } from "./lib/notify";
 import { bidEligibilityValidator, hasAllDetails } from "./lib/bidEligibility";
-import { getBidEligibility } from "./lib/bidGuard";
+import { getBidEligibility, getBiddingState } from "./lib/bidGuard";
+import { isSuspended } from "./lib/suspension";
 import {
   cleanRequired,
   generateReference,
@@ -230,7 +231,12 @@ export const getMyRegistration = query({
     }));
 
     return {
-      eligibility,
+      // A suspended buyer who has not finished registering keeps their steps;
+      // otherwise the screens say the account is suspended, never "You can bid".
+      eligibility:
+        isSuspended(profile) && eligibility.kind !== "incomplete"
+          ? { kind: "suspended" as const }
+          : eligibility,
       details: {
         idType: profile.idType,
         fullName: fullName ?? (prefill === "" ? undefined : prefill),
@@ -272,7 +278,7 @@ export const getMyBidEligibility = query({
     await requireAuth(ctx);
     try {
       const { profile } = await requireProfile(ctx);
-      return await getBidEligibility(ctx, profile);
+      return await getBiddingState(ctx, profile);
     } catch {
       return null;
     }

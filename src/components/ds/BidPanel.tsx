@@ -83,6 +83,14 @@ function registrationPrompt(
         href: hrefs.statusHref,
         variant: "outline",
       };
+    case "suspended":
+      return {
+        kind: "warn",
+        text: "Your account is suspended. You can't bid.",
+        label: "Contact us",
+        href: "/support",
+        variant: "outline",
+      };
   }
 }
 

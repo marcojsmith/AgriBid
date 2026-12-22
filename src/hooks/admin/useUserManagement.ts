@@ -51,6 +51,10 @@ export interface AdminProfile {
   vatRegistered?: boolean;
   /** Seller type, if set. */
   sellerType?: SellerType;
+  /** When the account was suspended, if it is. */
+  suspendedAt?: number;
+  /** Why it was suspended (admins only). */
+  suspensionReason?: string;
   createdAt: number;
   isOnline?: boolean;
 }

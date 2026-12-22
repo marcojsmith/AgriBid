@@ -338,6 +338,10 @@ export function buildStatusBanners(registration: Registration): StatusBanner[] {
           text: "You asked for your deposit back. Cancel the request to bid.",
         },
       ];
+    case "suspended":
+      return [
+        { kind: "warn", text: "Your account is suspended. You can't bid." },
+      ];
     case "incomplete":
       return [];
   }

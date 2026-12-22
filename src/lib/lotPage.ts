@@ -409,6 +409,15 @@ export function registrationSticky(
         cta: "Manage",
         ctaVariant: "outline",
       };
+    case "suspended":
+      return {
+        title: "Account suspended",
+        sub: "You can't bid",
+        subTone: "warn",
+        urgent: false,
+        cta: "Help",
+        ctaVariant: "outline",
+      };
   }
 }
 

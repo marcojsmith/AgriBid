@@ -28,7 +28,8 @@ import {
   refundableRemainder,
 } from "../lib/depositRefund";
 import { applyDepositCredit } from "../lib/lotPayments";
-import { getBidEligibility } from "../lib/bidGuard";
+import { getBiddingState } from "../lib/bidGuard";
+import { isSuspended } from "../lib/suspension";
 import type { RegDocKind } from "../lib/registration";
 import {
   recordRegistrationCleared,
@@ -391,9 +392,11 @@ export const reviewDocument = mutation({
         target: { type: "registration" },
         eventKey: `docs-approved:${doc._id}:${String(Date.now())}`,
         title: "Documents approved",
-        message: depositDue
-          ? "You can bid once your deposit is received."
-          : "You can bid.",
+        message: isSuspended(profile)
+          ? "Your documents are approved."
+          : depositDue
+            ? "You can bid once your deposit is received."
+            : "You can bid.",
         severity: "success",
         link: STATUS_LINK,
       });
@@ -518,17 +521,19 @@ export const markDepositReceived = mutation({
     await recordRegistrationCleared(ctx, args.userId);
 
     const profile = await loadProfile(ctx, args.userId);
-    const canBid =
-      profile !== null && (await getBidEligibility(ctx, profile)).kind === "ok";
+    const state = profile === null ? null : await getBiddingState(ctx, profile);
     await notify(ctx, {
       recipientId: args.userId,
       kind: "registrationUpdate",
       target: { type: "registration" },
       eventKey: `deposit-received:${deposit._id}:${String(now)}`,
       title: "Deposit received",
-      message: canBid
-        ? "You can bid."
-        : "We'll let you know when your documents are approved.",
+      message:
+        state?.kind === "ok"
+          ? "You can bid."
+          : state?.kind === "suspended"
+            ? "Your deposit is recorded."
+            : "We'll let you know when your documents are approved.",
       severity: "success",
       link: STATUS_LINK,
     });
