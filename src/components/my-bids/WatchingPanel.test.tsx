@@ -146,16 +146,40 @@ describe("WatchingPanel", () => {
       loadMore: vi.fn(),
     };
     renderPanel();
-    expect(screen.getByText(/Opens Mon 5 Jan|Opens Tue 5 Jan/)).toBeVisible();
+    expect(screen.getByText(/Opens Mon 5 Jan/)).toBeVisible();
     expect(screen.queryByText(/Closes in/)).toBeNull();
   });
 
-  it("asks for the next page when a whole page is filtered out", () => {
+  it("skips filtered-out pages in larger steps, then stops", () => {
     const loadMore = vi.fn();
     paginated.value = { results: [], status: "CanLoadMore", loadMore };
-    renderPanel();
-    expect(loadMore).toHaveBeenCalledWith(12);
+    const view = render(
+      <MemoryRouter>
+        <WatchingPanel />
+      </MemoryRouter>
+    );
+    const rerender = (status: string) => {
+      paginated.value = { results: [], status, loadMore };
+      view.rerender(
+        <MemoryRouter>
+          <WatchingPanel />
+        </MemoryRouter>
+      );
+    };
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    expect(loadMore).toHaveBeenLastCalledWith(48);
     expect(screen.queryByText("No watched lots")).toBeNull();
+
+    rerender("CanLoadMore");
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    rerender("LoadingMore");
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    rerender("CanLoadMore");
+    expect(loadMore).toHaveBeenCalledTimes(2);
+    rerender("LoadingMore");
+    rerender("Exhausted");
+    expect(loadMore).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("No watched lots")).toBeVisible();
   });
 
   it("disables the button while more load", () => {

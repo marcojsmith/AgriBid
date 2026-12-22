@@ -21,6 +21,9 @@ import type { WatchedLot } from "./types";
 /** Lots loaded per page of the Watching tab. */
 const PAGE_SIZE = 12;
 
+/** Lots asked for at once while every lot so far was left out. */
+const SKIP_PAGE_SIZE = 48;
+
 /**
  * Maps the server's reserve state to the pill's.
  *
@@ -69,7 +72,7 @@ export function WatchingPanel() {
   // empty while more lots follow.
   const emptyWithMore = results.length === 0 && status === "CanLoadMore";
   useEffect(() => {
-    if (emptyWithMore) loadMore(PAGE_SIZE);
+    if (emptyWithMore) loadMore(SKIP_PAGE_SIZE);
   }, [emptyWithMore, loadMore]);
 
   if (status === "LoadingFirstPage") {

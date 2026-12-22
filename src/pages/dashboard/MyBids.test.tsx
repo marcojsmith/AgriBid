@@ -111,6 +111,10 @@ function seed(
     ],
     counts: overrides.counts ?? COUNTS,
   });
+  setQuery(
+    api.watchlist.getWatchedCount,
+    (overrides.counts ?? COUNTS).watching
+  );
   setQuery(api.registration.getMyBidEligibility, { kind: "ok" });
   setQuery(api.lotPayments.getMyPaymentSummary, {
     unpaidCount: 0,

@@ -182,9 +182,6 @@ const OVERVIEW_LOST_CAP = 50;
 /** Payment rows counted for the "Won" tab. */
 const WON_COUNT_CAP = 500;
 
-/** Watchlist rows counted for the "Watching" tab. */
-const WATCHING_COUNT_CAP = 500;
-
 /** One lot on the My bids tabs: the summary plus the caller's position. */
 const MyBidRowValidator = v.object({
   ...LotSummaryValidator.fields,
@@ -208,13 +205,13 @@ const MyBidsOverviewValidator = v.object({
     bidding: v.number(),
     won: v.number(),
     lost: v.number(),
-    watching: v.number(),
   }),
 });
 
 /**
  * The My bids tabs in one read: lots the caller is bidding on (live, then under
- * consideration), lots they lost, and the counts for all four tabs.
+ * consideration), lots they lost, and the counts for those tabs and Won. The
+ * Watching count is `watchlist.getWatchedCount`.
  *
  * Lots come from the caller's newest {@link OVERVIEW_BID_CAP} non-voided bids
  * (via `by_bidder_timestamp`), deduped, newest first, at most
@@ -227,9 +224,8 @@ const MyBidsOverviewValidator = v.object({
  * - `counts.bidding` / `counts.lost`: the buckets within the caps above (lost is
  *   counted before its row cap). `counts.won` is the caller's payment rows
  *   only (the Won tab lists exactly those; wins sold before payments existed
- *   have no row and are not counted). `counts.watching` is capped at
- *   {@link WATCHING_COUNT_CAP}. Lots the caller may not see (see
- *   {@link canViewLot}) are neither listed in `bidding` nor counted.
+ *   have no row and are not counted). Lots the caller may not see (see
+ *   {@link canViewLot}) are not listed in `bidding`.
  *
  * @param ctx - Convex Query context
  * @returns The overview, empty when signed out
@@ -240,7 +236,7 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
     return {
       bidding: [],
       lost: [],
-      counts: { bidding: 0, won: 0, lost: 0, watching: 0 },
+      counts: { bidding: 0, won: 0, lost: 0 },
     };
   }
 
@@ -343,26 +339,10 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
   ];
   const lost = await rows(lostPage);
 
-  const [payments, watching] = await Promise.all([
-    ctx.db
-      .query("lotPayments")
-      .withIndex("by_buyerId_and_createdAt", (q) => q.eq("buyerId", userId))
-      .take(WON_COUNT_CAP),
-    ctx.db
-      .query("watchlist")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(WATCHING_COUNT_CAP),
-  ]);
-  // Counted the way the Watching tab lists them.
-  const watched = await Promise.all(
-    watching.map((row) => ctx.db.get("lots", row.lotId))
-  );
-  const watchingCount = (
-    await visibleLots(
-      ctx,
-      watched.filter((lot): lot is Doc<"lots"> => lot !== null)
-    )
-  ).length;
+  const payments = await ctx.db
+    .query("lotPayments")
+    .withIndex("by_buyerId_and_createdAt", (q) => q.eq("buyerId", userId))
+    .take(WON_COUNT_CAP);
 
   return {
     bidding,
@@ -371,13 +351,12 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
       bidding: bidding.length,
       won: payments.length,
       lost: lostLots.length,
-      watching: watchingCount,
     },
   };
 };
 
 /**
- * Query: the My bids tabs (Bidding, Lost) with the Won and Watching counts.
+ * Query: the My bids tabs (Bidding, Lost) with the Won count.
  * See {@link getMyBidsOverviewHandler} for the caps.
  *
  * @returns The overview

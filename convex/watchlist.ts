@@ -201,6 +201,43 @@ export const getWatchedLots = query({
   handler: getWatchedLotsHandler,
 });
 
+/** Watchlist rows counted for the "Watching" tab. */
+const WATCHING_COUNT_CAP = 500;
+
+/**
+ * How many lots the Watching tab lists, at most {@link WATCHING_COUNT_CAP}.
+ *
+ * @param ctx - Convex query context
+ * @returns The count, 0 when signed out
+ */
+export const getWatchedCountHandler = async (ctx: QueryCtx) => {
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) return 0;
+
+  const rows = await ctx.db
+    .query("watchlist")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(WATCHING_COUNT_CAP);
+  const lots = await Promise.all(
+    rows.map((row) => ctx.db.get("lots", row.lotId))
+  );
+  const listed = await visibleLots(
+    ctx,
+    lots.filter((lot): lot is Doc<"lots"> => lot !== null)
+  );
+  return listed.length;
+};
+
+/**
+ * The Watching tab's count.
+ */
+export const getWatchedCount = query({
+  args: {},
+  returns: v.number(),
+  handler: getWatchedCountHandler,
+});
+
 /**
  * Handler for getting watched lot IDs.
  * @param ctx - Convex query context
