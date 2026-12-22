@@ -20,7 +20,6 @@ import { assignSellerSlug, hasSubmittedLot } from "./lib/sellerSlugs";
 import { sniffDocumentType } from "./lib/documentSniff";
 import { extractImageStorageIds } from "./lib/storage";
 import { recordRegistrationCleared } from "./lib/registration";
-import { isDepositEnabled } from "./admin/platformSettings";
 import { REGISTRATION_TRACKING_SINCE_KEY } from "./constants";
 import type { Id } from "./_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
@@ -1054,8 +1053,9 @@ export const encryptLegacyKycDocuments = internalAction({
 export const REGISTRATION_CLEARED_BATCH = 100;
 
 /**
- * Marks every account that had already cleared to bid with
- * `registrationClearedAt: 0` (date unknown), so it is never counted as new, then
+ * Marks every account already approved with `registrationClearedAt: 0` (date
+ * unknown), so it is never counted as new, whatever the deposit setting is or
+ * was (who could bid before is not recorded). Then
  * records when tracking became complete. Today shows a period only when it
  * starts after that. Idempotent: an existing date or marker is kept.
  * Run with `bunx convex run migrations:backfillRegistrationCleared`.
@@ -1072,24 +1072,10 @@ export const backfillRegistrationCleared = internalMutation({
       numItems: REGISTRATION_CLEARED_BATCH,
       cursor: args.cursor ?? null,
     });
-    const depositOn = await isDepositEnabled(ctx);
     let updated = 0;
     for (const profile of page.page) {
       if (!profile.isVerified || profile.registrationClearedAt !== undefined) {
         continue;
-      }
-      if (depositOn) {
-        const deposit = await ctx.db
-          .query("registrationDeposits")
-          .withIndex("by_userId", (q) => q.eq("userId", profile.userId))
-          .unique();
-        // `receivedAt` survives a refund: that buyer had cleared before.
-        if (
-          deposit?.status !== "received" &&
-          deposit?.receivedAt === undefined
-        ) {
-          continue;
-        }
       }
       await ctx.db.patch("profiles", profile._id, { registrationClearedAt: 0 });
       updated++;

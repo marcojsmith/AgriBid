@@ -622,6 +622,7 @@ describe("getTodayQueues: draft sales", () => {
     await t.run((ctx) => ctx.db.patch("lots", lotId, { hiddenByFlags: true }));
     expect((await queueOf(t, "draftSales")).count).toBe(0);
     await t.run((ctx) => ctx.db.patch("lots", lotId, { hiddenByFlags: false }));
+    expect((await queueOf(t, "draftSales")).count).toBe(1);
     await t.run(async (ctx) => {
       const row = await ctx.db
         .query("settings")

@@ -3,7 +3,8 @@
  * Each reads at most {@link QUEUE_LIMIT} + 1 rows through an index, in the
  * order that puts the oldest first, and returns a summary of ids, counts and
  * timestamps. Nothing here reads or returns bank details, addresses, phone
- * numbers, documents or other personal data.
+ * numbers, documents or other personal data. The draft-sales reader also runs
+ * the publish checks, within the budgets of `checkDraftReadiness`.
  */
 
 import type { QueryCtx } from "../_generated/server";

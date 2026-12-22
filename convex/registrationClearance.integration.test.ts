@@ -311,13 +311,10 @@ describe("backfillRegistrationCleared", () => {
     return row?.value;
   }
 
-  it("marks accounts that had already cleared with 0 and records when tracking began", async () => {
+  it("marks every already-approved account with 0 and records when tracking began", async () => {
     const t = makeContext();
+    // Deposit on: an approved buyer with none may still have bid while it was off.
     await setDeposit(t, true);
-    await insertProfile(t, "paid", { isVerified: true });
-    await insertDeposit(t, "paid", { status: "received", receivedAt: 1 });
-    await insertProfile(t, "refunded", { isVerified: true });
-    await insertDeposit(t, "refunded", { status: "refunded", receivedAt: 1 });
     await insertProfile(t, "unpaid", { isVerified: true });
     await insertProfile(t, "unverified");
     await insertProfile(t, "stamped", {
@@ -331,9 +328,7 @@ describe("backfillRegistrationCleared", () => {
 
     const value = async (userId: string) =>
       (await profileOf(t, userId))?.registrationClearedAt;
-    expect(await value("paid")).toBe(0);
-    expect(await value("refunded")).toBe(0);
-    expect(await value("unpaid")).toBeUndefined();
+    expect(await value("unpaid")).toBe(0);
     expect(await value("unverified")).toBeUndefined();
     expect(await value("stamped")).toBe(123);
     expect(await since(t)).toBeGreaterThanOrEqual(CLOCK);
@@ -341,7 +336,6 @@ describe("backfillRegistrationCleared", () => {
 
   it("is idempotent: a second run keeps the dates and the marker", async () => {
     const t = makeContext();
-    await setDeposit(t, false);
     await insertProfile(t, "verified", { isVerified: true });
     await backfill(t);
     const first = await since(t);
