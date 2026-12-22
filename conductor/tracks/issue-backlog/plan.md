@@ -21,7 +21,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508 |
 | 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509 |
 | 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512 |
-| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | doing  |      |
+| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | doing  | #513 |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
