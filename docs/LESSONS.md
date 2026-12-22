@@ -219,3 +219,5 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-22 - For a browser audit against live data, block Convex `Mutation`/`Action` messages on the WebSocket and navigate client-side: merely opening a lot page records a view.
 - 2026-12-22 - A CSS grid with no column template sizes its automatic column to the widest child's minimum width, so a scrolling strip inside it widens the page. Give the base breakpoint `grid-cols-[minmax(0,1fr)]`. jsdom does no layout: measure `scrollWidth` in a browser.
 - 2026-12-22 - A deadline stored as the end of a day enters a "24 hours before" reminder window at midnight, and payment pushes skip quiet hours. `sendPayByRemindersHandler` holds those until 06:00.
+- 2026-12-22 - Seller submission checks both the admin photo minimum and the eight required machinery shot types. Lowering the minimum leaves the eight-shot requirement in force.
+- 2026-12-23 - A fresh deployment needs a first-admin path separate from the showcase. The normal promotion mutation requires an existing admin, and the README's sample seed depends on mock profiles.
