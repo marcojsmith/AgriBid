@@ -474,6 +474,11 @@ export default defineSchema({
     // the deposit when it is on). `0` means it cleared before this was
     // recorded (`migrations:backfillRegistrationCleared`).
     registrationClearedAt: v.optional(v.number()),
+    // Suspension (admin-set, all three set or none). A suspended account
+    // cannot bid, hold a proxy that bids, or send lots (ADR 0030).
+    suspendedAt: v.optional(v.number()),
+    suspendedBy: v.optional(v.string()),
+    suspensionReason: v.optional(v.string()), // Admins only
     emailVerified: v.optional(v.boolean()),
     phoneVerified: v.optional(v.boolean()),
     bankingVerified: v.optional(v.boolean()),

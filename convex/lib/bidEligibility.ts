@@ -39,7 +39,8 @@ export type BidEligibility =
   | { kind: "under_review"; depositReceived: boolean }
   | { kind: "needs_replacing"; count: number }
   | { kind: "deposit_due"; amount: number }
-  | { kind: "refund_requested" };
+  | { kind: "refund_requested" }
+  | { kind: "suspended" };
 
 /** Validator matching {@link BidEligibility}. */
 export const bidEligibilityValidator = v.union(
@@ -52,7 +53,8 @@ export const bidEligibilityValidator = v.union(
   v.object({ kind: v.literal("under_review"), depositReceived: v.boolean() }),
   v.object({ kind: v.literal("needs_replacing"), count: v.number() }),
   v.object({ kind: v.literal("deposit_due"), amount: v.number() }),
-  v.object({ kind: v.literal("refund_requested") })
+  v.object({ kind: v.literal("refund_requested") }),
+  v.object({ kind: v.literal("suspended") })
 );
 
 /**

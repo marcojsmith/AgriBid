@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { getCallerRole } from "./lib/auth";
 import { logAudit } from "./admin_utils";
+import { isSuspended } from "./lib/suspension";
 
 /**
  * Check if the production safeguard is violated.
@@ -49,6 +50,10 @@ export const promoteToAdmin = mutation({
 
     if (!profile) {
       throw new Error("User not found");
+    }
+
+    if (isSuspended(profile)) {
+      throw new Error("Restore this account before promoting it.");
     }
 
     const linkId = profile.userId;

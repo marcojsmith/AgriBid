@@ -407,7 +407,9 @@ function LotPage({ id }: { id: string | undefined }) {
               href:
                 registration.kind === "incomplete"
                   ? registrationHref
-                  : registrationStatusHref,
+                  : registration.kind === "suspended"
+                    ? "/support"
+                    : registrationStatusHref,
               label: registrationCta?.cta ?? "Continue",
               ctaVariant: registrationCta?.ctaVariant,
             }

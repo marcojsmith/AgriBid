@@ -76,7 +76,7 @@ export interface RegistrationBannerModel {
   text: string;
   label: string;
   /** Where the button goes. */
-  to: "/register" | "/register/status";
+  to: "/register" | "/register/status" | "/support";
   variant: "default" | "outline";
 }
 
@@ -133,6 +133,14 @@ export function registrationBanner(
         text: "You asked for your deposit back. Cancel the request to bid.",
         label: "Manage deposit",
         to: "/register/status",
+        variant: "outline",
+      };
+    case "suspended":
+      return {
+        kind: "warn",
+        text: "Your account is suspended. You can't bid.",
+        label: "Contact us",
+        to: "/support",
         variant: "outline",
       };
   }

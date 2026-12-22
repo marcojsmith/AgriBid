@@ -92,6 +92,8 @@ export function registrationSummary(eligibility: BidEligibility): string {
       return `Pay your ${formatRand(eligibility.amount)} deposit`;
     case "refund_requested":
       return "Deposit refund requested";
+    case "suspended":
+      return "Account suspended";
   }
 }
 
@@ -256,6 +258,13 @@ export function accountBanner(input: {
   if (!registration) return null;
   const { eligibility } = registration;
   switch (eligibility.kind) {
+    case "suspended":
+      return {
+        kind: "warn",
+        text: "Your account is suspended. You can't bid or send lots.",
+        label: "Contact us",
+        to: "/support",
+      };
     case "needs_replacing":
       return {
         kind: "warn",

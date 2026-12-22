@@ -16,8 +16,8 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
 | 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
 | 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503 |
-| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | review | #504 |
-| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
+| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504 |
+| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | review | #505 |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
 | 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | todo   |      |
 | 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |      |

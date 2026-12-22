@@ -17,6 +17,7 @@ import {
 import type { Doc } from "./_generated/dataModel";
 import { logAudit, decryptPII, updateCounter, countQuery } from "./admin_utils";
 import { logActivity } from "./userActivity";
+import { isSuspended } from "./lib/suspension";
 import { recordRegistrationCleared } from "./lib/registration";
 import { syncSellerSlug } from "./lib/sellerSlugs";
 import { sellerResponseTimeValidator } from "./lib/provinces";
@@ -121,7 +122,8 @@ export const KYCDetailsValidator = v.object({
  * `getMyCollectionAddress` and a confirmed winner's collection details return
  * it, decrypted), which the strict profile validator does not carry.
  *
- * It also drops `registrationClearedAt`, which only admin figures read.
+ * It also drops `registrationClearedAt`, which only admin figures read, and
+ * the suspension fields: the reason is for admins (`listAllProfiles`).
  *
  * @param profile - The profile row
  * @returns The profile without those fields
@@ -134,12 +136,18 @@ function withoutDocumentRefs(
   | "kycDocumentsEncrypted"
   | "collectionAddress"
   | "registrationClearedAt"
+  | "suspendedAt"
+  | "suspendedBy"
+  | "suspensionReason"
 > {
   const rest: Partial<Doc<"profiles">> = { ...profile };
   delete rest.kycDocuments;
   delete rest.kycDocumentsEncrypted;
   delete rest.collectionAddress;
   delete rest.registrationClearedAt;
+  delete rest.suspendedAt;
+  delete rest.suspendedBy;
+  delete rest.suspensionReason;
   return rest as Omit<
     Doc<"profiles">,
     | "kycDocuments"
@@ -337,6 +345,8 @@ export const listAllProfilesHandler = async (
       sellerResponseTime: p.sellerResponseTime,
       vatRegistered: p.vatRegistered,
       sellerType: p.sellerType,
+      suspendedAt: p.suspendedAt,
+      suspensionReason: p.suspensionReason,
       createdAt: p.createdAt,
       isOnline,
     };
@@ -371,6 +381,8 @@ export const listAllProfiles = query({
         sellerResponseTime: v.optional(sellerResponseTimeValidator),
         vatRegistered: v.optional(v.boolean()),
         sellerType: v.optional(sellerTypeValidator),
+        suspendedAt: v.optional(v.number()),
+        suspensionReason: v.optional(v.string()),
         createdAt: v.number(),
         isOnline: v.boolean(),
       })
@@ -534,6 +546,10 @@ export const promoteToAdminHandler = async (
 
   if (!profile) throw new Error("Profile not found");
   if (profile.role === "admin") return { success: true }; // No-op
+  // Admins can't be suspended, so a suspended account can't become one.
+  if (isSuspended(profile)) {
+    throw new ConvexError("Restore this account before promoting it.");
+  }
 
   const now = Date.now();
   await ctx.db.patch("profiles", profile._id, {

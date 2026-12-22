@@ -45,6 +45,10 @@ vi.mock("convex/_generated/api", () => ({
     admin: {
       getAdminStats: "admin:getAdminStats",
       reviewKYC: "admin:reviewKYC",
+      suspension: {
+        suspendUser: "suspension:suspend",
+        restoreUser: "suspension:restore",
+      },
       setSellerResponseTime: "admin:setSellerResponseTime",
       registration: {
         getRegistrationForReview: "reg:getForReview",
@@ -188,6 +192,40 @@ describe("AdminUsers Page", () => {
         <AdminUsers />
       </BrowserRouter>
     );
+
+  it("offers Suspend for members only, never for admins", () => {
+    renderPage();
+    expect(screen.getAllByRole("button", { name: "Suspend" })).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole("button", { name: "Suspend" })[0]);
+    expect(
+      screen.getByRole("dialog", { name: "Suspend account" })
+    ).toBeInTheDocument();
+  });
+
+  it("shows a suspended account with its reason and a Restore action", () => {
+    vi.mocked(usePaginatedQuery).mockReturnValue({
+      results: [
+        {
+          ...mockProfiles[0],
+          suspendedAt: 1,
+          suspensionReason: "Bids not honoured",
+        },
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+      isLoading: false,
+    });
+    renderPage();
+    expect(screen.getByText("Suspended")).toBeInTheDocument();
+    expect(screen.getByText("Bids not honoured")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Promote" })
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(
+      screen.getByRole("dialog", { name: "Restore account" })
+    ).toBeInTheDocument();
+  });
 
   it("renders loading state", () => {
     vi.mocked(usePaginatedQuery).mockReturnValue({

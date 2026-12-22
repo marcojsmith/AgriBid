@@ -33,9 +33,10 @@ import {
   SellerVatProfileDialog,
   type SellerVatProfileValues,
 } from "./dialogs/SellerVatProfileDialog";
+import { SuspendUserDialog } from "./dialogs/SuspendUserDialog";
 
 /**
- * Render the Admin Users page with search, paginated user list, status indicators and actions for KYC review, manual verification and promotion.
+ * Render the Admin Users page with search, paginated user list, status indicators and actions for KYC review, manual verification, promotion and suspension.
  *
  * @returns The Admin Users page JSX element
  */
@@ -132,6 +133,11 @@ export default function AdminUsers() {
     }
   };
 
+  // Kept by id so the dialog follows the live row.
+  const [suspensionTargetId, setSuspensionTargetId] = useState<string | null>(
+    null
+  );
+
   const filteredUsers = useMemo(() => {
     return (allProfiles as AdminProfile[]).filter(
       (p) =>
@@ -226,7 +232,7 @@ export default function AdminUsers() {
                   >
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center font-semibold text-primary text-xs border border-primary/20">
+                        <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center font-semibold text-primary text-xs border border-primary/20">
                           {p.name?.[0] ?? "?"}
                         </div>
                         <div className="space-y-0.5">
@@ -244,6 +250,14 @@ export default function AdminUsers() {
                           <p className="text-xs text-muted-foreground font-medium">
                             {p.email}
                           </p>
+                          {p.suspendedAt !== undefined && (
+                            <div className="space-y-0.5">
+                              <Badge variant="destructive">Suspended</Badge>
+                              <p className="max-w-56 whitespace-normal break-words text-xs text-muted-foreground">
+                                {p.suspensionReason}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </TableCell>
@@ -333,6 +347,20 @@ export default function AdminUsers() {
                           <Button
                             size="sm"
                             variant="outline"
+                            className="h-11 border font-semibold text-xs md:h-8"
+                            onClick={() => {
+                              setSuspensionTargetId(p.userId);
+                            }}
+                          >
+                            {p.suspendedAt === undefined
+                              ? "Suspend"
+                              : "Restore"}
+                          </Button>
+                        )}
+                        {p.role !== "admin" && p.suspendedAt === undefined && (
+                          <Button
+                            size="sm"
+                            variant="outline"
                             className="h-8 border font-semibold text-xs"
                             onClick={() => {
                               setPromoteTarget(p);
@@ -405,6 +433,16 @@ export default function AdminUsers() {
         }}
         onSave={(values) => {
           void handleSaveVatProfile(values);
+        }}
+      />
+      <SuspendUserDialog
+        user={
+          (allProfiles as AdminProfile[]).find(
+            (p) => p.userId === suspensionTargetId
+          ) ?? null
+        }
+        onClose={() => {
+          setSuspensionTargetId(null);
         }}
       />
       <PromoteAdminDialog

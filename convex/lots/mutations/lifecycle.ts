@@ -14,6 +14,7 @@ import {
 } from "../../lib/lotAddress";
 import { notify, notifyAdmins } from "../../lib/notify";
 import { ensureSellerSlug } from "../../lib/sellerSlugs";
+import { assertMaySendLots } from "../../lib/suspension";
 import { logActivity } from "../../userActivity";
 import { MAX_REJECTION_REASON_LENGTH } from "../../constants";
 import { RESERVE_AMOUNT_REQUIRED } from "../../lib/reserve";
@@ -61,7 +62,8 @@ export async function notifyLotReviewRequested(
 
 /**
  * Sends one of the caller's lots for approval (`draft | rejected ->
- * pending_review`) after the Sell wizard's server checks, in gate order:
+ * pending_review`) after the Sell wizard's server checks. A suspended account
+ * is refused first. Then, in gate order:
  *
  * 1. seller type and VAT set in Account (typed `SELLER_DETAILS_REQUIRED` error);
  * 2. machine type, make, model, year (not in the future) and hours;
@@ -90,6 +92,7 @@ export async function sendLotForApproval(
     );
   }
   assertRejectedLotReopenable(lot);
+  await assertMaySendLots(ctx, userId);
   const profile = await requireSellerDetails(ctx, userId);
   const now = Date.now();
 

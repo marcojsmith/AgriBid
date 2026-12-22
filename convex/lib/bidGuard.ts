@@ -10,6 +10,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getDepositSetting, isDepositEnabled } from "../admin/platformSettings";
 import { requireProfile } from "./auth";
 import { computeBidEligibility, type BidEligibility } from "./bidEligibility";
+import { isSuspended, SUSPENDED_BID_MESSAGE } from "./suspension";
 
 /** Registration documents read per user (there are four kinds). */
 const DOCUMENT_READ_CAP = 10;
@@ -56,6 +57,23 @@ export async function getBidEligibility(
 }
 
 /**
+ * What stands between a user and a bid, suspension included. Use this wherever
+ * the answer decides or shows whether someone may bid; {@link getBidEligibility}
+ * is the registration state alone.
+ *
+ * @param ctx - Query or mutation context
+ * @param profile - The user's profile
+ * @returns `suspended`, else the registration eligibility
+ */
+export async function getBiddingState(
+  ctx: QueryCtx,
+  profile: Doc<"profiles">
+): Promise<BidEligibility> {
+  if (isSuspended(profile)) return { kind: "suspended" };
+  return await getBidEligibility(ctx, profile);
+}
+
+/**
  * Whether a user may bid right now, for checking other people (a standing
  * proxy bid) rather than the caller.
  *
@@ -72,13 +90,13 @@ export async function canUserBid(
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .unique();
   if (!profile) return false;
-  return (await getBidEligibility(ctx, profile)).kind === "ok";
+  return (await getBiddingState(ctx, profile)).kind === "ok";
 }
 
 /**
- * Requires the caller to be allowed to bid: documents approved and, when the
- * deposit setting is on, the deposit received. Bidding only; seller listing
- * keeps using `requireVerified`.
+ * Requires the caller to be allowed to bid: not suspended, documents approved
+ * and, when the deposit setting is on, the deposit received. Bidding only;
+ * seller listing keeps using `requireVerified`.
  *
  * @param ctx - Mutation context
  * @returns The caller's profile and user id
@@ -88,10 +106,12 @@ export async function requireCanBid(
   ctx: MutationCtx
 ): Promise<{ profile: Doc<"profiles">; userId: string }> {
   const { profile, userId } = await requireProfile(ctx);
-  const eligibility = await getBidEligibility(ctx, profile);
+  const eligibility = await getBiddingState(ctx, profile);
   switch (eligibility.kind) {
     case "ok":
       return { profile, userId };
+    case "suspended":
+      throw new ConvexError(SUSPENDED_BID_MESSAGE);
     case "incomplete":
       throw new ConvexError("Finish registration to bid.");
     case "under_review":
