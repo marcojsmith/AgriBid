@@ -40,6 +40,62 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/api/og?kind=home`;
 /** Organization logo for structured data: a square PNG shipped in `public/`. */
 export const DEFAULT_LOGO = `${SITE_URL}/icon-512.png`;
 
+/** Business details, as far as an admin has filled them in. */
+export interface OrganizationDetails {
+  businessName: string;
+  businessDescription?: string | null;
+  streetAddress?: string | null;
+  addressLocality?: string | null;
+  addressCountry?: string | null;
+  postalCode?: string | null;
+  telephone?: string | null;
+  email?: string | null;
+  website?: string | null;
+  logoUrl?: string | null;
+  sameAs?: string[] | null;
+}
+
+/**
+ * Build the Organization JSON-LD object. A detail that is unset or blank is
+ * left out, so search engines are never told an invented address or number.
+ * Name, URL, logo and description fall back to the site's own values.
+ *
+ * @param details - Business details from the admin settings
+ * @returns A schema.org Organization object; `undefined` fields are dropped
+ * when serialised
+ */
+export function buildOrganizationSchema(details: OrganizationDetails) {
+  const text = (value: string | null | undefined) =>
+    value?.trim() ? value.trim() : undefined;
+
+  const address = {
+    streetAddress: text(details.streetAddress),
+    addressLocality: text(details.addressLocality),
+    addressCountry: text(details.addressCountry),
+    postalCode: text(details.postalCode),
+  };
+  const contact = {
+    telephone: text(details.telephone),
+    email: text(details.email),
+  };
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: details.businessName,
+    url: text(details.website) ?? SITE_URL,
+    logo: text(details.logoUrl) ?? DEFAULT_LOGO,
+    description: text(details.businessDescription) ?? DEFAULT_DESCRIPTION,
+    address: Object.values(address).some(Boolean)
+      ? { "@type": "PostalAddress", ...address }
+      : undefined,
+    contactPoint: Object.values(contact).some(Boolean)
+      ? { "@type": "ContactPoint", ...contact, contactType: "customer service" }
+      : undefined,
+    sameAs: details.sameAs?.length ? details.sameAs : undefined,
+  };
+}
+
 /**
  * Build a page title in the format "Page Name | AgriBid".
  *

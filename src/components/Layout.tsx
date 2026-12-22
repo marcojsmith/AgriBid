@@ -14,10 +14,10 @@ import {
   DEFAULT_TITLE,
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
-  DEFAULT_LOGO,
   SITE_NAME,
   SITE_URL,
   buildCanonical,
+  buildOrganizationSchema,
 } from "@/lib/seo";
 
 import { Header } from "./header/Header";
@@ -63,32 +63,12 @@ const LayoutHelmet = ({
       <meta name="twitter:card" content="summary_large_image" />
       {businessInfo?.businessName && (
         <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Organization",
-            name: businessInfo.businessName,
-            url: businessInfo.website ?? SITE_URL,
-            logo: businessInfo.logoUrl?.trim()
-              ? businessInfo.logoUrl
-              : DEFAULT_LOGO,
-            description:
-              businessInfo.businessDescription ?? DEFAULT_DESCRIPTION,
-            address: {
-              "@type": "PostalAddress",
-              streetAddress: businessInfo.streetAddress ?? "123 Harvest Road",
-              addressLocality:
-                businessInfo.addressLocality ?? "Agricultural Hub",
-              addressCountry: businessInfo.addressCountry ?? "ZA",
-              postalCode: businessInfo.postalCode ?? "4500",
-            },
-            contactPoint: {
-              "@type": "ContactPoint",
-              telephone: businessInfo.telephone ?? "+27-11-555-0123",
-              email: businessInfo.email ?? undefined,
-              contactType: "customer service",
-            },
-            sameAs: businessInfo.sameAs ?? [],
-          })}
+          {JSON.stringify(
+            buildOrganizationSchema({
+              ...businessInfo,
+              businessName: businessInfo.businessName,
+            })
+          )}
         </script>
       )}
       {seoSettings?.searchConsoleVerification && (
