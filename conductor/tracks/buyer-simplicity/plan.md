@@ -13,6 +13,7 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 
 ## Notes
 
+- **WP3:** Clerk's own styles outrank our Tailwind classes in `clerkAppearance` (seen in dev: inputs are 36 px, not the designed 52 px; production not checked). WP1 fixed only the card width.
 - **WP5:** today nothing happens when the pay-by date passes, and `claimLotPaid` still accepts a late claim. The override lets an admin set a later date with a reason and an audit entry, and tells the buyer. Do not add an automatic penalty or cancellation.
 - **Deposit:** the live setting was recorded as off on 2026-12-22. Before it is switched on, the real bank details must be in Admin, or buyers are asked to pay with no account to pay into.
 

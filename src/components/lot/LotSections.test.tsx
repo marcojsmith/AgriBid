@@ -92,7 +92,7 @@ describe("IfYouWinSection", () => {
     expect(steps[1]).toContain("Pay by EFT within 2 business days.");
     expect(steps[2]).toContain("Your R 5 000 deposit counts towards payment.");
     expect(steps[3]).toContain(
-      "Collect within 7 days of payment, or we arrange transport."
+      "Collect within 7 days of payment, or ask us for a transport quote."
     );
   });
 

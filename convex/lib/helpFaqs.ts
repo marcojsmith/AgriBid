@@ -97,8 +97,7 @@ export const helpFaqs: readonly {
     slug: "viewing",
     topic: "buying",
     question: "Can I see the machine before I bid?",
-    answer:
-      "Yes. Call us to book a viewing before you bid. Our number is at the top of Help.",
+    answer: "Yes. Contact us to book a viewing before you bid.",
   },
 ];
 

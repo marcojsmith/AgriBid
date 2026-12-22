@@ -591,7 +591,7 @@ export default function DesignSystem() {
             steps={[
               "Amount and pay-by date in My bids",
               `Pay by EFT within ${PAY_BY_WINDOW_TEXT}`,
-              "Collect within 7 days, or we arrange transport",
+              "Collect within 7 days, or ask us for a transport quote",
             ]}
           />
         </div>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   describe,
   it,
@@ -8,10 +8,11 @@ import {
   afterEach,
   type MockInstance,
 } from "vitest";
-import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { useEffect, type ReactElement } from "react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 
 import * as errorReporter from "@/lib/error-reporter";
+import { setUnsentWorkCheck } from "@/lib/chunkReload";
 
 import {
   RouteErrorBoundary,
@@ -227,27 +228,99 @@ describe("RouteErrorBoundary with a page file that no longer exists", () => {
       </MemoryRouter>
     );
 
+  const wait = (ms: number) => {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    setUnsentWorkCheck(() => false);
     vi.stubGlobal("location", { reload });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it("reloads once without reporting", () => {
+  it("says it is loading, then reloads without reporting", () => {
     renderThrowing(<MissingChunk />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading the latest version..."
+    );
+    expect(screen.queryByText(/automatically reported/)).toBeNull();
+    wait(100);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(errorReporter.reportErrorAsync).not.toHaveBeenCalled();
   });
 
-  it("offers a full reload when the automatic one did not help", () => {
-    window.sessionStorage.setItem("agribid:chunk-reload", "1");
+  it("waits for the save the closing page starts on unmount", () => {
+    let pending = false;
+    setUnsentWorkCheck(() => pending);
+    function Form() {
+      useEffect(
+        () => () => {
+          pending = true;
+        },
+        []
+      );
+      return <p>Form</p>;
+    }
+    const tree = (element: ReactElement) => (
+      <MemoryRouter>
+        <RouteErrorBoundary>{element}</RouteErrorBoundary>
+      </MemoryRouter>
+    );
+    const { rerender } = render(tree(<Form />));
+    rerender(tree(<MissingChunk />));
+    wait(1000);
+    expect(pending).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    pending = false;
+    wait(100);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the error screen when the save takes too long", () => {
+    setUnsentWorkCheck(() => true);
     renderThrowing(<MissingChunk />);
+    wait(6000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(errorReporter.reportErrorAsync).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the reload when the user moves to another page", () => {
+    setUnsentWorkCheck(() => true);
+    render(
+      <MemoryRouter>
+        <Link to="/other">Elsewhere</Link>
+        <RouteErrorBoundary>
+          <Routes>
+            <Route path="/" element={<MissingChunk />} />
+            <Route path="/other" element={<p>Other page</p>} />
+          </Routes>
+        </RouteErrorBoundary>
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    setUnsentWorkCheck(() => false);
+    wait(6000);
+    expect(screen.getByText("Other page")).toBeVisible();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("offers a full reload right after an automatic one", () => {
+    window.sessionStorage.setItem("agribid:chunk-reload", String(Date.now()));
+    renderThrowing(<MissingChunk />);
+    wait(1000);
     expect(reload).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
@@ -256,6 +329,7 @@ describe("RouteErrorBoundary with a page file that no longer exists", () => {
 
   it("never reloads for an ordinary render error", () => {
     renderThrowing(<ThrowingComponent />);
+    wait(6000);
     expect(reload).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Try Again" })).toBeVisible();
   });

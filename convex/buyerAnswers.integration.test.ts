@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api, internal } from "./_generated/api";
+import { helpFaqs } from "./lib/helpFaqs";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -101,4 +102,61 @@ describe("installBuyerAnswers", () => {
       t.mutation(internal.faq.installBuyerAnswers, {})
     ).resolves.toEqual({ installed: 2, corrected: 0, retired: 0 });
   });
+
+  it("never republishes a row an admin unpublished", async () => {
+    const { t, ids, row } = await setup(oldBidding, oldClosing);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("faqItems", ids.bidding, { isPublished: false });
+      await ctx.db.patch("faqItems", ids.closing, { isPublished: false });
+    });
+    await expect(
+      t.mutation(internal.faq.installBuyerAnswers, {})
+    ).resolves.toEqual({ installed: 3, corrected: 1, retired: 0 });
+    expect((await row(ids.bidding))?.isPublished).toBe(false);
+    expect((await row(ids.closing))?.isPublished).toBe(false);
+  });
+
+  it("keeps an admin's order and adds the new answers after it", async () => {
+    const { t, ids, row } = await setup(oldBidding, oldClosing);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("faqItems", ids.bidding, { order: 7 });
+      await ctx.db.patch("faqItems", ids.closing, { order: 0 });
+    });
+    await t.mutation(internal.faq.installBuyerAnswers, {});
+    expect((await row(ids.bidding))?.order).toBe(7);
+    expect((await row(ids.closing))?.order).toBe(0);
+    const published = await t.query(api.faq.getPublishedFaqs);
+    expect(published.map(({ order }) => order)).toEqual([0, 8, 9, 10]);
+  });
+
+  it.each(["before", "after"])(
+    "leaves one copy of each answer when run %s migrateHelpFaqs",
+    async (when) => {
+      const t = convexTest(schema, modules);
+      const bidding = await t.run((ctx) =>
+        ctx.db.insert("faqItems", {
+          question: "How does the bidding process work?",
+          answer: oldBidding,
+          isPublished: true,
+          order: 0,
+        })
+      );
+      const order = [
+        internal.faq.installBuyerAnswers,
+        internal.faq.migrateHelpFaqs,
+      ];
+      if (when === "after") order.reverse();
+      for (const migration of order) await t.mutation(migration, {});
+
+      const published = await t.query(api.faq.getPublishedFaqs);
+      const slugs = published.map(({ slug }) => slug);
+      expect(slugs.sort()).toEqual(helpFaqs.map(({ slug }) => slug).sort());
+      expect(new Set(published.map((item) => item.order)).size).toBe(
+        published.length
+      );
+      expect(
+        (await t.run((ctx) => ctx.db.get("faqItems", bidding)))?.isPublished
+      ).toBe(false);
+    }
+  );
 });

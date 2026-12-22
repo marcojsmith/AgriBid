@@ -9,9 +9,10 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
-import { isChunkLoadError, reloadOnceForStaleChunk } from "@/lib/chunkReload";
+import { isChunkLoadError, scheduleStaleChunkReload } from "@/lib/chunkReload";
 import { reportErrorAsync } from "@/lib/error-reporter";
 import { Button } from "@/components/ui/button";
+import { ReloadPending } from "@/components/ReloadPending";
 
 interface Props {
   children: ReactNode;
@@ -23,6 +24,8 @@ interface State {
   errorMessage: string;
   /** A page file failed to load, so only a full reload can recover. */
   isChunkError?: boolean;
+  /** An automatic reload is waiting to run. */
+  reloadPending?: boolean;
   prevLocationKey?: string;
 }
 
@@ -30,6 +33,8 @@ interface State {
  * Route-scoped error boundary with automatic reset on navigation.
  */
 export class RouteErrorBoundaryBase extends Component<Props, State> {
+  private cancelReload: (() => void) | null = null;
+
   /**
    * Initialize the error boundary with no error state.
    *
@@ -64,6 +69,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
         hasError: false,
         errorMessage: "",
         isChunkError: false,
+        reloadPending: false,
         prevLocationKey: props.locationKey,
       };
     }
@@ -106,12 +112,35 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * @param errorInfo - Component stack trace information
    */
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    if (reloadOnceForStaleChunk(error)) return;
-    reportErrorAsync(error, {
-      additionalInfo: {
-        componentStack: errorInfo.componentStack ?? "No component stack",
-      },
+    const report = () => {
+      reportErrorAsync(error, {
+        additionalInfo: {
+          componentStack: errorInfo.componentStack ?? "No component stack",
+        },
+      });
+    };
+    this.cancelReload?.();
+    this.cancelReload = scheduleStaleChunkReload(error, () => {
+      this.setState({ reloadPending: false });
+      report();
     });
+    if (this.cancelReload) this.setState({ reloadPending: true });
+    else report();
+  }
+
+  /**
+   * Cancel a waiting reload once the user has moved on to another page.
+   *
+   * @param _prevProps - The previous props
+   * @param prevState - The previous state
+   */
+  componentDidUpdate(_prevProps: Props, prevState: State): void {
+    if (prevState.hasError && !this.state.hasError) this.cancelReload?.();
+  }
+
+  /** Cancel a waiting reload. */
+  componentWillUnmount(): void {
+    this.cancelReload?.();
   }
 
   /**
@@ -131,6 +160,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * @returns The component tree or error fallback
    */
   render(): ReactNode {
+    if (this.state.reloadPending) return <ReloadPending />;
     if (this.state.hasError) {
       return (
         <div
