@@ -39,7 +39,7 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 9 to 18 and 20, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413).
+1. Backlog work packages 9 to 18, 20 and 21, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413), expiring unattached uploads.
 2. Comment on and close or narrow #286, #413 and #251; post #259's status after WP11 to WP15.
 3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
@@ -62,6 +62,7 @@ Follow-ups not in the plan's work packages:
 - The AI chatbot (#129) is deferred.
 - There is no listing fee (#413); WP20 removes the unused setting.
 - A buyer's pay-by date skips public holidays (WP19), for new payments only.
+- Uploads not attached to anything expire after 7 days (WP21). The sweep cron stays off until the owner switches it on.
 - Legal pages are not published: the stored rows are still the starter template and the real text has been asked for.
 
 ## Done (last 10)
