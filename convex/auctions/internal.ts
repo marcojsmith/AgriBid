@@ -1426,8 +1426,8 @@ async function closeCompletedAuctions(
       .withIndex("by_status_auctionId", (q) =>
         q.eq("status", "assigned").eq("auctionId", auction._id)
       )
-      .collect();
-    if (remaining.length > 0) continue;
+      .first();
+    if (remaining) continue;
 
     await ctx.db.patch("auctions", auction._id, {
       status: "closed",
@@ -1438,6 +1438,46 @@ async function closeCompletedAuctions(
 }
 
 /**
+ * Reads up to `limit` assigned lots that are due: their sale is `published` and
+ * `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are never
+ * read, so they cannot fill a batch.
+ *
+ * @param ctx - The mutation context.
+ * @param now - The current timestamp.
+ * @param limit - The most lots to return.
+ * @returns The due lots, earliest-closing sales first.
+ */
+async function findDueLots(
+  ctx: MutationCtx,
+  now: number,
+  limit: number
+): Promise<Doc<"lots">[]> {
+  const published = await ctx.db
+    .query("auctions")
+    .withIndex("by_status_endTime", (q) => q.eq("status", "published"))
+    .collect();
+
+  const due: Doc<"lots">[] = [];
+  for (const auction of published) {
+    if (due.length >= limit) break;
+    const lots = await ctx.db
+      .query("lots")
+      .withIndex("by_status_and_auctionId_and_extendedEndTime", (q) => {
+        const inSale = q.eq("status", "assigned").eq("auctionId", auction._id);
+        // A lot with no extension sorts before every number, so it is only in
+        // range once the sale itself has ended. An extension can also pass
+        // while its sale is still open (the sale close was moved later).
+        return auction.endTime <= now
+          ? inSale.lte("extendedEndTime", now)
+          : inSale.gte("extendedEndTime", 0).lte("extendedEndTime", now);
+      })
+      .take(limit - due.length);
+    due.push(...lots);
+  }
+  return due;
+}
+
+/**
  * Internal mutation to settle assigned lots whose effective end time has passed.
  * A lot is settled only while its parent auction is `published` and once
  * `extendedEndTime ?? auction.endTime <= now`. Transitions status to 'sold' if
@@ -1445,35 +1485,27 @@ async function closeCompletedAuctions(
  * `auctionId` so admins can filter `status === "unsold"` and re-approve/reassign.
  * Containers past their window with no remaining assigned lots are closed.
  *
- * Processes lots in bounded batches of SETTLEMENT_BATCH_SIZE. If more expired
- * lots remain, reschedules itself immediately via the scheduler.
+ * Processes due lots in bounded batches of SETTLEMENT_BATCH_SIZE. Settling moves
+ * a lot out of `assigned`, so each run shrinks the due set. If more due lots
+ * remain, the run continues immediately through the gated cron wrapper, so
+ * switching the job off also stops the backlog. A manual run continues ungated
+ * and finishes while the job is off.
  *
  * @param ctx - The mutation context.
+ * @param options - How the run was started.
+ * @param options.manual - True when an operator ran the mutation directly.
  * @returns Promise<{ settled: number; hasMore: boolean }>
  */
-export const settleExpiredLotsHandler = async (ctx: MutationCtx) => {
+export const settleExpiredLotsHandler = async (
+  ctx: MutationCtx,
+  { manual = false }: { manual?: boolean } = {}
+) => {
   const now = Date.now();
-  const assignedLots = await ctx.db
-    .query("lots")
-    .withIndex("by_status", (q) => q.eq("status", "assigned"))
-    .take(SETTLEMENT_BATCH_SIZE + 1);
-
-  const hasMore = assignedLots.length > SETTLEMENT_BATCH_SIZE;
-  const batch = hasMore
-    ? assignedLots.slice(0, SETTLEMENT_BATCH_SIZE)
-    : assignedLots;
+  const due = await findDueLots(ctx, now, SETTLEMENT_BATCH_SIZE + 1);
+  const hasMore = due.length > SETTLEMENT_BATCH_SIZE;
 
   let settled = 0;
-  for (const lot of batch) {
-    const auction = lot.auctionId
-      ? await ctx.db.get("auctions", lot.auctionId)
-      : null;
-
-    const effectiveLotEndTime = lot.extendedEndTime ?? auction?.endTime ?? 0;
-    if (auction?.status !== "published" || effectiveLotEndTime > now) {
-      continue;
-    }
-
+  for (const lot of due.slice(0, SETTLEMENT_BATCH_SIZE)) {
     await settleLot(ctx, lot, now);
     settled++;
   }
@@ -1481,7 +1513,13 @@ export const settleExpiredLotsHandler = async (ctx: MutationCtx) => {
   await closeCompletedAuctions(ctx, now);
 
   if (hasMore) {
-    await ctx.scheduler.runAfter(0, internal.auctions.settleExpiredLots, {});
+    await ctx.scheduler.runAfter(
+      0,
+      manual
+        ? internal.auctions.settleExpiredLots
+        : internal.cronJobs.settleExpiredAuctions,
+      {}
+    );
   }
 
   return { settled, hasMore };
@@ -1493,7 +1531,7 @@ export const settleExpiredLotsHandler = async (ctx: MutationCtx) => {
 export const settleExpiredLots = internalMutation({
   args: {},
   returns: v.object({ settled: v.number(), hasMore: v.boolean() }),
-  handler: settleExpiredLotsHandler,
+  handler: async (ctx) => await settleExpiredLotsHandler(ctx, { manual: true }),
 });
 
 /**

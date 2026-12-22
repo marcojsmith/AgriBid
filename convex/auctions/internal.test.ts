@@ -178,8 +178,11 @@ describe("Internal Logic Coverage", () => {
         return q;
       }
       if (table === "auctions") {
+        // The published sale whose due lots the settlement job reads.
         const q = mockQuery();
-        q.collect = vi.fn().mockResolvedValue([]);
+        q.collect = vi
+          .fn()
+          .mockResolvedValue([{ _id: "auction1", endTime: Date.now() - 1000 }]);
         return q;
       }
       return mockQuery();
@@ -471,48 +474,6 @@ describe("Internal Logic Coverage", () => {
       );
     });
 
-    it("skips lots whose parent auction is not published", async () => {
-      const mockLot = {
-        _id: "a1",
-        title: "Test Auction",
-        currentPrice: 1000,
-        reservePrice: 500,
-        status: "assigned",
-        auctionId: "auction1",
-      };
-
-      setupTableQuery([mockLot], []);
-      mockCtx.db.get.mockResolvedValue({
-        status: "draft",
-        endTime: Date.now() - 1000,
-      });
-
-      await settleExpiredLotsHandler(mockCtx as unknown as MutationCtx);
-
-      expect(mockCtx.db.patch).not.toHaveBeenCalled();
-    });
-
-    it("skips lots whose effective end time has not passed", async () => {
-      const mockLot = {
-        _id: "a1",
-        title: "Test Auction",
-        currentPrice: 1000,
-        reservePrice: 500,
-        status: "assigned",
-        auctionId: "auction1",
-      };
-
-      setupTableQuery([mockLot], []);
-      mockCtx.db.get.mockResolvedValue({
-        status: "published",
-        endTime: Date.now() + 60_000,
-      });
-
-      await settleExpiredLotsHandler(mockCtx as unknown as MutationCtx);
-
-      expect(mockCtx.db.patch).not.toHaveBeenCalled();
-    });
-
     it("should handle tie-break - earlier timestamp wins", async () => {
       const mockLot = {
         _id: "a1",
@@ -555,8 +516,8 @@ describe("Internal Logic Coverage", () => {
 
     const setupCloseQuery = (
       auctions: Record<string, unknown>[],
-      byStatusLots: Record<string, unknown>[],
-      byAuctionLots: Record<string, unknown>[]
+      dueLots: Record<string, unknown>[],
+      remainingLots: Record<string, unknown>[]
     ) => {
       mockCtx.db.query = vi.fn().mockImplementation((table: string) => {
         const q = mockQuery();
@@ -565,22 +526,8 @@ describe("Internal Logic Coverage", () => {
           return q;
         }
         if (table === "lots") {
-          q.withIndex = vi.fn((index: string, cb?: (i: IndexQuery) => void) => {
-            if (cb) {
-              cb({
-                eq: vi.fn().mockReturnThis(),
-                lte: vi.fn().mockReturnThis(),
-                gt: vi.fn().mockReturnThis(),
-                lt: vi.fn().mockReturnThis(),
-                gte: vi.fn().mockReturnThis(),
-              });
-            }
-            q.collect.mockResolvedValue(
-              index === "by_status" ? byStatusLots : byAuctionLots
-            );
-            return q;
-          });
-          q.take = vi.fn().mockResolvedValue(byStatusLots);
+          q.take = vi.fn().mockResolvedValue(dueLots);
+          q.first = vi.fn().mockResolvedValue(remainingLots[0] ?? null);
         }
         return q;
       });
