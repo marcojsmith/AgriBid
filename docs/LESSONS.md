@@ -215,3 +215,5 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-22 - The design-system page can be checked with no backend: start Vite with `VITE_CONVEX_URL` pointed at a closed local port. With a paused deployment the app shell crashes on the server error instead.
 - 2026-12-22 - `lots.winnerId` is the current leader from the first bid, not a winner. Show a win only when `status` is `sold`; between the close and settlement a lot is still `assigned`.
 - 2026-12-22 - `hasMySubscription` and a browser's own subscription can belong to different accounts on a shared phone. Save the local subscription for the current user before calling the phone subscribed.
+- 2026-12-22 - A Radix dialog opened by state (no `Dialog.Trigger`) drops focus to the body on close. Remember `document.activeElement` in `onOpenAutoFocus` and focus it in `onCloseAutoFocus` (`BottomSheet`).
+- 2026-12-22 - For a browser audit against live data, block Convex `Mutation`/`Action` messages on the WebSocket and navigate client-side: merely opening a lot page records a view.
