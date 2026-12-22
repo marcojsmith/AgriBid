@@ -177,3 +177,23 @@ describe("LotCard", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("LotCard closed without an outcome", () => {
+  const closed: LotCardLot = { number: 9, title: "Tractor", href: "/x" };
+
+  it("says Closed, shows the highest bid and no watch heart", () => {
+    render(
+      <LotCard
+        lot={closed}
+        state="closed"
+        price={5000}
+        count={2}
+        onToggleWatch={() => undefined}
+      />
+    );
+    expect(screen.getByText("Closed")).toBeVisible();
+    expect(screen.getByText("Highest bid")).toBeVisible();
+    expect(screen.getByText("2 bids")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

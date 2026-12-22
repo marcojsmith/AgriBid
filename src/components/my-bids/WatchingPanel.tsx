@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/useNow";
 import { formatRemaining } from "@/lib/countdown";
+import { lotTitle } from "@/lib/lotTitle";
 import { watchedCardState } from "@/lib/myBids";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -97,7 +98,7 @@ export function WatchingPanel() {
                 <LotCard
                   lot={{
                     number: lot.lotNumber ?? "–",
-                    title: lot.title,
+                    title: lotTitle(lot),
                     href: `/auction/${lot._id}`,
                     photoSrc: lot.images.front,
                     year: lot.year,

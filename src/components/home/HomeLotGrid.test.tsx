@@ -157,3 +157,28 @@ describe("HomeLotGrid", () => {
     expect(screen.queryByText(/bids?$/)).toBeNull();
   });
 });
+
+describe("HomeLotGrid closing state", () => {
+  it("marks a lot whose time has passed as closed, not open for bids", () => {
+    renderGrid([
+      lot({ bids: 2, currentPrice: 450_000, effectiveEndTime: NOW }),
+    ]);
+    expect(screen.getByText("Closed")).toBeVisible();
+    expect(screen.getByText("Highest bid")).toBeVisible();
+    expect(screen.queryByText("Current bid")).toBeNull();
+    expect(screen.queryByText("Reserve applies")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Watch lot/ })).toBeNull();
+  });
+
+  it("shows no price for a closed lot nobody bid on", () => {
+    renderGrid([lot({ effectiveEndTime: NOW - 1 })]);
+    expect(screen.getByText("Closed")).toBeVisible();
+    expect(screen.queryByText("R 400 000")).toBeNull();
+  });
+
+  it("shows no close line before the sale has opened", () => {
+    renderGrid([lot({ opensAt: NOW + 3_600_000 })], { showCloses: true });
+    expect(screen.queryByText(/Closes in/)).toBeNull();
+    expect(screen.getByText("Opening bid")).toBeVisible();
+  });
+});

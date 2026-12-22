@@ -4,7 +4,7 @@ import { lotTitle } from "@/lib/lotTitle";
 import { formatRemaining } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 
-/** One lot of the grid, as `getHomeLots` returns it. */
+/** One lot of the grid: a `getHomeLots` row, or a search result mapped to one. */
 export interface HomeGridLot {
   _id: string;
   title: string;
@@ -21,6 +21,8 @@ export interface HomeGridLot {
   watchers: number;
   bids: number;
   effectiveEndTime: number;
+  /** When bidding opens, if known. No close line shows before it. */
+  opensAt?: number;
   leadImageUrl?: string;
   /**
    * `assigned` (or missing) is open for bidding. `sold`, `unsold` and
@@ -56,26 +58,30 @@ function reserveOf(state: HomeGridLot["reserveState"]): ReserveState {
 }
 
 /**
- * Whether a lot closed without a single bid: it shows "Not sold" with no
+ * Whether a lot closed without a single bid: it shows its pill with no
  * figure, because its price is only the opening price.
  *
  * @param lot - The lot
- * @returns True for an unsold lot with no bids
+ * @param state - Its card state
+ * @returns True for an unsold or closed lot with no bids
  */
-function noBidsClosed(lot: HomeGridLot): boolean {
-  return lot.status === "unsold" && lot.bids === 0;
+function noBidsClosed(lot: HomeGridLot, state: LotCardState): boolean {
+  return (state === "not-sold" || state === "closed") && lot.bids === 0;
 }
 
 /**
- * The card state of a lot: its outcome when final, else open or current bid.
+ * The card state of a lot: its outcome when final, closed once its time has
+ * passed, else open or current bid.
  *
  * @param lot - The lot
+ * @param now - Current time (ms)
  * @returns The `LotCard` state
  */
-function stateOf(lot: HomeGridLot): LotCardState {
+function stateOf(lot: HomeGridLot, now: number): LotCardState {
   if (lot.status === "sold") return "sold";
   if (lot.status === "unsold") return "not-sold";
   if (lot.status === "under_consideration") return "under-consideration";
+  if (lot.effectiveEndTime <= now) return "closed";
   return lot.bids > 0 ? "current-bid" : "open";
 }
 
@@ -115,9 +121,11 @@ export function HomeLotGrid({
       )}
     >
       {lots.map((lot) => {
-        const state = stateOf(lot);
+        const state = stateOf(lot, now);
         const isOpen = state === "open" || state === "current-bid";
         const remaining = lot.effectiveEndTime - now;
+        const hasOpened = lot.opensAt === undefined || lot.opensAt <= now;
+        const noFigure = noBidsClosed(lot, state);
         return (
           <li
             key={lot._id}
@@ -139,14 +147,14 @@ export function HomeLotGrid({
               }}
               state={state}
               price={
-                noBidsClosed(lot)
+                noFigure
                   ? undefined
                   : state === "open"
                     ? lot.startingPrice
                     : lot.currentPrice
               }
               count={
-                noBidsClosed(lot)
+                noFigure
                   ? undefined
                   : state === "open"
                     ? lot.watchers
@@ -154,7 +162,7 @@ export function HomeLotGrid({
               }
               reserve={isOpen ? reserveOf(lot.reserveState) : undefined}
               closesIn={
-                showCloses && isOpen && remaining > 0
+                showCloses && isOpen && hasOpened
                   ? formatRemaining(remaining)
                   : undefined
               }

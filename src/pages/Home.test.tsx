@@ -260,6 +260,19 @@ describe("Home page", () => {
     expect(screen.getByText("No lots match these filters.")).toBeVisible();
   });
 
+  it("offers Clear filters when the picked filters match nothing", () => {
+    renderHome();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    data.home = { matched: 0, lots: [] };
+    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
   it("uses the multi-sale list when two sales are open", () => {
     data.sales = [
       sale("a"),

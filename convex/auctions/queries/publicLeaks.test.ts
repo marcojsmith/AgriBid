@@ -167,6 +167,9 @@ describe("public lot queries never leak reserve or account ids", () => {
       expect(result.page.length).toBe(3);
       expectNoLeaks(result);
       for (const lot of result.page) {
+        expect(lot.bids).toBe(0);
+        expect(lot.watchers).toBe(0);
+        expect(lot.leadImageUrl).toBeUndefined();
         // No bid counter rows are seeded, so every reserve lot still "applies".
         expect(lot.reserveState).toBe("applies");
       }

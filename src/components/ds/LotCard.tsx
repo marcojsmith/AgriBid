@@ -11,7 +11,8 @@ import { WatchButton } from "./WatchButton";
 
 /**
  * The state of a lot card: `open` (no bids yet), `current-bid`, or a closed
- * outcome: `sold`, `not-sold`, `under-consideration`.
+ * outcome: `sold`, `not-sold`, `under-consideration`, or `closed` (bidding is
+ * over and the result is not recorded yet).
  */
 export type LotCardState = "open" | "current-bid" | LotOutcome;
 
@@ -68,6 +69,7 @@ const PRICE_LABEL: Record<LotCardState, string> = {
   sold: "Sold for",
   "not-sold": "Highest bid",
   "under-consideration": "Top bid",
+  closed: "Highest bid",
 };
 
 /**
@@ -92,7 +94,7 @@ function groupDigits(n: number): string {
  *
  * @param props - Component props
  * @param props.lot - The lot facts
- * @param props.state - open, current-bid, sold, not-sold or under-consideration
+ * @param props.state - open, current-bid, sold, not-sold, under-consideration or closed
  * @param props.price - The figure for the state; left out for a lot that closed with no bids
  * @param props.count - Watchers (open) or bids (other states)
  * @param props.reserve - Reserve state for open and current-bid lots
@@ -187,15 +189,15 @@ export function LotCard({
           <StatusPill size="card" outcome={state} />
         )}
         {price === undefined ? null : (
-          <p className="mt-auto flex flex-col pt-2 leading-tight lg:mt-3 lg:flex-row lg:items-baseline lg:gap-3.5 lg:border-t lg:border-border lg:pt-3">
-            <span className="text-sm text-muted-foreground">
+          <p className="mt-auto flex flex-col pt-2 leading-tight lg:mt-3 lg:flex-row lg:flex-wrap lg:items-baseline lg:gap-x-3.5 lg:border-t lg:border-border lg:pt-3">
+            <span className="text-sm whitespace-nowrap text-muted-foreground">
               {PRICE_LABEL[state]}
             </span>
-            <strong className="num text-lg font-bold lg:text-xl">
+            <strong className="num text-lg font-bold whitespace-nowrap lg:text-xl">
               {formatRand(price)}
             </strong>
             {countText ? (
-              <span className="num mt-px flex items-center gap-[5px] text-sm text-muted-foreground lg:mt-0 lg:ml-auto">
+              <span className="num mt-px flex items-center gap-[5px] text-sm whitespace-nowrap text-muted-foreground lg:mt-0 lg:ml-auto">
                 {state === "open" ? (
                   <Eye aria-hidden="true" className="size-[15px]" />
                 ) : null}

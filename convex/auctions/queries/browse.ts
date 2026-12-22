@@ -12,6 +12,9 @@ import {
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { countUpTo } from "../../admin_utils";
+import { pickLeadImageRef } from "./events";
+import { resolveUrlCached } from "../../image_cache";
+import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
 
 type StatusFilter = "active" | "closed" | "all";
@@ -292,6 +295,49 @@ export const getActiveLotsHandler = async (
   };
 };
 
+/** A search result: the public summary plus what its lot card shows. */
+export const BrowseLotValidator = v.object({
+  ...LotSummaryValidator.fields,
+  bids: v.number(),
+  watchers: v.number(),
+  /** The photo the home grid leads with. */
+  leadImageUrl: v.optional(v.string()),
+});
+
+/**
+ * {@link getActiveLotsHandler} plus, for the returned page only, the bid and
+ * watcher counts and lead photo a lot card shows. All three are already public
+ * through `getHomeLots`.
+ *
+ * @param ctx - Convex Query context
+ * @param args - Query arguments
+ * @returns Paginated lot card results
+ */
+export const getBrowseLotsHandler = async (
+  ctx: QueryCtx,
+  args: ActiveAuctionsArgs
+) => {
+  const result = await getActiveLotsHandler(ctx, args);
+  const page = await Promise.all(
+    result.page.map(async (summary) => {
+      const lot = await ctx.db.get("lots", summary._id);
+      const ref = lot ? pickLeadImageRef(lot.images) : undefined;
+      const [leadImageUrl, watchers, bids] = await Promise.all([
+        ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+        getWatcherCount(ctx, summary._id),
+        getBidCount(ctx, summary._id),
+      ]);
+      return {
+        ...summary,
+        bids,
+        watchers,
+        leadImageUrl: leadImageUrl ?? undefined,
+      };
+    })
+  );
+  return { ...result, page };
+};
+
 /**
  * Query: Get paginated list of active lots with filtering.
  * Args: paginationOpts, search, make, minYear, maxYear, minPrice, maxPrice, maxHours, statusFilter, auctionId
@@ -314,7 +360,7 @@ export const getActiveLots = query({
     auctionId: v.optional(v.id("auctions")),
   },
   returns: v.object({
-    page: v.array(LotSummaryValidator),
+    page: v.array(BrowseLotValidator),
     isDone: v.boolean(),
     continueCursor: v.string(),
     pageStatus: v.optional(
@@ -327,7 +373,7 @@ export const getActiveLots = query({
     splitCursor: v.optional(v.union(v.string(), v.null())),
     totalCount: v.union(v.number(), v.string()),
   }),
-  handler: getActiveLotsHandler,
+  handler: getBrowseLotsHandler,
 });
 
 /**

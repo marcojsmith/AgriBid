@@ -4,6 +4,7 @@ import { ConvexError, v, type ObjectType } from "convex/values";
 import { query, type QueryCtx } from "./shared";
 import { compareLotsInSale, pickLeadImageRef } from "./events";
 import { resolveUrlCached } from "../../image_cache";
+import { isRealMake } from "../../lib/make";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { provinceValidator } from "../../lib/provinces";
 import { reserveStateOf } from "../../lib/reserve";
@@ -116,18 +117,7 @@ export function passes(
   return true;
 }
 
-export { reserveStateOf };
-
-/**
- * Whether a stored make is a real make worth a filter chip. Blank and
- * placeholder values ("Other", "Unknown") are not: "Other" is a category.
- *
- * @param make - The stored make.
- * @returns True for a real make.
- */
-export function isRealMake(make: string): boolean {
-  return !/^(|other|unknown|n\/a|none|various|-)$/i.test(make.trim());
-}
+export { isRealMake, reserveStateOf };
 
 /**
  * Counts values and returns them largest first (ties alphabetical). Blank

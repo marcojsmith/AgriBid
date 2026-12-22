@@ -43,7 +43,7 @@ In a market where machinery often costs between $50k and $500k, trust is everyth
 ### 👤 For Buyers
 
 - **Real-Time Bidding**: Instant price updates and outbid notifications via WebSockets.
-- **Dynamic Views**: Detailed vs. Compact view toggle for high-density browsing.
+- **One Lot Card**: The same card on the home page, sales and search results, with year and hours.
 - **Advanced Filtering**: Filter by Make, Model, Year, Price, and Maximum Operating Hours.
 - **Watchlist & Alerts**: Save auctions and receive toast notifications for status changes.
 - **Proxy Bidding**: Set your maximum price and let the system bid on your behalf.

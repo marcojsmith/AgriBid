@@ -8,6 +8,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-22 - `src/lib/lotTitle.ts` is also run by the Vercel share functions under Node ESM, so a relative import without `.js` passes type-check and build but breaks link previews → write `.js` on relative imports in any `src` file `api/` reaches (`api/_lib/functionEntries.test.ts` catches it).
+- 2026-12-22 - Two lot cards drifted apart: the older one on search results placed bids with its own confirmation, which showed no premium or VAT and asked one step too much on a lot with no bids → money flows belong to one component (`ConfirmBidSheet` on the lot page); a card only links there.
+- 2026-12-22 - `getActiveLots` with status "all" also returns assigned lots of draft sales and flag-hidden lots, which Home and the sale page drop → a new list query must check the parent sale and `hiddenByFlags`, not only the lot status.
 - 2026-12-22 - A seed-text retirement list matched by prefix missed a row seeded from an earlier wording, which stayed live on `/faq` → match every wording the seed has used (`git log -p convex/seed.ts`).
 - 2026-12-22 - A mutation that throws takes any "it failed" row with it, and so does anything it scheduled → run the work with `ctx.runMutation` (a sub-transaction) inside the wrapper, catch, and record in the outer mutation. Record heartbeats on a throttle: a 1-minute job would otherwise write 1440 times a day.
 - 2026-12-22 - A stored file can be referenced by its URL (`/api/storage/<uuid>`, which does not contain the storage id) as well as by id, e.g. admin markdown or legacy image refs → any "is this file used" check must match both (`convex/storageCleanup.ts`, ADR 0029) (#395).
