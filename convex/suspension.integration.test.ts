@@ -487,6 +487,22 @@ describe("lot submission while suspended", () => {
 });
 
 describe("what each side sees", () => {
+  it("does not tell a suspended user they can list after ID approval", async () => {
+    const t = makeContext();
+    await seed(t);
+    await suspend(t, ALICE);
+
+    await as(t, ADMIN).mutation(api.admin.kyc.reviewKYC, {
+      userId: ALICE,
+      decision: "approve",
+    });
+
+    const messages = await t.run(async (ctx) =>
+      (await ctx.db.query("notifications").collect()).map((n) => n.message)
+    );
+    expect(messages).toEqual(["Your verification is complete."]);
+  });
+
   it("tells the suspended buyer through the bid state, without the reason", async () => {
     const t = makeContext();
     await seed(t);

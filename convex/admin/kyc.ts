@@ -11,6 +11,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAdmin } from "../lib/auth";
 import { notify } from "../lib/notify";
 import { recordRegistrationCleared } from "../lib/registration";
+import { isSuspended } from "../lib/suspension";
 import { logAudit, updateCounter } from "../admin_utils";
 import { logActivity } from "../userActivity";
 
@@ -128,8 +129,9 @@ export const reviewKYC = mutation({
         target: { type: "registration" },
         eventKey: `verification:${args.userId}:approved:${String(Date.now())}`,
         title: "Verification Approved",
-        message:
-          "Your seller verification is complete. You can now list equipment.",
+        message: isSuspended(profile)
+          ? "Your verification is complete."
+          : "Your seller verification is complete. You can now list equipment.",
         severity: "success",
         link: "/kyc",
       });
