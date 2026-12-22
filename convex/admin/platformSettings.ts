@@ -204,7 +204,8 @@ export async function readProclaimedHolidays(ctx: QueryCtx): Promise<string[]> {
 }
 
 /**
- * Seller commission percent shown to sellers (display only).
+ * Seller commission percent shown to sellers, and deducted from payouts on
+ * lots with no sale snapshot or seller fee rows.
  *
  * @param ctx - Query context
  * @returns The configured percent (0-100), default 8
@@ -571,7 +572,7 @@ export const updateSellerCosts = mutation({
         {
           key: KEYS.sellerCommissionPct,
           value: args.commissionPct,
-          description: "Seller commission (percent, display only)",
+          description: "Seller commission (percent)",
         },
         {
           key: KEYS.sellerPayoutDays,

@@ -510,7 +510,7 @@ async function seedPlatformSettingDefaults(
     [
       "seller_commission_pct",
       DEFAULT_SELLER_COMMISSION_PCT,
-      "Seller commission (percent, display only)",
+      "Seller commission (percent)",
     ],
     [
       "seller_payout_days",

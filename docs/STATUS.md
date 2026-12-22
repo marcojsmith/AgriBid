@@ -69,15 +69,15 @@ Follow-ups not in the plan's work packages:
 ## Done (last 10)
 
 - 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
+- 2026-12-22 · Pay-by dates skip public holidays (v0.62.16, #499).
+- 2026-12-22 · Orphan upload sweep made safe (v0.62.15, #497, #395).
+- 2026-12-22 · Proclaimed one-off holidays (v0.62.14, #496, #458).
+- 2026-12-22 · Sell and admin lot gaps (v0.62.13, #495, #414).
 - 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
 - 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
 - 2026-12-22 · Settlement reads only due lots and its continuation obeys the cron switch (v0.62.10, #490, #425).
 - 2026-12-22 · Rich link previews restored (v0.62.9, #489, ADR 0028).
 - 2026-12-19 · Remaining production security advisories patched (v0.62.8, #483).
-- 2026-12-18 · Vite and Convex security advisories patched (v0.62.4, #482).
-- 2026-12-18 · "Powered by AgriBid" footer link (v0.62.3, #481).
-- 2026-12-18 · React and React DOM aligned at 19.3.1 (v0.62.7, #441).
-- 2026-12-18 · React Router DOM 7.18.7 (v0.62.6, #409).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
