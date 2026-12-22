@@ -5,29 +5,29 @@ One worker at a time. Each row is one PR unless it says otherwise.
 
 ## Tracker
 
-| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR   |
-| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | ---- |
-| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | done   | #489 |
-| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490 |
-| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492 |
-| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493 |
-| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | done   | #494 |
-| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
-| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
-| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503 |
-| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504 |
-| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | done   | #505 |
-| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508 |
-| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509 |
-| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512 |
-| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513 |
-| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516 |
-| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | doing  | #518 |
-| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | review | #523 |
-| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
-| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
-| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |
+| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR                           |
+| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | ---------------------------- |
+| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | done   | #489                         |
+| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490                         |
+| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492                         |
+| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493                         |
+| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | done   | #494                         |
+| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495                         |
+| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496                         |
+| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497                         |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503                         |
+| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504                         |
+| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | done   | #505                         |
+| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508                         |
+| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509                         |
+| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512                         |
+| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513                         |
+| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516                         |
+| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | done   | #518, #519, #521, #522, #525 |
+| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | done   | #523                         |
+| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499                         |
+| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502                         |
+| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500                         |
 
 ## Findings behind the work packages
 
@@ -155,3 +155,4 @@ Not checked in a browser (they need sign-in): `/sell`, `/dashboard/*`, `/account
 - 2026-12-22: WP17 third module (v0.70.1): `convex/admin/settings.ts` split into `convex/admin/settingsParts/`; function paths, visibility, args and returns validators checked identical. Two modules remain.
 - 2026-12-22: WP17 fifth module (v0.70.2): `src/pages/admin/AdminLots.tsx` split into `src/pages/admin/lots/`; markup, copy and queries unchanged. `AuctionDetail.tsx` remains.
 - 2026-12-22: WP18 opened as #523 (v0.71.1): public routes audited in a browser at three widths; signed-in and admin routes not checked visually. Fixes and findings are in the WP18 table above.
+- 2026-12-23: WP17 finished (#525, v0.72.1, lot page split; no visual check, the dev deployment is paused) and WP18 is merged (#523). All 21 work packages are merged. #302 stays open for its duplicated logic and other large files.
