@@ -8,7 +8,15 @@ import {
   STORAGE_SWEEP_BATCH_SIZE,
   STORAGE_SWEEP_MIN_AGE_MS,
   STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS,
+  STORAGE_SWEEP_UPLOAD_BATCH_SIZE,
+  UPLOAD_EXPIRY_MS,
 } from "./constants";
+import { assertValidColdStartVideo } from "./lib/lotSpecs";
+import { bindUploadsToLot, registerUploadFor } from "./lib/uploads";
+import {
+  assertUploadedImageRefs,
+  PHOTO_NO_LONGER_AVAILABLE,
+} from "./lots/mutations/helpers";
 import schema from "./schema";
 import {
   applySweepResults,
@@ -277,7 +285,10 @@ describe("orphaned-upload sweep", () => {
   it("deletes nothing when a page query fails partway through the scan", async () => {
     const runQuery = vi
       .fn()
-      .mockResolvedValueOnce([{ storageId: "a", urlKey: "k" }])
+      .mockResolvedValueOnce({
+        candidates: [{ storageId: "a", urlKey: "k" }],
+        advance: [],
+      })
       .mockResolvedValueOnce({ found: [], continueCursor: "c", isDone: false })
       .mockRejectedValueOnce(new Error("boom"));
     const runMutation = vi.fn();
@@ -289,7 +300,9 @@ describe("orphaned-upload sweep", () => {
   });
 
   it("reads no reference table when there is nothing to check", async () => {
-    const runQuery = vi.fn().mockResolvedValueOnce([]);
+    const runQuery = vi
+      .fn()
+      .mockResolvedValueOnce({ candidates: [], advance: [] });
     const runMutation = vi.fn();
 
     await runOrphanSweep({ runQuery, runMutation });
@@ -365,26 +378,288 @@ describe("orphaned-upload sweep", () => {
     expect(await candidateRows()).toEqual([]);
   });
 
-  it("keeps a registered upload that is not attached to anything yet", async () => {
-    const unattached = await storeFile(t, 3 * DAY);
+  /**
+   * Stores a file and registers it, both at the given age. Call oldest first:
+   * convex-test keeps creation times monotonic.
+   *
+   * @param ageMs - Age in ms before NOW.
+   * @param links - The lot or ticket the registry row names.
+   * @param links.lotId - The lot.
+   * @param links.ticketId - The ticket.
+   * @returns The file.
+   */
+  const upload = async (
+    ageMs: number,
+    links: { lotId?: Id<"lots">; ticketId?: Id<"supportTickets"> } = {}
+  ): Promise<Id<"_storage">> => {
+    const storageId = await storeFile(t, ageMs);
+    vi.setSystemTime(NOW - ageMs);
     await t.run((ctx) =>
       ctx.db.insert("uploads", {
-        storageId: unattached,
+        storageId,
         userId: "s",
         kind: "lot_photo",
-        createdAt: NOW - 3 * DAY,
+        createdAt: NOW - ageMs,
+        ...links,
       })
     );
+    vi.setSystemTime(NOW);
+    return storageId;
+  };
+
+  const uploadRows = () => t.run((ctx) => ctx.db.query("uploads").collect());
+
+  /**
+   * Runs the sweep once a day.
+   *
+   * @param runs - How many runs.
+   * @returns Resolves after the last run.
+   */
+  const sweepDaily = async (runs: number) => {
+    for (let i = 0; i < runs; i++) {
+      await t.action(internal.storageCleanup.sweepOrphanedUploads, {});
+      vi.setSystemTime(Date.now() + DAY);
+    }
+  };
+
+  // Older than the newest-files window, so only the registry walk finds these.
+  const OLD = 30 * DAY;
+
+  it("lists an expired unattached upload, then deletes it on the next scan", async () => {
+    const expired = await upload(OLD);
+
+    expect((await sweep()).deleted).toBe(0);
+    expect(await candidateRows()).toMatchObject([{ storageId: expired }]);
+
+    vi.setSystemTime(NOW + STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS);
+    expect((await sweep()).deleted).toBe(1);
+    expect(await exists(t, expired)).toBe(false);
+    expect(await uploadRows()).toEqual([]);
+  });
+
+  it("keeps an unattached upload until it is 7 days old", async () => {
+    const file = await upload(3 * DAY);
 
     await sweepTwice();
-    vi.setSystemTime(NOW + 6 * DAY);
+    expect(await exists(t, file)).toBe(true);
+    expect(await candidateRows()).toEqual([]);
+
+    vi.setSystemTime(NOW + UPLOAD_EXPIRY_MS - 3 * DAY + 1);
+    await sweepTwice();
+    expect(await exists(t, file)).toBe(false);
+  });
+
+  it("keeps referenced uploads at any age, whatever the registry row says", async () => {
+    const onLot = await upload(OLD);
+    const onProfile = await upload(OLD);
+    const onTicket = await upload(OLD);
+    const onSale = await upload(OLD);
+    await inPast(t, async (ctx) => {
+      await ctx.db.insert("lots", lotFields({ front: onLot }));
+      await ctx.db.insert("profiles", profileRow("u", [onProfile]));
+      await ctx.db.insert("supportTickets", {
+        userId: "u",
+        subject: "s",
+        message: "m",
+        status: "open",
+        photo: { storageId: onTicket, contentType: "image/png" },
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("auctions", auctionRow(onSale));
+    });
+
+    await sweepDaily(3);
+
+    for (const id of [onLot, onProfile, onTicket, onSale]) {
+      expect(await exists(t, id)).toBe(true);
+    }
+    expect(await candidateRows()).toEqual([]);
+  });
+
+  it("deletes an expired upload whose lot or ticket no longer exists", async () => {
+    vi.setSystemTime(NOW - OLD);
+    const ids = await t.run(async (ctx) => {
+      const lotId = await ctx.db.insert("lots", lotFields({}));
+      const ticketId = await ctx.db.insert("supportTickets", {
+        userId: "u",
+        subject: "s",
+        message: "m",
+        status: "open",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.delete("lots", lotId);
+      await ctx.db.delete("supportTickets", ticketId);
+      return { lotId, ticketId };
+    });
+    const ofLot = await upload(OLD, { lotId: ids.lotId });
+    const ofTicket = await upload(OLD, { ticketId: ids.ticketId });
+
+    await sweepTwice();
+
+    expect(await exists(t, ofLot)).toBe(false);
+    expect(await exists(t, ofTicket)).toBe(false);
+    expect(await uploadRows()).toEqual([]);
+  });
+
+  it("keeps an upload attached between the two scans", async () => {
+    const file = await upload(OLD);
+    const lotId = await t.run((ctx) => ctx.db.insert("lots", lotFields({})));
     await sweep();
 
-    expect(await exists(t, unattached)).toBe(true);
+    await t.run(async (ctx) => {
+      await bindUploadsToLot(ctx, {
+        userId: "s",
+        lotId,
+        refs: [file],
+        existingRefs: [],
+        kind: "lot_photo",
+        notOwnedMessage: "no",
+      });
+      await ctx.db.patch("lots", lotId, { images: { front: file } });
+    });
+    vi.setSystemTime(NOW + DAY);
+    await sweep();
+
+    expect(await exists(t, file)).toBe(true);
+    expect(await candidateRows()).toEqual([]);
+  });
+
+  it("keeps an upload saved onto its lot while the second scan was running", async () => {
+    const file = await upload(OLD);
+    const lotId = await t.run((ctx) => ctx.db.insert("lots", lotFields({})));
+    await sweep();
+    vi.setSystemTime(NOW + DAY);
+    // The save lands after the scan read the lots: an existing row changes, so
+    // only the direct read of the lot the registry names can see it.
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("uploads").first();
+      if (row) await ctx.db.patch("uploads", row._id, { lotId });
+      await ctx.db.patch("lots", lotId, { images: { front: file } });
+    });
+
+    const deleted = await t.mutation(
+      internal.storageCleanup.applySweepResults,
+      {
+        orphans: [candidate(file)],
+        referencedIds: [],
+        scanStartedAt: Date.now() - 1000,
+      }
+    );
+
+    expect(deleted).toBe(0);
+    expect(await exists(t, file)).toBe(true);
+  });
+
+  it("rejects an expired file a client still holds", async () => {
+    const file = await upload(OLD);
+    const lotId = await t.run((ctx) => ctx.db.insert("lots", lotFields({})));
+    await sweepTwice();
+
+    await expect(
+      t.run((ctx) =>
+        bindUploadsToLot(ctx, {
+          userId: "s",
+          lotId,
+          refs: [file],
+          existingRefs: [],
+          kind: "lot_photo",
+          notOwnedMessage: "Upload it again.",
+        })
+      )
+    ).rejects.toThrow("Upload it again.");
+    await expect(
+      t.run((ctx) => assertUploadedImageRefs(ctx, { front: file }))
+    ).rejects.toThrow(PHOTO_NO_LONGER_AVAILABLE);
+    await expect(
+      t.run((ctx) => assertValidColdStartVideo(ctx, file))
+    ).rejects.toThrow("Upload it again.");
+    expect(
+      await t.run((ctx) => registerUploadFor(ctx, "s", file, "lot_photo"))
+    ).toBeNull();
+  });
+
+  it("works through more expired uploads than one batch over several runs", async () => {
+    vi.setSystemTime(NOW - OLD);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < STORAGE_SWEEP_UPLOAD_BATCH_SIZE + 5; i++) {
+        const storageId = await ctx.storage.store(new Blob([`b${String(i)}`]));
+        await ctx.db.insert("uploads", {
+          storageId,
+          userId: "s",
+          kind: "lot_photo",
+          createdAt: NOW - OLD,
+        });
+      }
+    });
+    vi.setSystemTime(NOW);
+
+    await sweepDaily(3);
+
+    expect(await uploadRows()).toEqual([]);
+  });
+
+  it("reaches a detached upload behind a full batch of attached ones", async () => {
+    vi.setSystemTime(NOW - OLD);
+    const lotId = await t.run((ctx) => ctx.db.insert("lots", lotFields({})));
+    vi.setSystemTime(NOW - OLD);
+    const detached = await t.run(async (ctx) => {
+      const front: string[] = [];
+      let last: Id<"_storage"> | undefined;
+      for (let i = 0; i <= STORAGE_SWEEP_UPLOAD_BATCH_SIZE; i++) {
+        last = await ctx.storage.store(new Blob([`a${String(i)}`]));
+        await ctx.db.insert("uploads", {
+          storageId: last,
+          userId: "s",
+          kind: "lot_photo",
+          lotId,
+          createdAt: NOW - OLD,
+        });
+        if (i < STORAGE_SWEEP_UPLOAD_BATCH_SIZE) front.push(last);
+      }
+      await ctx.db.patch("lots", lotId, { images: { additional: front } });
+      return last;
+    });
+    vi.setSystemTime(NOW);
+
+    await sweepDaily(3);
+
+    expect(detached && (await exists(t, detached))).toBe(false);
+    expect(await uploadRows()).toHaveLength(STORAGE_SWEEP_UPLOAD_BATCH_SIZE);
+  });
+
+  it("removes a registry row whose file is already gone", async () => {
+    const file = await upload(OLD);
+    await t.run((ctx) => ctx.storage.delete(file));
+
+    await sweep();
+
+    expect(await uploadRows()).toEqual([]);
+  });
+
+  it("does not delete, or move past, expired uploads when a scan fails", async () => {
+    const file = await upload(OLD);
+    await inPast(t, async (ctx) => {
+      for (let i = 0; i < 6; i++) await ctx.db.insert("lots", lotFields({}));
+    });
+
+    await expect(
+      t.action(internal.storageCleanup.sweepOrphanedUploads, {
+        referencePageSize: 2,
+        maxPagesPerTable: 2,
+      })
+    ).rejects.toThrow(/nothing deleted/);
+
+    expect(await exists(t, file)).toBe(true);
+    expect(await candidateRows()).toEqual([]);
+    expect(
+      await t.run((ctx) => ctx.db.query("storageSweepState").collect())
+    ).toEqual([]);
   });
 
   it("deletes a file its lot no longer uses, along with its registry row", async () => {
-    const replaced = await storeFile(t, 3 * DAY);
+    const replaced = await storeFile(t, 8 * DAY);
     await inPast(t, async (ctx) => {
       const lotId = await ctx.db.insert("lots", lotFields({}));
       await ctx.db.insert("uploads", {
@@ -392,7 +667,7 @@ describe("orphaned-upload sweep", () => {
         userId: "s",
         kind: "lot_photo",
         lotId,
-        createdAt: NOW - 3 * DAY,
+        createdAt: NOW - 8 * DAY,
       });
     });
 
@@ -687,7 +962,7 @@ describe("orphaned-upload sweep", () => {
     });
     expect(ids.length).toBeGreaterThan(STORAGE_SWEEP_BATCH_SIZE);
 
-    const candidates = await t.query(
+    const { candidates } = await t.query(
       internal.storageCleanup.listSweepCandidates,
       {}
     );

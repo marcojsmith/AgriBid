@@ -27,7 +27,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
 | 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | todo   |      |
-| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | doing  |      |
+| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | review |      |
 
 ## Findings behind the work packages
 
@@ -104,7 +104,7 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 - Listing fee (#413): there is none. WP20 removes the unused setting; keep the "no listing fee" copy. Do not edit `convex/lib/legalTemplates.ts` there, because `assertPublishable` compares stored pages with it. Leave stored setting rows alone.
 - Pay-by date: the two business days skip public holidays, using the WP7 admin list plus the statutory ones (WP19). Applies to new payments only.
 - Legal pages: publish as they are, but the stored rows are still the starter template, which the publish check rightly refuses. Not published; the real text is being asked for. Do not weaken the check or write legal text.
-- Uploads not attached to anything expire after 7 days (owner, 2026-12-22). WP21 builds it inside the orphan sweep. The sweep cron stays off, so nothing is deleted until the owner switches it on.
+- Uploads not attached to anything expire after 7 days (owner, 2026-12-22). WP21 builds it inside the orphan sweep. The sweep cron was switched on the same day (run log), so WP21 applies as soon as it deploys.
 
 ## Run log
 

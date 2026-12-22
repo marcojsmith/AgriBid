@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 are merged (#489, #490, #492 to #497). WP19 (buyer pay-by dates skip public holidays, #499, branch `feature/payby-holidays-wp19`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 (unattached uploads expire after 7 days, branch `feature/upload-expiry-wp21`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-22
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
-- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). Leave the orphan sweep off (made safer in #395, not yet run against real data; enabling it is an owner decision).
+- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). The orphan sweep was switched on 2026-12-22 (owner).
 - #412: `migrations:convertPercentageFeesToFractions`, then `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`); set the finance contact in System Settings.
 - #417: set `BIDDER_LABEL_SALT` on the backend.
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
@@ -39,7 +39,7 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 9 to 18, 20 and 21, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413), expiring unattached uploads.
+1. Backlog work packages 9 to 18 and 20, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413).
 2. Comment on and close or narrow #286, #413 and #251; post #259's status after WP11 to WP15.
 3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
@@ -62,7 +62,7 @@ Follow-ups not in the plan's work packages:
 - The AI chatbot (#129) is deferred.
 - There is no listing fee (#413); WP20 removes the unused setting.
 - A buyer's pay-by date skips public holidays (WP19), for new payments only.
-- Uploads not attached to anything expire after 7 days (WP21). The sweep cron stays off until the owner switches it on.
+- Uploads not attached to anything expire after 7 days (WP21). The sweep cron was then switched on.
 - Legal pages are not published: the stored rows are still the starter template and the real text has been asked for.
 
 ## Done (last 10)

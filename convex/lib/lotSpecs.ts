@@ -204,7 +204,7 @@ export async function assertValidColdStartVideo(
   if (storageId === undefined || storageId === null) return;
   const file = await ctx.db.system.get("_storage", storageId);
   if (!file) {
-    throw new ConvexError("Cold start video file not found");
+    throw new ConvexError("Cold start video file not found. Upload it again.");
   }
   if (!file.contentType?.startsWith("video/")) {
     throw new ConvexError("Cold start video must be a video file");

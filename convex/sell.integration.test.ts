@@ -1378,7 +1378,7 @@ describe("coordinator review fixes", () => {
       as(t, SELLER).mutation(api.auctions.mutations.create.saveDraft, {
         images: { front: deleted },
       })
-    ).rejects.toThrow("Photos must be uploaded");
+    ).rejects.toThrow("A photo is no longer available");
 
     // A legacy lot with external refs keeps them, but they don't count.
     const urls = REQUIRED_PHOTO_ANGLES.map(
