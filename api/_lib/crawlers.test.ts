@@ -89,8 +89,8 @@ describe("vercel.json crawler rewrites", () => {
       ["/auction/", crawlerRoutes[1]],
       ["/auctions/", crawlerRoutes[2]],
     ] as const) {
-      const src = new RegExp(route?.src ?? "$^");
-      const id = "md75rxd7tzff1ng634yktnent58jvxnp";
+      const src = new RegExp(route.src ?? "$^");
+      const id = "a1".repeat(16);
       expect(src.exec(`${prefix}${id}`)?.[1]).toBe(id);
       expect(src.test(`${prefix}${id}&path=/other`)).toBe(false);
       expect(src.test(`${prefix}${id}=x`)).toBe(false);
