@@ -25,6 +25,8 @@ interface MockData {
   facets: unknown;
   watched: string[];
   signedIn: boolean;
+  authLoading: boolean;
+  loadMore: Mock;
   businessInfo: unknown;
   navigationType: string;
   toggle: Mock;
@@ -42,6 +44,8 @@ const data = vi.hoisted<MockData>(() => ({
   facets: undefined,
   watched: [],
   signedIn: false,
+  authLoading: false,
+  loadMore: vi.fn(),
   businessInfo: undefined,
   navigationType: "PUSH",
   toggle: vi.fn(),
@@ -54,7 +58,7 @@ vi.mock("convex/react", () => ({
   usePaginatedQuery: (_ref: unknown, args: unknown) => ({
     results: args === "skip" ? [] : data.sales,
     status: data.salesStatus,
-    loadMore: vi.fn(),
+    loadMore: data.loadMore,
   }),
   useQuery: (ref: string, args: unknown) => {
     if (args === "skip") return undefined;
@@ -72,7 +76,10 @@ vi.mock("convex/react", () => ({
     return undefined;
   },
   useMutation: () => data.toggle,
-  useConvexAuth: () => ({ isAuthenticated: data.signedIn, isLoading: false }),
+  useConvexAuth: () => ({
+    isAuthenticated: data.signedIn,
+    isLoading: data.authLoading,
+  }),
 }));
 
 vi.mock("convex/_generated/api", () => ({
@@ -96,6 +103,7 @@ vi.mock("react-router-dom", async () => {
     ...actual,
     useSearchParams: vi.fn(() => [new URLSearchParams(), vi.fn()]),
     useNavigate: () => data.navigate,
+    useNavigationType: () => data.navigationType,
   };
 });
 
@@ -104,7 +112,11 @@ vi.mock("@/hooks/useBranding", () => ({
 }));
 
 vi.mock("@/components/LotBrowser", () => ({
-  LotBrowser: () => <div data-testid="lot-browser">Lot Browser</div>,
+  LotBrowser: () => (
+    <div data-testid="lot-browser">
+      <h1 tabIndex={-1}>Results</h1>
+    </div>
+  ),
 }));
 
 vi.mock("@/components/ds/showToast", () => ({ showToast: vi.fn() }));
@@ -153,6 +165,8 @@ const sale = (id: string, over: Record<string, unknown> = {}) => ({
   effectiveEndTime: CLOSE,
   lotCount: 85,
   lotCountCapped: false,
+  openLotCount: (over.lotCount as number | undefined) ?? 85,
+  openLotCountCapped: (over.lotCountCapped as boolean | undefined) ?? false,
   leadImageUrls: ["https://img/sale.jpg"],
   ...over,
 });
@@ -253,7 +267,9 @@ beforeEach(() => {
   data.facets = facets;
   data.watched = [];
   data.signedIn = false;
+  data.authLoading = false;
   data.businessInfo = { whatsapp: "+27 82 555 0100" };
+  data.navigationType = "PUSH";
   wa.message = "Watching. Find this lot in your watchlist.";
   wa.open = false;
   search("");
@@ -345,7 +361,10 @@ describe("Home for a visitor", () => {
     const image = container.querySelector('[data-slot="hero-photo"] img');
     if (!image) throw new Error("no hero image");
     fireEvent.error(image);
-    expect(container.querySelector('[data-slot="hero-photo"]')).toBeNull();
+    // The band keeps its height, so nothing below it jumps.
+    const band = container.querySelector('[data-slot="hero-photo"]');
+    expect(band?.tagName).toBe("DIV");
+    expect(band?.querySelector("img")).toBeNull();
     expect(h1()).toBeVisible();
   });
 
@@ -459,7 +478,7 @@ describe("Home for a visitor", () => {
     data.businessInfo = undefined;
     renderHome();
     expect(
-      screen.getByRole("link", { name: "Get a free valuation" })
+      screen.getByRole("link", { name: "Sell equipment" })
     ).toHaveAttribute("href", "/sell");
   });
 
@@ -550,7 +569,7 @@ describe("Home results views", () => {
       search(query);
       renderHome();
       expect(screen.getByTestId("lot-browser")).toBeVisible();
-      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+      expect(screen.queryByText(/Buy farm machinery/)).toBeNull();
     }
   );
 
@@ -608,5 +627,187 @@ describe("watching from Home", () => {
     renderHome();
     fireEvent.click(screen.getByRole("button", { name: "Allow alerts" }));
     expect(wa.onAllow).toHaveBeenCalled();
+  });
+});
+
+describe("Home open lot counts", () => {
+  it("counts lots still open, and leaves out a sale with none left", () => {
+    data.sales = [
+      sale("a", { lotCount: 80, openLotCount: 75 }),
+      sale("done", { lotCount: 9, openLotCount: 0 }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("75 lots open now, across South Africa.")
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "See all 75 lots" })).toBeVisible();
+    const rows = within(
+      screen.getByRole("list", { name: "Sales" })
+    ).getAllByRole("link");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("75 lots");
+    expect(data.homeArgs).toHaveBeenLastCalledWith({
+      auctionIds: ["a"],
+      limit: 4,
+    });
+  });
+
+  it("claims only one lot of a sale running in overtime", () => {
+    data.sales = [
+      sale("a", { openLotCount: 10 }),
+      sale("over", {
+        openLotCount: 40,
+        endTime: NOW - 1000,
+        effectiveEndTime: NOW + HOUR,
+      }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("11+ lots open now, across South Africa.")
+    ).toBeVisible();
+  });
+});
+
+describe("Home with a server from before the open count", () => {
+  it("falls back to the sale's lot count", () => {
+    data.sales = [
+      sale("a", {
+        lotCount: 7,
+        openLotCount: undefined,
+        openLotCountCapped: undefined,
+      }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("7 lots open now, across South Africa.")
+    ).toBeVisible();
+  });
+});
+
+describe("Home while it loads", () => {
+  it("shows neither hero action until it knows who is looking", () => {
+    data.authLoading = true;
+    renderHome();
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
+    // The space is held, hidden.
+    expect(screen.getByText("Register to bid").closest(".invisible")).not.toBe(
+      null
+    );
+  });
+
+  it("holds the deposit lines' place until the setting is known", () => {
+    data.settings = undefined;
+    const { container } = renderHome();
+    expect(
+      container
+        .querySelector('[data-slot="deposit-lines"]')
+        ?.closest(".invisible")
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "How it works" })).toBeNull();
+  });
+
+  it("waits for the ranked lot instead of showing another first", () => {
+    data.featuredAcross = undefined;
+    const { container } = renderHome();
+    expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
+    expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
+  });
+
+  it("drops a ranked lot that has since closed", () => {
+    data.featuredAcross = {
+      ...featured,
+      lot: { ...featured.lot, extendedEndTime: NOW - 1 },
+    };
+    const { container } = renderHome();
+    expect(
+      container.querySelector('a[data-slot="hero-photo"]')
+    ).toHaveAttribute("href", "/auction/l1");
+  });
+
+  it.each([
+    ["only upcoming sales so far", [upcoming("a")]],
+    ["no open sale so far", []],
+  ])("loads on with %s, and claims nothing yet", (_name, sales) => {
+    data.sales = sales;
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).toHaveBeenCalledWith(12);
+    expect(screen.queryByText(/No sales are open|bidding opens/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "See past sales" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
+  });
+
+  it("stops loading once a live sale is found", () => {
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).not.toHaveBeenCalled();
+  });
+
+  it("stops at a bound, still without saying there are none", () => {
+    data.sales = Array.from({ length: 60 }, (_, i) =>
+      sale(String(i), { status: "closed" })
+    );
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).not.toHaveBeenCalled();
+    expect(screen.queryByText("No sales are open right now.")).toBeNull();
+  });
+});
+
+describe("Home category chips", () => {
+  it("leaves out Other and fills its place", () => {
+    data.facets = {
+      ...facets,
+      categories: ["Other", "A", "B", "C", "D", "E", "F", "G"].map((name) => ({
+        categoryId: name,
+        name,
+        count: 1,
+      })),
+    };
+    renderHome();
+    expect(
+      within(screen.getByRole("list", { name: "Categories" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(["A", "B", "C", "D", "E", "F"]);
+  });
+});
+
+describe("Home and results switching", () => {
+  it("leaves the place alone on Back", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      // jsdom does not scroll.
+    });
+    const { rerender } = renderHome();
+    data.navigationType = "POP";
+    search("q=ford");
+    rerender(tree());
+    expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
+  });
+
+  it("scrolls up and focuses the results heading", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      // jsdom does not scroll.
+    });
+    const { rerender } = renderHome();
+    expect(scrollTo).not.toHaveBeenCalled();
+    search("q=ford");
+    rerender(tree());
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(screen.getByRole("heading", { name: "Results" })).toHaveFocus();
+    scrollTo.mockRestore();
+  });
+
+  it("titles a search as its heading does, also on the all-lots view", async () => {
+    search("lots=all&q=ford");
+    renderHome();
+    await waitFor(() => {
+      expect(document.title).toMatch(/^Results for "ford"/);
+    });
+    expect(
+      document.querySelector('link[rel="canonical"]')?.getAttribute("href")
+    ).not.toMatch(/lots=all/);
   });
 });

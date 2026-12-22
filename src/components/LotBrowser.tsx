@@ -11,9 +11,11 @@ import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { HomeLotGrid } from "@/components/home/HomeLotGrid";
 import { SellerLine } from "@/components/home/SellerLine";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
 import { useNow } from "@/hooks/useNow";
 import { formatCurrency } from "@/lib/currency";
+import { whatsappLink } from "@/lib/homeSales";
 import { FilterSidebar } from "@/components/FilterSidebar";
 import { searchGridLot } from "@/lib/searchLots";
 import { cn, signInHref } from "@/lib/utils";
@@ -53,6 +55,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname, search } = useLocation();
   const watch = useCardWatch(signInHref(`${pathname}${search}`));
+  const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
 
@@ -86,7 +89,9 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   // Convert empty strings to undefined to avoid active filters
   searchQuery = searchQuery === "" ? undefined : searchQuery;
   make = make === "" ? undefined : make;
-  const categoryId = searchParams.get("category") ?? undefined;
+  const categoryParam = searchParams.get("category") ?? "";
+  // An empty value is no filter.
+  const categoryId = categoryParam === "" ? undefined : categoryParam;
   // The all-lots view (from Home) rather than a search.
   const allLots = searchParams.get("lots") === "all";
   const resultsHome = allLots ? "/?lots=all" : "/";
@@ -97,10 +102,13 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   );
 
   const rawStatus = searchParams.get("status");
-  // The URL wins, then saved preferences.
+  // The URL wins. The all-lots and category views promise open lots, so saved
+  // preferences apply only elsewhere.
+  const savedStatus =
+    allLots || categoryId ? undefined : preferences?.defaultStatusFilter;
   const statusFilter = isValidStatus(rawStatus)
     ? rawStatus
-    : (preferences?.defaultStatusFilter ?? "active");
+    : (savedStatus ?? "active");
 
   const parseFiniteInt = (key: string) => {
     const val = searchParams.get(key);
@@ -329,7 +337,10 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
       <div className="flex-1 space-y-6 md:space-y-8">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-primary">
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold tracking-tight text-primary outline-none"
+            >
               {heading ?? defaultHeading}
             </h1>
             <div className="flex flex-wrap gap-2 mt-2">
@@ -442,7 +453,11 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
             )}
           </div>
         )}
-        {auctionsStatus === "LoadingFirstPage" ? null : <SellerLine />}
+        {auctionsStatus === "LoadingFirstPage" ? null : (
+          <SellerLine
+            whatsappHref={whatsappLink(branding?.businessInfo?.whatsapp)}
+          />
+        )}
       </div>
       <PermissionPrompt {...watch.promptProps} />
     </div>

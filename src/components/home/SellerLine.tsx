@@ -13,7 +13,8 @@ const LINK =
 
 /**
  * One quiet line for sellers, under what buyers came for: "Selling a machine?
- * Get a free valuation". It opens WhatsApp when a number is set, else `/sell`.
+ * Get a free valuation". It opens WhatsApp when a number is set, else it reads
+ * "Sell equipment" and goes to `/sell`, which asks for sign-in.
  *
  * @param props - Component props
  * @param props.whatsappHref - The WhatsApp link, when a number is set
@@ -38,7 +39,7 @@ export function SellerLine({ whatsappHref, className }: SellerLineProps) {
         </a>
       ) : (
         <Link to="/sell" className={LINK}>
-          Get a free valuation
+          Sell equipment
         </Link>
       )}
     </p>

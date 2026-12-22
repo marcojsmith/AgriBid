@@ -1,8 +1,20 @@
 // app/src/pages/Home.tsx
-import { useMemo, useState, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
 import { useConvexAuth, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  NavigationType,
+  useNavigationType,
+  useSearchParams,
+} from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Search } from "lucide-react";
 
@@ -45,6 +57,12 @@ const LISTED_SALES = 3;
 
 /** The most category chips. */
 const MAX_CATEGORIES = 6;
+
+/** How many more sales to read while looking for a live one. */
+const SALE_PAGE = 12;
+
+/** The most sales read while looking for a live one. */
+const MAX_SALES_READ = 60;
 
 const CONTAINER = "mx-auto max-w-page px-4";
 const HEADING = "font-display text-xl font-semibold md:text-2xl";
@@ -142,12 +160,26 @@ export default function Home() {
   const [searchParams] = useSearchParams();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
   const allLots = searchParams.get("lots") === "all";
-  const results = allLots || Boolean(searchParams.get("q"));
+  const query = searchParams.get("q");
+  const results = allLots || Boolean(query);
+
+  // Switching between home and results starts at the top, on the new heading.
+  // Back and forward keep the browser's own place.
+  const navigationType = useNavigationType();
+  const viewRef = useRef<HTMLDivElement>(null);
+  const previousResults = useRef(results);
+  useEffect(() => {
+    if (previousResults.current === results) return;
+    previousResults.current = results;
+    if (navigationType === NavigationType.Pop) return;
+    window.scrollTo(0, 0);
+    viewRef.current?.querySelector("h1")?.focus({ preventScroll: true });
+  }, [results, navigationType]);
 
   const [howOpen, setHowOpen] = useState(false);
   const [failedPhotos, setFailedPhotos] = useState<readonly string[]>([]);
@@ -158,15 +190,41 @@ export default function Home() {
     results ? "skip" : { status: "active" },
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
   );
-  // A sale with no lots is neither shown nor counted here.
-  const open = useMemo(
+  // A sale with no lots left to bid on is neither shown nor counted here.
+  const found = useMemo(
     () =>
-      pickHomeSales(active.results, now).open.filter(
-        (sale) => sale.lotCount > 0
-      ),
+      pickHomeSales(active.results, now).flatMap((sale) => {
+        const count = sale.openLotCount ?? sale.lotCount;
+        if (count === 0) return [];
+        // In overtime only extended lots are still open, and the sale does not
+        // say how many: claim one.
+        const overtime = sale.bucket === "live" && sale.endTime <= now;
+        return [
+          {
+            ...sale,
+            lotCount: overtime ? 1 : count,
+            lotCountCapped:
+              overtime || (sale.openLotCountCapped ?? sale.lotCountCapped),
+          },
+        ];
+      }),
     [active.results, now]
   );
-  const loading = active.status === "LoadingFirstPage";
+
+  // Sales come newest first, so a live one may be on a later page. Read on
+  // before saying anything about what is or is not open.
+  const searching =
+    !results &&
+    !found.some((sale) => sale.bucket === "live") &&
+    (active.status === "CanLoadMore" || active.status === "LoadingMore") &&
+    active.results.length < MAX_SALES_READ;
+  const { status: salesStatus, loadMore } = active;
+  useEffect(() => {
+    if (searching && salesStatus === "CanLoadMore") loadMore(SALE_PAGE);
+  }, [searching, salesStatus, loadMore]);
+
+  const loading = salesStatus === "LoadingFirstPage" || searching;
+  const open = loading ? [] : found;
   const live = open.filter((sale) => sale.bucket === "live");
   const anyLive = live.length > 0;
   // Lots come from the live sales; before any opens, from the upcoming ones.
@@ -202,32 +260,44 @@ export default function Home() {
   const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
 
   // Counts are lower bounds when a sale was capped or not all are loaded.
-  const allLoaded = active.status === "Exhausted";
+  const allLoaded = salesStatus === "Exhausted";
   const counted = anyLive ? live : open;
   const lotTotal = counted.reduce((sum, sale) => sum + sale.lotCount, 0);
   const lotTotalCapped =
     !allLoaded || counted.some((sale) => sale.lotCountCapped);
   const lotsText = formatLotCount(lotTotal, lotTotalCapped);
-  const line = loading
-    ? ""
-    : anyLive
-      ? `${lotsText} open now, across South Africa.`
-      : open.length > 0
+  let line = "";
+  if (anyLive) {
+    line = `${lotsText} open now, across South Africa.`;
+  } else if (allLoaded) {
+    line =
+      open.length > 0
         ? `${lotsText}, bidding opens ${formatSastDate(open[0].startTime)}.`
         : "No sales are open right now.";
+  }
 
-  // The most engaged lot, else the first pictured lot of the grid.
+  // The most engaged lot still open, else the first pictured lot of the grid.
+  // Nothing is shown until the ranking is in, so a tap cannot open a lot that
+  // is about to be swapped out.
+  const ranked =
+    featured &&
+    (featured.lot.extendedEndTime ??
+      featured.lot.auctionEndTime ??
+      Number.POSITIVE_INFINITY) > now
+      ? featured
+      : null;
+  const awaitingRank = lotSaleIds.length > 0 && featured === undefined;
   const candidates: (HeroPhoto | null)[] = [
-    featured
+    ranked
       ? {
-          href: `/auction/${featured.lot._id}`,
-          title: lotTitleWithYear(featured.lot),
+          href: `/auction/${ranked.lot._id}`,
+          title: lotTitleWithYear(ranked.lot),
           price: priceText(
-            featured.bids,
-            featured.lot.currentPrice,
-            featured.lot.startingPrice
+            ranked.bids,
+            ranked.lot.currentPrice,
+            ranked.lot.startingPrice
           ),
-          imageUrl: leadPhoto(featured.lot.images) ?? "",
+          imageUrl: leadPhoto(ranked.lot.images) ?? "",
         }
       : null,
     ...lots.map((lot) => ({
@@ -237,27 +307,36 @@ export default function Home() {
       imageUrl: lot.leadImageUrl ?? "",
     })),
   ];
-  const picked = candidates.find(
-    (photo): photo is HeroPhoto =>
-      photo !== null &&
-      photo.imageUrl !== "" &&
-      !failedPhotos.includes(photo.imageUrl)
-  );
+  const picked = awaitingRank
+    ? undefined
+    : candidates.find(
+        (photo): photo is HeroPhoto =>
+          photo !== null &&
+          photo.imageUrl !== "" &&
+          !failedPhotos.includes(photo.imageUrl)
+      );
   const photoLoading =
-    loading ||
-    (lotSaleIds.length > 0 && (featured === undefined || home === undefined));
+    loading || awaitingRank || (lotSaleIds.length > 0 && home === undefined);
 
   const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
-  const categories = (facets?.categories ?? []).slice(0, MAX_CATEGORIES);
+  // "Other" tells a visitor nothing.
+  const categories = (facets?.categories ?? [])
+    .filter((category) => category.name.trim().toLowerCase() !== "other")
+    .slice(0, MAX_CATEGORIES);
   const salesTotal = `${String(open.length)}${allLoaded ? "" : "+"}`;
 
+  // The title follows the results heading: a search wins over the all-lots view.
   const pageTitle = buildTitle(
-    allLots ? "All lots" : "Agricultural Equipment Auctions"
+    query
+      ? `Results for "${query}"`
+      : allLots
+        ? "All lots"
+        : "Agricultural Equipment Auctions"
   );
-  const canonical = buildCanonical(allLots ? "/?lots=all" : "/");
+  const canonical = buildCanonical(allLots && !query ? "/?lots=all" : "/");
 
   return (
-    <>
+    <div ref={viewRef}>
       <Helmet>
         <title>{pageTitle}</title>
         <meta name="description" content={DEFAULT_DESCRIPTION} />
@@ -286,7 +365,7 @@ export default function Home() {
               setFailedPhotos((failed) => [...failed, url]);
             }}
             line={line}
-            signedIn={isAuthenticated}
+            signedIn={authLoading ? undefined : isAuthenticated}
             deposit={settings?.deposit}
             onHowItWorks={() => {
               setHowOpen(true);
@@ -311,9 +390,6 @@ export default function Home() {
                     <li key={category.categoryId}>
                       <Link
                         to={`/?lots=all&category=${category.categoryId}`}
-                        onClick={() => {
-                          window.scrollTo(0, 0);
-                        }}
                         className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-sm hover:bg-accent"
                       >
                         {category.name}
@@ -353,14 +429,7 @@ export default function Home() {
                   variant="outline"
                   className="mt-4 h-12 w-full md:w-auto md:px-10"
                 >
-                  <Link
-                    to="/?lots=all"
-                    onClick={() => {
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    See all {lotsText}
-                  </Link>
+                  <Link to="/?lots=all">See all {lotsText}</Link>
                 </Button>
               ) : null}
             </section>
@@ -387,7 +456,9 @@ export default function Home() {
           ) : loading ? null : (
             <div className={`${CONTAINER} pt-6`}>
               <Button asChild variant="outline" className="h-12">
-                <Link to="/auctions">See past sales</Link>
+                <Link to="/auctions">
+                  {allLoaded ? "See past sales" : "See all sales"}
+                </Link>
               </Button>
             </div>
           )}
@@ -419,6 +490,6 @@ export default function Home() {
         </>
       )}
       <PermissionPrompt {...watch.promptProps} />
-    </>
+    </div>
   );
 }

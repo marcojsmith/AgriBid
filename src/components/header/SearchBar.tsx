@@ -55,7 +55,7 @@ export function SearchBar({
       className={cn("relative", className)}
     >
       <label htmlFor={id} className="sr-only">
-        Search make, model or category
+        Search make or model
       </label>
       <Search
         aria-hidden="true"
@@ -67,7 +67,7 @@ export function SearchBar({
         enterKeyHint="search"
         autoComplete="off"
         autoFocus={autoFocus}
-        placeholder="Search make, model or category"
+        placeholder="Search make or model"
         className="pl-10 h-11 md:h-10 bg-card border rounded-md focus-visible:ring-primary focus-visible:border-primary"
         value={searchQuery}
         onChange={(e) => {

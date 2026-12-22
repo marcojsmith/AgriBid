@@ -82,6 +82,9 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   // Tracks whether the next searchParams change was triggered locally (filter
   // change or reset) so the external-navigation sync effect can skip it.
   const isLocalUpdateRef = useRef<boolean>(true);
+  // Set while saved defaults are being written to the URL, which must replace
+  // the history entry so that Back leaves the page in one press.
+  const fromPreferencesRef = useRef(false);
   // Track the current user ID to detect user switches
   const lastUserIdRef = useRef<string | undefined>(session?.user.id);
 
@@ -120,7 +123,13 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
     });
     if (newParams.toString() !== currentParams.toString()) {
       isLocalUpdateRef.current = true;
-      setSearchParams(newParams);
+      // Cleared only on a write: this effect also runs, with nothing to write,
+      // between the preferences arriving and their filters rendering.
+      setSearchParams(
+        newParams,
+        fromPreferencesRef.current ? { replace: true } : undefined
+      );
+      fromPreferencesRef.current = false;
     }
   }, [filters, setSearchParams]);
 
@@ -152,11 +161,12 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   useLayoutEffect(() => {
     if (preferences && !prefsAppliedRef.current) {
       prefsAppliedRef.current = true;
+      // The all-lots and category views show what their link promised.
+      const url = searchParamsRef.current;
+      if (url.get("lots") === "all" || url.get("category")) return;
+      fromPreferencesRef.current = true;
       setFilters(
-        mergePreferencesWithUrlFilters(
-          parseUrlFilters(searchParamsRef.current),
-          preferences
-        )
+        mergePreferencesWithUrlFilters(parseUrlFilters(url), preferences)
       );
     }
   }, [preferences, searchParamsString]);
@@ -217,7 +227,12 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
     updateMyPreferences,
   ]);
 
-  const hasFilters = useMemo(() => hasActiveFilters(filters), [filters]);
+  // The category filter lives in the URL only.
+  const hasCategory = Boolean(searchParams.get("category"));
+  const hasFilters = useMemo(
+    () => hasActiveFilters(filters) || hasCategory,
+    [filters, hasCategory]
+  );
 
   return {
     filters,

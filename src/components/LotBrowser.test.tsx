@@ -60,6 +60,11 @@ vi.mock("@/hooks/useCardWatch", () => ({
   }),
 }));
 
+const branding = vi.hoisted<{ value: unknown }>(() => ({ value: undefined }));
+vi.mock("@/hooks/useBranding", () => ({
+  useBranding: () => branding.value,
+}));
+
 // Mock LoadingIndicator
 vi.mock("@/components/LoadingIndicator", () => ({
   LoadingPage: ({ message }: { message: string }) => <div>{message}</div>,
@@ -103,6 +108,7 @@ describe("LotBrowser", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    branding.value = undefined;
     (useSession as Mock).mockReturnValue({ isPending: false });
     (useQuery as Mock).mockReturnValue(["1"]); // Watched ID 1
     (usePaginatedQuery as Mock).mockReturnValue({
@@ -496,12 +502,63 @@ describe("LotBrowser", () => {
   it("offers selling only as a small link after the results", () => {
     renderLotBrowser();
     expect(screen.queryByRole("link", { name: "Sell" })).toBeNull();
-    const link = screen.getByRole("link", { name: "Get a free valuation" });
+    const link = screen.getByRole("link", { name: "Sell equipment" });
     expect(link).toHaveAttribute("href", "/sell");
     const list = screen.getAllByRole("article")[1];
     expect(
       list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it.each(["lots=all", "lots=all&category=c1"])(
+    "shows open lots on ?%s whatever status is saved",
+    (query) => {
+      (useSession as Mock).mockReturnValue({
+        data: { user: { id: "u1" } },
+        isPending: false,
+      });
+      (useQuery as Mock).mockImplementation(
+        (ref: unknown, args: unknown): unknown => {
+          if (args === "skip") return undefined;
+          const name = getFunctionName(ref as FunctionReference<"query">);
+          return name.endsWith("getMyPreferences")
+            ? { defaultStatusFilter: "closed", defaultMake: "Case IH" }
+            : [];
+        }
+      );
+      (useSearchParams as Mock).mockReturnValue([
+        new URLSearchParams(query),
+        vi.fn(),
+      ]);
+      renderLotBrowser();
+      expect(usePaginatedQuery).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ statusFilter: "active" }) as unknown,
+        expect.anything()
+      );
+    }
+  );
+
+  it("treats an empty category as no filter", () => {
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("lots=all&category="),
+      vi.fn(),
+    ]);
+    renderLotBrowser();
+    expect(usePaginatedQuery).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ categoryId: undefined }) as unknown,
+      expect.anything()
+    );
+    expect(screen.queryByTestId("filter-chip-category")).toBeNull();
+  });
+
+  it("asks for a valuation on WhatsApp when a number is set", () => {
+    branding.value = { businessInfo: { whatsapp: "+27 82 555 0100" } };
+    renderLotBrowser();
+    expect(
+      screen.getByRole("link", { name: "Get a free valuation" })
+    ).toHaveAttribute("href", "https://wa.me/27825550100");
   });
 
   it("handles missing search query and filters gracefully", () => {

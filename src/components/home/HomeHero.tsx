@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { Tractor } from "lucide-react";
 
 import { DepositLines } from "@/components/ds/DepositLines";
 import type { DepositSettings } from "@/components/ds/FeesRulesSheet";
@@ -22,7 +23,8 @@ interface HomeHeroProps {
   onPhotoError: (imageUrl: string) => void;
   /** The line under the heading; empty while loading. */
   line: ReactNode;
-  signedIn: boolean;
+  /** Undefined until sign-in state is known. */
+  signedIn: boolean | undefined;
   /** Undefined until the settings arrive. */
   deposit: DepositSettings | undefined;
   onHowItWorks: () => void;
@@ -33,13 +35,20 @@ const STEPS = ["Register", "Bid", "Pay, collect"];
 const MAIN_ACTION =
   "w-full bg-hero-foreground text-base text-hero hover:bg-hero-foreground/90";
 
+/** The default ring colour is all but invisible on the green band. */
+const FOCUS = "focus-visible:outline-hero-foreground";
+
+const PHOTO_BOX =
+  "h-[200px] sm:h-[300px] md:absolute md:inset-y-0 md:right-0 md:left-1/2 md:h-auto";
+
 /**
  * The top of Home, machine first: the photo of the most engaged lot (a link to
  * it, with its name and price small in the corner), what AgriBid is, how many
  * lots are open, and how to start. All text sits on solid green, never on the
  * photo, so it reads over any picture. Phones stack photo then text; from `md`
  * the photo takes the right side. Signed in, "My bids" replaces "Register to
- * bid" and the steps go.
+ * bid" and the steps go. What is not yet known holds its place, hidden, so
+ * nothing flashes or moves when it arrives.
  *
  * @param props - Component props
  * @param props.photo - The lot photo, `loading`, or null
@@ -58,23 +67,30 @@ export function HomeHero({
   deposit,
   onHowItWorks,
 }: HomeHeroProps) {
+  // The signed-out block stays hidden until it is known to be right.
+  const settling =
+    signedIn === undefined || (!signedIn && deposit === undefined);
   return (
     <section
       data-slot="home-hero"
       aria-labelledby="home-hero-title"
       className="relative bg-hero text-hero-foreground md:flex md:min-h-[400px] md:items-center"
     >
-      {photo === "loading" ? (
+      {photo === "loading" || photo === null ? (
         <div
           aria-hidden="true"
           data-slot="hero-photo"
-          className="h-[200px] sm:h-[300px] md:absolute md:inset-y-0 md:right-0 md:left-1/2 md:h-auto"
-        />
-      ) : photo ? (
+          className={`flex items-center justify-center ${PHOTO_BOX}`}
+        >
+          {photo === null ? (
+            <Tractor className="size-16 text-hero-muted" />
+          ) : null}
+        </div>
+      ) : (
         <Link
           to={photo.href}
           data-slot="hero-photo"
-          className="relative block h-[200px] overflow-hidden sm:h-[300px] md:absolute md:inset-y-0 md:right-0 md:left-1/2 md:h-auto"
+          className={`relative block overflow-hidden focus-visible:-outline-offset-4 ${FOCUS} ${PHOTO_BOX}`}
         >
           <img
             src={photo.imageUrl}
@@ -93,7 +109,7 @@ export function HomeHero({
             <span className="block">{photo.price}</span>
           </span>
         </Link>
-      ) : null}
+      )}
 
       <div className="mx-auto w-full max-w-page px-4 pt-3 pb-4 md:py-10">
         <div className="relative max-w-md md:w-[46%] md:max-w-lg">
@@ -105,21 +121,29 @@ export function HomeHero({
           </h1>
           <p className="num mt-1.5 min-h-6 text-base">{line}</p>
 
-          <Button asChild className={`mt-3 h-12 ${MAIN_ACTION}`}>
-            {signedIn ? (
-              <Link to="/dashboard/bids">My bids</Link>
-            ) : (
-              <Link to="/sign-up">Register to bid</Link>
-            )}
-          </Button>
+          {signedIn === undefined ? (
+            <div className="invisible">
+              <Button asChild className={`mt-3 h-12 ${MAIN_ACTION}`}>
+                <span>Register to bid</span>
+              </Button>
+            </div>
+          ) : (
+            <Button asChild className={`mt-3 h-12 ${MAIN_ACTION} ${FOCUS}`}>
+              {signedIn ? (
+                <Link to="/dashboard/bids">My bids</Link>
+              ) : (
+                <Link to="/sign-up">Register to bid</Link>
+              )}
+            </Button>
+          )}
 
           {signedIn ? null : (
-            <>
-              {deposit?.enabled ? (
+            <div className={settling ? "invisible" : undefined}>
+              {deposit === undefined || deposit.enabled ? (
                 <DepositLines
                   onDark
-                  amount={deposit.amount}
-                  refundDays={deposit.refundDays}
+                  amount={deposit?.amount}
+                  refundDays={deposit?.refundDays}
                   className="mt-2.5"
                 />
               ) : null}
@@ -139,17 +163,19 @@ export function HomeHero({
                   </li>
                 ))}
               </ol>
-              <div className="mt-1 text-center">
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={onHowItWorks}
-                  className="min-h-11 min-w-11 rounded-sm px-2 text-base font-semibold underline underline-offset-2"
-                >
-                  How it works
-                </button>
+              <div className="mt-1 min-h-11 text-center">
+                {settling ? null : (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={onHowItWorks}
+                    className={`min-h-11 min-w-11 rounded-sm px-2 text-base font-semibold underline underline-offset-2 ${FOCUS}`}
+                  >
+                    How it works
+                  </button>
+                )}
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

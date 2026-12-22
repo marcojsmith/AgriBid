@@ -276,4 +276,41 @@ describe("useFilterSidebar hook", () => {
 
     expect(result.current.filters.make).toBe("Case IH");
   });
+
+  it.each<Record<string, string>>([
+    { lots: "all" },
+    { lots: "all", category: "c1" },
+  ])("ignores saved defaults on the all-lots view %o", (params) => {
+    setSearchParams(params);
+    (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
+    preferences = { defaultStatusFilter: "closed", defaultMake: "Case IH" };
+    const { result } = renderHook(() => useFilterSidebar());
+
+    expect(result.current.filters.status).toBe("active");
+    expect(result.current.filters.make).toBe("");
+    expect(mockSetSearchParams).not.toHaveBeenCalled();
+  });
+
+  it("replaces the history entry when it writes saved defaults", () => {
+    setSearchParams({ q: "tractor" });
+    (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
+    preferences = { defaultStatusFilter: "closed" };
+    renderHook(() => useFilterSidebar());
+
+    expect(mockSetSearchParams).toHaveBeenCalledWith(expect.anything(), {
+      replace: true,
+    });
+  });
+
+  it("counts a category alone as a filter that can be reset", () => {
+    setSearchParams({ lots: "all", category: "c1" });
+    const { result } = renderHook(() => useFilterSidebar());
+
+    expect(result.current.hasFilters).toBe(true);
+    act(() => {
+      result.current.resetFilters();
+    });
+    const [written] = mockSetSearchParams.mock.calls[0] as [URLSearchParams];
+    expect(written.toString()).toBe("lots=all");
+  });
 });

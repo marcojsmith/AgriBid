@@ -15,11 +15,13 @@ For a first-time visitor on a phone ("machine first", 2026-12-23).
 1. Photo of the most engaged lot (links to it; name and price small on it). Below it on solid green: the h1 "Buy farm machinery by online auction", the number of lots open, "Register to bid", the deposit lines while a deposit is on, "1 Register, 2 Bid, 3 Pay, collect" and "How it works" (bottom sheet). From `md` the photo is on the right. All text sits on solid green; without a photo the band is plain.
 2. Search box (phones; the header has it from `md`) and category chips.
 3. "Open for bids" (2 lots on phones, 4 from `md`) and "See all N lots".
-4. "Sales": at most 3, soonest first, then "See all N sales". Sales with no lots are left out.
-5. "Selling a machine? Get a free valuation".
+4. "Sales": at most 3, soonest first, then "See all N sales". Sales with no lot left to bid on are left out.
+5. "Selling a machine? Get a free valuation" (WhatsApp); without a number it reads "Sell equipment" and goes to `/sell`.
 6. "Before you bid".
 
 Signed in, "My bids" replaces the register button, deposit lines and steps. With no live sale there is no search, chips or "See all lots"; upcoming lots are headed "Opening soon". A closing time more than 7 days away reads as a date.
+
+Lot counts are of open lots (`openLotCount` from `getPublishedAuctions`), with "+" for a lower bound; a sale in overtime claims one. Home reads further pages of sales (up to 60) until it finds a live one, and says there are none only when the list has ended. The category "Other" has no chip. `?lots=all` and `?category=` show open lots whatever filters the buyer saved. Switching between Home and results scrolls up and focuses the heading (not on Back or Forward).
 
 **Components:** `HomeHero`, `HowItWorksSheet`, `HomeLotGrid`, `SaleList`, `SellerLine` (`src/components/home`), `BeforeYouBid`.
 
