@@ -21,6 +21,7 @@ import { COLLECTION_WINDOW_DAYS, PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
 import { groupDigits as group } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
+import { INLINE_TAP_TARGET } from "@/lib/tapTarget";
 
 /**
  * A tap-to-call link.
@@ -32,7 +33,10 @@ import { cn } from "@/lib/utils";
  */
 function CallLink({ phone, tel }: { phone: string; tel: string }) {
   return (
-    <a href={tel} className="font-medium underline underline-offset-2">
+    <a
+      href={tel}
+      className="font-medium whitespace-nowrap underline underline-offset-2"
+    >
       {phone}
     </a>
   );
@@ -111,7 +115,7 @@ export function ConditionSection({
         <Link
           to={`/sellers/${sellerSlug}`}
           aria-label={`Sold by ${sellerPublicName}, view seller's page`}
-          className="inline-flex items-center font-medium underline underline-offset-2"
+          className={`inline-flex items-center font-medium underline underline-offset-2 ${INLINE_TAP_TARGET}`}
         >
           Sold by {sellerPublicName}
           <ChevronRight aria-hidden className="size-4" />

@@ -412,7 +412,11 @@ export function AboutSection({ bio }: { bio: string }) {
  */
 export function SellerPageSkeleton() {
   return (
-    <div role="status" aria-label="Loading seller" className="space-y-6">
+    <div
+      role="status"
+      aria-label="Loading seller"
+      className="min-h-dvh space-y-6"
+    >
       <div className="space-y-2">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-52" />

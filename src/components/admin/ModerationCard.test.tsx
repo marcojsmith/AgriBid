@@ -85,6 +85,14 @@ describe("ModerationCard", () => {
     vi.clearAllMocks();
   });
 
+  it("puts the condition checks in two columns on phones", () => {
+    render(<ModerationCard auction={mockAuction} onReview={vi.fn()} />);
+    expect(screen.getByText("Engine").closest(".grid")).toHaveClass(
+      "grid-cols-2",
+      "sm:grid-cols-4"
+    );
+  });
+
   it("renders auction title", () => {
     render(<ModerationCard {...defaultProps} />);
     expect(screen.getByText("John Deere 8R")).toBeInTheDocument();

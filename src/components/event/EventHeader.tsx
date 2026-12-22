@@ -12,6 +12,7 @@ import {
 import { CostBox } from "@/components/ds/CostBox";
 import { DepositLines } from "@/components/ds/DepositLines";
 import type { DepositSettings } from "@/components/ds/FeesRulesSheet";
+import { INLINE_TAP_TARGET } from "@/lib/tapTarget";
 import { IconList, IconRow } from "@/components/ds/IconRow";
 import { ShareButton } from "@/components/ds/ShareButton";
 import { StatusBadge } from "@/components/ds/StatusBadge";
@@ -199,7 +200,7 @@ export function EventHeader({
                 View &amp; collect where each lot stands ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${INLINE_TAP_TARGET}`}
                   onClick={onFeesClick}
                 >
                   Fees &amp; rules
@@ -282,7 +283,7 @@ export function EventHeader({
                 View &amp; collect where each lot stands ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${INLINE_TAP_TARGET}`}
                   onClick={onFeesClick}
                 >
                   Fees &amp; rules
@@ -292,7 +293,7 @@ export function EventHeader({
                 Collect within {COLLECTION_WINDOW_DAYS} days ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${INLINE_TAP_TARGET}`}
                   onClick={onTransportClick}
                 >
                   Request a transport quote

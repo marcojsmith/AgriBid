@@ -111,6 +111,12 @@ describe("KycReviewDialog", () => {
     render(<KycReviewDialog {...defaultProps} setShowFullId={setShowFullId} />);
 
     const revealButton = screen.getByText("Reveal");
+    // Touch screens have no hover, so it may only hide behind a fine pointer.
+    expect(revealButton).not.toHaveClass("opacity-0");
+    expect(revealButton).toHaveClass(
+      "pointer-fine:opacity-0",
+      "focus-visible:opacity-100"
+    );
     fireEvent.click(revealButton);
 
     expect(setShowFullId).toHaveBeenCalledWith(true);

@@ -39,7 +39,8 @@ interface SaleLotGroupProps {
  * @param props.now - Current time (ms)
  * @param props.watchedIds - Ids of the lots the viewer watches
  * @param props.onToggleWatch - Toggles a lot's heart
- * @returns The group, or null when the sale has no open lots
+ * @returns A placeholder while loading, then the group, or null when the sale
+ * has no open lots
  */
 export function SaleLotGroup({
   sale,
@@ -51,7 +52,17 @@ export function SaleLotGroup({
     auctionIds: [sale._id as Id<"auctions">],
     limit: LOTS_PER_GROUP,
   });
-  const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
+  // Holds roughly a row of cards, so what follows does not jump when they land.
+  if (home === undefined) {
+    return (
+      <div
+        role="status"
+        aria-label={`Loading lots from ${sale.title}`}
+        className="min-h-[28rem]"
+      />
+    );
+  }
+  const lots = home.lots.filter((lot) => lot.effectiveEndTime > now);
   if (lots.length === 0) return null;
   return (
     <section

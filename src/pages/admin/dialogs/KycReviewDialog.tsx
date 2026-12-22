@@ -189,7 +189,7 @@ export function KycReviewDialog({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-2 text-xs font-medium absolute right-0 top-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="h-6 px-2 text-xs font-medium absolute right-0 top-0 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 pointer-fine:focus-visible:opacity-100"
                         onClick={() => {
                           setShowFullId(!showFullId);
                         }}

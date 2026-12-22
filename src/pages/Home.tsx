@@ -307,7 +307,7 @@ export default function Home() {
           {loading ? (
             <p
               role="status"
-              className="px-4 py-10 text-center text-muted-foreground"
+              className="min-h-dvh px-4 py-10 text-center text-muted-foreground"
             >
               Loading sales
             </p>

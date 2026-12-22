@@ -1,5 +1,6 @@
 import { formatRand } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { INLINE_TAP_TARGET } from "@/lib/tapTarget";
 import {
   DEFAULT_VAT_RATE_PCT,
   calculateBuyerTotal,
@@ -64,8 +65,11 @@ export function CostBox({
   });
   const rule = `${pct(premiumPct)}% premium + ${pct(vatRatePct)}% VAT on the premium`;
   const linkClass = cn(
-    "underline underline-offset-2",
-    onDark ? "text-hero-foreground" : "text-foreground"
+    cn(
+      "underline underline-offset-2",
+      onDark ? "text-hero-foreground" : "text-foreground"
+    ),
+    INLINE_TAP_TARGET
   );
   const secondary = onDark ? "text-hero-muted" : "text-muted-foreground";
 

@@ -344,6 +344,7 @@ describe("Home page", () => {
     data.salesStatus = "LoadingFirstPage";
     renderHome();
     expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
+    expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
   });
 
   it("shows the lot browser for a search query", () => {

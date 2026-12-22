@@ -65,6 +65,10 @@ describe("LotGallery", () => {
       screen.getByRole("button", { name: "Open photo 2 full screen" })
     );
     expect(onViewerChange).toHaveBeenLastCalledWith(1);
+    // 36px visible, 44px to the finger.
+    expect(
+      screen.getByRole("button", { name: "View full screen" })
+    ).toHaveClass("after:absolute", "after:-inset-1");
     fireEvent.click(screen.getByRole("button", { name: "View full screen" }));
     expect(onViewerChange).toHaveBeenLastCalledWith(0);
   });

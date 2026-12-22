@@ -84,9 +84,16 @@ describe("SaleLotGroup", () => {
     expect(screen.getByText(/20\+ lots/)).toBeVisible();
   });
 
-  it("renders nothing while loading or when every lot has closed", () => {
-    const { container } = renderGroup();
-    expect(container).toBeEmptyDOMElement();
+  it("holds its place while loading", () => {
+    renderGroup();
+    expect(
+      screen.getByRole("status", {
+        name: "Loading lots from Tractor & TLB Clearance",
+      })
+    ).toHaveClass("min-h-[28rem]");
+  });
+
+  it("renders nothing when every lot has closed", () => {
     data.home = { matched: 1, lots: [lot("l1", -1000)] };
     const second = renderGroup();
     expect(second.container).toBeEmptyDOMElement();
