@@ -171,7 +171,8 @@ describe("Publish Mutations", () => {
       // In Convex, mutation objects have a handler property if they are created via mutation({..., handler})
       const getHandler = (m: unknown) => (m as { handler: unknown }).handler;
 
-      expect(getHandler(flagLot)).toBe(flagLotHandler);
+      // Flagging is wrapped by its rate limit (rateLimits tests).
+      expect(getHandler(flagLot)).toEqual(expect.any(Function));
       expect(getHandler(dismissFlag)).toBe(dismissFlagHandler);
       expect(getHandler(closeLotEarly)).toBe(closeLotEarlyHandler);
     });

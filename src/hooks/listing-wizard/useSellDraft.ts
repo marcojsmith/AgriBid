@@ -9,6 +9,7 @@ import {
   type SellDraft,
   type SellForm,
 } from "@/lib/sellForm";
+import { getRateLimit } from "@/lib/rateLimitError";
 import { getErrorMessage } from "@/lib/utils";
 
 /** How long after the last change a draft is saved. */
@@ -49,7 +50,8 @@ interface Options {
  * The Sell wizard's form, saved as you go with `saveDraft` (drafts need no ID
  * check). Saves run one at a time: a change made while a save runs is saved
  * right after it, so a new listing is only ever created once. Unsaved
- * changes are saved when the wizard closes.
+ * changes are saved when the wizard closes. A save refused for coming too
+ * often is sent again by itself once the server allows it.
  *
  * @param options - Hook options
  * @param options.initial - The draft to resume, or null
@@ -86,6 +88,9 @@ export function useSellDraft({
   const dirtyRef = useRef(false);
   const runningRef = useRef<Promise<string | null> | null>(null);
   const againRef = useRef(false);
+  // Pending retry of a save the server refused for coming too often. It is
+  // left running when the wizard closes, so the change still gets saved.
+  const retryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onCreatedRef = useRef(onCreated);
   // A first save can finish after the wizard closed (the seller left): its
   // `onCreated` would then steer a page that is no longer the Sell page.
@@ -137,39 +142,51 @@ export function useSellDraft({
     return lotIdRef.current;
   }, [saveDraft]);
 
-  const flush = useCallback((): Promise<string | null> => {
-    if (runningRef.current) {
-      againRef.current = true;
-      return runningRef.current;
-    }
-    if (!dirtyRef.current) return Promise.resolve(lotIdRef.current);
-    setSaveState("saving");
-    const running = run()
-      .then(
-        (id) => {
-          setSaveState("saved");
-          setSaveError(null);
-          return id;
-        },
-        (error: unknown) => {
-          // Keep the change so the next edit (or Next) tries again.
-          dirtyRef.current = true;
-          setSaveState("error");
-          setSaveError(
-            getErrorMessage(
-              error,
-              "Couldn't save your draft. Check your signal."
-            )
-          );
-          throw error;
-        }
-      )
-      .finally(() => {
-        runningRef.current = null;
-      });
-    runningRef.current = running;
-    return running;
-  }, [run]);
+  const flush = useCallback(
+    function flushDraft(): Promise<string | null> {
+      if (runningRef.current) {
+        againRef.current = true;
+        return runningRef.current;
+      }
+      if (!dirtyRef.current) return Promise.resolve(lotIdRef.current);
+      setSaveState("saving");
+      const running = run()
+        .then(
+          (id) => {
+            setSaveState("saved");
+            setSaveError(null);
+            return id;
+          },
+          (error: unknown) => {
+            // Keep the change so the next edit (or Next) tries again.
+            dirtyRef.current = true;
+            setSaveState("error");
+            const limit = getRateLimit(error);
+            clearTimeout(retryRef.current);
+            if (limit) {
+              retryRef.current = setTimeout(() => {
+                flushDraft().catch(() => undefined);
+              }, limit.retryAfterMs);
+            }
+            setSaveError(
+              limit
+                ? `${limit.message} Your changes are kept and will save automatically.`
+                : getErrorMessage(
+                    error,
+                    "Couldn't save your draft. Check your signal."
+                  )
+            );
+            throw error;
+          }
+        )
+        .finally(() => {
+          runningRef.current = null;
+        });
+      runningRef.current = running;
+      return running;
+    },
+    [run]
+  );
 
   useEffect(() => {
     if (version === 0) return;

@@ -404,6 +404,15 @@ export default defineSchema({
     lastBidAt: v.number(),
   }).index("by_userId", ["userId"]),
 
+  // Per-user write limits (lib/rateLimit): one row per user and action,
+  // holding the current window and the calls made in it.
+  rateLimits: defineTable({
+    userId: v.string(),
+    action: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  }).index("by_userId_and_action", ["userId", "action"]),
+
   // A standing proxy is scoped to the lot's sale assignment it was given in
   // (`lots.saleAssignedAt`, ADR 0026). Rows without the field were written before
   // stamping. On a legacy lot with no stamp they rank. On a stamped lot one ranks

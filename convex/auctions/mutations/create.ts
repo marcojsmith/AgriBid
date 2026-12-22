@@ -48,6 +48,7 @@ import {
 } from "../../lib/lotSpecs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { rateLimited } from "../../lib/rateLimit";
 
 /** Optional machine spec fields accepted by lot creation and draft saving. */
 type LotSpecArgs = ObjectType<typeof lotSpecFields>;
@@ -157,7 +158,7 @@ export const generateUploadUrlHandler = async (ctx: MutationCtx) => {
 export const generateUploadUrl = mutation({
   args: {},
   returns: v.string(),
-  handler: generateUploadUrlHandler,
+  handler: rateLimited("upload_url", generateUploadUrlHandler),
 });
 
 /**
@@ -719,5 +720,5 @@ export const saveDraft = mutation({
     ...lotSpecEditFields,
   },
   returns: v.id("lots"),
-  handler: saveDraftHandler,
+  handler: rateLimited("lot_edit", saveDraftHandler),
 });

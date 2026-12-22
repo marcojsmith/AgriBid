@@ -38,6 +38,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { scheduleLotOutcome } from "../internal";
+import { rateLimited } from "../../lib/rateLimit";
 
 /** Shown when an admin tries to set a lot to sold by hand. */
 export const SOLD_ONLY_BY_SALE_MESSAGE =
@@ -237,7 +238,7 @@ export const updateLot = mutation({
     }),
   },
   returns: v.object({ success: v.boolean() }),
-  handler: updateLotHandler,
+  handler: rateLimited("lot_edit", updateLotHandler),
 });
 
 /**
@@ -771,5 +772,5 @@ export const uploadConditionReport = mutation({
     storageId: v.id("_storage"),
   },
   returns: v.object({ success: v.boolean() }),
-  handler: updateConditionReportHandler,
+  handler: rateLimited("lot_edit", updateConditionReportHandler),
 });

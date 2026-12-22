@@ -8,6 +8,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { getAuthenticatedUserId } from "./lib/auth";
 import { registerUploadFor, uploadKindValidator } from "./lib/uploads";
+import { limitCaller } from "./lib/rateLimit";
 
 /**
  * Registers a file the caller just uploaded. Idempotent for the uploader;
@@ -17,6 +18,7 @@ export const registerUpload = mutation({
   args: { storageId: v.id("_storage"), kind: uploadKindValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await limitCaller(ctx, "upload_register");
     const userId = await getAuthenticatedUserId(ctx);
     const row = await registerUploadFor(ctx, userId, args.storageId, args.kind);
     if (row === null) {

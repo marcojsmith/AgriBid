@@ -6,6 +6,7 @@ import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
 import { resizeImageFile } from "@/lib/image-resize";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 interface UseFileUploadOptions {
   maxSize?: number; // In bytes
@@ -207,8 +208,12 @@ export function useFileUpload(options: UseFileUploadOptions = {}) {
 
       if (failures.length > 0) {
         console.error("Upload partial failure:", failures);
+        const limit = failures
+          .map((failure) => getRateLimit(failure.reason))
+          .find((refusal) => refusal !== null);
         toast.error(
-          `Failed to upload ${String(failures.length)} file(s). Please try again.`
+          limit?.message ??
+            `Failed to upload ${String(failures.length)} file(s). Please try again.`
         );
 
         // Cleanup successes since we are halting

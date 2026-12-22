@@ -9,7 +9,6 @@ import {
   approveLot,
   rejectLot,
   withdrawLot,
-  withdrawLotHandler,
 } from "./lifecycle";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -97,10 +96,11 @@ describe("Lot lifecycle mutations", () => {
   describe("Exports", () => {
     it("registers all mutations against their handlers", () => {
       const getHandler = (m: unknown) => (m as { handler: unknown }).handler;
-      expect(getHandler(submitLotForReview)).toBe(submitLotForReviewHandler);
+      // Seller writes are wrapped by their rate limit (rateLimits tests).
+      expect(getHandler(submitLotForReview)).toEqual(expect.any(Function));
       expect(getHandler(approveLot)).toBe(approveLotHandler);
       expect(getHandler(rejectLot)).toBe(rejectLotHandler);
-      expect(getHandler(withdrawLot)).toBe(withdrawLotHandler);
+      expect(getHandler(withdrawLot)).toEqual(expect.any(Function));
     });
   });
 

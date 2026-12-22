@@ -16,6 +16,7 @@ import {
   syncKycStatus,
 } from "./lib/registration";
 import { safeDelete } from "./lib/storage";
+import { enforceRateLimit } from "./lib/rateLimit";
 
 const docKindValidator = v.union(
   v.literal("id_front"),
@@ -51,6 +52,8 @@ export const attachEncryptedDocument = internalMutation({
   },
   returns: v.object({ documentId: v.id("registrationDocuments") }),
   handler: async (ctx, args) => {
+    // The upload action's only write, so the limit on uploads sits here.
+    await enforceRateLimit(ctx, args.userId, "document_upload");
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))

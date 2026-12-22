@@ -46,6 +46,7 @@ import {
 import { syncSellerSlug } from "./lib/sellerSlugs";
 import { safeDelete } from "./lib/storage";
 import { logActivity } from "./userActivity";
+import { limitCaller } from "./lib/rateLimit";
 
 const idTypeValidator = v.union(v.literal("sa_id"), v.literal("passport"));
 const docKindValidator = v.union(
@@ -318,6 +319,7 @@ export const saveMyDetails = mutation({
   },
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx, args) => {
+    await limitCaller(ctx, "profile_edit");
     const { profile, userId } = await loadCaller(ctx);
 
     const fullName = cleanRequired(
@@ -443,6 +445,7 @@ export const submitMyDocuments = mutation({
   args: {},
   returns: v.object({ submittedAt: v.number() }),
   handler: async (ctx) => {
+    await limitCaller(ctx, "registration_submit");
     const { profile, userId } = await loadCaller(ctx);
     if (profile.idType === undefined || !hasAllDetails(profile)) {
       throw new ConvexError("Complete your details before submitting.");
@@ -561,6 +564,7 @@ export const requestDepositRefund = mutation({
   args: {},
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx) => {
+    await limitCaller(ctx, "deposit_refund");
     const { userId } = await loadCaller(ctx);
     const deposit = await ctx.db
       .query("registrationDeposits")

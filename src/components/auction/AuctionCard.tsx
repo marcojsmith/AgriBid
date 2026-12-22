@@ -15,6 +15,7 @@ import { BidConfirmation } from "@/components/BidConfirmation";
 import { formatCurrency } from "@/lib/currency";
 import { isValidCallbackUrl, cn, getErrorMessage } from "@/lib/utils";
 import type { LotSummary } from "@/types/auction";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 import { AuctionCardThumbnail } from "./AuctionCardThumbnail";
 import { AuctionCardPrice } from "./AuctionCardPrice";
@@ -78,8 +79,8 @@ export const AuctionCard = ({
       toast.success(
         nowWatched ? "Added to watchlist" : "Removed from watchlist"
       );
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
 

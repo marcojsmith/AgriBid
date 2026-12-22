@@ -6,6 +6,7 @@ import type { Id } from "convex/_generated/dataModel";
 import { showToast } from "@/components/ds/showToast";
 import { resizeImageFile } from "@/lib/image-resize";
 import type { PhotoAngle } from "@/lib/lotSpecs";
+import { getRateLimit } from "@/lib/rateLimitError";
 import { uploadWithProgress } from "@/lib/uploadWithProgress";
 import { readVideoDuration } from "@/lib/videoDuration";
 
@@ -149,6 +150,8 @@ export function usePhotoUploads({
       } catch (error) {
         console.error("Lot upload failed", error);
         setSlot(slot, { status: "failed", preview, file });
+        const limit = getRateLimit(error);
+        if (limit) showToast(limit.message, "error");
       }
     },
     [generateUploadUrl, registerUpload, onUploaded, setSlot]

@@ -11,6 +11,7 @@ import {
 } from "../../lots/mutations/helpers";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { rateLimited } from "../../lib/rateLimit";
 
 /**
  * Handler for deleting a storage item.
@@ -95,7 +96,7 @@ export const deleteDraftHandler = async (
 export const deleteDraft = mutation({
   args: { lotId: v.id("lots") },
   returns: v.object({ success: v.boolean() }),
-  handler: deleteDraftHandler,
+  handler: rateLimited("draft_delete", deleteDraftHandler),
 });
 
 /**
@@ -136,5 +137,5 @@ export const deleteConditionReportHandler = async (
 export const deleteConditionReport = mutation({
   args: { lotId: v.id("lots") },
   returns: v.object({ success: v.boolean() }),
-  handler: deleteConditionReportHandler,
+  handler: rateLimited("lot_edit", deleteConditionReportHandler),
 });
