@@ -445,7 +445,9 @@ describe("registration lot", () => {
     await remember(ids.open);
     await approveDocuments(t);
     const row = await notice();
-    expect(row?.message).toBe("You can bid once your deposit is received.");
+    expect(row?.message).toBe(
+      "You can bid once your deposit is received. You don't need the deposit to send lots for approval."
+    );
     expect(row?.action).toBeUndefined();
     expect(row?.link).toBe("/register/status");
   });

@@ -459,7 +459,8 @@ describe("reviewDocument", () => {
     expect(await buyerNotes(t)).toEqual([
       {
         title: "Documents approved",
-        message: "You can bid once your deposit is received.",
+        message:
+          "You can bid once your deposit is received. You don't need the deposit to send lots for approval.",
         link: "/register/status",
       },
     ]);

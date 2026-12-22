@@ -77,7 +77,7 @@ describe("DepositStep", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within 3 working days of your request."
+        "You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within 3 working days of your request."
       )
     ).toBeInTheDocument();
     expect(

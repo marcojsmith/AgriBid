@@ -399,7 +399,7 @@ export const reviewDocument = mutation({
         message: isSuspended(profile)
           ? "Your documents are approved."
           : depositDue
-            ? "You can bid once your deposit is received."
+            ? "You can bid once your deposit is received. You don't need the deposit to send lots for approval."
             : "You can bid.",
         severity: "success",
         link: STATUS_LINK,

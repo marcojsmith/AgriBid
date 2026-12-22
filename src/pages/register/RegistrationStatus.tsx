@@ -19,6 +19,9 @@ import {
   buildStatusBanners,
   buildStatusRows,
   entryStep,
+  forReturnPath,
+  isApproved,
+  isSellPath,
   rejectedDocuments,
   statusFootnote,
   type Registration,
@@ -88,7 +91,9 @@ export default function RegistrationStatus() {
     return <Navigate to={path(entryStep(registration))} replace />;
   }
 
-  const rows = buildStatusRows(registration).map(({ action, ...row }) => ({
+  const selling = isSellPath(callbackUrl);
+  const shown = forReturnPath(registration, callbackUrl);
+  const rows = buildStatusRows(shown).map(({ action, ...row }) => ({
     ...row,
     action: action ? (
       action.command === "cancel_refund" ? (
@@ -118,11 +123,18 @@ export default function RegistrationStatus() {
       )
     ) : undefined,
   }));
-  const banners = buildStatusBanners(registration);
+  const banners = buildStatusBanners(shown, selling);
   const footnote = statusFootnote(registration);
   const rejected = rejectedDocuments(registration);
   const canBid = registration.eligibility.kind === "ok";
-  const link = returnLink(callback, registration.returnLot, canBid);
+  const link =
+    selling && callback
+      ? {
+          to: callback.href,
+          label: "Back to selling",
+          primary: isApproved(registration.eligibility),
+        }
+      : returnLink(callback, registration.returnLot, canBid);
   // Until the lot loads, whether it can be bid on isn't known.
   const lotLoading =
     callback !== null &&
@@ -135,9 +147,7 @@ export default function RegistrationStatus() {
       callbackUrl={callbackUrl}
       title="Your registration"
       deposit={
-        registration.depositSettings.enabled
-          ? registration.depositSettings
-          : undefined
+        shown.depositSettings.enabled ? shown.depositSettings : undefined
       }
     >
       {banners.map((banner) => (
