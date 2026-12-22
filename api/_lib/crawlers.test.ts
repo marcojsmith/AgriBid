@@ -22,20 +22,22 @@ const BROWSERS = [
   "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
 ];
 
-/**
- * Reads the `has` regex of the crawler rewrites from vercel.json.
- *
- * @returns The regex Vercel will apply to the user-agent header
- */
-function vercelRegex(): RegExp {
-  const config = JSON.parse(
-    readFileSync(path.join(process.cwd(), "vercel.json"), "utf8")
-  ) as {
-    rewrites: { has?: { key: string; value: string }[] }[];
-  };
-  const rule = config.rewrites.find((r) => r.has?.[0]?.key === "user-agent");
-  return new RegExp(rule?.has?.[0]?.value ?? "$^");
-}
+const { routes } = JSON.parse(
+  readFileSync(path.join(process.cwd(), "vercel.json"), "utf8")
+) as {
+  routes: {
+    src?: string;
+    dest?: string;
+    handle?: string;
+    headers?: Record<string, string>;
+    continue?: boolean;
+    status?: number;
+    has?: { type: string; key: string; value: string }[];
+  }[];
+};
+const crawlerRoutes = routes.filter((route) =>
+  route.dest?.startsWith("/api/share?")
+);
 
 describe("isPreviewCrawler", () => {
   it.each(CRAWLERS)("matches %s", (ua) => {
@@ -52,24 +54,82 @@ describe("isPreviewCrawler", () => {
 });
 
 describe("vercel.json crawler rewrites", () => {
-  it("uses the same tokens as PREVIEW_CRAWLER_UA", () => {
-    expect(vercelRegex().source).toContain(PREVIEW_CRAWLER_UA);
+  it("guards every share route with the same crawler allowlist", () => {
+    expect(crawlerRoutes).toHaveLength(4);
+    for (const { has } of crawlerRoutes) {
+      expect(has).toEqual([
+        {
+          type: "header",
+          key: "user-agent",
+          value: `.*(?:${PREVIEW_CRAWLER_UA}).*`,
+        },
+      ]);
+      const pattern = new RegExp(has?.[0]?.value ?? "$^");
+      expect(CRAWLERS.every((ua) => pattern.test(ua))).toBe(true);
+      expect(BROWSERS.some((ua) => pattern.test(ua))).toBe(false);
+    }
   });
 
-  it.each(CRAWLERS)("matches %s", (ua) => {
-    expect(vercelRegex().test(ua)).toBe(true);
+  it("matches crawler home before the static index, and keeps API and assets ahead of fallback routing", () => {
+    const filesystem = routes.findIndex(
+      (route) => route.handle === "filesystem"
+    );
+    const [root, ...fallbacks] = crawlerRoutes;
+    expect(root).toMatchObject({
+      src: "^/$",
+      dest: "/api/share?kind=home&path=/",
+    });
+    expect(routes.indexOf(root)).toBeLessThan(filesystem);
+    expect(fallbacks.every((route) => routes.indexOf(route) > filesystem)).toBe(
+      true
+    );
   });
 
-  it.each(BROWSERS)("does not match %s", (ua) => {
-    expect(vercelRegex().test(ua)).toBe(false);
+  it("captures only a Convex id, so a path cannot add query parameters", () => {
+    for (const [prefix, route] of [
+      ["/auction/", crawlerRoutes[1]],
+      ["/auctions/", crawlerRoutes[2]],
+    ] as const) {
+      const src = new RegExp(route.src ?? "$^");
+      const id = "a1".repeat(16);
+      expect(src.exec(`${prefix}${id}`)?.[1]).toBe(id);
+      expect(src.test(`${prefix}${id}&path=/other`)).toBe(false);
+      expect(src.test(`${prefix}${id}=x`)).toBe(false);
+    }
   });
 
-  it("puts the crawler rewrites before the SPA catch-all", () => {
-    const config = JSON.parse(
-      readFileSync(path.join(process.cwd(), "vercel.json"), "utf8")
-    ) as { rewrites: { source: string; has?: unknown }[] };
-    const last = config.rewrites[config.rewrites.length - 1];
-    expect(last.has).toBeUndefined();
-    expect(config.rewrites.slice(0, -1).every((r) => r.has)).toBe(true);
+  it("keeps the service worker uncached and varies HTML by user agent", () => {
+    const filesystem = routes.findIndex(
+      (route) => route.handle === "filesystem"
+    );
+    const worker = routes.findIndex((route) => route.src === "^/sw\\.js$");
+    expect(worker).toBeGreaterThanOrEqual(0);
+    expect(worker).toBeLessThan(filesystem);
+    expect(routes[worker]).toMatchObject({
+      headers: { "Cache-Control": "no-cache" },
+      continue: true,
+    });
+    const home = routes.find((route) => route.src === "^/$" && !route.dest);
+    expect(home).toMatchObject({
+      headers: { Vary: "User-Agent" },
+      continue: true,
+    });
+    expect(routes.at(-1)?.headers).toEqual({ Vary: "User-Agent" });
+  });
+
+  it("returns 404 for unknown API paths and missing assets", () => {
+    const filesystem = routes.findIndex(
+      (route) => route.handle === "filesystem"
+    );
+    expect(routes.slice(filesystem + 1, filesystem + 3)).toEqual([
+      { src: "^/api(/.*)?$", status: 404 },
+      { src: "^/assets/.*", status: 404 },
+    ]);
+  });
+
+  it("ends with the SPA catch-all", () => {
+    const last = routes.at(-1);
+    expect(last).toMatchObject({ src: "^/(.*)$", dest: "/index.html" });
+    expect(last?.has).toBeUndefined();
   });
 });

@@ -111,6 +111,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-19 - Vite and Vitest resolved an extensionless import in `src/lib/currency.ts` that crashed both Vercel link-preview functions under Node ESM. Use emitted `.js` paths for relative runtime imports throughout the function dependency graph and smoke-test the actual entries in plain Node with unbundled output.
 - 2026-12-19 - Under Node, `@vercel/og` 1.4.0 uses Sharp to rasterize Satori's SVG output and falls back to Resvg WASM if Sharp cannot be imported. `api/_lib/og.test.ts` exercises the Sharp path with the checked-in WOFF fonts and verifies the JPEG format and dimensions for home, lot, sale and fallback cards. The Resvg WASM path needs a separate check with Sharp unavailable.
 - 2026-12-19 - Bun 1.3.11 ignores nested dependency overrides. Keep compatible versions in `bun.lock` when a transitive dependency has multiple active major versions and verify the result with a frozen install and both audit scopes.
 
