@@ -300,7 +300,12 @@ export default function NotificationsPage() {
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       ) : null}
-      <AddToHomeScreenSheet open={installOpen} onOpenChange={setInstallOpen} />
+      <AddToHomeScreenSheet
+        open={installOpen}
+        onOpenChange={setInstallOpen}
+        title="Get alerts on iPhone"
+        thenDo="turn on notifications here"
+      />
     </SubPage>
   );
 }

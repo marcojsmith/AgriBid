@@ -218,6 +218,9 @@ function LotPage({ id }: { id: string | undefined }) {
     lotId,
     minimum,
     window: lot ?? null,
+    onPlaced: () => {
+      void watchAlerts.afterBid();
+    },
   });
 
   // A "Bid again" link (`?bid=next`) opens the confirm sheet once, at the next
@@ -531,6 +534,11 @@ function LotPage({ id }: { id: string | undefined }) {
           registrationHref={registrationHref}
           registrationStatusHref={registrationStatusHref}
           eligibility={eligibility}
+          alertsNote={
+            watchAlerts.installHint
+              ? "For outbid alerts on iPhone, add AgriBid to your Home Screen."
+              : undefined
+          }
           ctaRef={ctaRef}
         />
       </div>

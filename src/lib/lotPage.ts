@@ -425,7 +425,7 @@ export function registrationSticky(
  * The sticky phone bar's two lines. Line 1 is the price and time left
  * ("R 400 000 · 2d 3h"); line 2 the state ("Opening bid", "You're leading",
  * "Outbid"). Under 10 minutes the countdown leads and turns red:
- * "1m 52s left" over "R 428 000 · Outbid".
+ * "1m 52s left" over "Outbid · R 428 000".
  *
  * @param input - Price, time left and the viewer's state
  * @param input.price - The price shown (opening or current bid)
@@ -462,7 +462,11 @@ export function stickyModel(input: {
   if (input.remainingMs > 0 && input.remainingMs < URGENT_MS) {
     return {
       title: `${formatRemaining(input.remainingMs)} left`,
-      sub: `${price} · ${state}`,
+      // Where the buyer stands is always read first.
+      sub:
+        input.viewer === "leading" || input.viewer === "outbid"
+          ? `${state} · ${price}`
+          : `${price} · ${state}`,
       subTone: tone,
       urgent: true,
     };

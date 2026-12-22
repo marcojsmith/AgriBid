@@ -45,3 +45,6 @@ export const WATCHING_MESSAGE =
  */
 export const WATCHING_SAVED_MESSAGE =
   "Watching. Find this lot in your watchlist.";
+
+/** Toast once the buyer has turned alerts on for this phone. */
+export const ALERTS_ON_MESSAGE = "Alerts are on for this phone.";

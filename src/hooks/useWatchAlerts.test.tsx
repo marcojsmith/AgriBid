@@ -14,6 +14,7 @@ interface HookMocks {
   permission: string;
   requestResult: "granted" | "denied" | "unsupported";
   ensure: ReturnType<typeof vi.fn>;
+  local: boolean;
   save: ReturnType<typeof vi.fn>;
   showToast: ReturnType<typeof vi.fn>;
   toastError: ReturnType<typeof vi.fn>;
@@ -30,6 +31,7 @@ const m = vi.hoisted((): HookMocks => ({
   permission: "default",
   requestResult: "granted",
   ensure: vi.fn(),
+  local: false,
   save: vi.fn(),
   showToast: vi.fn(),
   toastError: vi.fn(),
@@ -64,7 +66,11 @@ vi.mock("convex/_generated/api", () => ({
 vi.mock("@/lib/homeScreen", () => ({
   browserNeedsHomeScreenInstall: () => m.needsInstall,
 }));
-vi.mock("@/lib/push", () => ({ pushSupported: () => m.supported }));
+vi.mock("@/lib/push", () => ({
+  pushSupported: () => m.supported,
+  currentSubscription: () =>
+    Promise.resolve(m.local ? { endpoint: "e", p256dh: "p", auth: "a" } : null),
+}));
 vi.mock("@/lib/ensurePushSubscription", () => ({
   ensurePushSubscription: m.ensure,
 }));
@@ -83,6 +89,7 @@ describe("useWatchAlerts", () => {
     m.settings = { watchAlertsEnabled: true };
     m.vapid = "vapid-key";
     m.hasSubscription = false;
+    m.local = false;
     m.prefs = null;
     localStorage.clear();
     m.supported = true;
@@ -109,10 +116,20 @@ describe("useWatchAlerts", () => {
     expect(off.result.current.promptProps.open).toBe(false);
   });
 
-  it("promises alerts when this user already has a subscription", async () => {
+  it("promises alerts when this phone already has a subscription", async () => {
     m.hasSubscription = true;
+    m.local = true;
+    m.permission = "granted";
     const { result } = renderHook(() => useWatchAlerts());
     expect(await result.current.afterWatch()).toBe(WATCHING_MESSAGE);
+    expect(m.ensure).not.toHaveBeenCalled();
+  });
+
+  it("does not promise because another device is subscribed", async () => {
+    m.hasSubscription = true;
+    m.permission = "granted";
+    const { result } = renderHook(() => useWatchAlerts());
+    expect(await result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
     expect(m.ensure).not.toHaveBeenCalled();
   });
 
@@ -224,32 +241,28 @@ describe("useWatchAlerts", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps the saved copy when the user switched both alerts off", async () => {
+  it("does not promise when outbid alerts are switched off", async () => {
     m.hasSubscription = true;
-    m.prefs = {
-      notificationsBidOutbid: false,
-      notificationsWatchlistEnding: "disabled",
-    };
-    const off = renderHook(() => useWatchAlerts());
-    expect(await off.result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
-
-    // Either one still on keeps the promise.
+    m.local = true;
+    m.permission = "granted";
     m.prefs = {
       notificationsBidOutbid: false,
       notificationsWatchlistEnding: "1h",
     };
-    const closing = renderHook(() => useWatchAlerts());
-    expect(await closing.result.current.afterWatch()).toBe(WATCHING_MESSAGE);
+    const off = renderHook(() => useWatchAlerts());
+    expect(await off.result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
     m.prefs = {
       notificationsBidOutbid: true,
       notificationsWatchlistEnding: "24h",
     };
-    const outbid = renderHook(() => useWatchAlerts());
-    expect(await outbid.result.current.afterWatch()).toBe(WATCHING_MESSAGE);
+    const on = renderHook(() => useWatchAlerts());
+    expect(await on.result.current.afterWatch()).toBe(WATCHING_MESSAGE);
   });
 
   it("keeps the saved copy when the Watched lots switch is off", async () => {
     m.hasSubscription = true;
+    m.local = true;
+    m.permission = "granted";
     m.prefs = { notificationsWatchedLots: false };
     const { result } = renderHook(() => useWatchAlerts());
     expect(await result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
@@ -331,5 +344,160 @@ describe("useWatchAlerts", () => {
     await act(async () => {
       expect(await result.current.afterWatch()).toBe(WATCHING_SAVED_MESSAGE);
     });
+  });
+});
+
+describe("useWatchAlerts afterBid", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    m.authed = true;
+    m.settings = { watchAlertsEnabled: true };
+    m.vapid = "vapid-key";
+    m.hasSubscription = false;
+    m.local = false;
+    m.prefs = null;
+    m.supported = true;
+    m.needsInstall = false;
+    m.permission = "default";
+    m.requestResult = "granted";
+    m.ensure.mockResolvedValue(undefined);
+    vi.stubGlobal("Notification", {
+      get permission() {
+        return m.permission;
+      },
+    });
+  });
+
+  /**
+   * Runs one successful bid through a fresh or given hook.
+   *
+   * @param hook - A rendered hook to bid through again
+   * @returns The hook
+   */
+  async function bid(hook = renderHook(() => useWatchAlerts())) {
+    await act(async () => {
+      await hook.result.current.afterBid();
+    });
+    return hook;
+  }
+
+  it("offers alerts after a first bid", async () => {
+    const { result } = await bid();
+    expect(result.current.promptProps).toMatchObject({
+      open: true,
+      description: "Your bid is placed. Want an alert if you're outbid?",
+      allowLabel: "Allow alerts",
+    });
+    expect(result.current.installHint).toBe(false);
+  });
+
+  it("does not offer again after Not now, on a second bid", async () => {
+    const hook = await bid();
+    act(() => {
+      hook.result.current.promptProps.onOpenChange(false);
+    });
+    await bid(hook);
+    expect(hook.result.current.promptProps.open).toBe(false);
+  });
+
+  it("does not offer a second bid once Allow has subscribed this phone", async () => {
+    const hook = await bid();
+    act(() => {
+      hook.result.current.promptProps.onAllow();
+    });
+    await waitFor(() => {
+      expect(m.showToast).toHaveBeenCalledWith("Alerts are on for this phone.");
+    });
+    m.permission = "granted";
+    m.local = true;
+    m.hasSubscription = true;
+    hook.rerender();
+    await bid(hook);
+    expect(hook.result.current.promptProps.open).toBe(false);
+  });
+
+  it("does not offer again when the browser's own dialog was closed", async () => {
+    m.requestResult = "denied";
+    const hook = await bid();
+    act(() => {
+      hook.result.current.promptProps.onAllow();
+    });
+    await waitFor(() => {
+      expect(
+        localStorage.getItem("agribid.watchAlertsPromptDismissedAt")
+      ).not.toBe(null);
+    });
+    await bid(hook);
+    expect(hook.result.current.promptProps.open).toBe(false);
+  });
+
+  it("asks a phone that is not subscribed even if another device is", async () => {
+    m.hasSubscription = true;
+    m.permission = "granted";
+    const { result } = await bid();
+    expect(result.current.promptProps.open).toBe(true);
+    expect(m.ensure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "this phone is already subscribed",
+      () => {
+        m.hasSubscription = true;
+        m.local = true;
+        m.permission = "granted";
+      },
+    ],
+    [
+      "the admin switch is off",
+      () => {
+        m.settings = { watchAlertsEnabled: false };
+      },
+    ],
+    [
+      "the buyer switched outbid alerts off",
+      () => {
+        m.prefs = { notificationsBidOutbid: false };
+      },
+    ],
+    [
+      "the browser blocks notifications",
+      () => {
+        m.permission = "denied";
+      },
+    ],
+    [
+      "the browser cannot do push",
+      () => {
+        m.supported = false;
+      },
+    ],
+    [
+      "no push key is configured",
+      () => {
+        m.vapid = null;
+      },
+    ],
+  ])("stays quiet when %s", async (_name, arrange) => {
+    arrange();
+    const { result } = await bid();
+    expect(result.current.promptProps.open).toBe(false);
+    expect(result.current.installHint).toBe(false);
+  });
+
+  it("shows only a quiet line on an iPhone outside the Home Screen app", async () => {
+    m.needsInstall = true;
+    m.supported = false;
+    const { result } = await bid();
+    expect(result.current.promptProps.open).toBe(false);
+    expect(result.current.installHint).toBe(true);
+  });
+
+  it("shows no iPhone line while the admin switch is off", async () => {
+    m.needsInstall = true;
+    m.settings = { watchAlertsEnabled: false };
+    const { result } = await bid();
+    expect(result.current.installHint).toBe(false);
   });
 });

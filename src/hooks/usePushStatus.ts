@@ -9,6 +9,7 @@ import {
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 
+import { PUSH_CHANGED_EVENT } from "@/lib/constants";
 import { ensurePushSubscription } from "@/lib/ensurePushSubscription";
 import { browserNeedsHomeScreenInstall } from "@/lib/homeScreen";
 import {
@@ -62,7 +63,7 @@ function readPermission(): NotificationPermission | "unsupported" {
  * says (permission, its own subscription) with what the server has saved, and
  * offers turn on and turn off for this browser. The permission is read again
  * when the window regains focus, so coming back from the browser settings
- * shows the new state.
+ * shows the new state, and when another part of the page has just subscribed.
  *
  * @returns The state and the actions
  */
@@ -109,9 +110,11 @@ export function usePushStatus(): PushStatus {
     };
     refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener(PUSH_CHANGED_EVENT, refresh);
     return () => {
       active = false;
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(PUSH_CHANGED_EVENT, refresh);
     };
   }, [saveSubscription]);
 

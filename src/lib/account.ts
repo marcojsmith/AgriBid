@@ -391,6 +391,23 @@ export function watchedAlertsAny(
   );
 }
 
+/**
+ * Whether the saved preferences let an outbid alert through (the server's
+ * rule for `outbid`): the "Watched lots" switch and the retired outbid
+ * setting. No saved row means yes.
+ *
+ * @param prefs - The saved preferences, or null
+ * @returns True when outbid alerts are allowed
+ */
+export function outbidAlertsAllowed(
+  prefs: AlertPrefs | null | undefined
+): boolean {
+  return (
+    prefs?.notificationsWatchedLots !== false &&
+    prefs?.notificationsBidOutbid !== false
+  );
+}
+
 /** The fields that make {@link watchedAlertsAny} true. */
 export const WATCHED_ALERTS_ON_PATCH = {
   notificationsWatchedLots: true,

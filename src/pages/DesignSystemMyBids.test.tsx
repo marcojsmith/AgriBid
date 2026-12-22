@@ -29,5 +29,8 @@ describe("DesignSystemMyBids", () => {
     await waitFor(() => {
       expect(screen.getAllByText("No bids yet").length).toBe(2);
     });
+    await waitFor(() => {
+      expect(screen.getByText("Alerts are paused")).toBeInTheDocument();
+    });
   }, 30_000);
 });

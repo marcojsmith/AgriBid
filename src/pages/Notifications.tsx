@@ -61,6 +61,10 @@ const LIST_MAX = 200;
 const EMPTY_COPY =
   "No notifications yet. We'll tell you when you're outbid, when a lot you watch is closing, and when to pay. Tap ♡ on a lot to watch it.";
 
+/** The same while the admin has paused outbid and closing alerts. */
+const EMPTY_COPY_PAUSED =
+  "No notifications yet. We'll tell you when to pay. Outbid alerts are paused, so check My bids.";
+
 /** The filter chip look, the same as the Home category chips. */
 const CHIP =
   "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-body whitespace-nowrap transition-colors";
@@ -175,6 +179,7 @@ export default function Notifications() {
   }, []);
 
   const counts = useQuery(api.notifications.getUnreadCountsByCategory, {});
+  const settings = useQuery(api.admin.platformSettings.getPlatformSettings);
   const markAllRead = useMutation(api.notifications.markAllRead);
   const { openRow, markRead } = useNotificationActions();
 
@@ -239,7 +244,9 @@ export default function Notifications() {
     ) : filter === "all" ? (
       <div data-slot="inbox-empty" className="space-y-4 py-12 text-center">
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
-          {EMPTY_COPY}
+          {settings?.watchAlertsEnabled === false
+            ? EMPTY_COPY_PAUSED
+            : EMPTY_COPY}
         </p>
         <Button asChild className="h-12 rounded-md px-5">
           <Link to="/auctions">Browse sales</Link>

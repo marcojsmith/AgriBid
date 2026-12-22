@@ -85,10 +85,14 @@ const wa = vi.hoisted(() => ({
   message: "Watching. Find this lot in your watchlist.",
   open: false,
   onAllow: vi.fn(),
+  afterBid: vi.fn(),
+  installHint: false,
 }));
 vi.mock("@/hooks/useWatchAlerts", () => ({
   useWatchAlerts: () => ({
     afterWatch: () => Promise.resolve(wa.message),
+    afterBid: wa.afterBid,
+    installHint: wa.installHint,
     promptProps: {
       open: wa.open,
       onOpenChange: vi.fn(),
@@ -492,6 +496,51 @@ describe("AuctionDetail (lot page)", () => {
         screen.queryByRole("dialog", { name: "Confirm your bid" })
       ).toBeNull();
     });
+  });
+
+  it("offers alerts only after an accepted bid", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    expect(wa.afterBid).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(wa.afterBid).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("offers no alerts when the bid fails", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    h.mutations.placeBid = vi.fn().mockRejectedValue(new Error("boom"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    expect(await within(sheet).findByText("boom")).toBeInTheDocument();
+    expect(wa.afterBid).not.toHaveBeenCalled();
+  });
+
+  it("shows the quiet iPhone line under the leading banner", () => {
+    h.authed = true;
+    wa.installHint = true;
+    setup(
+      { bidCount: 1 },
+      { getMyLotBidState: { state: "leading", myHighest: 400_000 } }
+    );
+    renderPage();
+    expect(
+      screen.getByText(
+        "For outbid alerts on iPhone, add AgriBid to your Home Screen."
+      )
+    ).toBeInTheDocument();
+    wa.installHint = false;
   });
 
   it("a Bid again link opens the confirm sheet at the minimum and places no bid", async () => {

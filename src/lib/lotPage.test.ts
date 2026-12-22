@@ -320,7 +320,7 @@ describe("stickyModel", () => {
     });
     expect(model.urgent).toBe(true);
     expect(model.title).toBe("1m 52s left");
-    expect(model.sub).toMatch(/^R\s428\s000 · Outbid$/);
+    expect(model.sub).toMatch(/^Outbid · R\s428\s000$/);
   });
 
   it("shows only the price once time has run out", () => {

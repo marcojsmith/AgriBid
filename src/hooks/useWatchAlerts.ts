@@ -4,11 +4,15 @@ import { toast } from "sonner";
 import { api } from "convex/_generated/api";
 
 import { showToast } from "@/components/ds/showToast";
-import { WATCHING_MESSAGE, WATCHING_SAVED_MESSAGE } from "@/lib/auctionRules";
+import {
+  ALERTS_ON_MESSAGE,
+  WATCHING_MESSAGE,
+  WATCHING_SAVED_MESSAGE,
+} from "@/lib/auctionRules";
 import { ensurePushSubscription } from "@/lib/ensurePushSubscription";
 import { browserNeedsHomeScreenInstall } from "@/lib/homeScreen";
-import { watchedAlertsAny } from "@/lib/account";
-import { pushSupported } from "@/lib/push";
+import { outbidAlertsAllowed } from "@/lib/account";
+import { currentSubscription, pushSupported } from "@/lib/push";
 import { requestReminderPermission } from "@/lib/reminders";
 
 /** localStorage key remembering when the visitor last said "Not now". */
@@ -57,17 +61,32 @@ export interface WatchAlerts {
    * permission prompt when the browser still has to be asked.
    */
   afterWatch: () => Promise<string>;
+  /**
+   * Call after an accepted bid. Opens the permission prompt when alerts would
+   * really be sent and this phone is not subscribed yet, unless the buyer
+   * said "Not now" recently.
+   */
+  afterBid: () => Promise<void>;
+  /**
+   * True after a bid on an iPhone outside the Home Screen app, where only a
+   * quiet line is shown.
+   */
+  installHint: boolean;
   /** Spread onto the page's `PermissionPrompt`. */
   promptProps: WatchAlertsPromptProps;
 }
 
+/** Which action the open prompt follows. */
+type PromptReason = "watch" | "bid";
+
 /**
- * Watched-lot alerts for a page with a heart: after a heart tap turns watching
- * on, makes sure this browser can receive the outbid and closing-soon pushes.
- * Needs the admin `watchAlertsEnabled` setting; where push is unsupported or
- * iOS needs the Home Screen install it stays quiet (no sheet on a heart tap).
+ * Watched-lot alerts for a page where a lot can be hearted or bid on: makes
+ * sure this browser can receive the outbid and closing-soon pushes. Needs the
+ * admin `watchAlertsEnabled` setting; where push is unsupported or iOS needs
+ * the Home Screen install it never opens a sheet. "Subscribed" means this
+ * phone, not another of the buyer's devices.
  *
- * @returns The `afterWatch` action and the permission prompt props
+ * @returns The `afterWatch` and `afterBid` actions and the prompt props
  */
 export function useWatchAlerts(): WatchAlerts {
   const { isAuthenticated } = useConvexAuth();
@@ -81,14 +100,20 @@ export function useWatchAlerts(): WatchAlerts {
     isAuthenticated ? {} : "skip"
   );
   const saveSubscription = useMutation(api.push.saveSubscription);
-  const [promptOpen, setPromptOpen] = useState(false);
+  const [prompt, setPrompt] = useState<PromptReason | null>(null);
+  // The description and button stay put while the sheet animates closed.
+  const [reason, setReason] = useState<PromptReason>("watch");
+  const [installHint, setInstallHint] = useState(false);
   const enabled = settings?.watchAlertsEnabled === true;
-  // The user's Account -> Notifications "Watched lots" switch turns both off;
-  // otherwise outbid alerts are on unless switched off, the 1-hour alert only
-  // when the ending setting is unset or 1h. No saved row means the defaults
-  // (both on). Promise alerts if either is on.
-  const wantsAlerts = watchedAlertsAny(prefs);
-  const promise = wantsAlerts ? WATCHING_MESSAGE : WATCHING_SAVED_MESSAGE;
+  // Account -> Notifications "Watched lots" and the retired outbid setting
+  // decide whether an outbid alert is sent. No saved row means yes.
+  const wantsOutbid = outbidAlertsAllowed(prefs);
+  const promise = wantsOutbid ? WATCHING_MESSAGE : WATCHING_SAVED_MESSAGE;
+
+  const openPrompt = useCallback((next: PromptReason) => {
+    setReason(next);
+    setPrompt(next);
+  }, []);
 
   /** Subscribes and saves; false when the browser or server refused. */
   const subscribe = useCallback(async (): Promise<boolean> => {
@@ -101,45 +126,85 @@ export function useWatchAlerts(): WatchAlerts {
     }
   }, [vapidKey, saveSubscription]);
 
+  /** Whether a push would reach this phone now. */
+  const subscribedHere = useCallback(async (): Promise<boolean> => {
+    if (!hasSubscription || Notification.permission !== "granted") return false;
+    const local = await currentSubscription().catch(() => null);
+    return local !== null;
+  }, [hasSubscription]);
+
   const afterWatch = useCallback(async (): Promise<string> => {
-    if (!enabled) return WATCHING_SAVED_MESSAGE;
-    if (hasSubscription) return promise;
     if (
+      !enabled ||
       !pushSupported() ||
       browserNeedsHomeScreenInstall() ||
       typeof vapidKey !== "string"
     ) {
       return WATCHING_SAVED_MESSAGE;
     }
+    if (await subscribedHere()) return promise;
     if (Notification.permission === "granted") {
+      // With a subscription elsewhere, the buyer may have turned this phone
+      // off on purpose: a heart tap does not turn it back on.
+      if (hasSubscription) return WATCHING_SAVED_MESSAGE;
       return (await subscribe()) ? promise : WATCHING_SAVED_MESSAGE;
     }
     if (Notification.permission === "default" && !recentlyDismissed()) {
-      setPromptOpen(true);
+      openPrompt("watch");
     }
     return WATCHING_SAVED_MESSAGE;
-  }, [enabled, hasSubscription, vapidKey, subscribe, promise]);
+  }, [
+    enabled,
+    vapidKey,
+    subscribedHere,
+    promise,
+    hasSubscription,
+    subscribe,
+    openPrompt,
+  ]);
+
+  const afterBid = useCallback(async (): Promise<void> => {
+    if (!enabled || !wantsOutbid || typeof vapidKey !== "string") return;
+    if (browserNeedsHomeScreenInstall()) {
+      setInstallHint(true);
+      return;
+    }
+    if (!pushSupported() || Notification.permission === "denied") return;
+    if (recentlyDismissed() || (await subscribedHere())) return;
+    openPrompt("bid");
+  }, [enabled, wantsOutbid, vapidKey, subscribedHere, openPrompt]);
 
   const onAllow = useCallback(() => {
-    setPromptOpen(false);
+    setPrompt(null);
     void (async () => {
       const permission = await requestReminderPermission();
-      if (permission !== "granted") return;
-      if (await subscribe()) showToast(promise);
-      else toast.error("Couldn't turn on alerts. Try again.");
+      if (permission !== "granted") {
+        // Asked and not granted: do not ask again after the next bid.
+        rememberDismissal();
+        return;
+      }
+      if (await subscribe()) {
+        showToast(reason === "bid" ? ALERTS_ON_MESSAGE : promise);
+      } else toast.error("Couldn't turn on alerts. Try again.");
     })();
-  }, [subscribe, promise]);
+  }, [subscribe, promise, reason]);
 
   return {
     afterWatch,
+    afterBid,
+    installHint,
     promptProps: {
-      open: promptOpen,
+      open: prompt !== null,
       onOpenChange: (open) => {
-        setPromptOpen(open);
-        if (!open) rememberDismissal();
+        if (open) return;
+        setPrompt(null);
+        rememberDismissal();
       },
       onAllow,
-      description: "Get an alert 1 hour before close and if you're outbid?",
+      description:
+        reason === "bid"
+          ? "Your bid is placed. Want an alert if you're outbid?"
+          : "Get an alert 1 hour before close and if you're outbid?",
       allowLabel: "Allow alerts",
     },
   };

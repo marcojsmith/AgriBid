@@ -134,6 +134,8 @@ interface BidPanelProps {
   registrationStatusHref: string;
   /** Where a signed-in viewer stands on registration. */
   eligibility: PanelEligibility;
+  /** One quiet line under the leading or outbid banner. */
+  alertsNote?: string;
   /** Ref for the main call to action; the sticky bar shows once it scrolls away. */
   ctaRef?: Ref<HTMLDivElement>;
   /** Id so the sticky bar can scroll here. */
@@ -183,7 +185,9 @@ function reserveNote(reserve: ReserveState): string | null {
  * the worked total, then the action for the viewer. A guest gets "Register to
  * bid" and the deposit lines. A registered viewer gets "Your bid" prefilled
  * with the minimum, three quick amounts and "Bid R x"; the leading viewer
- * gets the same with an outline "Raise my bid". Only the next minimum is
+ * gets the same with an outline "Raise my bid". "Leading" or "outbid" is
+ * always the first thing shown; an extension is then a quiet line under the
+ * closing time. Only the next minimum is
  * shown, never an increment table, and there is no maximum (proxy) bid field.
  * A bid always goes through the confirm sheet (`onBid` opens it).
  *
@@ -206,6 +210,7 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.registrationHref - Registration flow link
  * @param props.registrationStatusHref - Registration status link
  * @param props.eligibility - Whether the viewer may bid, or what stops them
+ * @param props.alertsNote - A quiet line under the leading or outbid banner
  * @param props.ctaRef - Ref for the main call to action
  * @param props.id - Element id
  * @param props.className - Extra classes merged onto the root element
@@ -230,14 +235,15 @@ export function BidPanel({
   registrationHref,
   registrationStatusHref,
   eligibility,
+  alertsNote,
   ctaRef,
   id,
   className,
 }: BidPanelProps) {
   const hasBids = bidCount > 0;
   const belowMinimum = amount < minimum;
-  const note =
-    viewer === "leading" || viewer === "outbid" ? reserveNote(reserve) : null;
+  const hasPosition = viewer === "leading" || viewer === "outbid";
+  const note = hasPosition ? reserveNote(reserve) : null;
   const counts = [
     hasBids
       ? `${String(bidCount)} ${bidCount === 1 ? "bid" : "bids"}`
@@ -256,7 +262,7 @@ export function BidPanel({
         className
       )}
     >
-      {extended ? (
+      {extended && !hasPosition ? (
         <Banner kind="urgent">
           Extended: a late bid restarted the 2-minute countdown
         </Banner>
@@ -266,6 +272,9 @@ export function BidPanel({
       ) : null}
       {viewer === "outbid" ? (
         <Banner kind="warn">You&apos;ve been outbid</Banner>
+      ) : null}
+      {hasPosition && alertsNote ? (
+        <p className="text-sm text-muted-foreground">{alertsNote}</p>
       ) : null}
       {note ? <p className="text-body text-muted-foreground">{note}</p> : null}
 
@@ -290,9 +299,13 @@ export function BidPanel({
             · {formatSastDate(closesAt)}
           </span>
         </p>
-        {extended ? null : (
+        {!extended ? (
           <p className="text-sm text-muted-foreground">{softCloseRule()}.</p>
-        )}
+        ) : hasPosition ? (
+          <p className="text-sm text-muted-foreground">
+            Extended: a late bid restarted the 2-minute countdown.
+          </p>
+        ) : null}
       </div>
 
       <CostBox
