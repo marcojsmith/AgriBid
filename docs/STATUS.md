@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 (unattached uploads expire after 7 days, branch `feature/upload-expiry-wp21`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (remove the unused listing fee setting, #413, branch `chore/remove-listing-fee-wp20`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -39,12 +39,13 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 9 to 18 and 20, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit, removing the unused listing fee setting (#413).
-2. Comment on and close or narrow #286, #413 and #251; post #259's status after WP11 to WP15.
+1. Backlog work packages 9 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): Admin Today gaps, logo (#265), account suspension, job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
+2. Comment on and close or narrow #286 and #251; post #259's status after WP11 to WP15.
 3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
 Follow-ups not in the plan's work packages:
 
+- Settlement writes no ledger row for setting-based seller commission, though the payout deducts it (#501; needs a decision).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).
 - A Help FAQ editor (H2, #454).
@@ -60,23 +61,23 @@ Follow-ups not in the plan's work packages:
 - Payments stay EFT with manual confirmation; no payment provider or escrow.
 - Email (#251) comes later; the issue stays open, narrowed to email.
 - The AI chatbot (#129) is deferred.
-- There is no listing fee (#413); WP20 removes the unused setting.
+- There is no listing fee (#413).
 - A buyer's pay-by date skips public holidays (WP19), for new payments only.
 - Uploads not attached to anything expire after 7 days (WP21). The sweep cron was then switched on.
 - Legal pages are not published: the stored rows are still the starter template and the real text has been asked for.
 
 ## Done (last 10)
 
+- 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
+- 2026-12-22 · Pay-by dates skip public holidays (v0.62.16, #499).
+- 2026-12-22 · Orphan upload sweep made safe (v0.62.15, #497, #395).
+- 2026-12-22 · Proclaimed one-off holidays (v0.62.14, #496, #458).
+- 2026-12-22 · Sell and admin lot gaps (v0.62.13, #495, #414).
 - 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
 - 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
 - 2026-12-22 · Settlement reads only due lots and its continuation obeys the cron switch (v0.62.10, #490, #425).
 - 2026-12-22 · Rich link previews restored (v0.62.9, #489, ADR 0028).
 - 2026-12-19 · Remaining production security advisories patched (v0.62.8, #483).
-- 2026-12-18 · Vite and Convex security advisories patched (v0.62.4, #482).
-- 2026-12-18 · "Powered by AgriBid" footer link (v0.62.3, #481).
-- 2026-12-18 · React and React DOM aligned at 19.3.1 (v0.62.7, #441).
-- 2026-12-18 · React Router DOM 7.18.7 (v0.62.6, #409).
-- 2026-12-18 · jsdom 31 and the supported Node ranges (v0.62.5, #408, ADR 0027).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations

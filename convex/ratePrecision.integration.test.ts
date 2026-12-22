@@ -84,13 +84,11 @@ describe("rates carry at most four decimal places of a percentage", () => {
     await expect(
       admin.mutation(api.admin.platformSettings.updateSellerCosts, {
         commissionPct: 8.000049,
-        listingFee: 0,
         payoutDays: 7,
       })
     ).rejects.toThrow(TOO_FINE);
     await admin.mutation(api.admin.platformSettings.updateSellerCosts, {
       commissionPct: 8.0049,
-      listingFee: 0,
       payoutDays: 7,
     });
   });

@@ -70,7 +70,7 @@ export default function AdminSettings() {
           />
           <SettingsCard
             title="Platform Fees"
-            description="Configure commission rates and listing fees."
+            description="Configure commission rates and platform fees."
             icon={<TrendingUp />}
             action={() => navigate("/admin/fees")}
           />

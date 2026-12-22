@@ -340,7 +340,7 @@ function DepositForm({ settings }: { settings: PlatformSettings }) {
 }
 
 /**
- * Seller cost terms form (commission, listing fee, payout days).
+ * Seller cost terms form (commission, payout days).
  *
  * @param props - Component props
  * @param props.settings - Stored settings
@@ -351,18 +351,11 @@ function SellerCostsForm({ settings }: { settings: PlatformSettings }) {
   const [commission, setCommission] = useState(
     String(settings.sellerCosts.commissionPct)
   );
-  const [fee, setFee] = useState(String(settings.sellerCosts.listingFee));
   const [days, setDays] = useState(String(settings.sellerCosts.payoutDays));
   const commissionCheck = checkNumber(commission, {
     label: "Commission",
     min: 0,
     max: 100,
-    integer: false,
-  });
-  const feeCheck = checkNumber(fee, {
-    label: "Listing fee",
-    min: 0,
-    max: Number.MAX_SAFE_INTEGER,
     integer: false,
   });
   const daysCheck = checkNumber(days, {
@@ -371,17 +364,16 @@ function SellerCostsForm({ settings }: { settings: PlatformSettings }) {
     max: MAX_SELLER_PAYOUT_DAYS,
     integer: true,
   });
-  const error = commissionCheck.error ?? feeCheck.error ?? daysCheck.error;
+  const error = commissionCheck.error ?? daysCheck.error;
 
   return (
     <SettingsSection
       id="seller-costs"
       title="Seller costs"
-      description="Shown to sellers; not used in settlement."
+      description="Shown to sellers and used for their payouts."
       error={error}
       unchanged={
         commissionCheck.value === settings.sellerCosts.commissionPct &&
-        feeCheck.value === settings.sellerCosts.listingFee &&
         daysCheck.value === settings.sellerCosts.payoutDays
       }
       saveLabel="Save seller costs"
@@ -389,7 +381,6 @@ function SellerCostsForm({ settings }: { settings: PlatformSettings }) {
       onSave={() =>
         update({
           commissionPct: commissionCheck.value,
-          listingFee: feeCheck.value,
           payoutDays: daysCheck.value,
         })
       }
@@ -401,15 +392,6 @@ function SellerCostsForm({ settings }: { settings: PlatformSettings }) {
         value={commission}
         onChange={setCommission}
         invalid={commissionCheck.error !== null}
-        describedBy={error ? "seller-costs-error" : undefined}
-      />
-      <NumberField
-        id="seller-listing-fee"
-        label="Listing fee (R)"
-        step="0.01"
-        value={fee}
-        onChange={setFee}
-        invalid={feeCheck.error !== null}
         describedBy={error ? "seller-costs-error" : undefined}
       />
       <NumberField

@@ -15,7 +15,6 @@ const KEYS = {
   depositAmount: "deposit_amount",
   depositRefundDays: "deposit_refund_days",
   sellerCommissionPct: "seller_commission_pct",
-  sellerListingFee: "seller_listing_fee",
   sellerPayoutDays: "seller_payout_days",
   financeContactName: "finance_contact_name",
   financeContactCompany: "finance_contact_company",
@@ -205,7 +204,8 @@ export async function readProclaimedHolidays(ctx: QueryCtx): Promise<string[]> {
 }
 
 /**
- * Seller commission percent shown to sellers (display only).
+ * Seller commission percent shown to sellers, and deducted from payouts on
+ * lots with no sale snapshot or seller fee rows.
  *
  * @param ctx - Query context
  * @returns The configured percent (0-100), default 8
@@ -310,7 +310,6 @@ const PlatformSettingsValidator = v.object({
   }),
   sellerCosts: v.object({
     commissionPct: v.number(),
-    listingFee: v.number(),
     payoutDays: v.number(),
   }),
   financeContact: v.object({
@@ -339,7 +338,6 @@ export const getPlatformSettings = query({
       depositAmount,
       depositRefundDays,
       commissionPct,
-      listingFee,
       payoutDays,
       name,
       company,
@@ -368,14 +366,6 @@ export const getPlatformSettings = query({
         true
       ),
       getSellerCommissionPct(ctx),
-      readNumber(
-        ctx,
-        KEYS.sellerListingFee,
-        constants.DEFAULT_SELLER_LISTING_FEE,
-        0,
-        Number.MAX_SAFE_INTEGER,
-        false
-      ),
       getSellerPayoutDays(ctx),
       readText(ctx, KEYS.financeContactName),
       readText(ctx, KEYS.financeContactCompany),
@@ -397,7 +387,7 @@ export const getPlatformSettings = query({
         amount: depositAmount,
         refundDays: depositRefundDays,
       },
-      sellerCosts: { commissionPct, listingFee, payoutDays },
+      sellerCosts: { commissionPct, payoutDays },
       financeContact: { name, company, phone },
       pushRemindersEnabled,
       watchAlertsEnabled,
@@ -557,12 +547,11 @@ export const updateRegistrationDeposit = mutation({
 });
 
 /**
- * Admin-only: set the seller cost terms (display only; not used in settlement).
+ * Admin-only: set the seller commission and payout days.
  */
 export const updateSellerCosts = mutation({
   args: {
     commissionPct: v.number(),
-    listingFee: v.number(),
     payoutDays: v.number(),
   },
   returns: SuccessValidator,
@@ -570,13 +559,6 @@ export const updateSellerCosts = mutation({
     await requireAdmin(ctx);
     assertNumber("Seller commission", args.commissionPct, 0, 100, false);
     assertRatePrecision("Seller commission", args.commissionPct, "percent");
-    assertNumber(
-      "Seller listing fee",
-      args.listingFee,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      false
-    );
     assertNumber(
       "Seller payout days",
       args.payoutDays,
@@ -590,12 +572,7 @@ export const updateSellerCosts = mutation({
         {
           key: KEYS.sellerCommissionPct,
           value: args.commissionPct,
-          description: "Seller commission (percent, display only)",
-        },
-        {
-          key: KEYS.sellerListingFee,
-          value: args.listingFee,
-          description: "Seller listing fee in rand",
+          description: "Seller commission (percent)",
         },
         {
           key: KEYS.sellerPayoutDays,

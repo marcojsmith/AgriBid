@@ -97,7 +97,7 @@ describe("AdminSettings Page", () => {
       screen.getByText("Manage makes, models, and categories.")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Configure commission rates and listing fees.")
+      screen.getByText("Configure commission rates and platform fees.")
     ).toBeInTheDocument();
     expect(
       screen.getByText("Audit administrative actions and access.")
