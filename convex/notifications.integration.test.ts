@@ -844,7 +844,7 @@ describe("inbox authorisation and ordering", () => {
     expect(result.page[0].resolution).toBe("removed");
     expect(result.page[0].card?.title).toBe("John Deere 8R");
     expect(result.page[0].action).toEqual({
-      label: "Browse auctions",
+      label: "Browse sales",
       href: "/auctions",
     });
   });

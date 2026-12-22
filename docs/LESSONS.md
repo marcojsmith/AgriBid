@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-22 - A seed-text retirement list matched by prefix missed a row seeded from an earlier wording, which stayed live on `/faq` → match every wording the seed has used (`git log -p convex/seed.ts`).
 - 2026-12-22 - A stored file can be referenced by its URL (`/api/storage/<uuid>`, which does not contain the storage id) as well as by id, e.g. admin markdown or legacy image refs → any "is this file used" check must match both (`convex/storageCleanup.ts`, ADR 0029) (#395).
 - 2026-12-22 - Replacing a screen leaves its public functions callable by anyone, leaks and all: nine sat unused after the redesign and `getSellerReviews` still paired lot ids with their winners (#420) → delete the public function in the PR that removes its last caller.
 - 2026-12-22 - A batch job that takes the first N rows of a status and filters them in code starves: rows that are not ready stay in front, and "the batch was full" re-queues it with no delay for ever (#425) → put the readiness condition in the index range, and continue only while rows that the run will change remain. A missing optional field sorts before every number, so `.lte("field", now)` includes rows without it and `.gte("field", 0)` excludes them. A manual run of a gated job and its cron wrapper need separate continuations.
@@ -87,6 +88,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-22 - A deploy replaces the hashed `/assets/*` chunks, so an open tab fails on the next lazy route, and "Try again" cannot fix it because `React.lazy` keeps the rejected import → reload once on that error, guarded in `sessionStorage` (`src/lib/chunkReload.ts`).
+- 2026-12-22 - Clerk's injected styles outrank Tailwind utilities here despite `cssLayerName` (seen in dev: `max-w-full` and the 52px input height in `appearance` had no effect) → use style objects in `appearance.elements` when a rule must win, and check it in the browser.
 - 2026-12-10 - A literal replacement character (U+FFFD) sat in an inline label template in `AuctionDetail.tsx`, so the transport sheet read "Title � Lot 3" while the confirm sheet, built from the same parts, was right. Build a display name once (`lotLabel`), and grep `src/` for U+FFFD when reviewing copy.
 - 2026-12-10 - Most admin pages rendered `AdminLayout` themselves while `AdminRoute` also wrapped them in it, so every page showed two menus and two headings (#462). Pages own the layout because they pass the title, subtitle and actions; `AdminRoute` only guards. A routed test over every admin route (`src/App.adminRoutes.test.tsx`) is what catches a new page that breaks this; a component test of one page cannot.
 - 2026-12-10 - Windows file names are case-insensitive: `adminNav.ts` next to `AdminNav.tsx` made `import "./adminNav"` resolve to the component, so a hook import came back `undefined` ("Element type is invalid") with no hint. Never give two files in one folder names that differ only by case; the menu model is `adminMenu.ts`.

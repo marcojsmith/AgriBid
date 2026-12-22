@@ -320,10 +320,10 @@ export const LotBrowser = ({
   const defaultHeading = searchQuery
     ? `Results for "${searchQuery}"`
     : statusFilter === "active"
-      ? "Active Auctions"
+      ? "Active lots"
       : statusFilter === "closed"
-        ? "Closed Auctions"
-        : "All Auctions";
+        ? "Closed lots"
+        : "All lots";
 
   return (
     <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 pb-12">
@@ -497,8 +497,8 @@ export const LotBrowser = ({
               </div>
               <p className="text-muted-foreground font-medium mb-6 px-4">
                 {searchQuery
-                  ? `No auctions found matching "${searchQuery}".`
-                  : "No auctions found matching your current filters."}
+                  ? `No lots found matching "${searchQuery}".`
+                  : "No lots match your current filters."}
               </p>
               <Button
                 asChild

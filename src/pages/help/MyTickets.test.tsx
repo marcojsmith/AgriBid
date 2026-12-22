@@ -52,6 +52,7 @@ const fixture = vi.hoisted(() => {
   };
 });
 
+vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
 vi.mock("convex/react", () => ({
   useQuery: () => fixture.ticket,
   useMutation: (ref: Ref) =>

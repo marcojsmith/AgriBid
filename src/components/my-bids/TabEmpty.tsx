@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 interface TabEmptyProps {
   title: string;
   text?: string;
-  /** Show the "Browse auctions" button. */
+  /** Show the "Browse sales" button. */
   browse?: boolean;
   /** Primary (filled) instead of outline button, for a new buyer. */
   primary?: boolean;
@@ -14,13 +14,13 @@ interface TabEmptyProps {
 
 /**
  * An empty state: a soft eye icon, a Lora title, one line and, when asked,
- * "Browse auctions". Used for a new buyer with nothing anywhere (filled
+ * "Browse sales". Used for a new buyer with nothing anywhere (filled
  * button) and for a single empty tab (outline button).
  *
  * @param props - Component props
  * @param props.title - The heading ("No bids yet")
  * @param props.text - One supporting line
- * @param props.browse - Whether to show "Browse auctions"
+ * @param props.browse - Whether to show "Browse sales"
  * @param props.primary - Fill the button
  * @returns The empty state
  */
@@ -46,7 +46,7 @@ export function TabEmpty({ title, text, browse, primary }: TabEmptyProps) {
           variant={primary ? "default" : "outline"}
           className="mt-6 w-full"
         >
-          <Link to="/auctions">Browse auctions</Link>
+          <Link to="/auctions">Browse sales</Link>
         </Button>
       ) : null}
     </div>

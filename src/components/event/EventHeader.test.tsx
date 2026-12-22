@@ -55,7 +55,9 @@ describe("EventHeader", () => {
       screen.getByRole("heading", { level: 1, name: "Year End Auction" })
     ).toBeVisible();
     expect(
-      screen.getByText("Bids in the last 2 minutes add 2 minutes.")
+      screen.getByText(
+        "A bid in the last 2 minutes restarts a 2-minute countdown."
+      )
     ).toBeVisible();
     expect(
       screen.getByText("Pay by EFT within 2 business days.")
@@ -154,7 +156,7 @@ describe("EventHeader", () => {
     expect(screen.queryByRole("button", { name: "Remind me" })).toBeNull();
   });
 
-  it("shows a closed sale with totals and See current auctions", () => {
+  it("shows a closed sale with totals and See current sales", () => {
     renderHeader({
       sale: { ...live, bucket: "closed", endTime: NOW - HOUR },
       closed: { sold: 5, total: 6, soldTotal: 982_000, underConsideration: 0 },
@@ -166,11 +168,11 @@ describe("EventHeader", () => {
       )
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: /See current auctions/ })
+      screen.getByRole("link", { name: /See current sales/ })
     ).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
     expect(screen.queryByText(/^e\.g\./)).toBeNull();
-    expect(screen.queryByText(/add 2 minutes/)).toBeNull();
+    expect(screen.queryByText(/restarts a 2-minute/)).toBeNull();
   });
 
   it("opens the transport quote sheet from a button", () => {

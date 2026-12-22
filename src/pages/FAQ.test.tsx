@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 
 import FAQ from "./FAQ";
 
+vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
 vi.mock("convex/react", () => ({
   useQuery: vi.fn(),
   useConvexAuth: () => ({ isAuthenticated: false }),

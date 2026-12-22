@@ -167,7 +167,7 @@ export const placeBid = mutation({
 
 ### Anti-Sniping Logic
 
-The soft close feature extends auctions by 2 minutes if a bid is placed in the final 2 minutes.
+The soft close feature restarts a lot's 2-minute countdown (end = now + 2 minutes) if a bid is placed in its final 2 minutes.
 
 ```text
 ┌─────────────────────────────────────────┐

@@ -65,13 +65,13 @@ describe("AuctionGallery Page", () => {
       loadMore,
     });
     renderPage();
-    expect(screen.getByText(/Loading auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Loading sales/i)).toBeInTheDocument();
   });
 
   it("renders an empty state when there are no published events", () => {
     renderPage();
     expect(
-      screen.getByText(/No auction events have been published yet/i)
+      screen.getByText(/No sales have been published yet/i)
     ).toBeInTheDocument();
   });
 
@@ -166,16 +166,14 @@ describe("AuctionGallery Page", () => {
       {},
       { initialNumItems: 12 }
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Load More Auctions/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Load More Sales/i }));
     expect(loadMore).toHaveBeenCalledWith(PAGINATION_LOAD_MORE_ITEMS);
   });
 
   it("hides the Load More button when all pages are loaded", () => {
     renderPage();
     expect(
-      screen.queryByRole("button", { name: /Load More Auctions/i })
+      screen.queryByRole("button", { name: /Load More Sales/i })
     ).not.toBeInTheDocument();
   });
 
@@ -186,7 +184,7 @@ describe("AuctionGallery Page", () => {
     // of its own on top of the layout's `px-4 md:px-8`.
     const pageRoot = screen.getByRole("heading", {
       level: 1,
-      name: /Auctions/i,
+      name: /Sales/i,
     }).parentElement?.parentElement;
 
     expect(pageRoot).not.toBeNull();

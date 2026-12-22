@@ -9,6 +9,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
+import { isChunkLoadError, reloadOnceForStaleChunk } from "@/lib/chunkReload";
 import { reportErrorAsync } from "@/lib/error-reporter";
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +21,8 @@ interface Props {
 interface State {
   hasError: boolean;
   errorMessage: string;
+  /** A page file failed to load, so only a full reload can recover. */
+  isChunkError?: boolean;
   prevLocationKey?: string;
 }
 
@@ -60,6 +63,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
       return {
         hasError: false,
         errorMessage: "",
+        isChunkError: false,
         prevLocationKey: props.locationKey,
       };
     }
@@ -91,6 +95,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
     return {
       hasError: true,
       errorMessage: errorMessage || "An unexpected error occurred",
+      ...(isChunkLoadError(error) && { isChunkError: true }),
     };
   }
 
@@ -101,6 +106,7 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * @param errorInfo - Component stack trace information
    */
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    if (reloadOnceForStaleChunk(error)) return;
     reportErrorAsync(error, {
       additionalInfo: {
         componentStack: errorInfo.componentStack ?? "No component stack",
@@ -112,7 +118,11 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
    * Clear error state to allow retry rendering.
    */
   handleRetry = (): void => {
-    this.setState({ hasError: false, errorMessage: "" });
+    this.setState({
+      hasError: false,
+      errorMessage: "",
+      isChunkError: false,
+    });
   };
 
   /**
@@ -157,9 +167,20 @@ export class RouteErrorBoundaryBase extends Component<Props, State> {
             </p>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Button onClick={this.handleRetry} variant="default">
-                Try Again
-              </Button>
+              {this.state.isChunkError ? (
+                // React.lazy keeps the failed import, so retrying cannot work.
+                <Button
+                  onClick={() => {
+                    window.location.reload();
+                  }}
+                >
+                  Reload page
+                </Button>
+              ) : (
+                <Button onClick={this.handleRetry} variant="default">
+                  Try Again
+                </Button>
+              )}
               <Button asChild variant="outline">
                 <Link to="/">Go Home</Link>
               </Button>

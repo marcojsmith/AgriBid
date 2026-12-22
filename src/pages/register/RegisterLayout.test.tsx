@@ -47,9 +47,9 @@ describe("RegisterLayout", () => {
     resetConvexState();
   });
 
-  it("without a callback: Auctions back link, no side card", () => {
+  it("without a callback: Sales back link, no side card", () => {
     renderLayout(null);
-    expect(screen.getByRole("link", { name: "Auctions" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
       "/"
     );
@@ -92,7 +92,7 @@ describe("RegisterLayout", () => {
     setQuery(api.auctions.getLotHeadline, { lotNumber: 3, title: "T6070" });
     renderLayout(`/auction/${LOT_ID}`, { amount: 5000, refundDays: 3 });
     expect(screen.queryByText(/Seller ID checked/)).toBeNull();
-    expect(screen.queryByText(/Inspection photos/)).toBeNull();
+    expect(screen.queryByText(/Seller's photos/)).toBeNull();
   });
 
   it("leaves out the deposit lines when the deposit is off", () => {

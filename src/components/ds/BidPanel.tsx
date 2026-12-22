@@ -258,7 +258,7 @@ export function BidPanel({
     >
       {extended ? (
         <Banner kind="urgent">
-          Extended: a bid in the last 2 minutes added 2 minutes
+          Extended: a late bid restarted the 2-minute countdown
         </Banner>
       ) : null}
       {viewer === "leading" ? (

@@ -41,7 +41,7 @@ export function SaleList({ sales, now, className }: SaleListProps) {
   return (
     <ul
       data-slot="sale-list"
-      aria-label="Auctions"
+      aria-label="Sales"
       className={cn(
         "divide-y divide-hero-muted/30 border-y border-hero-muted/30",
         className

@@ -88,9 +88,7 @@ describe("IfYouWinSection", () => {
     const steps = screen
       .getAllByRole("listitem")
       .map((li) => li.textContent.replace(/[\u202f\u00a0]/g, " "));
-    expect(steps[0]).toContain(
-      "We email your invoice when the auction closes."
-    );
+    expect(steps[0]).toContain("My bids shows what to pay and by when.");
     expect(steps[1]).toContain("Pay by EFT within 2 business days.");
     expect(steps[2]).toContain("Your R 5 000 deposit counts towards payment.");
     expect(steps[3]).toContain(

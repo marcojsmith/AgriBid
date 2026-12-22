@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Vitest does not return the CSS source for `?raw` CSS imports; supply it.
+vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
 vi.mock("@/index.css?raw", () => ({
   default: fs.readFileSync("src/index.css", "utf-8"),
 }));

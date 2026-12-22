@@ -125,7 +125,7 @@ export default function RegistrationStatus() {
           variant={canBid ? "default" : "outline"}
           className="w-full"
         >
-          <Link to="/">See auctions</Link>
+          <Link to="/">See sales</Link>
         </Button>
       )}
     </RegisterLayout>

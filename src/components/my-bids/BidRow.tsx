@@ -167,7 +167,7 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
       badge={
         badge === "extended" ? (
           <RowBadge kind="extended">
-            Extended +2 min
+            Extended
             {row.isWinning ? null : (
               <span className="sr-only">, you&apos;re outbid</span>
             )}
@@ -189,7 +189,7 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
           {closesAt === undefined ? null : <ClosesLine closesAt={closesAt} />}
           {badge === "extended" ? (
             <p className="text-sm text-muted-foreground">
-              A bid in the last 2 minutes added 2 minutes.
+              A late bid restarted the 2-minute countdown.
             </p>
           ) : null}
         </>

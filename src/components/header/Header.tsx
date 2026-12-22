@@ -16,7 +16,7 @@ import { SearchBar } from "./SearchBar";
 import { UserDropdown } from "./UserDropdown";
 
 const NAV_LINKS: readonly { name: string; href: string }[] = [
-  { name: "Auctions", href: "/auctions" },
+  { name: "Sales", href: "/auctions" },
   { name: "Sell equipment", href: "/sell" },
   { name: "Help", href: "/faq" },
 ];

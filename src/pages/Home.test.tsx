@@ -285,9 +285,9 @@ describe("Home page", () => {
       },
     };
     renderHome();
-    expect(screen.getByRole("list", { name: "Auctions" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Sales" })).toBeVisible();
     expect(
-      screen.getByRole("heading", { level: 1, name: /auctions/i })
+      screen.getByRole("heading", { level: 1, name: /sales/i })
     ).toBeVisible();
     expect(screen.getByText(/^1 live · 1 opens /)).toBeVisible();
     // The featured lot is the most engaged across the live sales.
@@ -313,10 +313,10 @@ describe("Home page", () => {
     data.home = undefined;
     renderHome();
     expect(
-      screen.getByRole("heading", { name: "No auctions are open right now" })
+      screen.getByRole("heading", { name: "No sales are open right now" })
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "See past auctions" })
+      screen.getByRole("link", { name: "See past sales" })
     ).toHaveAttribute("href", "/auctions");
   });
 
@@ -324,7 +324,7 @@ describe("Home page", () => {
     data.sales = [];
     data.salesStatus = "LoadingFirstPage";
     renderHome();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading auctions");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
   });
 
   it("shows the lot browser for a search query", () => {

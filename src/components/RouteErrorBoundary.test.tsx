@@ -8,6 +8,7 @@ import {
   afterEach,
   type MockInstance,
 } from "vitest";
+import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 
 import * as errorReporter from "@/lib/error-reporter";
@@ -209,5 +210,53 @@ describe("RouteErrorBoundaryBase", () => {
       })
     );
     reportSpy.mockRestore();
+  });
+});
+
+describe("RouteErrorBoundary with a page file that no longer exists", () => {
+  const reload = vi.fn();
+
+  const MissingChunk = () => {
+    throw new TypeError("Failed to fetch dynamically imported module: /a.js");
+  };
+
+  const renderThrowing = (element: ReactElement) =>
+    render(
+      <MemoryRouter>
+        <RouteErrorBoundary>{element}</RouteErrorBoundary>
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    vi.stubGlobal("location", { reload });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reloads once without reporting", () => {
+    renderThrowing(<MissingChunk />);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(errorReporter.reportErrorAsync).not.toHaveBeenCalled();
+  });
+
+  it("offers a full reload when the automatic one did not help", () => {
+    window.sessionStorage.setItem("agribid:chunk-reload", "1");
+    renderThrowing(<MissingChunk />);
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reloads for an ordinary render error", () => {
+    renderThrowing(<ThrowingComponent />);
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeVisible();
   });
 });

@@ -192,8 +192,8 @@ export function HomeHero({
               id="home-hero-title"
               className="font-display text-title leading-[1.15] font-semibold md:text-4xl"
             >
-              <span className="md:hidden">Auctions</span>
-              <span className="hidden md:inline">Live auctions</span>
+              <span className="md:hidden">Sales</span>
+              <span className="hidden md:inline">Live sales</span>
             </h1>
             <p className="num mt-1 text-sm text-hero-muted">{summary}</p>
             <SaleList sales={sales} now={now} className="mt-3" />
@@ -282,7 +282,7 @@ export function HomeHero({
                 Seller ID checked (FICA)
               </IconRow>
               <IconRow onDark icon={Camera}>
-                Inspection photos on every lot
+                Seller&apos;s photos on every lot
               </IconRow>
             </IconList>
           </>

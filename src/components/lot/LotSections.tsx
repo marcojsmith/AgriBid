@@ -155,7 +155,7 @@ export function ConditionSection({
 }
 
 /**
- * "If you win": invoice, EFT within 2 business days, the deposit counting towards
+ * "If you win": the amount in My bids, EFT within 2 business days, the deposit counting towards
  * payment (when a deposit is charged), and collection within 7 days. The
  * windows come from `auctionRules`.
  *
@@ -165,7 +165,7 @@ export function ConditionSection({
  */
 export function IfYouWinSection({ deposit }: { deposit?: number }) {
   const steps: ReactNode[] = [
-    "We email your invoice when the auction closes.",
+    "My bids shows what to pay and by when.",
     `Pay by EFT within ${PAY_BY_WINDOW_TEXT}.`,
     ...(deposit
       ? [`Your ${formatRand(deposit)} deposit counts towards payment.`]

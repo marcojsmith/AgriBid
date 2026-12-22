@@ -58,7 +58,9 @@ describe("BidPanel", () => {
     expect(text(panel)).toContain("No bids yet");
     expect(text(panel)).toContain("8 watching");
     expect(text(panel)).toContain("Bid R 400 000 → pay R 455 200");
-    expect(text(panel)).toContain("Bids in the last 2 minutes add 2 minutes");
+    expect(text(panel)).toContain(
+      "A bid in the last 2 minutes restarts a 2-minute countdown"
+    );
     expect(
       screen.getByRole("link", { name: "Register to bid" })
     ).toHaveAttribute("href", "/login?callbackUrl=%2Fauction%2Fl1");
@@ -152,10 +154,10 @@ describe("BidPanel", () => {
   it("extended: urgent banner, no soft-close rule line", () => {
     renderPanel({ extended: true, closesAt: NOW + 112_000, bidCount: 9 });
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Extended: a bid in the last 2 minutes added 2 minutes"
+      "Extended: a late bid restarted the 2-minute countdown"
     );
     expect(text(screen.getByRole("region"))).not.toContain(
-      "Bids in the last 2 minutes add"
+      "A bid in the last 2 minutes restarts"
     );
     expect(text(screen.getByRole("region"))).toMatch(/Closes in 1m \d+s/);
   });

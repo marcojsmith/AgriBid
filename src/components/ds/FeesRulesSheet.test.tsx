@@ -25,7 +25,9 @@ describe("FeesRulesSheet", () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Bids in the last 2 minutes add 2 minutes")
+      screen.getByText(
+        "A bid in the last 2 minutes restarts a 2-minute countdown"
+      )
     ).toBeInTheDocument();
   });
 

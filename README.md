@@ -152,7 +152,7 @@ Coding rules, naming conventions and the full command list are in [`AGENTS.md`](
 - **PII Protection**: Sensitive KYC data is encrypted at rest using **AES-256-GCM**.
 - **Role-Based Access**: Granular control for Buyers, Sellers, and Admins.
 - **Input Validation**: We enforce strict typing and validate critical inputs using Zod/Convex schemas to ensure data integrity.
-- **Anti-Sniping**: Auctions automatically extend by 2 minutes if a bid is placed in the final 2 minutes.
+- **Anti-Sniping**: A bid placed in a lot's final 2 minutes restarts a 2-minute countdown.
 - **Immutable Logs**: Bid history and admin actions are append-only.
 
 ---

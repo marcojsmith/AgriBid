@@ -105,9 +105,9 @@ describe("BidRow", () => {
         auctionEndTime: NOW - 60_000,
       })
     );
-    expect(screen.getByText("Extended +2 min")).toBeVisible();
+    expect(screen.getByText("Extended")).toBeVisible();
     expect(
-      screen.getByText("A bid in the last 2 minutes added 2 minutes.")
+      screen.getByText("A late bid restarted the 2-minute countdown.")
     ).toBeVisible();
     expect(screen.getByRole("timer")).toHaveAttribute("data-tone", "urgent");
   });

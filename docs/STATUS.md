@@ -14,6 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
+- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 (true and plain buyer copy, Help contacts, stale page-file recovery, sign-in card width; branch `fix/buyer-plain-copy`) is in review.
 - Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505, branch `feature/account-suspension-wp11`) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
@@ -22,6 +23,7 @@ Last updated: 2026-12-22
 
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- Buyer-simplicity WP1 (0.64.1): after it deploys, run `bunx convex run faq:installBuyerAnswers '{}'` once. It adds three Help answers, corrects the closing answer and unpublishes the old bidding answer, leaving admin-edited text alone.
 - WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
 - #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). The orphan sweep was switched on 2026-12-22 (owner).

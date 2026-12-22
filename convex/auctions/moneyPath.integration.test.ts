@@ -610,7 +610,7 @@ describe("bid placement (convex-test)", () => {
     const lotId = await createLot(t, world);
 
     await expect(placeBid(t, SELLER, lotId, LOT_PRICE)).rejects.toThrow(
-      "Sellers cannot bid on their own auction"
+      "Sellers cannot bid on their own lot"
     );
 
     await expect(

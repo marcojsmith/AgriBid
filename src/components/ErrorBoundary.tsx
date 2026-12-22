@@ -8,6 +8,7 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+import { reloadOnceForStaleChunk } from "@/lib/chunkReload";
 import { reportErrorAsync } from "@/lib/error-reporter";
 
 interface Props {
@@ -65,6 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
    * @param errorInfo - Component stack trace information
    */
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    if (reloadOnceForStaleChunk(error)) return;
     reportErrorAsync(error, {
       additionalInfo: {
         componentStack: errorInfo.componentStack ?? "No component stack",

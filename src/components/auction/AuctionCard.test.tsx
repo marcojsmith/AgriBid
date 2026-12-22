@@ -182,7 +182,7 @@ describe("AuctionCard", () => {
     fireEvent.click(watchlistButton);
 
     expect(toast.info).toHaveBeenCalledWith(
-      expect.stringContaining("sign in to watch an auction")
+      expect.stringContaining("sign in to watch a lot")
     );
     expect(mockNavigate).toHaveBeenCalledWith(
       expect.stringContaining("/login?callbackUrl=")
@@ -561,7 +561,7 @@ describe("AuctionCard", () => {
       viewMode: "compact",
     });
 
-    expect(screen.getByText("Sold auction")).toBeInTheDocument();
+    expect(screen.getByText("Sold lot")).toBeInTheDocument();
   });
 
   it("renders closed and compact state with unsold badge", () => {
@@ -571,7 +571,7 @@ describe("AuctionCard", () => {
       viewMode: "compact",
     });
 
-    expect(screen.getByText("Closed auction")).toBeInTheDocument();
+    expect(screen.getByText("Closed lot")).toBeInTheDocument();
   });
 
   it("renders closed and detailed state with Sold badge", () => {
@@ -600,8 +600,8 @@ describe("AuctionCard", () => {
       viewMode: "compact",
     });
 
-    expect(screen.queryByLabelText("Sold auction")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Closed auction")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Sold lot")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Closed lot")).not.toBeInTheDocument();
   });
 
   it("renders active and detailed state without closed badges", () => {
@@ -637,7 +637,7 @@ describe("AuctionCard", () => {
       });
 
       expect(
-        screen.getByText("Scheduled auction, not yet started")
+        screen.getByText("Upcoming lot, bidding not open yet")
       ).toBeInTheDocument();
     });
 
@@ -676,7 +676,7 @@ describe("AuctionCard", () => {
       ).not.toBeDisabled();
     });
 
-    it("does not treat a future startTime as scheduled for non-active auctions", () => {
+    it("does not treat a future startTime as scheduled for non-active lots", () => {
       const draftAuction = {
         ...mockAuction,
         status: "draft" as const,

@@ -156,3 +156,40 @@ describe("ErrorBoundary", () => {
     );
   });
 });
+
+describe("ErrorBoundary with a page file that no longer exists", () => {
+  const reload = vi.fn();
+
+  const MissingChunk = () => {
+    throw new TypeError("Importing a module script failed.");
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    vi.stubGlobal("location", { reload });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reloads once, then shows the error screen", () => {
+    const first = render(
+      <ErrorBoundary>
+        <MissingChunk />
+      </ErrorBoundary>
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+    first.unmount();
+    render(
+      <ErrorBoundary>
+        <MissingChunk />
+      </ErrorBoundary>
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Reload Page" })).toBeVisible();
+  });
+});

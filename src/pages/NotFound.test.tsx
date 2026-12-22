@@ -45,13 +45,13 @@ describe("NotFound", () => {
     expect(homeLink).toHaveAttribute("href", "/");
   });
 
-  it("displays browse auctions link", () => {
+  it("displays browse sales link", () => {
     render(
       <MemoryRouter>
         <NotFound />
       </MemoryRouter>
     );
-    const auctionsLink = screen.getByRole("link", { name: /browse auctions/i });
+    const auctionsLink = screen.getByRole("link", { name: /browse sales/i });
     expect(auctionsLink).toBeInTheDocument();
     expect(auctionsLink).toHaveAttribute("href", "/auctions");
   });

@@ -3,7 +3,7 @@ import {
   SOFT_CLOSE_THRESHOLD_MS,
 } from "../../convex/constants";
 
-/** Minutes a bid in the final window adds to a lot's close (the soft-close rule). */
+/** The soft-close window: a late bid restarts a countdown this many minutes long. */
 export const SOFT_CLOSE_MINUTES = SOFT_CLOSE_THRESHOLD_MS / 60_000;
 
 /** Days a winner has to collect after paying. */
@@ -24,13 +24,13 @@ export const PAY_BY_WINDOW_TEXT = businessDaysText(PAY_BY_BUSINESS_DAYS);
 
 /**
  * The soft-close rule in words, built from the same constant the backend uses
- * to extend lots: "Bids in the last 2 minutes add 2 minutes".
+ * to extend lots: "A bid in the last 2 minutes restarts a 2-minute countdown".
  *
  * @returns The sentence, without a full stop
  */
 export function softCloseRule(): string {
   const minutes = String(SOFT_CLOSE_MINUTES);
-  return `Bids in the last ${minutes} minutes add ${minutes} minutes`;
+  return `A bid in the last ${minutes} minutes restarts a ${minutes}-minute countdown`;
 }
 
 /** Shown when a lot is watched. */
