@@ -118,6 +118,7 @@ import type * as lib_sellerLabel from "../lib/sellerLabel.js";
 import type * as lib_sellerPayouts from "../lib/sellerPayouts.js";
 import type * as lib_storage from "../lib/storage.js";
 import type * as lib_suspension from "../lib/suspension.js";
+import type * as lib_text from "../lib/text.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_userNames from "../lib/userNames.js";
 import type * as lib_viewer from "../lib/viewer.js";
@@ -272,6 +273,7 @@ declare const fullApi: ApiFromModules<{
   "lib/sellerPayouts": typeof lib_sellerPayouts;
   "lib/storage": typeof lib_storage;
   "lib/suspension": typeof lib_suspension;
+  "lib/text": typeof lib_text;
   "lib/uploads": typeof lib_uploads;
   "lib/userNames": typeof lib_userNames;
   "lib/viewer": typeof lib_viewer;

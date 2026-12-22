@@ -20,6 +20,21 @@ const SERVER_VALIDATION_PATTERNS = [
 ];
 
 /**
+ * Read the frame identifier from a trimmed "at …" stack line: the function
+ * name in "at name (location)", otherwise everything after "at" less one
+ * trailing ")". Runs in linear time.
+ *
+ * @param frame - A trimmed stack line starting with "at "
+ * @returns The function name or location
+ */
+function readTopFrame(frame: string): string {
+  const rest = frame.slice("at".length).trimStart();
+  const open = /\s\(/.exec(rest);
+  if (open) return rest.slice(0, open.index).trimEnd();
+  return rest.endsWith(")") ? rest.slice(0, -1) : rest;
+}
+
+/**
  * Generate a deterministic fingerprint for an error to enable deduplication.
  *
  * @param errorType - The error type/name (e.g., "TypeError")
@@ -45,15 +60,8 @@ export function generateFingerprint(
     for (const line of lines) {
       const trimmed = line.trim();
       if (trimmed !== "" && trimmed.startsWith("at ")) {
-        // Safe from catastrophic backtracking: the lazy groups have no nested
-        // quantifiers and input is a single stack-frame line, so backtracking
-        // is at worst quadratic in the line length.
-        // eslint-disable-next-line security/detect-unsafe-regex
-        const match = /at\s+(?:(.+?)\s+\()?(.*?)\)?$/.exec(trimmed);
-        if (match) {
-          topFrame = match[1] || match[2];
-          break;
-        }
+        topFrame = readTopFrame(trimmed);
+        break;
       }
     }
   }

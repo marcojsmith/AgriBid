@@ -148,4 +148,46 @@ describe("useLotLiveWindow", () => {
     });
     expect(result.current.phase).toBe("ended");
   });
+
+  it("ends 25 ms after the effective end, not before", () => {
+    const { result } = renderHook(() =>
+      useLotLiveWindow(makeLot({ auctionEndTime: NOW + 60_000 }))
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(60_024);
+    });
+    expect(result.current.phase).toBe("live");
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current.phase).toBe("ended");
+  });
+
+  it("is ended at once when the end has passed before mount", () => {
+    const { result } = renderHook(() =>
+      useLotLiveWindow(makeLot({ auctionEndTime: NOW - 1 }))
+    );
+    expect(result.current.phase).toBe("ended");
+  });
+
+  it("follows a changed end time, later and then already past", () => {
+    const { result, rerender } = renderHook(
+      ({ end }: { end: number }) =>
+        useLotLiveWindow(makeLot({ auctionEndTime: end })),
+      { initialProps: { end: NOW + 60_000 } }
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(60_100);
+    });
+    expect(result.current.phase).toBe("ended");
+
+    rerender({ end: NOW + 120_000 });
+    expect(result.current.phase).toBe("live");
+
+    rerender({ end: NOW + 30_000 });
+    expect(result.current.phase).toBe("ended");
+  });
 });
