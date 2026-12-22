@@ -30,7 +30,10 @@ describe("what a suspended buyer is told", () => {
       to: "/support",
     });
     expect(buildStatusBanners(registration)).toEqual([
-      { kind: "warn", text: "Your account is suspended. You can't bid." },
+      {
+        kind: "warn",
+        text: "Your account is suspended. You can't bid or send lots.",
+      },
     ]);
   });
 

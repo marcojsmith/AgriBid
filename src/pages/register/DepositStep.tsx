@@ -13,7 +13,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { formatRand } from "@/lib/currency";
 import { whatsappLink } from "@/lib/homeSales";
-import { entryStep, stepProgress } from "@/lib/registrationCopy";
+import { entryStep, forReturnPath, stepProgress } from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
 import { RegisterLayout } from "./RegisterLayout";
@@ -28,13 +28,15 @@ import { RegisterLayout } from "./RegisterLayout";
  * @returns The deposit step
  */
 export default function DepositStep() {
-  const registration = useQuery(api.registration.getMyRegistration);
+  const data = useQuery(api.registration.getMyRegistration);
   const bank = useQuery(api.admin.platformSettings.getDepositBankDetails);
   const startDeposit = useMutation(api.registration.startMyDeposit);
   const claimPaid = useMutation(api.registration.claimMyDepositPaid);
   const branding = useBranding();
   const navigate = useNavigate();
   const { callbackUrl, path } = useRegisterParams();
+  // Someone on their way to sell has no deposit step (see `forReturnPath`).
+  const registration = data && forReturnPath(data, callbackUrl);
   const [startedReference, setStartedReference] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -111,7 +113,7 @@ export default function DepositStep() {
     <RegisterLayout
       callbackUrl={callbackUrl}
       title={`Pay your ${amount} deposit`}
-      intro={`If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`}
+      intro={`You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`}
       progress={stepProgress("deposit", registration)}
       deposit={depositSettings}
     >

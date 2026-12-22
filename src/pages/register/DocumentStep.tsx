@@ -13,6 +13,7 @@ import {
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { useRegistrationUpload } from "@/hooks/useRegistrationUpload";
 import {
+  forReturnPath,
   kindTitle,
   missingDocumentsText,
   stepProgress,
@@ -122,6 +123,7 @@ export function DocumentStep({
   const { callbackUrl, replace, path } = useRegisterParams();
   const { upload, uploadingKind, error } = useRegistrationUpload();
   const [busy, setBusy] = useState(false);
+  const shown = forReturnPath(registration, callbackUrl);
 
   const rejected = registration.documents.filter(
     (doc) => kinds.includes(doc.kind) && doc.status === "rejected"
@@ -159,11 +161,9 @@ export function DocumentStep({
       callbackUrl={callbackUrl}
       title={title}
       intro={intro}
-      progress={stepProgress(step, registration)}
+      progress={stepProgress(step, shown)}
       deposit={
-        registration.depositSettings.enabled
-          ? registration.depositSettings
-          : undefined
+        shown.depositSettings.enabled ? shown.depositSettings : undefined
       }
     >
       {kinds.map((kind) => {

@@ -17,7 +17,11 @@ import {
   type DetailsErrors,
   type DetailsValues,
 } from "@/lib/registrationForm";
-import { stepProgress, type Registration } from "@/lib/registrationCopy";
+import {
+  forReturnPath,
+  stepProgress,
+  type Registration,
+} from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
 import { RegisterLayout } from "./RegisterLayout";
@@ -78,6 +82,7 @@ function DetailsForm({ registration }: { registration: Registration }) {
   const [errors, setErrors] = useState<DetailsErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const shown = forReturnPath(registration, callbackUrl);
 
   const isPassport = values.idType === "passport";
   const set = <K extends keyof DetailsValues>(
@@ -121,11 +126,9 @@ function DetailsForm({ registration }: { registration: Registration }) {
           ? "As they appear on your passport."
           : "As they appear on your ID."
       }
-      progress={stepProgress("details", registration)}
+      progress={stepProgress("details", shown)}
       deposit={
-        registration.depositSettings.enabled
-          ? registration.depositSettings
-          : undefined
+        shown.depositSettings.enabled ? shown.depositSettings : undefined
       }
     >
       <form

@@ -181,6 +181,38 @@ export function isSellPath(path: string | null): boolean {
   return pathname === "/sell" || pathname.startsWith("/sell/");
 }
 
+/** Deposit states with money behind them: shown whatever the buyer came for. */
+const DEPOSIT_ON_RECORD = new Set([
+  "paid_claimed",
+  "received",
+  "refund_requested",
+]);
+
+/**
+ * The registration as the flow should show it for a return path. Selling needs
+ * no deposit, so someone on their way to sell sees it as switched off, unless
+ * they have paid (or said they paid) one. Display and routing only: bid
+ * eligibility is the server's.
+ *
+ * @param registration - The buyer's registration
+ * @param returnPath - A safe return path, or null
+ * @returns The registration, with the deposit step left out for a seller
+ */
+export function forReturnPath(
+  registration: Registration,
+  returnPath: string | null
+): Registration {
+  const status = registration.deposit?.status;
+  if (!isSellPath(returnPath) || (status && DEPOSIT_ON_RECORD.has(status))) {
+    return registration;
+  }
+  const { depositSettings } = registration;
+  return {
+    ...registration,
+    depositSettings: { ...depositSettings, enabled: false },
+  };
+}
+
 /**
  * Builds a registration path, carrying the callback URL (and replace mode).
  *
@@ -367,7 +399,7 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
       rows.push({
         key: "deposit",
         title: "Deposit",
-        sub: `${amount} · not yet received`,
+        sub: `${amount} · needed to bid, not yet received`,
         tone: "neutral",
         action: { label: "Pay now", step: "deposit" },
       });
@@ -377,13 +409,41 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
 }
 
 /**
+ * Whether the documents are approved, whatever the deposit's state. A
+ * suspended account reads as not approved.
+ *
+ * @param eligibility - Where the buyer stands
+ * @returns True once verified
+ */
+export function isApproved(eligibility: Registration["eligibility"]): boolean {
+  return (
+    eligibility.kind === "ok" ||
+    eligibility.kind === "deposit_due" ||
+    eligibility.kind === "refund_requested"
+  );
+}
+
+/**
  * The banners at the top of the status page.
  *
  * @param registration - The buyer's registration
+ * @param selling - Whether they are on their way to sell
  * @returns Zero or one banner
  */
-export function buildStatusBanners(registration: Registration): StatusBanner[] {
+export function buildStatusBanners(
+  registration: Registration,
+  selling = false
+): StatusBanner[] {
   const { eligibility, submittedAt } = registration;
+  // Selling needs approved documents from registration, never a deposit.
+  if (selling && isApproved(eligibility)) {
+    return [
+      {
+        kind: "ok",
+        text: "Your documents are approved. You don't need a deposit to sell.",
+      },
+    ];
+  }
   switch (eligibility.kind) {
     case "ok":
       return [{ kind: "ok", text: "You can bid" }];
@@ -425,7 +485,10 @@ export function buildStatusBanners(registration: Registration): StatusBanner[] {
       ];
     case "suspended":
       return [
-        { kind: "warn", text: "Your account is suspended. You can't bid." },
+        {
+          kind: "warn",
+          text: "Your account is suspended. You can't bid or send lots.",
+        },
       ];
     case "incomplete":
       return [];

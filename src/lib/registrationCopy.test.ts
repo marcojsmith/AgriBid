@@ -158,7 +158,11 @@ describe("buildStatusRows", () => {
       ["Your details", "Saved", "ok"],
       ["ID", "Under review", "pending"],
       ["Proof of address", "Under review", "pending"],
-      ["Deposit", `R${NBSP}5${NBSP}000 · not yet received`, "neutral"],
+      [
+        "Deposit",
+        `R${NBSP}5${NBSP}000 · needed to bid, not yet received`,
+        "neutral",
+      ],
     ]);
     expect(rows[3]?.action).toEqual({ label: "Pay now", step: "deposit" });
   });
@@ -269,7 +273,7 @@ describe("buildStatusRows", () => {
       })
     );
     expect(rows[3]).toMatchObject({
-      sub: `R${NBSP}4${NBSP}000 · not yet received`,
+      sub: `R${NBSP}4${NBSP}000 · needed to bid, not yet received`,
       action: { label: "Pay now" },
     });
   });
