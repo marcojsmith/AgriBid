@@ -26,6 +26,7 @@ import {
   rankForSettlement,
   scheduleLotOutcome,
 } from "../internal";
+import { rateLimited } from "../../lib/rateLimit";
 
 /**
  * Result type for closeLotEarly mutation.
@@ -144,7 +145,7 @@ export const flagLot = mutation({
     details: v.optional(v.string()),
   },
   returns: v.object({ success: v.boolean(), hideTriggered: v.boolean() }),
-  handler: flagLotHandler,
+  handler: rateLimited("lot_flag", flagLotHandler),
 });
 
 /**

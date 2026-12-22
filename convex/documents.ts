@@ -7,7 +7,7 @@
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { MAX_REG_DOC_BYTES } from "./constants";
 import {
   cleanRequired,
@@ -16,6 +16,7 @@ import {
   syncKycStatus,
 } from "./lib/registration";
 import { safeDelete } from "./lib/storage";
+import { enforceRateLimit, peekRateLimit } from "./lib/rateLimit";
 
 const docKindValidator = v.union(
   v.literal("id_front"),
@@ -51,6 +52,8 @@ export const attachEncryptedDocument = internalMutation({
   },
   returns: v.object({ documentId: v.id("registrationDocuments") }),
   handler: async (ctx, args) => {
+    // The upload action's only write, so the limit on uploads sits here.
+    await enforceRateLimit(ctx, args.userId, "document_upload");
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -125,6 +128,14 @@ export const attachEncryptedDocument = internalMutation({
     }
     return { documentId };
   },
+});
+
+/** Why the caller's next document upload would be refused, or null. */
+export const documentUploadRefusal = internalQuery({
+  args: { userId: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) =>
+    await peekRateLimit(ctx, args.userId, "document_upload"),
 });
 
 /** What the download action needs to serve one stored document. */

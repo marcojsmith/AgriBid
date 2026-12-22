@@ -89,6 +89,7 @@ import { lotTitle } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
 import { isValidCallbackUrl } from "@/lib/utils";
 import { getViewSessionId } from "@/lib/viewSession";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 /**
  * Maps the server's reserve state to the pill state.
@@ -380,8 +381,8 @@ function LotPage({ id }: { id: string | undefined }) {
       const watching = await toggleWatchlist({ lotId: targetId });
       if (watching) showToast(await watchAlerts.afterWatch());
       else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
   const handleShare = (result: ShareResult) => {

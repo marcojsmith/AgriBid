@@ -32,6 +32,7 @@ import {
 } from "./helpers";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { rateLimited } from "../../lib/rateLimit";
 
 /** Statuses a seller can send for approval from. */
 const SUBMITTABLE_STATUSES: readonly Doc<"lots">["status"][] = [
@@ -209,7 +210,7 @@ export const submitLotForReviewHandler = async (
 export const submitLotForReview = mutation({
   args: { lotId: v.id("lots") },
   returns: v.object({ success: v.boolean() }),
-  handler: submitLotForReviewHandler,
+  handler: rateLimited("lot_submit", submitLotForReviewHandler),
 });
 
 /**
@@ -253,7 +254,7 @@ export const withdrawLotHandler = async (
 export const withdrawLot = mutation({
   args: { lotId: v.id("lots") },
   returns: v.object({ success: v.boolean() }),
-  handler: withdrawLotHandler,
+  handler: rateLimited("lot_withdraw", withdrawLotHandler),
 });
 
 /**

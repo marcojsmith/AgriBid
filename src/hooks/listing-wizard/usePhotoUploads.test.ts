@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { api } from "convex/_generated/api";
+import { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mutationMock, resetConvexState } from "@/pages/register/testing";
@@ -114,6 +115,28 @@ describe("usePhotoUploads", () => {
       expect(onUploaded).toHaveBeenCalledWith("cab_interior", "s2");
     });
     expect(result.current.failedCount).toBe(0);
+  });
+
+  it("says why when uploading too often, and keeps the file to retry", async () => {
+    mutationMock(
+      api.auctions.mutations.create.generateUploadUrl
+    ).mockRejectedValueOnce(
+      new ConvexError({
+        code: "RATE_LIMITED",
+        message: "Too many uploads. Try again in 2 minutes.",
+        retryAfterMs: 120_000,
+      })
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { result } = setup();
+    await act(async () => {
+      await result.current.upload("front", photo);
+    });
+    expect(m.toast).toHaveBeenCalledWith(
+      "Too many uploads. Try again in 2 minutes.",
+      "error"
+    );
+    expect(result.current.uploads.front?.status).toBe("failed");
   });
 
   it("does nothing on retry when the slot did not fail", () => {

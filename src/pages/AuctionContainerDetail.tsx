@@ -49,6 +49,7 @@ import {
 import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
 import type { ShareResult } from "@/lib/share";
 import { signInHref } from "@/lib/utils";
+import { getRateLimit } from "@/lib/rateLimitError";
 
 /** Lots added by each "Show more" tap. */
 const PAGE_SIZE = 24;
@@ -308,8 +309,8 @@ function EventPage({ id }: { id: string | undefined }) {
       const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
       if (watching) showToast(await watchAlerts.afterWatch());
       else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
+    } catch (error) {
+      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     }
   };
 

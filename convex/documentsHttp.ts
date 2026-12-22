@@ -12,6 +12,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { MAX_REG_DOC_BYTES } from "./constants";
+import { rateLimitMessage } from "./lib/rateLimit";
 import { addCorsHeaders } from "./lib/cors";
 import { decryptBytes, encryptBytes } from "./lib/documentCrypto";
 import { sniffDocumentType } from "./lib/documentSniff";
@@ -155,6 +156,15 @@ export const uploadDocument = httpAction(async (ctx, request) => {
   }
   const fileName = readFileName(request);
 
+  // Refuse before reading and encrypting up to 10 MB. The upload is counted
+  // when the document is attached.
+  const refused = await ctx.runQuery(internal.documents.documentUploadRefusal, {
+    userId,
+  });
+  if (refused !== null) {
+    return jsonResponse(request, 429, { error: refused });
+  }
+
   // Read the body through a byte counter so a missing or false Content-Length
   // can never make us buffer more than the limit.
   const body = await readBodyWithLimit(request, MAX_REG_DOC_BYTES);
@@ -198,6 +208,10 @@ export const uploadDocument = httpAction(async (ctx, request) => {
   } catch (err) {
     // Actions don't roll back: remove the blob the failed attach left behind.
     await ctx.storage.delete(storageId);
+    const tooMany = rateLimitMessage(err);
+    if (tooMany !== null) {
+      return jsonResponse(request, 429, { error: tooMany });
+    }
     if (err instanceof ConvexError && typeof err.data === "string") {
       return jsonResponse(request, 400, { error: err.data });
     }
