@@ -133,6 +133,19 @@ async function seed(t: TestContext): Promise<{
     });
     await ctx.db.insert("watchlist", { userId: OTHER, lotId });
     await ctx.db.insert("watchlist", { userId: OTHER, lotId: soldId });
+    await ctx.db.patch("lots", relatedId, {
+      images: { front: "https://img.example/front.jpg", additional: [] },
+    });
+    await ctx.db.insert("counters", {
+      name: `bids:${relatedId}`,
+      total: 3,
+      updatedAt: NOW,
+    });
+    await ctx.db.insert("counters", {
+      name: `watchers:${relatedId}`,
+      total: 7,
+      updatedAt: NOW,
+    });
     return { auctionId, lotId, relatedId, soldId };
   });
 }
@@ -166,12 +179,18 @@ describe("public lot queries never leak reserve or account ids", () => {
       });
       expect(result.page.length).toBe(3);
       expectNoLeaks(result);
+      const counted = result.page.find((lot) => lot._id === ids.relatedId);
+      expect(counted).toMatchObject({
+        bids: 3,
+        watchers: 7,
+        leadImageUrl: "https://img.example/front.jpg",
+      });
       for (const lot of result.page) {
-        expect(lot.bids).toBe(0);
-        expect(lot.watchers).toBe(0);
-        expect(lot.leadImageUrl).toBeUndefined();
-        // No bid counter rows are seeded, so every reserve lot still "applies".
-        expect(lot.reserveState).toBe("applies");
+        // The reserve lot with no bid counter still "applies".
+        if (lot._id !== ids.relatedId) {
+          expect(lot.reserveState).toBe("applies");
+          expect(lot).toMatchObject({ bids: 0, watchers: 0 });
+        }
       }
     });
 

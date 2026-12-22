@@ -7,8 +7,8 @@ const OUTCOMES = ["sold", "unsold", "under_consideration"] as const;
 /**
  * Maps a search result to a lot of the shared grid. The close time is the
  * lot's own (soft-close extended) end, else the sale's; a lot in a closed sale
- * or with no known end counts as closed, and a lot in a draft sale has not
- * opened.
+ * or with no known end counts as closed. The server never sends lots of draft
+ * sales.
  *
  * @param row - A `getActiveLots` result
  * @returns The grid lot
@@ -30,7 +30,7 @@ export function searchGridLot(row: LotSummary): HomeGridLot {
     watchers: row.watchers,
     bids: row.bids,
     effectiveEndTime: row.auctionStatus === "closed" ? 0 : (end ?? 0),
-    opensAt: row.auctionStatus === "draft" ? Infinity : row.auctionStartTime,
+    opensAt: row.auctionStartTime,
     leadImageUrl: row.leadImageUrl,
     status: OUTCOMES.find((status) => status === row.status) ?? "assigned",
   };

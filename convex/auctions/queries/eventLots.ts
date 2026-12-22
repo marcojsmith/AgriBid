@@ -296,6 +296,7 @@ export const getEventLotsHandler = async (
         watchers,
         bids,
         effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+        opensAt: auction.startTime,
         leadImageUrl: leadImageUrl ?? undefined,
         status: lot.status as
           "assigned" | "under_consideration" | "sold" | "unsold",

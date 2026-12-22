@@ -41,6 +41,19 @@ describe("lotTitle without a model", () => {
   });
 });
 
+describe("lotTitle compares whole words", () => {
+  it.each([
+    ["New Holland", "", "New tractor", "New Holland New tractor"],
+    ["MAN", "", "Manure spreader", "MAN Manure spreader"],
+    ["John Deere", "", "Deere 6110 tractor", "Deere 6110 tractor"],
+    ["Deutz-Fahr", "", "Deutz Fahr tractor", "Deutz Fahr tractor"],
+    ["John Deere", "", "Tractor (John-Deere)", "Tractor (John-Deere)"],
+    ["Other", "Boom sprayer", "x", "Boom sprayer"],
+  ])("%s / %s / %s", (make, model, title, expected) => {
+    expect(lotTitle({ make, model, title })).toBe(expected);
+  });
+});
+
 describe("lotTitleWithYear", () => {
   it("puts a known year first and drops 0", () => {
     const lot = { make: "John Deere", model: "8370RT", title: "x" };

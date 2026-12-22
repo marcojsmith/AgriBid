@@ -1,7 +1,22 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  type RenderResult,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi } from "vitest";
 
 import { HomeLotGrid, type HomeGridLot } from "./HomeLotGrid";
+
+/**
+ * Renders inside a router, which the card's link needs.
+ *
+ * @param ui - The element
+ * @returns The render result
+ */
+const render = (ui: React.ReactElement): RenderResult =>
+  rtlRender(ui, { wrapper: MemoryRouter });
 
 const NOW = 1_000_000;
 const lot = (over: Partial<HomeGridLot> = {}): HomeGridLot => ({
@@ -176,8 +191,20 @@ describe("HomeLotGrid closing state", () => {
     expect(screen.queryByText("R 400 000")).toBeNull();
   });
 
-  it("shows no close line before the sale has opened", () => {
-    renderGrid([lot({ opensAt: NOW + 3_600_000 })], { showCloses: true });
+  it("says when an unopened lot opens instead of when it closes", () => {
+    renderGrid(
+      [
+        lot({
+          opensAt: Date.UTC(2027, 0, 5, 8),
+          effectiveEndTime: Date.UTC(2027, 0, 9),
+        }),
+      ],
+      {
+        showCloses: true,
+        now: Date.UTC(2027, 0, 1),
+      }
+    );
+    expect(screen.getByText(/Opens .*5 Jan/)).toBeVisible();
     expect(screen.queryByText(/Closes in/)).toBeNull();
     expect(screen.getByText("Opening bid")).toBeVisible();
   });

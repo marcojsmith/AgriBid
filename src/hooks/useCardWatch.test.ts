@@ -8,6 +8,7 @@ import { useCardWatch } from "./useCardWatch";
 
 const data = vi.hoisted(() => ({
   signedIn: false,
+  loading: false,
   watched: ["l1"] as string[] | undefined,
   queryArgs: [] as unknown[],
   toggle: vi.fn(),
@@ -15,7 +16,10 @@ const data = vi.hoisted(() => ({
 }));
 
 vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isAuthenticated: data.signedIn }),
+  useConvexAuth: () => ({
+    isAuthenticated: data.signedIn,
+    isLoading: data.loading,
+  }),
   useMutation: () => data.toggle,
   useQuery: (_ref: unknown, args: unknown) => {
     data.queryArgs.push(args);
@@ -42,6 +46,7 @@ describe("useCardWatch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     data.signedIn = false;
+    data.loading = false;
     data.watched = ["l1"];
     data.queryArgs = [];
   });
@@ -77,5 +82,40 @@ describe("useCardWatch", () => {
     await act(() => result.current.toggleWatch("l2"));
     expect(toast.error).toHaveBeenCalledWith("Failed to update watchlist");
     expect(result.current.promptProps).toEqual({ open: false });
+  });
+
+  it("does nothing while sign-in is still loading", async () => {
+    data.loading = true;
+    const { result } = renderHook(() => useCardWatch("/login"));
+    await act(() => result.current.toggleWatch("l2"));
+    expect(data.navigate).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second tap on a lot until the first has finished", async () => {
+    data.signedIn = true;
+    let finish: (watching: boolean) => void = () => undefined;
+    data.toggle.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { result } = renderHook(() => useCardWatch("/login"));
+    let first = Promise.resolve();
+    act(() => {
+      first = result.current.toggleWatch("l2");
+    });
+    await act(() => result.current.toggleWatch("l2"));
+    expect(data.toggle).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(false);
+      await first;
+    });
+    act(() => {
+      void result.current.toggleWatch("l2");
+    });
+    expect(data.toggle).toHaveBeenCalledTimes(2);
   });
 });

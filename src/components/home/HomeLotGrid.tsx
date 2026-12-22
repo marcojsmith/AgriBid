@@ -2,6 +2,7 @@ import { LotCard, type LotCardState } from "@/components/ds/LotCard";
 import type { ReserveState } from "@/components/ds/ReservePill";
 import { lotTitle } from "@/lib/lotTitle";
 import { formatRemaining } from "@/lib/countdown";
+import { formatSastDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 /** One lot of the grid: a `getHomeLots` row, or a search result mapped to one. */
@@ -21,7 +22,7 @@ export interface HomeGridLot {
   watchers: number;
   bids: number;
   effectiveEndTime: number;
-  /** When bidding opens, if known. No close line shows before it. */
+  /** When bidding opens, if known. Before it the card says when it opens. */
   opensAt?: number;
   leadImageUrl?: string;
   /**
@@ -161,6 +162,11 @@ export function HomeLotGrid({
                     : lot.bids
               }
               reserve={isOpen ? reserveOf(lot.reserveState) : undefined}
+              opensOn={
+                isOpen && !hasOpened && lot.opensAt !== undefined
+                  ? formatSastDate(lot.opensAt)
+                  : undefined
+              }
               closesIn={
                 showCloses && isOpen && hasOpened
                   ? formatRemaining(remaining)

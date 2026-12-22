@@ -8,37 +8,56 @@ export interface LotTitleParts {
 }
 
 /**
- * Puts a real make in front of a title that does not already name it, so two
- * lots both called "Tractor" can be told apart.
+ * The whole words of a text, lower-cased, with punctuation dropped.
  *
- * @param make - The stored make
- * @param title - The lot's own, non-empty title
- * @returns The title, with the make when it adds something
+ * @param text - Any text
+ * @returns The words
  */
-function withMake(make: string, title: string): string {
-  const name = make.trim();
-  if (!isRealMake(name)) return title;
-  const lower = title.toLowerCase();
-  const firstWord = name.toLowerCase().split(/\s+/)[0];
-  return lower.includes(name.toLowerCase()) ||
-    lower.split(/\s+/).includes(firstWord)
-    ? title
-    : `${name} ${title}`;
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/**
+ * Whether a title already names a make: the whole make, or one of its telling
+ * words ("Deere" for John Deere; not "New" for New Holland, nor a short
+ * suffix such as "IH"). Only whole words count, so "Manure" does not name MAN.
+ *
+ * @param make - A real make
+ * @param title - The lot's own title
+ * @returns True when adding the make would repeat it
+ */
+function namesMake(make: string, title: string): boolean {
+  const makeWords = wordsOf(make);
+  const titleWords = wordsOf(title);
+  const phrase = ` ${makeWords.join(" ")} `;
+  return (
+    ` ${titleWords.join(" ")} `.includes(phrase) ||
+    makeWords.some(
+      (word) => word.length >= 3 && word !== "new" && titleWords.includes(word)
+    )
+  );
 }
 
 /**
  * The title shown for a lot: "Make Model" when the model is known, else the
- * lot's own title with the make (imported lots often have no parsed model),
- * else the make.
+ * lot's own title (imported lots often have no parsed model) with the make in
+ * front when the title does not name it, else the make. A placeholder make
+ * ("Other", "Unknown") is never put in front of anything.
  *
  * @param lot - The lot's make, model and title
  * @returns The display title
  */
 export function lotTitle(lot: LotTitleParts): string {
+  const make = lot.make.trim();
   const model = lot.model.trim();
-  if (model !== "") return `${lot.make} ${model}`.trim();
+  if (model !== "") {
+    return isRealMake(make) ? `${make} ${model}` : model;
+  }
   const title = lot.title?.trim();
-  return title && title !== "" ? withMake(lot.make, title) : lot.make;
+  if (!title) return lot.make;
+  return isRealMake(make) && !namesMake(make, title)
+    ? `${make} ${title}`
+    : title;
 }
 
 /**

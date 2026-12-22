@@ -1,7 +1,22 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render as rtlRender,
+  screen,
+  type RenderResult,
+} from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, it, expect, vi } from "vitest";
 
 import { LotCard, type LotCardLot } from "./LotCard";
+
+/**
+ * Renders inside a router, which the card's link needs.
+ *
+ * @param ui - The element
+ * @returns The render result
+ */
+const render = (ui: React.ReactElement): RenderResult =>
+  rtlRender(ui, { wrapper: MemoryRouter });
 
 const LOT: LotCardLot = {
   number: 3,
@@ -195,5 +210,25 @@ describe("LotCard closed without an outcome", () => {
     expect(screen.getByText("Highest bid")).toBeVisible();
     expect(screen.getByText("2 bids")).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("LotCard link", () => {
+  it("opens the lot through the router, keeping a real href", () => {
+    rtlRender(
+      <MemoryRouter>
+        <LotCard
+          lot={{ number: 9, title: "Tractor", href: "/auction/x" }}
+          state="open"
+        />
+        <Routes>
+          <Route path="/auction/:id" element={<p>Lot page</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const link = screen.getByRole("link", { name: "Tractor" });
+    expect(link).toHaveAttribute("href", "/auction/x");
+    fireEvent.click(link);
+    expect(screen.getByText("Lot page")).toBeInTheDocument();
   });
 });

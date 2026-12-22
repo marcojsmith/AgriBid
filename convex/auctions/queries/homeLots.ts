@@ -48,6 +48,8 @@ export const HomeLotValidator = v.object({
   bids: v.number(),
   /** `extendedEndTime ?? auction.endTime`. */
   effectiveEndTime: v.number(),
+  /** When the sale opens (`auction.startTime`). */
+  opensAt: v.number(),
   leadImageUrl: v.optional(v.string()),
 });
 
@@ -91,6 +93,7 @@ type HomeLotsArgs = ObjectType<typeof homeLotsArgs>;
 interface Candidate {
   lot: Doc<"lots">;
   effectiveEndTime: number;
+  opensAt: number;
 }
 
 /**
@@ -179,6 +182,7 @@ async function loadOpenLots(ctx: QueryCtx, auctionIds: Id<"auctions">[]) {
           .map((lot) => ({
             lot,
             effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+            opensAt: auction.startTime,
           }))
           .filter(({ effectiveEndTime }) => !started || effectiveEndTime > now),
       };
@@ -273,7 +277,7 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
     );
 
   const lots = await Promise.all(
-    matched.slice(0, limit).map(async ({ lot, effectiveEndTime }) => {
+    matched.slice(0, limit).map(async ({ lot, effectiveEndTime, opensAt }) => {
       const ref = pickLeadImageRef(lot.images);
       const [leadImageUrl, watchers, bids] = await Promise.all([
         ref ? resolveUrlCached(ctx.storage, ref) : undefined,
@@ -299,6 +303,7 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
         watchers,
         bids,
         effectiveEndTime,
+        opensAt,
         leadImageUrl: leadImageUrl ?? undefined,
       };
     })
