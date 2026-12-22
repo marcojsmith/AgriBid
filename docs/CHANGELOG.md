@@ -7,6 +7,7 @@ build checklist. Dates are merge dates.
 
 ## Unreleased
 
+- **Admin All lots page split into modules (v0.70.2, no behaviour change, issue-backlog WP17, #302).** `src/pages/admin/AdminLots.tsx` now holds the queries and dialog wiring; the toolbar, table, row, status badge, close dialog and hooks live in `src/pages/admin/lots/`. Mechanical move: rendered markup, copy and queries are unchanged.
 - **Admin settings code split into modules (v0.70.1, no behaviour change, issue-backlog WP17, #302).** `convex/admin/settings.ts` now holds only the query and mutation registrations; the logic lives in `convex/admin/settingsParts/`. Mechanical move: function paths, validators, auth checks and log text are unchanged.
 - **Seed code split into modules (v0.69.4, no behaviour change, issue-backlog WP17, #302).** `convex/seed.ts` now holds only the four registrations; access checks, table clearing and the seed steps live in `convex/seeding/`. Mechanical move: function paths, validators, seeded data and log text are unchanged.
 - **Auction settlement code split into modules (v0.69.3, buyer-facing behaviour unchanged, issue-backlog WP17, #302).** `convex/auctions/internal.ts` now holds only the registrations and re-exports; bid ranking, fees, outcome notices, consideration, settlement and draft cleanup live in `convex/auctions/settlement/`. Mechanical move: every function path and validator is the same.
