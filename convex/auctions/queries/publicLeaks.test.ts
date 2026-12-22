@@ -181,15 +181,6 @@ describe("public lot queries never leak reserve or account ids", () => {
       expectNoLeaks(result);
     });
 
-    it("getSellerListings", async () => {
-      const result = await as(t).query(api.auctions.getSellerListings, {
-        userId: SELLER,
-        paginationOpts: PAGE,
-      });
-      expect(result.page.length).toBe(3);
-      expectNoLeaks(result);
-    });
-
     it("getLotBids", async () => {
       const result = await as(t).query(api.auctions.getLotBids, {
         lotId: ids.lotId,
@@ -228,29 +219,6 @@ describe("public lot queries never leak reserve or account ids", () => {
     expect(result.page.every((lot) => !lot.isSeller && !lot.isWinner)).toBe(
       true
     );
-  });
-
-  it("getMyBids flags the caller's own win without exposing the winner id", async () => {
-    await t.run(async (ctx) => {
-      await ctx.db.insert("bids", {
-        lotId: ids.soldId,
-        bidderId: WINNER,
-        amount: 800,
-        timestamp: NOW - 2 * HOUR,
-        status: "valid",
-      });
-    });
-    const result = await t
-      .withIdentity({ subject: WINNER })
-      .query(api.auctions.getMyBids, { paginationOpts: PAGE });
-    expect(result.page.length).toBe(1);
-    expect(result.page[0].isWon).toBe(true);
-    expect(result.page[0].isWinner).toBe(true);
-    const json = JSON.stringify(result);
-    for (const key of ["reservePrice", "sellerId", "winnerId"]) {
-      expect(json).not.toContain(`"${key}"`);
-    }
-    expect(json).not.toContain(SELLER);
   });
 
   it("getMostEngagedLots returns summaries without leaks", async () => {

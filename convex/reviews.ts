@@ -1,16 +1,7 @@
 import { v, ConvexError } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
-import type { PaginationOptions } from "convex/server";
 
-import {
-  mutation,
-  query,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
+import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getAuthenticatedUserId } from "./lib/auth";
-import { firstWordOf } from "./lib/sellerSlug";
-import { canSeeSellerPrivate } from "./lib/viewer";
 import {
   MAX_REVIEW_COMMENT_LENGTH,
   REVIEW_RATE_LIMIT_WINDOW_MS,
@@ -248,97 +239,4 @@ export const respondToReview = mutation({
   },
   returns: v.object({ success: v.boolean() }),
   handler: respondToReviewHandler,
-});
-
-/**
- * Returns a paginated page of reviews for a seller, newest first,
- * with the reviewer's display name and the seller's response (if any) attached.
- *
- * @param ctx - Convex Query context
- * @param args - Query arguments
- * @param args.sellerId - The seller user ID to fetch reviews for
- * @param args.paginationOpts - Pagination options
- * @returns Paginated reviews with reviewer names
- */
-export const getSellerReviewsHandler = async (
-  ctx: QueryCtx,
-  args: { sellerId: string; paginationOpts: PaginationOptions }
-) => {
-  // Below the threshold nobody but the seller (who answers reviews) and admins
-  // sees any review.
-  if (
-    !(await hasEnoughReviews(ctx, args.sellerId)) &&
-    !(await canSeeSellerPrivate(ctx, args.sellerId))
-  ) {
-    return { page: [], isDone: true, continueCursor: "" };
-  }
-
-  const results = await ctx.db
-    .query("reviews")
-    .withIndex("by_reviewee_createdAt", (q) =>
-      q.eq("revieweeId", args.sellerId)
-    )
-    .order("desc")
-    .paginate(args.paginationOpts);
-
-  const page = await Promise.all(
-    results.page.map(async (review) => {
-      const reviewerProfile = await ctx.db
-        .query("profiles")
-        .withIndex("by_userId", (q) => q.eq("userId", review.reviewerId))
-        .unique();
-
-      return {
-        _id: review._id,
-        _creationTime: review._creationTime,
-        lotId: review.lotId,
-        rating: review.rating,
-        comment: review.comment,
-        response: review.response,
-        createdAt: review.createdAt,
-        // First name only: reviewers are never identified by full name.
-        reviewerName: firstWordOf(
-          reviewerProfile?.name ?? reviewerProfile?.publicName
-        ),
-      };
-    })
-  );
-
-  return {
-    page,
-    isDone: results.isDone,
-    continueCursor: results.continueCursor,
-  };
-};
-
-/**
- * Query: Get paginated reviews for a seller.
- * Args: sellerId, paginationOpts
- *
- * @returns Paginated reviews with reviewer names
- */
-export const getSellerReviews = query({
-  args: {
-    sellerId: v.string(),
-    paginationOpts: paginationOptsValidator,
-  },
-  returns: v.object({
-    page: v.array(
-      v.object({
-        _id: v.id("reviews"),
-        _creationTime: v.number(),
-        lotId: v.id("lots"),
-        rating: v.number(),
-        comment: v.optional(v.string()),
-        response: v.optional(
-          v.object({ text: v.string(), createdAt: v.number() })
-        ),
-        createdAt: v.number(),
-        reviewerName: v.optional(v.string()),
-      })
-    ),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-  }),
-  handler: getSellerReviewsHandler,
 });

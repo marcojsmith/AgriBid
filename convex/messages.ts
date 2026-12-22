@@ -55,17 +55,6 @@ function refuseMessage(): never {
 }
 
 /** Compatibility endpoint for clients with the old Messages screen. */
-export const startConversation = mutation({
-  args: {
-    recipientId: v.string(),
-    initialMessage: v.string(),
-    lotId: v.optional(v.id("lots")),
-  },
-  returns: v.id("conversations"),
-  handler: refuseMessage,
-});
-
-/** Compatibility endpoint for clients with the old Messages screen. */
 export const sendMessage = mutation({
   args: { conversationId: v.id("conversations"), content: v.string() },
   returns: v.object({ success: v.boolean() }),
@@ -260,7 +249,7 @@ export const getUnreadConversationCount = query({
 
 /**
  * Handler for a paginated page of messages in a conversation the caller
- * participates in, newest first (matching getSellerReviews). Each message
+ * participates in, newest first (matching getSellerPageReviews). Each message
  * carries an `isMine` flag so the client can align sent vs received messages.
  *
  * @param ctx - Convex Query context

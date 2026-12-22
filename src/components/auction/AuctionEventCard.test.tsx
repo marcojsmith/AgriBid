@@ -20,7 +20,6 @@ const baseEvent: AuctionEvent = {
   startTime: NOW - HOUR,
   endTime: NOW + 48 * HOUR,
   status: "published",
-  createdBy: "admin1",
   createdAt: 0,
   updatedAt: 0,
   lotCount: 3,
@@ -30,7 +29,6 @@ const baseEvent: AuctionEvent = {
   location: null,
   effectiveEndTime: NOW + 48 * HOUR,
   defaultBuyerPremiumPct: undefined,
-  defaultSellerCommissionPct: undefined,
 };
 
 const renderCard = (

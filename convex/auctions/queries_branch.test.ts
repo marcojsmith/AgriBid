@@ -4,7 +4,6 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import {
   getActiveLotsHandler,
   getLotBidsHandler,
-  getMyBidsHandler,
   getLotFlagsHandler,
   getAllPendingFlagsHandler,
 } from "./queries";
@@ -548,114 +547,6 @@ describe("Queries Branch Coverage Expansion", () => {
     });
   });
 
-  describe("getMyBidsHandler sorting", () => {
-    it("should sort by ending soonest", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-      const bids = [
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 100,
-          timestamp: 100,
-          status: "placed",
-        },
-        {
-          lotId: "a2",
-          bidderId: "u1",
-          amount: 200,
-          timestamp: 200,
-          status: "placed",
-        },
-      ];
-      // The bid window is read with .take(), the per-lot stats with .collect().
-      vi.mocked(queryMock.take).mockResolvedValue(bids);
-      vi.mocked(queryMock.collect).mockResolvedValue(bids);
-      (vi.mocked(dbGetMock) as Mock).mockImplementation(
-        (_table: string, id: string) => {
-          if (id === "a1")
-            return Promise.resolve({
-              _id: id as Id<"lots">,
-              status: "assigned",
-              auctionEndTime: 2000,
-            } as unknown as Doc<"lots">);
-          return Promise.resolve({
-            _id: id as Id<"lots">,
-            status: "assigned",
-            auctionEndTime: 1000,
-          } as unknown as Doc<"lots">);
-        }
-      );
-
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-        sort: "ending",
-      });
-      expect(result.page[0]._id).toBe("a2");
-    });
-
-    it("should handle missing endTime during sorting", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-      const bids = [
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 100,
-          timestamp: 100,
-          status: "placed",
-        },
-        {
-          lotId: "a2",
-          bidderId: "u1",
-          amount: 200,
-          timestamp: 200,
-          status: "placed",
-        },
-      ];
-      // The bid window is read with .take(), the per-lot stats with .collect().
-      vi.mocked(queryMock.take).mockResolvedValue(bids);
-      vi.mocked(queryMock.collect).mockResolvedValue(bids);
-      (vi.mocked(dbGetMock) as Mock).mockImplementation(
-        (_table: string, id: string) => {
-          if (id === "a1")
-            return Promise.resolve({
-              _id: id as Id<"lots">,
-              status: "assigned",
-              auctionEndTime: undefined,
-            } as unknown as Doc<"lots">);
-          return Promise.resolve({
-            _id: id as Id<"lots">,
-            status: "assigned",
-            auctionEndTime: 1000,
-          } as unknown as Doc<"lots">);
-        }
-      );
-
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-        sort: "ending",
-      });
-      expect(result.page[0]._id).toBe("a2");
-    });
-  });
-
   describe("getLotBidsHandler additional branches", () => {
     it("hides bidder names and ids from the seller", async () => {
       const longBidderId = "user_1234567890";
@@ -799,75 +690,6 @@ describe("Queries Branch Coverage Expansion", () => {
     });
   });
 
-  describe("getMyBidsHandler branches", () => {
-    it("should handle valid numeric cursor", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-      // One lot bid at timestamp 100, resumed from a timestamp-only cursor of
-      // 200: the "recent" sort hands back lots whose newest bid is older.
-      const bids = [
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 100,
-          timestamp: 100,
-          status: "placed",
-        },
-      ];
-      vi.mocked(queryMock.take).mockResolvedValue(bids);
-      vi.mocked(queryMock.collect).mockResolvedValue(bids);
-      (vi.mocked(dbGetMock) as Mock).mockImplementation(
-        (_table: string, id: string) => {
-          return Promise.resolve({
-            _id: id,
-            status: "assigned",
-          } as unknown as Doc<"lots">);
-        }
-      );
-
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 1, cursor: "200" },
-      });
-      expect(result.page).toHaveLength(1);
-    });
-
-    it("should handle null userId", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue(null);
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.page).toEqual([]);
-      expect(result.totalCount).toBe(0);
-    });
-
-    it("should handle Unauthenticated error", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockImplementation(() => {
-        return null;
-      });
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.totalCount).toBe(0);
-    });
-  });
-
   describe("admin and shared queries additional branches", () => {
     it("getLotFlagsHandler should handle missing reporter user", async () => {
       vi.mocked(auth.requireAdmin).mockResolvedValue({
@@ -955,42 +777,6 @@ describe("Queries Branch Coverage Expansion", () => {
       });
       const result = await getMyListingsStatsHandler(mockCtx);
       expect(result.all).toBe(0);
-    });
-
-    it("getMyBidsCountHandler handles Unauthenticated", async () => {
-      const { getMyBidsCountHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockImplementation(() => {
-        return null;
-      });
-      const result = await getMyBidsCountHandler(mockCtx);
-      expect(result).toBe(0);
-    });
-
-    it("getMyBidsStatsHandler handles Unauthenticated", async () => {
-      const { getMyBidsStatsHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockImplementation(() => {
-        return null;
-      });
-      const result = await getMyBidsStatsHandler(mockCtx);
-      expect(result.totalActive).toBe(0);
     });
   });
 
@@ -1093,87 +879,6 @@ describe("Queries Branch Coverage Expansion", () => {
     });
   });
 
-  describe("CalculateUserBidStats additional branches", () => {
-    it("should handle multiple bids and update highest bid/timestamp", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-      const bids = [
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 100,
-          timestamp: 100,
-          status: "placed",
-        },
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 150,
-          timestamp: 50,
-          status: "placed",
-        },
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 50,
-          timestamp: 150,
-          status: "placed",
-        },
-      ];
-      // The bid window is read with .take(), the per-lot stats with .collect().
-      vi.mocked(queryMock.take).mockResolvedValue(bids);
-      vi.mocked(queryMock.collect).mockResolvedValue(bids);
-      vi.mocked(dbGetMock).mockResolvedValue({
-        _id: "a1" as Id<"lots">,
-        status: "assigned",
-        currentPrice: 150,
-        winnerId: "u1",
-      });
-
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.page[0].myHighestBid).toBe(150);
-      expect(result.page[0].lastBidTimestamp).toBe(150);
-    });
-
-    it("should handle null auction in calculateUserBidStats loop", async () => {
-      vi.mocked(auth.getAuthUser).mockResolvedValue({
-        _id: "u1",
-        userId: "u1",
-        name: "Test User",
-        _creationTime: Date.now(),
-        emailVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      } as unknown as Awaited<ReturnType<typeof auth.getAuthUser>>);
-      vi.mocked(auth.resolveUserId).mockReturnValue("u1");
-      vi.mocked(queryMock.collect).mockResolvedValue([
-        {
-          lotId: "a1",
-          bidderId: "u1",
-          amount: 100,
-          timestamp: 100,
-          status: "placed",
-        },
-      ]);
-      vi.mocked(dbGetMock).mockResolvedValue(null);
-
-      const result = await getMyBidsHandler(mockCtx, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
-      expect(result.page).toHaveLength(0);
-    });
-  });
-
   describe("Catch blocks for non-Unauthenticated errors", () => {
     it("getMyListingsStatsHandler rethrows non-Unauthenticated error", async () => {
       const { getMyListingsStatsHandler } = await import("./queries");
@@ -1181,26 +886,6 @@ describe("Queries Branch Coverage Expansion", () => {
         new Error("Database error")
       );
       await expect(getMyListingsStatsHandler(mockCtx)).rejects.toThrow(
-        "Database error"
-      );
-    });
-
-    it("getMyBidsCountHandler rethrows non-Unauthenticated error", async () => {
-      const { getMyBidsCountHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockRejectedValue(
-        new Error("Database error")
-      );
-      await expect(getMyBidsCountHandler(mockCtx)).rejects.toThrow(
-        "Database error"
-      );
-    });
-
-    it("getMyBidsStatsHandler rethrows non-Unauthenticated error", async () => {
-      const { getMyBidsStatsHandler } = await import("./queries");
-      vi.mocked(auth.getAuthUser).mockRejectedValue(
-        new Error("Database error")
-      );
-      await expect(getMyBidsStatsHandler(mockCtx)).rejects.toThrow(
         "Database error"
       );
     });

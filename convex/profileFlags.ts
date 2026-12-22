@@ -119,16 +119,6 @@ export const reportProfileHandler = async (
   return { success: true };
 };
 
-export const reportProfile = mutation({
-  args: {
-    reportedUserId: v.string(),
-    reason: profileReportReasonValidator,
-    details: v.optional(v.string()),
-  },
-  returns: v.object({ success: v.boolean() }),
-  handler: reportProfileHandler,
-});
-
 /**
  * Handler for reporting a seller from their public page, addressed by slug.
  * Resolves the slug (current or renamed) and applies the same rules as

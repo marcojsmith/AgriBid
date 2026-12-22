@@ -87,12 +87,6 @@ it("rejects retired peer writes and leaves the retained rows alone", async () =>
   );
   const owner = t.withIdentity({ subject: "owner" });
   await expect(
-    owner.mutation(api.messages.startConversation, {
-      recipientId: "seller",
-      initialMessage: "Hi",
-    })
-  ).rejects.toThrow(/messages have retired/i);
-  await expect(
     owner.mutation(api.messages.sendMessage, { conversationId, content: "Hi" })
   ).rejects.toThrow(/messages have retired/i);
   expect(
