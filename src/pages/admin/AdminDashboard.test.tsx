@@ -400,7 +400,45 @@ describe("Admin Today", () => {
     expect(row).not.toHaveTextContent("Ready to publish");
     expect(row).not.toHaveTextContent("Wait time unavailable");
     expect(screen.getByText("1 open")).toBeInTheDocument();
+    expect(within(row).getByText("1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Due today" })
+    ).toBeInTheDocument();
   });
+
+  it.each([
+    { overdueCount: 0, band: "Due today" },
+    { overdueCount: 1, band: "Overdue" },
+  ])(
+    "shows ready and blocked drafts together under $band",
+    ({ overdueCount, band }) => {
+      vi.mocked(useQueries).mockReturnValue({
+        queues: {
+          allClear: false,
+          unavailable: [],
+          queues: [
+            {
+              key: "draftSales",
+              count: 2,
+              capped: false,
+              oldestAt: noon,
+              oldestDueAt: noon,
+              overdueCount,
+              dueTodayCount: 0,
+              readinessUnchecked: false,
+              blocked: 3,
+            },
+          ],
+        },
+      });
+      showToday();
+      const row = screen.getByRole("link", { name: /Draft sales due to open/ });
+      expect(within(row).getByText("5")).toBeInTheDocument();
+      expect(row).toHaveTextContent("Ready to publish");
+      expect(row).toHaveTextContent("3 need fixing");
+      expect(screen.getByRole("heading", { name: band })).toBeInTheDocument();
+    }
+  );
 
   it("shows recorded first-time registrations and leaves an unrecorded period unavailable", () => {
     vi.mocked(useQueries).mockReturnValue({

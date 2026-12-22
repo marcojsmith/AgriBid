@@ -150,7 +150,8 @@ const WAITING_ORDER: readonly QueueKey[] = [
 ];
 
 /**
- * Band of a row: 0 overdue, 1 due today, 2 waiting, 3 known zero.
+ * Band of a row: 0 overdue, 1 due today, 2 waiting, 3 known zero. A row with
+ * blocked drafts is at least due today: they open within a day or are late.
  *
  * @param queue - The row
  * @returns The band
@@ -158,7 +159,7 @@ const WAITING_ORDER: readonly QueueKey[] = [
 function band(queue: QueueSummary): number {
   if (queue.count === 0 && !queue.capped && !queue.blocked) return 3;
   if (queue.overdueCount > 0) return 0;
-  if (queue.dueTodayCount > 0) return 1;
+  if (queue.dueTodayCount > 0 || queue.blocked) return 1;
   return 2;
 }
 

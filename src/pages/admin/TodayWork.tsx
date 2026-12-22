@@ -50,7 +50,7 @@ const destinations: Record<QueueKey, { label: string; to: string }> = {
 
 function queueBand(row: Queue) {
   if (row.overdueCount > 0) return "Overdue";
-  if (row.dueTodayCount > 0) return "Due today";
+  if (row.dueTodayCount > 0 || (row.blocked ?? 0) > 0) return "Due today";
   return "Waiting";
 }
 
@@ -145,7 +145,7 @@ function WorkRow({
           </span>
         </span>
         <span className="font-semibold tabular-nums">
-          {row && formatCount(row.count, row.capped)}
+          {row && formatCount(row.count + blocked, row.capped)}
         </span>
         <ChevronRight
           aria-hidden="true"

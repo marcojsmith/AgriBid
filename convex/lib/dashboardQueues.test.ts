@@ -5,6 +5,7 @@ import {
   readQueueSafely,
   sortQueues,
   summariseQueue,
+  type QueueKey,
   type QueueSummary,
 } from "./dashboardQueues";
 
@@ -191,5 +192,34 @@ describe("readQueueSafely", () => {
     expect(result).toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("sortQueues: blocked drafts", () => {
+  const row = (
+    key: QueueKey,
+    overrides: Partial<QueueSummary> = {}
+  ): QueueSummary => ({
+    key,
+    count: 1,
+    capped: false,
+    oldestAt: null,
+    oldestDueAt: null,
+    overdueCount: 0,
+    dueTodayCount: 0,
+    ...overrides,
+  });
+
+  it("ranks a row with blocked drafts as due today, below overdue work", () => {
+    const sorted = sortQueues([
+      row("lotReports"),
+      row("draftSales", { count: 0, blocked: 1 }),
+      row("lotReview", { overdueCount: 1 }),
+    ]);
+    expect(sorted.map(({ key }) => key)).toEqual([
+      "lotReview",
+      "draftSales",
+      "lotReports",
+    ]);
   });
 });
