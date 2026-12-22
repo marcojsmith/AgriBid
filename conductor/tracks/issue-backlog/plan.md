@@ -11,10 +11,10 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490 |
 | 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492 |
 | 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493 |
-| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | doing  |      |
-| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | todo   |      |
-| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | todo   |      |
-| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | review |      |
+| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | done   | #494 |
+| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
+| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
+| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
 | 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | todo   |      |
 | 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |      |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
@@ -25,6 +25,8 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
+| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | doing  |      |
+| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | todo   |      |
 
 ## Findings behind the work packages
 
@@ -39,7 +41,7 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 
 **WP3.** No frontend code calls `getSellerActivity`, `getSellerReviews`, `getSellerInfo`, `getSellerListings`, `reportProfile`, `messages.startConversation`, `getMyBids`, `getMyBidsStats` or `getMyBidsCount` according to the redesign plan. Verify each, then delete the unused ones: that removes the exposure without a product decision. Drop `createdBy` and `defaultSellerCommissionPct` from the public event responses in `convex/auctions/queries/events.ts`, keeping admin queries as they are.
 
-**WP4.** `@convex-dev/aggregate` is not imported or registered anywhere, so remove it and close #488. Bundle #484 (setup-node 7), #485 (radix-ui 1.9.0), #486 and #487. Check menus, dialogs, sheets and selects after the Radix bump. #392 (TypeScript 7) stays on hold. #308 can then close; its stale `app/` folder is untracked in the owner's checkout and may hold a `.env.local`, so leave it and tell the owner.
+**WP4.** `@convex-dev/aggregate` is not imported or registered anywhere, so remove it and close #488. Bundle #484 (setup-node 7), #485 (radix-ui 1.9.0), #486 and #487. Check menus, dialogs, sheets and selects after the Radix bump. #392 (TypeScript 7) stays on hold. #308 can then close; its stale `app/` folder is untracked in the owner's checkout so leave it and tell the owner.
 
 **WP5.** Move merged branches out of "In progress" in `docs/STATUS.md` (it still lists dozens), keep every owed op that has no evidence of having run, mark merged rows in the `improve-screen-mockups` plan, answer the stale open questions, and refresh "Next" from this plan.
 
@@ -92,3 +94,17 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 12. **Uptime monitoring** (#259 item 19): which service?
 13. **Signed-in bidding and settlement** still need an owner pass in a browser. They are unverified.
 14. **Preview backend:** the Convex deployment used by Vercel previews is paused, so previews have no data. Should it be resumed?
+
+## Owner decisions taken (2026-12-22)
+
+- Payments: stay with EFT and manual confirmation. No payment provider or escrow.
+- Email (#251): later. The issue stays open, narrowed to email.
+- AI chatbot (#129): left out for now. The issue stays open as deferred, no work.
+- Listing fee (#413): there is none. WP20 removes the unused setting; keep the "no listing fee" copy. Do not edit `convex/lib/legalTemplates.ts` there, because `assertPublishable` compares stored pages with it. Leave stored setting rows alone.
+- Pay-by date: the two business days skip public holidays, using the WP7 admin list plus the statutory ones (WP19). Applies to new payments only.
+- Legal pages: publish as they are, but the stored rows are still the starter template, which the publish check rightly refuses. Not published; the real text is being asked for. Do not weaken the check or write legal text.
+
+## Run log
+
+- 2026-12-22: WP1 to WP5 merged and deployed. Follow-up filed: #491. Read-only check of the live backend: the registration deposit is off, so the older "check the deposit setting" owed op does not block bidding.
+- 2026-12-22: WP8 merged. Follow-up filed: #498.
