@@ -13,6 +13,7 @@ import { api, internal } from "./_generated/api";
 import { SELLER_SLUG_BACKFILL_BATCH } from "./migrations";
 import type { PhotoAngle } from "./lib/lotSpecs";
 import schema from "./schema";
+import { markUploadsChecked } from "./testUploads.helpers";
 import type { Doc, Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -64,6 +65,11 @@ async function uploadFullPhotos(t: Ctx): Promise<LotPhotos> {
     for (const angle of SHOT_LIST) {
       out.push([await ctx.storage.store(new Blob([`photo-${angle}`])), angle]);
     }
+    await markUploadsChecked(
+      ctx,
+      SELLER,
+      out.map(([id]) => id)
+    );
     return out;
   });
   const [front = "", rear = "", cabin = "", engine = "", ...additional] =

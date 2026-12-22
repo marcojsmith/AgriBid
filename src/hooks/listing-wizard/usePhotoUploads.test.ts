@@ -3,7 +3,11 @@ import { api } from "convex/_generated/api";
 import { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mutationMock, resetConvexState } from "@/pages/register/testing";
+import {
+  actionMock,
+  mutationMock,
+  resetConvexState,
+} from "@/pages/register/testing";
 
 import { usePhotoUploads } from "./usePhotoUploads";
 
@@ -16,7 +20,11 @@ const m = vi.hoisted(() => ({
 
 vi.mock("convex/react", async () => {
   const t = await import("@/pages/register/testing");
-  return { useQuery: t.mockUseQuery, useMutation: t.mockUseMutation };
+  return {
+    useQuery: t.mockUseQuery,
+    useMutation: t.mockUseMutation,
+    useAction: t.mockUseAction,
+  };
 });
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));
 vi.mock("@/lib/image-resize", () => ({ resizeImageFile: m.resize }));
@@ -52,6 +60,21 @@ function setup() {
 }
 
 describe("usePhotoUploads", () => {
+  it("drops a refused file and says why, keeping the form as it was", async () => {
+    m.upload.mockResolvedValue("s1");
+    actionMock(api.uploadChecks.checkUpload).mockResolvedValue("Not a photo.");
+    const { result, onUploaded } = setup();
+
+    await act(async () => {
+      await result.current.upload("front", photo);
+    });
+
+    expect(m.toast).toHaveBeenCalledWith("Not a photo.", "error");
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(result.current.uploads.front).toBeUndefined();
+    expect(result.current.failedCount).toBe(0);
+  });
+
   it("uploads with progress, registers the photo and keeps a preview", async () => {
     let report: (n: number) => void = () => undefined;
     let finish: (id: string) => void = () => undefined;
@@ -83,7 +106,7 @@ describe("usePhotoUploads", () => {
       finish("s1");
       await done;
     });
-    expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+    expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
       storageId: "s1",
       kind: "lot_photo",
     });
@@ -154,7 +177,7 @@ describe("usePhotoUploads", () => {
       await result.current.upload("video", video);
     });
     expect(m.resize).not.toHaveBeenCalled();
-    expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+    expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
       storageId: "v1",
       kind: "cold_start_video",
     });
@@ -215,7 +238,7 @@ describe("usePhotoUploads, PR #453 round 2", () => {
     });
     expect(settled).toBe(true);
     // Registered and on the form before `settle` resolves.
-    expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+    expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
       storageId: "s1",
       kind: "lot_photo",
     });

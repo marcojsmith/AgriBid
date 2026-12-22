@@ -15,6 +15,7 @@ import type { Id } from "./_generated/dataModel";
 import { encryptPII } from "./lib/encryption";
 import { REQUIRED_PHOTO_ANGLES } from "./lib/lotSpecs";
 import schema from "./schema";
+import { markUploadsChecked } from "./testUploads.helpers";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -190,6 +191,11 @@ async function lotFields(t: Ctx, categoryId: Id<"equipmentCategories">) {
     for (const angle of REQUIRED_PHOTO_ANGLES) {
       out.push([await ctx.storage.store(new Blob([`photo-${angle}`])), angle]);
     }
+    await markUploadsChecked(
+      ctx,
+      SELLER,
+      out.map(([id]) => id)
+    );
     return out;
   });
   const [front, rear, left, right, cab, hours, engine, tyres] = pairs.map(

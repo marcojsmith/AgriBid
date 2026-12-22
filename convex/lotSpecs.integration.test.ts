@@ -11,6 +11,7 @@ import { convexTest } from "convex-test";
 import { api } from "./_generated/api";
 import type { PhotoAngle } from "./lib/lotSpecs";
 import schema from "./schema";
+import { markUploadsChecked } from "./testUploads.helpers";
 import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -72,6 +73,7 @@ async function storePhotos(
     for (let i = 0; i < count; i++) {
       ids.push(await ctx.storage.store(new Blob([`photo-${String(i)}`])));
     }
+    await markUploadsChecked(ctx, SELLER, ids);
     return ids;
   });
 }
@@ -88,6 +90,7 @@ async function uploadFullPhotos(t: TestContext): Promise<typeof FULL_PHOTOS> {
     for (const ref of Object.keys(FULL_PHOTOS.imageAngles)) {
       idOf.set(ref, await ctx.storage.store(new Blob([ref])));
     }
+    await markUploadsChecked(ctx, SELLER, [...idOf.values()]);
   });
   const swap = (ref: string) => idOf.get(ref) ?? ref;
   const { images } = FULL_PHOTOS;

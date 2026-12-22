@@ -24,7 +24,11 @@ const m = vi.hoisted(() => ({ toast: vi.fn(), upload: vi.fn() }));
 
 vi.mock("convex/react", async () => {
   const t = await import("@/pages/register/testing");
-  return { useQuery: t.mockUseQuery, useMutation: t.mockUseMutation };
+  return {
+    useQuery: t.mockUseQuery,
+    useMutation: t.mockUseMutation,
+    useAction: t.mockUseAction,
+  };
 });
 vi.mock("@/components/ds/showToast", () => ({ showToast: m.toast }));
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));

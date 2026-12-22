@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  actionMock,
   mutationMock,
   resetConvexState,
   setQuery,
@@ -37,7 +38,11 @@ vi.mock("@/lib/videoDuration", () => ({
 }));
 vi.mock("convex/react", async () => {
   const t = await import("@/pages/register/testing");
-  return { useQuery: t.mockUseQuery, useMutation: t.mockUseMutation };
+  return {
+    useQuery: t.mockUseQuery,
+    useMutation: t.mockUseMutation,
+    useAction: t.mockUseAction,
+  };
 });
 vi.mock("@/components/ds/showToast", () => ({ showToast: m.toast }));
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));
@@ -158,7 +163,7 @@ describe("SellWizard, photos", () => {
       },
       { timeout: 3000 }
     );
-    expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+    expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
       storageId: "s_front",
       kind: "lot_photo",
     });
@@ -212,7 +217,7 @@ describe("SellWizard, photos", () => {
       await screen.findByRole("button", { name: "Try again: Cold-start video" })
     );
     await waitFor(() => {
-      expect(mutationMock(api.uploads.registerUpload)).toHaveBeenCalledWith({
+      expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
         storageId: "s_video",
         kind: "cold_start_video",
       });

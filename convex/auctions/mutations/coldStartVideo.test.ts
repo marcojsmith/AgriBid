@@ -24,6 +24,8 @@ vi.mock("../../lib/uploads", async () => {
   };
   return {
     NOT_YOUR_UPLOAD: "This file can't be used. Upload it again.",
+    UPLOAD_NOT_CHECKED: "This file hasn't been checked.",
+    getUploadRow: vi.fn().mockResolvedValue({ checkedAs: "cold_start_video" }),
     bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
     deleteOwnedLotFile,
     deleteOwnedLotFiles: async (

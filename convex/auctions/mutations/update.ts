@@ -4,6 +4,8 @@ import { mutation } from "../../_generated/server";
 import { requireAdmin, getAuthenticatedUserId } from "../../lib/auth";
 import {
   bindUploadsToLot,
+  getUploadRow,
+  UPLOAD_NOT_CHECKED,
   deleteOwnedLotFile,
   NOT_YOUR_UPLOAD,
 } from "../../lib/uploads";
@@ -346,6 +348,12 @@ export const adminUpdateLotHandler = async (
   // Re-attaching the video the lot already has is a no-op, not re-validated.
   if (args.updates.coldStartVideo !== lot.coldStartVideo) {
     await assertValidColdStartVideo(ctx, args.updates.coldStartVideo);
+    if (args.updates.coldStartVideo) {
+      const row = await getUploadRow(ctx, args.updates.coldStartVideo);
+      if (row?.checkedAs !== "cold_start_video" && row?.lotId !== lot._id) {
+        throw new ConvexError(UPLOAD_NOT_CHECKED);
+      }
+    }
   }
 
   const oldStatus = lot.status;
