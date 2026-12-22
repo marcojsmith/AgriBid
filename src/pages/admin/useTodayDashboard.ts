@@ -1,15 +1,9 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "convex/_generated/api";
+
+import { useLastResult, type QueryResult } from "@/hooks/useLastResult";
 
 import {
   DAY_MS,
@@ -24,10 +18,8 @@ interface TodayReads {
   sales: FunctionReturnType<typeof dashboard.getLiveNow>;
   bids: FunctionReturnType<typeof dashboard.getBidsToday>;
   business: FunctionReturnType<typeof dashboard.getBusinessComparison>;
+  health: FunctionReturnType<typeof api.cronJobs.getJobHealth>;
 }
-
-/** A dashboard query's result, with loading and failure reported separately. */
-type TodayResult<T> = T | Error | undefined;
 
 /** The response from the bounded work queue read. */
 export type TodayQueues = TodayReads["queues"];
@@ -52,24 +44,8 @@ function newTick(previous: number) {
   return Math.max(Date.now(), previous + 1);
 }
 
-// Convex drives renders. The fallback changes only when a result or error
-// commits, so it does not need a separate subscription.
-const subscribeToLastResult = () => () => undefined;
-
-function useLastResult<T>(result: TodayResult<T>): T | undefined {
-  const last = useRef<T>(undefined);
-  useLayoutEffect(() => {
-    if (result !== undefined) {
-      last.current = result instanceof Error ? undefined : result;
-    }
-  }, [result]);
-  return useSyncExternalStore(subscribeToLastResult, () =>
-    result instanceof Error ? undefined : (result ?? last.current)
-  );
-}
-
 /**
- * Keeps the four Today reads independent and refreshes time-sensitive results
+ * Keeps the Today reads independent and refreshes time-sensitive results
  * at SAST midnight, sale openings and known closes. Work and Business also
  * refresh every five minutes, and capped Live sales refresh every minute near
  * the viewport. The dashboard pauses its timers while the tab is hidden.
@@ -108,6 +84,10 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
         query: dashboard.getBusinessComparison,
         args: { tick: businessRequestTick },
       },
+      health: {
+        query: api.cronJobs.getJobHealth,
+        args: { tick: workRequestTick },
+      },
       ...(liveActive && {
         sales: {
           query: dashboard.getLiveNow,
@@ -120,6 +100,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
       }),
     }),
     [
+      workRequestTick,
       queuesRequestTick,
       businessRequestTick,
       liveActive,
@@ -130,12 +111,13 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   // The keys and validators correspond to TodayReads. Convex reports read
   // errors per key, but its hook does not infer the result types.
   const reads = useQueries(requests) as {
-    [Key in keyof TodayReads]: TodayResult<TodayReads[Key]>;
+    [Key in keyof TodayReads]: QueryResult<TodayReads[Key]>;
   };
   const queueData = useLastResult(reads.queues);
   const businessData = useLastResult(reads.business);
   const liveData = useLastResult(reads.sales);
   const bidData = useLastResult(reads.bids);
+  const healthData = useLastResult(reads.health);
   const salesCapped = liveData?.salesCapped === true;
   const nextBoundary = Math.min(
     ...[
@@ -234,6 +216,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
     businessData,
     liveData,
     bidData,
+    healthData,
     now,
     visible,
     liveActive: visible && liveActive,

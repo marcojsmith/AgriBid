@@ -984,6 +984,19 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
+  // Last run and last failure of each background job (`convex/cronRegistry.ts`).
+  cronStatus: defineTable({
+    key: v.string(),
+    // True when the newest recorded run threw.
+    failing: v.boolean(),
+    // Last successful run; written at most every 15 minutes while healthy.
+    lastRunAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    // When an admin last switched the job from off to on.
+    enabledAt: v.optional(v.number()),
+  }).index("by_key", ["key"]),
+
   // Public FAQ items — managed by admins, visible to all visitors
   faqItems: defineTable({
     question: v.string(),
