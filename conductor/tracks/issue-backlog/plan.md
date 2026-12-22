@@ -15,7 +15,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
 | 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
 | 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | review |      |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | review | #503 |
 | 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |      |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
