@@ -13,7 +13,12 @@ import { useBranding } from "@/hooks/useBranding";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { formatRand } from "@/lib/currency";
 import { whatsappLink } from "@/lib/homeSales";
-import { entryStep, forReturnPath, stepProgress } from "@/lib/registrationCopy";
+import {
+  DEPOSIT_CHECKING_TEXT,
+  entryStep,
+  forReturnPath,
+  stepProgress,
+} from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
 import { RegisterLayout } from "./RegisterLayout";
@@ -23,7 +28,8 @@ import { RegisterLayout } from "./RegisterLayout";
  * settings (or a notice when they aren't set), the buyer's permanent
  * reference, a WhatsApp link for the proof of payment, "I've paid" and
  * "I'll pay later". Creates the reference on first visit, with "Try again" if
- * that fails.
+ * that fails. Once the buyer says they paid, it says how long confirming takes
+ * instead of offering "I've paid" again.
  *
  * @returns The deposit step
  */
@@ -82,6 +88,7 @@ export default function DepositStep() {
     return <Navigate to={path("status")} replace />;
   }
 
+  const claimed = deposit?.status === "paid_claimed";
   const reference = deposit?.reference ?? startedReference;
   const amount = formatRand(deposit?.amount ?? depositSettings.amount);
   const bankRows = [
@@ -117,6 +124,11 @@ export default function DepositStep() {
       progress={stepProgress("deposit", registration)}
       deposit={depositSettings}
     >
+      {claimed ? (
+        <Banner kind="info" className="mb-4">
+          {DEPOSIT_CHECKING_TEXT}
+        </Banner>
+      ) : null}
       <section
         aria-labelledby="reg-eft-heading"
         className="mb-4 rounded-md border border-border bg-card px-3.5 pt-3.5 pb-3.5"
@@ -167,22 +179,24 @@ export default function DepositStep() {
           </a>
         </Button>
       ) : null}
-      <Button
-        type="button"
-        className="w-full"
-        disabled={claiming || !reference}
-        onClick={() => {
-          void onPaid();
-        }}
-      >
-        I&apos;ve paid
-      </Button>
+      {claimed ? null : (
+        <Button
+          type="button"
+          className="w-full"
+          disabled={claiming || !reference}
+          onClick={() => {
+            void onPaid();
+          }}
+        >
+          I&apos;ve paid
+        </Button>
+      )}
       <p className="mt-3 text-center">
         <Link
           to={path("status")}
           className="inline-flex min-h-11 items-center text-body font-semibold text-primary underline"
         >
-          I&apos;ll pay later
+          {claimed ? "See my registration" : "I'll pay later"}
         </Link>
       </p>
     </RegisterLayout>

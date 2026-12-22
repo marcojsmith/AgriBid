@@ -280,6 +280,8 @@ export function accountBanner(input: {
         to: registerPath("", { callbackUrl: ACCOUNT_PATH }),
       };
     case "deposit_due":
+      // Paid and waiting for us: the Deposit row says so; do not ask again.
+      if (registration.deposit?.status === "paid_claimed") return null;
       return {
         kind: "warn",
         text: `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,

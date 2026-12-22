@@ -235,7 +235,9 @@ describe("DepositPage", () => {
 
   it("shows the checking state", () => {
     renderPage({ ...received, status: "paid_claimed" });
-    expect(screen.getByText(/We're checking your/)).toBeInTheDocument();
+    expect(screen.getByText(/We're checking your/)).toHaveTextContent(
+      "We confirm deposits within 1 business day and notify you."
+    );
     expect(
       screen.getByRole("link", { name: "See payment details" })
     ).toBeInTheDocument();

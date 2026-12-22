@@ -108,6 +108,29 @@ describe("DepositStep", () => {
     }
   });
 
+  it("says when a claimed deposit is confirmed, with no second I've paid", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: UNDER_REVIEW,
+        details: SA_DETAILS,
+        deposit: {
+          reference: "AB-7K3F2",
+          status: "paid_claimed",
+          amount: 5000,
+        },
+      })
+    );
+    renderStep();
+    expect(
+      screen.getByText(
+        "We're checking your deposit payment. We confirm deposits within 1 business day and notify you."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
+    expect(screen.getByText("AB-7K3F2")).toBeInTheDocument();
+  });
+
   it("does not start a deposit when one already exists", () => {
     renderStep();
     expect(
