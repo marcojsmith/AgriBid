@@ -59,7 +59,7 @@ const business = {
     previous: { ...figures, capped: true, soldValue: 542_000 },
   },
   fees: { available: false },
-  registrations: { available: false },
+  registrations: { current: null, previous: null },
 };
 
 function showToday() {
@@ -347,6 +347,54 @@ describe("Admin Today", () => {
       vi.advanceTimersByTime(10_000);
     });
     expect(work.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("says a checked draft is ready to publish, not how long it has waited", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: {
+        allClear: false,
+        unavailable: [],
+        queues: [
+          {
+            key: "draftSales",
+            count: 1,
+            capped: false,
+            oldestAt: noon + 3_600_000,
+            oldestDueAt: noon + 3_600_000,
+            overdueCount: 0,
+            dueTodayCount: 1,
+            readinessUnchecked: false,
+          },
+        ],
+      },
+    });
+    showToday();
+    const row = screen.getByRole("link", { name: /Draft sales due to open/ });
+    expect(row).toHaveTextContent("Ready to publish");
+    expect(row).not.toHaveTextContent("Waiting");
+  });
+
+  it("shows recorded first-time registrations and leaves an unrecorded period unavailable", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      business: {
+        ...business,
+        registrations: {
+          current: { count: 500, capped: true },
+          previous: null,
+        },
+      },
+    });
+    showToday();
+    const row = within(
+      within(screen.getByRole("table")).getByRole("row", {
+        name: (name) => name.startsWith("New registrations"),
+      })
+    );
+    expect(row.getByText("500+")).toBeInTheDocument();
+    expect(row.getByText("Not available yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("Figures marked + are lower bounds.")
+    ).toBeInTheDocument();
   });
 
   it("keeps available sales figures and never renders unavailable fees, VAT or registrations as zero", () => {

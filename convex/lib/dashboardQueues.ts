@@ -46,7 +46,7 @@ export interface QueueSummary {
   dueTodayCount: number;
   /** Counted legacy items without the queue's age timestamp. */
   legacyUntimed?: number;
-  /** Draft sales only: true when publish checks were not run on the count. */
+  /** Draft sales only: true when a counted draft was not publish-checked. */
   readinessUnchecked?: boolean;
 }
 

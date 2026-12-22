@@ -12,6 +12,10 @@ import { convexTest } from "convex-test";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { QUEUE_READERS } from "./admin/dashboardReaders";
+import {
+  DRAFT_PHOTO_BUDGET,
+  DRAFT_SALES_CHECKED,
+} from "./auctions/saleBuilder";
 import { QUEUE_KEYS, type QueueKey } from "./lib/dashboardQueues";
 import schema from "./schema";
 
@@ -506,26 +510,175 @@ describe("getTodayQueues: lots awaiting review", () => {
 });
 
 describe("getTodayQueues: draft sales", () => {
-  it("counts drafts opening within 24 hours and flags that readiness was not checked", async () => {
+  const opensSoon = CLOCK + 6 * 60 * 60 * 1000;
+
+  /**
+   * Inserts a draft sale that passes the sale-level publish checks.
+   *
+   * @param t - Test context
+   * @param overrides - Field overrides
+   * @returns The sale id
+   */
+  const insertDraft = (t: Ctx, overrides: Partial<Doc<"auctions">> = {}) =>
+    insertSale(t, {
+      status: "draft",
+      location: "Bloemfontein",
+      startTime: opensSoon,
+      endTime: opensSoon + DAY,
+      ...overrides,
+    });
+
+  /**
+   * Inserts a lot in a draft sale that passes every lot publish check.
+   *
+   * @param t - Test context
+   * @param auctionId - The sale
+   * @param options - Photo count and field overrides
+   * @param options.photos - Uploaded photos on the lot
+   * @param options.overrides - Field overrides
+   * @returns The lot id
+   */
+  async function insertReadyLot(
+    t: Ctx,
+    auctionId: Id<"auctions">,
+    options: { photos?: number; overrides?: Partial<Doc<"lots">> } = {}
+  ) {
+    const refs = await t.run(async (ctx) => {
+      const ids: string[] = [];
+      for (let i = 0; i < (options.photos ?? 1); i++) {
+        ids.push(await ctx.storage.store(new Blob([`photo ${String(i)}`])));
+      }
+      return ids;
+    });
+    return await insertLot(t, {
+      auctionId,
+      status: "assigned",
+      lotNumber: 1,
+      province: "free_state",
+      collectionAddress: "ENCRYPTED-COLLECTION-ADDRESS",
+      images: { additional: refs },
+      ...options.overrides,
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(CLOCK);
+  });
+
+  it("counts a draft that passes the publish checks, as checked", async () => {
     const t = makeContext();
     await seedUsers(t);
-    const opensSoon = CLOCK + 6 * 60 * 60 * 1000;
-    await insertSale(t, { status: "draft", startTime: opensSoon });
-    await insertSale(t, { status: "draft", startTime: CLOCK + 3 * DAY });
+    await setSetting(t, "min_photos_per_lot", 1);
+    await insertReadyLot(t, await insertDraft(t));
+    // Outside the 24 hours, and already published: neither counts.
+    await insertReadyLot(
+      t,
+      await insertDraft(t, {
+        startTime: CLOCK + 3 * DAY,
+        endTime: CLOCK + 4 * DAY,
+      })
+    );
     await insertSale(t, { status: "published", startTime: opensSoon });
     const row = await queueOf(t, "draftSales");
     expect(row.count).toBe(1);
-    expect(row.readinessUnchecked).toBe(true);
+    expect(row.readinessUnchecked).toBe(false);
     expect(row.oldestAt).toBe(opensSoon);
     expect(row.dueTodayCount).toBe(1);
     expect(row.overdueCount).toBe(0);
   });
 
+  it.each([
+    ["has no lots", {}, null],
+    ["has no location", { location: " " }, {}],
+    ["has a close that has passed", { endTime: CLOCK - 1 }, {}],
+    ["has a lot short of photos", {}, { photos: 0 }],
+    [
+      "has a lot with no collection address",
+      {},
+      { overrides: { collectionAddress: undefined } },
+    ],
+    ["has a lot hidden by reports", {}, { overrides: { hiddenByFlags: true } }],
+  ] as const)(
+    "leaves out a draft that %s",
+    async (_name, saleOverrides, lot) => {
+      const t = makeContext();
+      await seedUsers(t);
+      await setSetting(t, "min_photos_per_lot", 1);
+      const sale = await insertDraft(t, saleOverrides);
+      if (lot !== null) await insertReadyLot(t, sale, lot);
+      const row = await queueOf(t, "draftSales");
+      expect(row.count).toBe(0);
+      expect(row.capped).toBe(false);
+    }
+  );
+
+  it("follows a later change to a lot or to the photo minimum", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "min_photos_per_lot", 1);
+    const lotId = await insertReadyLot(t, await insertDraft(t));
+    expect((await queueOf(t, "draftSales")).count).toBe(1);
+    await t.run((ctx) => ctx.db.patch("lots", lotId, { hiddenByFlags: true }));
+    expect((await queueOf(t, "draftSales")).count).toBe(0);
+    await t.run((ctx) => ctx.db.patch("lots", lotId, { hiddenByFlags: false }));
+    await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("settings")
+        .withIndex("by_key", (q) => q.eq("key", "min_photos_per_lot"))
+        .unique();
+      if (row) await ctx.db.patch("settings", row._id, { value: 2 });
+    });
+    expect((await queueOf(t, "draftSales")).count).toBe(0);
+  });
+
+  it("counts drafts it has no budget to check, and says so", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "min_photos_per_lot", 1);
+    // Six blocked drafts (no lots): only five are checked.
+    for (let i = 0; i < DRAFT_SALES_CHECKED + 1; i++) {
+      await insertDraft(t, { startTime: opensSoon + i });
+    }
+    const row = await queueOf(t, "draftSales");
+    expect(row.count).toBe(1);
+    expect(row.readinessUnchecked).toBe(true);
+    // The one left unchecked is the furthest from now.
+    expect(row.oldestAt).toBe(opensSoon + DRAFT_SALES_CHECKED);
+  });
+
+  it("does not call a sale ready when its photos exceed the read budget", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "min_photos_per_lot", 1);
+    const sale = await insertDraft(t);
+    await insertReadyLot(t, sale, {
+      overrides: {
+        images: {
+          additional: Array.from(
+            { length: DRAFT_PHOTO_BUDGET + 1 },
+            (_, i) => `ref-${String(i)}`
+          ),
+        },
+      },
+    });
+    const row = await queueOf(t, "draftSales");
+    expect(row.count).toBe(1);
+    expect(row.readinessUnchecked).toBe(true);
+  });
+
   it("counts a draft whose opening time has passed as overdue, but not an abandoned old one", async () => {
     const t = makeContext();
     await seedUsers(t);
-    await insertSale(t, { status: "draft", startTime: CLOCK - 60 * 60 * 1000 });
-    await insertSale(t, { status: "draft", startTime: CLOCK - 60 * DAY });
+    await setSetting(t, "min_photos_per_lot", 1);
+    await insertReadyLot(
+      t,
+      await insertDraft(t, { startTime: CLOCK - 60 * 60 * 1000 })
+    );
+    await insertReadyLot(
+      t,
+      await insertDraft(t, { startTime: CLOCK - 60 * DAY })
+    );
     const row = await queueOf(t, "draftSales");
     expect(row.count).toBe(1);
     expect(row.overdueCount).toBe(1);
@@ -1551,7 +1704,81 @@ describe("getBusinessComparison", () => {
     });
     expect(result.sales.previous.lotsSold).toBe(0);
     expect(result.fees).toMatchObject({ available: true });
-    expect(result.registrations).toEqual({ available: false });
+    expect(result.registrations).toEqual({ current: null, previous: null });
+  });
+
+  /**
+   * Inserts profiles cleared to bid at the given times.
+   *
+   * @param t - Test context
+   * @param times - `registrationClearedAt` values
+   */
+  async function insertCleared(t: Ctx, times: readonly number[]) {
+    await t.run(async (ctx) => {
+      for (const [index, at] of times.entries()) {
+        await ctx.db.insert("profiles", {
+          userId: `cleared_${String(index)}`,
+          role: "buyer",
+          isVerified: true,
+          registrationClearedAt: at,
+          createdAt: at,
+          updatedAt: at,
+        });
+      }
+    });
+  }
+
+  it("counts first-time registrations in both periods once both are recorded", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "registration_tracking_since", sast(2026, 10, 15));
+    await insertCleared(t, [
+      0, // cleared before records began
+      sast(2026, 10, 30),
+      sast(2026, 11, 1),
+      sast(2026, 11, 2, 11),
+      sast(2026, 11, 2, 12), // at last month's cutoff: excluded
+      sast(2026, 11, 20),
+      sast(2026, 12, 1),
+    ]);
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(result.registrations).toEqual({
+      current: { count: 1, capped: false },
+      previous: { count: 2, capped: false },
+    });
+  });
+
+  it("leaves a period unavailable when recording began inside it", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "registration_tracking_since", sast(2026, 11, 15));
+    await insertCleared(t, [sast(2026, 11, 1), sast(2026, 12, 1)]);
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(result.registrations).toEqual({
+      current: { count: 1, capped: false },
+      previous: null,
+    });
+  });
+
+  it("reports a capped registration count as a floor", async () => {
+    const t = makeContext();
+    await seedUsers(t);
+    await setSetting(t, "registration_tracking_since", 1);
+    await insertCleared(
+      t,
+      Array.from({ length: 501 }, (_, i) => sast(2026, 12, 1) + i)
+    );
+    const result = await as(t, ADMIN).query(
+      api.admin.dashboard.getBusinessComparison,
+      {}
+    );
+    expect(result.registrations.current).toEqual({ count: 500, capped: true });
   });
 
   /**

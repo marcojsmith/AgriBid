@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "../_generated/api";
 import { mutation, query } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logAudit } from "../admin_utils";
@@ -521,6 +522,7 @@ export const updateRegistrationDeposit = mutation({
       constants.MAX_DEPOSIT_REFUND_DAYS,
       true
     );
+    const depositWasOn = await isDepositEnabled(ctx);
     await saveSettings(
       ctx,
       [
@@ -542,6 +544,14 @@ export const updateRegistrationDeposit = mutation({
       ],
       "registration-deposit"
     );
+    // Buyers who were only waiting on the deposit are cleared by this change.
+    if (depositWasOn && !args.enabled) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.stampRegistrationClearedAfterDepositOff,
+        {}
+      );
+    }
     return { success: true };
   },
 });

@@ -470,6 +470,10 @@ export default defineSchema({
     town: v.optional(v.string()), // Encrypted PII
     postalCode: v.optional(v.string()), // Encrypted PII
     registrationSubmittedAt: v.optional(v.number()),
+    // Written once, when a registration first clears to bid (documents, plus
+    // the deposit when it is on). `0` means it cleared before this was
+    // recorded (`migrations:backfillRegistrationCleared`).
+    registrationClearedAt: v.optional(v.number()),
     emailVerified: v.optional(v.boolean()),
     phoneVerified: v.optional(v.boolean()),
     bankingVerified: v.optional(v.boolean()),
@@ -499,7 +503,8 @@ export default defineSchema({
     .index("by_role", ["role"])
     .index("by_isVerified", ["isVerified"])
     .index("by_slug", ["slug"])
-    .index("by_bioStatus_and_bioSubmittedAt", ["bioStatus", "bioSubmittedAt"]),
+    .index("by_bioStatus_and_bioSubmittedAt", ["bioStatus", "bioSubmittedAt"])
+    .index("by_registrationClearedAt", ["registrationClearedAt"]),
 
   // Old seller slugs after a rename, so shared links keep working. A slug here
   // is never handed to another user.

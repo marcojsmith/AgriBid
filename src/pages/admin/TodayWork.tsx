@@ -116,8 +116,10 @@ function WorkRow({
                   </SoftPill>
                 )}
                 <span>
-                  {row.readinessUnchecked
-                    ? "Readiness unchecked"
+                  {queue === "draftSales"
+                    ? row.readinessUnchecked
+                      ? "Readiness unchecked"
+                      : "Ready to publish"
                     : waitLabel(row.oldestAt, now)}
                 </span>
                 {untimed > 0 && row.oldestAt !== null && (

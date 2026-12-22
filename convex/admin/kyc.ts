@@ -10,6 +10,7 @@ import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "../_generated/server";
 import { requireAdmin } from "../lib/auth";
 import { notify } from "../lib/notify";
+import { recordRegistrationCleared } from "../lib/registration";
 import { logAudit, updateCounter } from "../admin_utils";
 import { logActivity } from "../userActivity";
 
@@ -113,6 +114,7 @@ export const reviewKYC = mutation({
       });
 
       if (!wasVerified) {
+        await recordRegistrationCleared(ctx, args.userId);
         await updateCounter(ctx, "profiles", "verified", 1);
       }
       if (wasPending) {

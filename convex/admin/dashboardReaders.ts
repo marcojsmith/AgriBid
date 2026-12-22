@@ -7,6 +7,7 @@
  */
 
 import type { QueryCtx } from "../_generated/server";
+import { checkDraftReadiness } from "../auctions/saleBuilder";
 import { DAY_MS } from "../lib/sastDay";
 import { closeOfBusinessDay } from "../lib/businessDays";
 import { sastDayEnd } from "../lib/dashboardPeriods";
@@ -94,9 +95,10 @@ const lotReview: QueueReader = async (ctx, now) => {
 };
 
 /**
- * Draft sales due to open within 24 hours. The publish checks read every lot
- * and photo of a sale, which does not fit a bounded dashboard read, so this
- * counts drafts by opening time and says the checks were not run.
+ * Draft sales due to open within 24 hours that are ready to publish. The
+ * publish checks run live within a read budget; a draft they could not reach is
+ * still counted, and `readinessUnchecked` says so. A draft that fails them is
+ * left out.
  *
  * @param ctx - Query context
  * @param now - The clock (ms)
@@ -112,12 +114,19 @@ const draftSales: QueueReader = async (ctx, now) => {
         .lte("startTime", now + DRAFT_LOOKAHEAD_MS)
     )
     .take(READ);
+  const counted = drafts.slice(0, QUEUE_LIMIT);
+  const readiness = await checkDraftReadiness(ctx, counted, now);
   return summariseQueue(
     "draftSales",
-    drafts.map((sale) => ({ at: sale.startTime, dueAt: sale.startTime })),
+    counted
+      .filter((sale) => readiness.get(sale._id) !== "blocked")
+      .map((sale) => ({ at: sale.startTime, dueAt: sale.startTime })),
     now,
     "instant",
-    { readinessUnchecked: true }
+    {
+      capped: drafts.length > QUEUE_LIMIT,
+      readinessUnchecked: [...readiness.values()].includes("unknown"),
+    }
   );
 };
 
