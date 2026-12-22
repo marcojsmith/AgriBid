@@ -37,6 +37,7 @@ import {
   isValidPostalCode,
   isValidSaId,
   requiredKinds,
+  recordRegistrationCleared,
   syncKycStatus,
   type IdType,
   type RegDocKind,
@@ -626,6 +627,7 @@ export const cancelDepositRefundRequest = mutation({
     // A lot may have been won while the deposit was `refund_requested` (the
     // credit only applies to a `received` deposit), so credit it now.
     await applyDepositCredit(ctx, userId, now);
+    await recordRegistrationCleared(ctx, userId);
     return { success: true };
   },
 });

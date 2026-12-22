@@ -12,6 +12,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { updateCounter } from "../admin_utils";
 import { REG_REFERENCE_PREFIX } from "../constants";
+import { getBidEligibility } from "./bidGuard";
 
 /** Which identity document the buyer registers with. */
 export type IdType = "sa_id" | "passport";
@@ -110,6 +111,7 @@ export async function syncKycStatus(
   });
 
   if (isVerified && !profile.isVerified) {
+    await recordRegistrationCleared(ctx, profile.userId);
     await updateCounter(ctx, "profiles", "verified", 1);
   } else if (!isVerified && profile.isVerified) {
     await updateCounter(ctx, "profiles", "verified", -1);
@@ -119,6 +121,34 @@ export async function syncKycStatus(
   } else if (kycStatus !== "pending" && wasPending) {
     await updateCounter(ctx, "profiles", "pending", -1);
   }
+}
+
+/**
+ * Records the first time a submitted registration clears to bid. Call after any
+ * write that can make someone eligible; it writes nothing unless the user is
+ * eligible now and has no date yet, so it never overwrites one.
+ *
+ * @param ctx - Mutation context
+ * @param userId - The user
+ */
+export async function recordRegistrationCleared(
+  ctx: MutationCtx,
+  userId: string
+): Promise<void> {
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .unique();
+  if (
+    profile?.registrationSubmittedAt === undefined ||
+    profile.registrationClearedAt !== undefined ||
+    (await getBidEligibility(ctx, profile)).kind !== "ok"
+  ) {
+    return;
+  }
+  await ctx.db.patch("profiles", profile._id, {
+    registrationClearedAt: Date.now(),
+  });
 }
 
 /** Longest accepted uploaded file name. */

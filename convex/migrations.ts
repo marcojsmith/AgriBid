@@ -19,6 +19,8 @@ import { encryptBytes } from "./lib/documentCrypto";
 import { assignSellerSlug, hasSubmittedLot } from "./lib/sellerSlugs";
 import { sniffDocumentType } from "./lib/documentSniff";
 import { extractImageStorageIds } from "./lib/storage";
+import { recordRegistrationCleared } from "./lib/registration";
+import { REGISTRATION_TRACKING_SINCE_KEY } from "./constants";
 import type { Id } from "./_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 
@@ -1040,5 +1042,100 @@ export const encryptLegacyKycDocuments = internalAction({
       );
     }
     return { phase, processed, encrypted, isDone };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// First-time registrations (`profiles.registrationClearedAt`, ADR 0025)
+// ---------------------------------------------------------------------------
+
+/** Profiles examined per registration-clearance batch. */
+export const REGISTRATION_CLEARED_BATCH = 100;
+
+/**
+ * Marks every account already approved with `registrationClearedAt: 0` (date
+ * unknown), so it is never counted as new, whatever the deposit setting is or
+ * was (who could bid before is not recorded). Then
+ * records when tracking became complete. Today shows a period only when it
+ * starts after that. Once the marker exists a run does nothing, so a buyer
+ * approved since and still waiting on a deposit stays countable.
+ * Run with `bunx convex run migrations:backfillRegistrationCleared`.
+ */
+export const backfillRegistrationCleared = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.object({
+    processed: v.number(),
+    updated: v.number(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", REGISTRATION_TRACKING_SINCE_KEY))
+      .unique();
+    if (marker) return { processed: 0, updated: 0, isDone: true };
+
+    const page = await ctx.db.query("profiles").paginate({
+      numItems: REGISTRATION_CLEARED_BATCH,
+      cursor: args.cursor ?? null,
+    });
+    let updated = 0;
+    for (const profile of page.page) {
+      if (!profile.isVerified || profile.registrationClearedAt !== undefined) {
+        continue;
+      }
+      await ctx.db.patch("profiles", profile._id, { registrationClearedAt: 0 });
+      updated++;
+    }
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.backfillRegistrationCleared,
+        { cursor: page.continueCursor }
+      );
+    } else {
+      await ctx.db.insert("settings", {
+        key: REGISTRATION_TRACKING_SINCE_KEY,
+        value: Date.now(),
+        description: "When first-time registration dates became complete",
+        updatedAt: Date.now(),
+      });
+    }
+    return { processed: page.page.length, updated, isDone: page.isDone };
+  },
+});
+
+/**
+ * Scheduled when the registration deposit is switched off: records the first
+ * clearance of submitted, approved buyers who were only waiting on it.
+ */
+export const stampRegistrationClearedAfterDepositOff = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("profiles")
+      .withIndex("by_isVerified", (q) => q.eq("isVerified", true))
+      .paginate({
+        numItems: REGISTRATION_CLEARED_BATCH,
+        cursor: args.cursor ?? null,
+      });
+    for (const profile of page.page) {
+      if (
+        profile.registrationSubmittedAt !== undefined &&
+        profile.registrationClearedAt === undefined
+      ) {
+        await recordRegistrationCleared(ctx, profile.userId);
+      }
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.stampRegistrationClearedAfterDepositOff,
+        { cursor: page.continueCursor }
+      );
+    }
+    return null;
   },
 });

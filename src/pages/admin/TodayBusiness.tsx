@@ -43,6 +43,10 @@ export function TodayBusiness({ data }: { data: BusinessData }) {
     ? [data.fees.current, data.fees.previous]
     : null;
   const notes = fees?.map(missingFeeRecords);
+  const registrations = [
+    data.registrations.current,
+    data.registrations.previous,
+  ];
   const metrics = [
     {
       label: "Sold value",
@@ -75,7 +79,14 @@ export function TodayBusiness({ data }: { data: BusinessData }) {
           `${formatNumber(period.lotsStillUnsold)}${period.capped ? "+" : ""}`
       ),
     },
-    { label: "New registrations", values: undefined },
+    {
+      label: "New registrations",
+      values: registrations.map((period) =>
+        period
+          ? `${formatNumber(period.count)}${period.capped ? "+" : ""}`
+          : unavailable
+      ),
+    },
   ];
 
   return (
@@ -131,7 +142,7 @@ export function TodayBusiness({ data }: { data: BusinessData }) {
           ))}
         </tbody>
       </table>
-      {sales.some((period) => period.capped) && (
+      {[...sales, ...registrations].some((period) => period?.capped) && (
         <p className="mt-2 text-meta text-muted-foreground">
           Figures marked + are lower bounds.
         </p>

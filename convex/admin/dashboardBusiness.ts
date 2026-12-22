@@ -7,6 +7,7 @@
 
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { REGISTRATION_TRACKING_SINCE_KEY } from "../constants";
 import type { Period } from "../lib/dashboardPeriods";
 
 /** Sold lots read per period; each needs a fee, payment and payout read. */
@@ -15,6 +16,11 @@ export const SOLD_LOT_LIMIT = 100;
 export const UNSOLD_LOT_LIMIT = 200;
 /** Fee rows read for one lot. */
 const FEE_ROWS_PER_LOT = 20;
+/** First-time registrations counted per period. */
+export const REGISTRATION_LIMIT = 500;
+
+/** First-time registrations in one period; null when it is not fully recorded. */
+export type RegistrationFigures = { count: number; capped: boolean } | null;
 
 /** Sales figures for one period. */
 export interface SalesFigures {
@@ -157,4 +163,49 @@ export async function readFees(
     lotsMissingBuyerVat,
     lotsMissingSellerVat,
   };
+}
+
+/**
+ * First-time registrations in each period, by `registrationClearedAt`. A period
+ * that starts before tracking was complete is null: it cannot be known, so it
+ * is not reported as a number. The running period has no upper bound, as in
+ * {@link readSales}.
+ *
+ * @param ctx - Query context
+ * @param periods - The two periods
+ * @param periods.current - The period still running
+ * @param periods.previous - The finished comparison period
+ * @returns The figures
+ */
+export async function readRegistrations(
+  ctx: QueryCtx,
+  periods: { current: Period; previous: Period }
+): Promise<{ current: RegistrationFigures; previous: RegistrationFigures }> {
+  const marker = await ctx.db
+    .query("settings")
+    .withIndex("by_key", (q) => q.eq("key", REGISTRATION_TRACKING_SINCE_KEY))
+    .unique();
+  const since = typeof marker?.value === "number" ? marker.value : null;
+  const count = async (
+    period: Period,
+    openEnded: boolean
+  ): Promise<RegistrationFigures> => {
+    if (since === null || period.from < since) return null;
+    const rows = await ctx.db
+      .query("profiles")
+      .withIndex("by_registrationClearedAt", (q) => {
+        const from = q.gte("registrationClearedAt", period.from);
+        return openEnded ? from : from.lt("registrationClearedAt", period.to);
+      })
+      .take(REGISTRATION_LIMIT + 1);
+    return {
+      count: Math.min(rows.length, REGISTRATION_LIMIT),
+      capped: rows.length > REGISTRATION_LIMIT,
+    };
+  };
+  const [current, previous] = await Promise.all([
+    count(periods.current, true),
+    count(periods.previous, false),
+  ]);
+  return { current, previous };
 }

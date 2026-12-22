@@ -1,6 +1,6 @@
 # ADR 0025 · Admin Today: bounded reads, not counters
 
-- **Status** Accepted
+- **Status** Accepted, amended 2026-12-22
 - **Date** 2026-12-10
 
 ## Context
@@ -31,3 +31,12 @@ The admin Today screen (locked 2026-11-30, board changes A-1 to A-13 adopted 202
 - A capped queue shows `${count}+`, and its oldest and overdue figures cover the rows read only.
 - Today's draft-sale row can count a sale that would fail its publish checks.
 - The registrations figure stays unavailable until `registrationClearedAt` exists.
+
+## Amendment 2026-12-22: both gaps closed
+
+This replaces the "Draft sales" and "first-time registrations" bullets above and the last two consequences.
+
+- **Draft readiness is computed live, not stored.** A stored flag would need every lot, photo, report and setting write to keep it right, and one missed path shows a stale "ready". Instead `checkDraftReadiness` runs the builder's own `checkSaleDetails` and `checkSaleLot` on at most 5 drafts (those opening closest to now), stopping at a sale's first blocker, with 1 000 photo lookups between them. A ready draft is counted; a blocked one is not in `count` (the owner's "only when ready" rule) but is reported in the optional `blocked`, which the row shows as "N need fixing", adds to the open total and keeps `allClear` false; one past either budget is counted and the row says `readinessUnchecked`. This adds at most 505 lots and 1 000 file metadata reads to `getTodayQueues` (about 10 000 documents in all). A passing close time is noticed on the next refresh (five minutes); publishing checks again.
+- **`profiles.registrationClearedAt` (optional, indexed) is written once**, when a submitted registration first clears to bid: documents approved, plus the deposit when it is on. It is written by document approval, deposit receipt, a cancelled refund request, the two manual verification mutations and, when the deposit is switched off, a paginated job over verified profiles. Only accounts that submitted the buyer registration count: admin promotion, seeds, imports and accounts verified outside that flow do not, even if they later pay a deposit.
+- **Accounts already approved** get `0` (date unknown) from `migrations:backfillRegistrationCleared`, whatever the deposit setting: an approved buyer with no deposit may have bid while it was off, and that is not recorded. A buyer approved but still waiting on a deposit at that moment is therefore never counted. The backfill then stores `registration_tracking_since`, and does nothing on a later run. A period is counted only if it starts at or after that time, otherwise it is `null` and shown as "Not available yet". So nothing is shown before the backfill runs, and the first month with a figure is the first one that starts after it. Counts are capped at 500 per period.
+- A buyer who was approved before the backfill but is not verified when it runs (a document replaced and still pending) has no `0`, and counts as new when approved again.

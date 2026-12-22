@@ -2,9 +2,11 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { getMinPhotosPerLot } from "../admin/platformSettings";
 import { MAX_SALE_LOTS } from "../constants";
 import { updateCounter } from "../admin_utils";
 import { lotNumberCounterName } from "../lib/lotCounters";
+import { collectImageRefs } from "../lib/lotSpecs";
 import { isProvince } from "../lib/provinces";
 import { uploadedImageRefs } from "../lots/mutations/helpers";
 
@@ -131,4 +133,62 @@ export function checkSaleDetails(
   if (lotCount > MAX_SALE_LOTS)
     issues.push("Reduce the sale to 100 lots or fewer");
   return issues;
+}
+
+/** Most draft sales one readiness read checks. */
+export const DRAFT_SALES_CHECKED = 5;
+/** Most photo references one readiness read looks up, across those sales. */
+export const DRAFT_PHOTO_BUDGET = 1000;
+
+/** Whether a draft would publish now; "unknown" when it was not checked. */
+export type DraftReadiness = "ready" | "blocked" | "unknown";
+
+/**
+ * Runs the publish checks on draft sales within a fixed read budget: at most
+ * {@link DRAFT_SALES_CHECKED} sales and {@link DRAFT_PHOTO_BUDGET} photo
+ * lookups. Sales opening closest to now are checked first. Nothing is stored,
+ * so the answer cannot go stale when a lot or setting changes.
+ *
+ * @param ctx - Query context
+ * @param drafts - Draft sales
+ * @param now - The clock (ms)
+ * @returns One answer per draft id
+ */
+export async function checkDraftReadiness(
+  ctx: QueryCtx,
+  drafts: readonly Doc<"auctions">[],
+  now: number
+): Promise<Map<Id<"auctions">, DraftReadiness>> {
+  const results = new Map<Id<"auctions">, DraftReadiness>(
+    drafts.map((sale) => [sale._id, "unknown"])
+  );
+  const nearest = [...drafts]
+    .sort((a, b) => Math.abs(a.startTime - now) - Math.abs(b.startTime - now))
+    .slice(0, DRAFT_SALES_CHECKED);
+  if (nearest.length === 0) return results;
+
+  const minPhotos = await getMinPhotosPerLot(ctx);
+  let budget = DRAFT_PHOTO_BUDGET;
+  for (const sale of nearest) {
+    const lots = await readSaleLots(ctx, sale._id);
+    if (checkSaleDetails(sale, lots.length, now).length > 0) {
+      results.set(sale._id, "blocked");
+      continue;
+    }
+    let result: DraftReadiness = "ready";
+    for (const lot of lots) {
+      const photos = new Set(collectImageRefs(lot.images)).size;
+      if (photos > budget) {
+        result = "unknown";
+        break;
+      }
+      budget -= photos;
+      if ((await checkSaleLot(ctx, lot, minPhotos)).issues.length > 0) {
+        result = "blocked";
+        break;
+      }
+    }
+    results.set(sale._id, result);
+  }
+  return results;
 }

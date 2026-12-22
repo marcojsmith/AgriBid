@@ -17,6 +17,7 @@ import {
 import type { Doc } from "./_generated/dataModel";
 import { logAudit, decryptPII, updateCounter, countQuery } from "./admin_utils";
 import { logActivity } from "./userActivity";
+import { recordRegistrationCleared } from "./lib/registration";
 import { syncSellerSlug } from "./lib/sellerSlugs";
 import { sellerResponseTimeValidator } from "./lib/provinces";
 import { getPresenceThresholdMs } from "./presence";
@@ -120,22 +121,31 @@ export const KYCDetailsValidator = v.object({
  * `getMyCollectionAddress` and a confirmed winner's collection details return
  * it, decrypted), which the strict profile validator does not carry.
  *
+ * It also drops `registrationClearedAt`, which only admin figures read.
+ *
  * @param profile - The profile row
- * @returns The profile without `kycDocuments`, `kycDocumentsEncrypted` and `collectionAddress`
+ * @returns The profile without those fields
  */
 function withoutDocumentRefs(
   profile: Doc<"profiles">
 ): Omit<
   Doc<"profiles">,
-  "kycDocuments" | "kycDocumentsEncrypted" | "collectionAddress"
+  | "kycDocuments"
+  | "kycDocumentsEncrypted"
+  | "collectionAddress"
+  | "registrationClearedAt"
 > {
   const rest: Partial<Doc<"profiles">> = { ...profile };
   delete rest.kycDocuments;
   delete rest.kycDocumentsEncrypted;
   delete rest.collectionAddress;
+  delete rest.registrationClearedAt;
   return rest as Omit<
     Doc<"profiles">,
-    "kycDocuments" | "kycDocumentsEncrypted" | "collectionAddress"
+    | "kycDocuments"
+    | "kycDocumentsEncrypted"
+    | "collectionAddress"
+    | "registrationClearedAt"
   >;
 }
 
@@ -472,6 +482,7 @@ export const verifyUserHandler = async (
     });
 
     await updateCounter(ctx, "profiles", "verified", 1);
+    await recordRegistrationCleared(ctx, userId);
 
     await logActivity(ctx, {
       userId,

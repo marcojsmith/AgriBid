@@ -14,7 +14,7 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (remove the unused listing fee setting, #413, branch `chore/remove-listing-fee-wp20`) is in review.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is in review.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -22,6 +22,7 @@ Last updated: 2026-12-22
 
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
 - #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). The orphan sweep was switched on 2026-12-22 (owner).
 - #412: `migrations:convertPercentageFeesToFractions`, then `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`); set the finance contact in System Settings.

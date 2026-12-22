@@ -46,8 +46,10 @@ export interface QueueSummary {
   dueTodayCount: number;
   /** Counted legacy items without the queue's age timestamp. */
   legacyUntimed?: number;
-  /** Draft sales only: true when publish checks were not run on the count. */
+  /** Draft sales only: true when a counted draft was not publish-checked. */
   readinessUnchecked?: boolean;
+  /** Draft sales only: drafts that fail the publish checks, not in `count`. */
+  blocked?: number;
 }
 
 /** What one queue item contributes. */
@@ -72,6 +74,7 @@ export interface QueueOptions {
   capped?: boolean;
   legacyUntimed?: number;
   readinessUnchecked?: boolean;
+  blocked?: number;
 }
 
 /**
@@ -120,6 +123,8 @@ export function summariseQueue(
     ...(options.readinessUnchecked !== undefined && {
       readinessUnchecked: options.readinessUnchecked,
     }),
+    ...(options.blocked !== undefined &&
+      options.blocked > 0 && { blocked: options.blocked }),
   };
 }
 
@@ -145,15 +150,16 @@ const WAITING_ORDER: readonly QueueKey[] = [
 ];
 
 /**
- * Band of a row: 0 overdue, 1 due today, 2 waiting, 3 known zero.
+ * Band of a row: 0 overdue, 1 due today, 2 waiting, 3 known zero. A row with
+ * blocked drafts is at least due today: they open within a day or are late.
  *
  * @param queue - The row
  * @returns The band
  */
 function band(queue: QueueSummary): number {
-  if (queue.count === 0 && !queue.capped) return 3;
+  if (queue.count === 0 && !queue.capped && !queue.blocked) return 3;
   if (queue.overdueCount > 0) return 0;
-  if (queue.dueTodayCount > 0) return 1;
+  if (queue.dueTodayCount > 0 || queue.blocked) return 1;
   return 2;
 }
 

@@ -30,7 +30,11 @@ import {
 import { applyDepositCredit } from "../lib/lotPayments";
 import { getBidEligibility } from "../lib/bidGuard";
 import type { RegDocKind } from "../lib/registration";
-import { requiredKinds, syncKycStatus } from "../lib/registration";
+import {
+  recordRegistrationCleared,
+  requiredKinds,
+  syncKycStatus,
+} from "../lib/registration";
 import { logActivity } from "../userActivity";
 import { getDepositSetting } from "./platformSettings";
 
@@ -511,6 +515,7 @@ export const markDepositReceived = mutation({
 
     // Credit the deposit against the buyer's earliest awaiting payment, if any.
     await applyDepositCredit(ctx, args.userId, now);
+    await recordRegistrationCleared(ctx, args.userId);
 
     const profile = await loadProfile(ctx, args.userId);
     const canBid =

@@ -23,7 +23,7 @@ import { requireAdmin } from "../lib/auth";
 import { comparisonPeriods, sastDayStart } from "../lib/dashboardPeriods";
 import { readQueueSafely, sortQueues } from "../lib/dashboardQueues";
 import { collectImageRefs } from "../lib/lotSpecs";
-import { readFees, readSales } from "./dashboardBusiness";
+import { readFees, readRegistrations, readSales } from "./dashboardBusiness";
 import { QUEUE_READERS } from "./dashboardReaders";
 
 /** Most already-started sales examined before choosing candidates. */
@@ -61,6 +61,7 @@ const queueSummaryValidator = v.object({
   dueTodayCount: v.number(),
   legacyUntimed: v.optional(v.number()),
   readinessUnchecked: v.optional(v.boolean()),
+  blocked: v.optional(v.number()),
 });
 
 const boundedCountValidator = v.object({
@@ -73,7 +74,8 @@ const boundedCountValidator = v.object({
  * zero is a row with count 0); a queue whose read failed is left out and named
  * in `unavailable`, never shown as 0. Rows are ordered overdue first (oldest
  * deadline first), then due today, then waiting work, then known zeros.
- * `allClear` is true only when every queue was read, is uncapped, and is zero.
+ * `allClear` is true only when every queue was read, is uncapped, is zero and
+ * has nothing blocked.
  */
 export const getTodayQueues = query({
   args: { tick: v.optional(v.number()) },
@@ -102,7 +104,7 @@ export const getTodayQueues = query({
       unavailable,
       allClear:
         unavailable.length === 0 &&
-        queues.every((q) => q.count === 0 && !q.capped),
+        queues.every((q) => q.count === 0 && !q.capped && !q.blocked),
     };
   },
 });
@@ -298,6 +300,11 @@ export const getBidsToday = query({
 
 const periodValidator = v.object({ from: v.number(), to: v.number() });
 
+const registrationFiguresValidator = v.union(
+  v.object({ count: v.number(), capped: v.boolean() }),
+  v.null()
+);
+
 const salesFiguresValidator = v.object({
   soldValue: v.number(),
   lotsSold: v.number(),
@@ -334,8 +341,8 @@ const feeFiguresValidator = v.object({
  * settles later re-runs the query; `period.current.to` is the displayed
  * cutoff. Fees are `{ available: false }` when a period has more sold lots
  * than the bounded read covers or a ledger exceeds its per-lot limit. First-time
- * registrations are `{ available: false }`: no date records when a
- * registration first cleared, so it cannot be read without a scan. The last
+ * registrations are counted by `registrationClearedAt`; a period that starts
+ * before that was completely recorded is null, never zero. The last
  * month's cutoff moves with the clock, so the screen passes a changing `tick`.
  */
 export const getBusinessComparison = query({
@@ -354,17 +361,20 @@ export const getBusinessComparison = query({
         previous: feeFiguresValidator,
       })
     ),
-    registrations: v.object({ available: v.literal(false) }),
+    registrations: v.object({
+      current: registrationFiguresValidator,
+      previous: registrationFiguresValidator,
+    }),
   }),
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const period = comparisonPeriods(Date.now());
-    const [current, previous] = await Promise.all([
+    const [current, previous, registrations] = await Promise.all([
       readSales(ctx, period.current, true),
       readSales(ctx, period.previous, false),
+      readRegistrations(ctx, period),
     ]);
     const sales = { current: current.figures, previous: previous.figures };
-    const registrations = { available: false as const };
     // A cut-off sold read would make the fee sums floors: say unavailable.
     if (current.soldCapped || previous.soldCapped) {
       return {

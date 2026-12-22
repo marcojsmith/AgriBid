@@ -364,3 +364,9 @@ export const REG_REFERENCE_PREFIX = "AB-";
 
 /** Upper bound for checking and editing a complete sale in one transaction. */
 export const MAX_SALE_LOTS = 100;
+
+/**
+ * `settings` key holding when `profiles.registrationClearedAt` became complete
+ * (epoch ms), written by `migrations:backfillRegistrationCleared`.
+ */
+export const REGISTRATION_TRACKING_SINCE_KEY = "registration_tracking_since";
