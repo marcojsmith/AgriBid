@@ -227,7 +227,7 @@ export default defineConfig([
   // Standalone seeding script — CLI output via console.log is fine
   // -----------------------------------------------------------------------
   {
-    files: ["convex/seed.ts"],
+    files: ["convex/seed.ts", "convex/seeding/**/*.ts"],
     rules: { "no-console": "off" },
   },
 
