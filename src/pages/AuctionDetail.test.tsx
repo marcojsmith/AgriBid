@@ -268,7 +268,7 @@ describe("AuctionDetail (lot page)", () => {
     setup();
   });
 
-  it("has no accessibility violations: lot page, fees, transport and bid sheets", async () => {
+  it("has no accessibility violations: lot page and bid sheet", async () => {
     h.authed = true;
     renderPage();
     await expectNoA11yViolations({ page: true });

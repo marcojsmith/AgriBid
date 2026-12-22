@@ -395,6 +395,24 @@ describe("AdminLayout", () => {
     expect(menuButton).toHaveFocus();
   });
 
+  it("claims Escape before other listeners, so only the drawer closes", () => {
+    renderWithRouter(
+      <AdminLayout>
+        <div>Test Content</div>
+      </AdminLayout>
+    );
+    const claimed: boolean[] = [];
+    const under = (event: KeyboardEvent) => {
+      claimed.push(event.defaultPrevented);
+    };
+    // Added before the drawer opens, like the header menu's listener.
+    document.addEventListener("keydown", under);
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.removeEventListener("keydown", under);
+    expect(claimed).toEqual([true]);
+  });
+
   it("ignores other keys while the drawer is open", () => {
     renderWithRouter(
       <AdminLayout>

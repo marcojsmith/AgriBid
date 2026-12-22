@@ -28,10 +28,13 @@ export async function expectNoA11yViolations(
   document.documentElement.lang = "en";
   if (!document.title) document.title = "AgriBid";
 
-  const container = document.body.firstElementChild;
+  // `unmount()` leaves its empty container behind, so take one with content.
+  const container = Array.from(document.body.children).find(
+    (el) => el.childElementCount > 0
+  );
   const standIn =
     options.page === true &&
-    container !== null &&
+    container !== undefined &&
     document.querySelector("main, [role='main']") === null
       ? container
       : null;

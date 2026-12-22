@@ -134,6 +134,14 @@ describe("MyBids", () => {
 
   it("has no accessibility violations: every tab and the bid sheet", async () => {
     seed();
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    pages.value[getFunctionName(api.watchlist.getWatchedLots)] = {
+      results: [makeWatchedLot(NOW)],
+      status: "Exhausted",
+    };
     renderPage();
     await expectNoA11yViolations({ page: true });
     for (const tab of [/^Won/, /^Lost/, /^Watching/]) {

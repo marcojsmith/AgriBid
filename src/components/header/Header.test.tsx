@@ -360,6 +360,24 @@ describe("Header", () => {
     expect(screen.getByRole("navigation", { name: "Menu" })).toBeVisible();
   });
 
+  it("leaves Escape to a field with text, and to fields outside the menu", () => {
+    renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const inside = document.createElement("input");
+    inside.value = "John Deere";
+    document.getElementById("mobile-menu")?.append(inside);
+    fireEvent.keyDown(inside, { key: "Escape" });
+    const outside = document.createElement("input");
+    document.body.append(outside);
+    fireEvent.keyDown(outside, { key: "Escape" });
+    expect(screen.getByRole("navigation", { name: "Menu" })).toBeVisible();
+
+    inside.value = "";
+    fireEvent.keyDown(inside, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    outside.remove();
+  });
+
   it("closes the menu when the route changes", () => {
     renderHeader();
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));

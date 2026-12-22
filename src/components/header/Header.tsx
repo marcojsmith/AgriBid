@@ -78,6 +78,15 @@ export const Header = () => {
     if (!menuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      // In a field, Escape belongs to the field while it has text to clear,
+      // and one outside the menu (the desktop search) never closes it.
+      const field = event.target;
+      if (
+        field instanceof HTMLInputElement &&
+        (field.value !== "" || field.closest("#mobile-menu") === null)
+      ) {
+        return;
+      }
       setMenuPath(null);
       menuButtonRef.current?.focus();
     };
