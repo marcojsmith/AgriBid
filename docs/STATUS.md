@@ -106,7 +106,7 @@ Last updated: 2026-12-22
 
 ## Done (last 10)
 
-- 2026-12-22 · Dependency bundle (v0.62.12, #308): radix-ui 1.9.1, Tailwind 4.3.5, eslint-plugin-react-refresh 0.5.8, `actions/setup-node` v7; unused `@convex-dev/aggregate` removed (supersedes #484-#488).
+- 2026-12-22 · Dependency bundle (v0.62.12, [#493](https://github.com/marcojsmith/AgriBid/pull/493), closes #308): radix-ui 1.9.1, Tailwind 4.3.5, eslint-plugin-react-refresh 0.5.8, `actions/setup-node` v7; unused `@convex-dev/aggregate` removed (supersedes #484-#488).
 - 2026-12-18 · [#441](https://github.com/marcojsmith/AgriBid/pull/441) updates React and React DOM together to 19.3.1 and `@types/react` to 19.3.4 (v0.62.7).
 - 2026-12-18 · [#409](https://github.com/marcojsmith/AgriBid/pull/409) updates React Router DOM from 7.13.1 to 7.18.7 (v0.62.6).
 - 2026-12-18 · [#408](https://github.com/marcojsmith/AgriBid/pull/408) updates jsdom to 31.3.0, declares the supported Node 22, 24 and 26 ranges, and runs CI at the 22.22.2 minimum (v0.62.5). [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
