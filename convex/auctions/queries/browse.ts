@@ -12,6 +12,9 @@ import {
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { countUpTo } from "../../admin_utils";
+import { pickLeadImageRef } from "./events";
+import { resolveUrlCached } from "../../image_cache";
+import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
 
 type StatusFilter = "active" | "closed" | "all";
@@ -43,25 +46,37 @@ function statusesForFilter(
 }
 
 /**
- * Determines whether a lot is currently live and biddable.
+ * The close time of a lot whose sale has opened: an `assigned` lot of a
+ * `published` sale with `startTime <= now`. The set of such lots does not
+ * shrink as time passes, so page offsets can index it.
  *
- * A lot is live when it is `assigned` to a parent auction that is `published`
- * and whose effective window is currently open
- * (`auctionStartTime <= now < extendedEndTime ?? auctionEndTime`).
+ * @param ctx - Convex Query context used to resolve the parent auction
+ * @param lot - The lot document to check
+ * @returns `extendedEndTime ?? endTime`, or null when the sale has not opened
+ */
+async function openedLotEnd(
+  ctx: QueryCtx,
+  lot: Doc<"lots">
+): Promise<number | null> {
+  if (lot.status !== "assigned" || !lot.auctionId) return null;
+
+  const auction = await ctx.db.get("auctions", lot.auctionId);
+  if (auction?.status !== "published") return null;
+  if (auction.startTime > Date.now()) return null;
+  return lot.extendedEndTime ?? auction.endTime;
+}
+
+/**
+ * Determines whether a lot is currently live and biddable: its sale has opened
+ * and its own close time has not passed.
  *
  * @param ctx - Convex Query context used to resolve the parent auction
  * @param lot - The lot document to check
  * @returns True if the lot is live and biddable
  */
 async function isLotLive(ctx: QueryCtx, lot: Doc<"lots">): Promise<boolean> {
-  if (lot.status !== "assigned" || !lot.auctionId) return false;
-
-  const auction = await ctx.db.get("auctions", lot.auctionId);
-  if (auction?.status !== "published") return false;
-
-  const now = Date.now();
-  const effectiveEndTime = lot.extendedEndTime ?? auction.endTime;
-  return auction.startTime <= now && now < effectiveEndTime;
+  const end = await openedLotEnd(ctx, lot);
+  return end !== null && Date.now() < end;
 }
 
 /**
@@ -101,24 +116,23 @@ function matchesLotFilter(
 }
 
 /**
- * Returns paginated active lots with optional filtering.
- * Supports search, make, year range, price range, and hours filtering.
- * When `auctionId` is provided, results are scoped to that auction's lots;
- * a missing or draft auction yields an empty page (drafts are never exposed).
+ * Finds the lot documents of one page. Supports search, make, year range, price
+ * range, and hours filtering. When `auctionId` is provided, results are scoped
+ * to that auction's lots; a missing or draft auction yields an empty page.
+ * Lots of draft sales and lots hidden by reports are never returned.
  *
- * "Active" is derived at query time: a lot must be `assigned` to a published,
- * currently in-window parent auction. Because that requires joining the parent
- * auction, active queries (and searches) are filtered in memory after an
- * indexed scan bounded by MAX_RESULTS_CAP, then paginated manually.
+ * "Active" is derived at query time, so active queries (and searches) are
+ * filtered in memory after an indexed scan bounded by MAX_RESULTS_CAP, then
+ * paginated manually. Offsets index the lots of opened sales, ended or not, and
+ * ended lots are dropped from the slice: the clock can then never shift a lot
+ * past a page boundary. A page may hold fewer lots than asked for, or none,
+ * while `isDone` is false.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments including pagination options and filters
- * @returns Paginated lot results with total count
+ * @returns The page of lot documents, the paging fields and the total count
  */
-export const getActiveLotsHandler = async (
-  ctx: QueryCtx,
-  args: ActiveAuctionsArgs
-) => {
+const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
   const statusFilter = args.statusFilter ?? "active";
   const statuses = statusesForFilter(statusFilter);
   const requiresWindowCheck = statusFilter === "active";
@@ -129,9 +143,16 @@ export const getActiveLotsHandler = async (
   if (auctionId !== undefined) {
     const auction = await ctx.db.get("auctions", auctionId);
     if (!auction || auction.status === "draft") {
-      return { page: [], isDone: true, continueCursor: "", totalCount: 0 };
+      return { lots: [], isDone: true, continueCursor: "", totalCount: 0 };
     }
   }
+
+  // Every draft sale is read, so none can slip past the filter. Should there
+  // ever be too many to read, the query fails rather than showing their lots.
+  const draftSales = await ctx.db
+    .query("auctions")
+    .withIndex("by_status", (q) => q.eq("status", "draft"))
+    .collect();
 
   const getBaseQuery = () => {
     const lotsQuery = ctx.db.query("lots");
@@ -199,7 +220,10 @@ export const getActiveLotsHandler = async (
     const q = getBaseQuery();
 
     return q.filter((f) => {
-      const expressions = [];
+      const expressions = [f.neq(f.field("hiddenByFlags"), true)];
+      for (const sale of draftSales) {
+        expressions.push(f.neq(f.field("auctionId"), sale._id));
+      }
 
       // The status index/eq is not applied at the DB level when scoping by
       // auctionId (by_auctionId has no status field), so enforce it here —
@@ -229,7 +253,7 @@ export const getActiveLotsHandler = async (
       if (args.maxPrice !== undefined)
         expressions.push(f.lte(f.field("currentPrice"), args.maxPrice));
 
-      return expressions.length > 0 ? f.and(...expressions) : true;
+      return f.and(...expressions);
     });
   };
 
@@ -239,34 +263,35 @@ export const getActiveLotsHandler = async (
     // totalCount/non-empty pages are preserved when filters are combined.
     const allResults = await getFilteredQuery().take(MAX_RESULTS_CAP + 1);
 
-    const filteredResults: Doc<"lots">[] = [];
+    // `matched` is what offsets index; `isOpen` marks the part shown now.
+    const matched: { lot: Doc<"lots">; isOpen: boolean }[] = [];
+    const now = Date.now();
     for (const lot of allResults) {
       if (!matchesLotFilter(lot, args)) continue;
-      if (requiresWindowCheck && !(await isLotLive(ctx, lot))) continue;
-      filteredResults.push(lot);
+      let isOpen = true;
+      if (requiresWindowCheck) {
+        const end = await openedLotEnd(ctx, lot);
+        if (end === null) continue;
+        isOpen = now < end;
+      }
+      matched.push({ lot, isOpen });
     }
 
-    const totalCount =
-      filteredResults.length > MAX_RESULTS_CAP
-        ? "1000+"
-        : filteredResults.length;
+    const openCount = matched.filter((entry) => entry.isOpen).length;
+    const totalCount = openCount > MAX_RESULTS_CAP ? "1000+" : openCount;
 
-    // Apply manual pagination to the filtered results
-    const numItems = args.paginationOpts.numItems;
     const startIndex = parseOffsetCursor(args.paginationOpts.cursor);
-
-    const paginatedSlice = filteredResults.slice(
-      startIndex,
-      startIndex + numItems
-    );
-
-    const page = await toLotSummaries(ctx, paginatedSlice);
-
-    const nextIndex = startIndex + numItems;
-    const isDone = filteredResults.length <= nextIndex;
+    const nextIndex = startIndex + args.paginationOpts.numItems;
+    const lots = matched
+      .slice(startIndex, nextIndex)
+      .filter((entry) => entry.isOpen)
+      .map((entry) => entry.lot);
+    // Ended lots never reopen without a data change, so a tail holding none
+    // that is open is finished.
+    const isDone = !matched.slice(nextIndex).some((entry) => entry.isOpen);
 
     return {
-      page,
+      lots,
       isDone,
       continueCursor: isDone ? "" : nextIndex.toString(),
       totalCount,
@@ -281,15 +306,77 @@ export const getActiveLotsHandler = async (
     countUpTo(getFilteredQuery(), MAX_RESULTS_CAP),
   ]);
 
-  const page = await toLotSummaries(ctx, results.page);
-
-  const finalTotalCount = total.capped ? "1000+" : total.count;
+  const { page, ...paging } = results;
 
   return {
-    ...results,
-    page,
-    totalCount: finalTotalCount,
+    ...paging,
+    lots: page,
+    totalCount: total.capped ? "1000+" : total.count,
   };
+};
+
+/**
+ * One page of lot summaries. See {@link findLots} for the filtering and paging.
+ *
+ * @param ctx - Convex Query context
+ * @param args - Query arguments
+ * @returns Paginated lot results with total count
+ */
+export const getActiveLotsHandler = async (
+  ctx: QueryCtx,
+  args: ActiveAuctionsArgs
+) => {
+  const { lots, ...paging } = await findLots(ctx, args);
+  return { ...paging, page: await toLotSummaries(ctx, lots) };
+};
+
+/** A search result: the public summary plus what its lot card shows. */
+export const BrowseLotValidator = v.object({
+  ...LotSummaryValidator.fields,
+  bids: v.number(),
+  watchers: v.number(),
+  /** The photo the home grid leads with. */
+  leadImageUrl: v.optional(v.string()),
+});
+
+/**
+ * {@link getActiveLotsHandler} plus, for the returned page only, the bid and
+ * watcher counts and lead photo a lot card shows. All three are already public
+ * through `getHomeLots`. The bid counts read here are reused by the summaries.
+ *
+ * @param ctx - Convex Query context
+ * @param args - Query arguments
+ * @returns Paginated lot card results
+ */
+export const getBrowseLotsHandler = async (
+  ctx: QueryCtx,
+  args: ActiveAuctionsArgs
+) => {
+  const { lots, ...paging } = await findLots(ctx, args);
+  const bidCounts = new Map(
+    await Promise.all(
+      lots.map(
+        async (lot) => [lot._id, await getBidCount(ctx, lot._id)] as const
+      )
+    )
+  );
+  const summaries = await toLotSummaries(ctx, lots, bidCounts);
+  const page = await Promise.all(
+    summaries.map(async (summary, i) => {
+      const ref = pickLeadImageRef(lots[i].images);
+      const [leadImageUrl, watchers] = await Promise.all([
+        ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+        getWatcherCount(ctx, summary._id),
+      ]);
+      return {
+        ...summary,
+        bids: bidCounts.get(summary._id) ?? 0,
+        watchers,
+        leadImageUrl: leadImageUrl ?? undefined,
+      };
+    })
+  );
+  return { ...paging, page };
 };
 
 /**
@@ -314,7 +401,7 @@ export const getActiveLots = query({
     auctionId: v.optional(v.id("auctions")),
   },
   returns: v.object({
-    page: v.array(LotSummaryValidator),
+    page: v.array(BrowseLotValidator),
     isDone: v.boolean(),
     continueCursor: v.string(),
     pageStatus: v.optional(
@@ -327,7 +414,7 @@ export const getActiveLots = query({
     splitCursor: v.optional(v.union(v.string(), v.null())),
     totalCount: v.union(v.number(), v.string()),
   }),
-  handler: getActiveLotsHandler,
+  handler: getBrowseLotsHandler,
 });
 
 /**

@@ -1,9 +1,9 @@
-import { CheckCircle2, Clock, Info } from "lucide-react";
+import { CheckCircle2, Clock, Info, Lock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 /** The outcome of a lot once bidding has closed. */
-export type LotOutcome = "sold" | "not-sold" | "under-consideration";
+export type LotOutcome = "sold" | "not-sold" | "under-consideration" | "closed";
 
 interface StatusPillProps {
   /** The lot outcome. */
@@ -30,12 +30,17 @@ const CONFIG = {
       "bg-transparent text-muted-foreground ring-1 ring-inset ring-border",
     Icon: Clock,
   },
+  closed: {
+    label: "Closed",
+    classes: "bg-passed-soft text-passed-fg",
+    Icon: Lock,
+  },
 } as const;
 
 /**
- * The soft pill for a closed lot's outcome: Sold, Not sold or Under
+ * The soft pill for a closed lot's outcome: Sold, Not sold, Under
  * consideration (the 48 hours when the seller decides on a bid below
- * reserve). Icon and text, never colour alone, and it never wraps.
+ * reserve) or Closed (bidding is over and no result is recorded yet). Icon and text, never colour alone, and it never wraps.
  *
  * @param props - Component props
  * @param props.outcome - The lot outcome
