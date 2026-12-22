@@ -44,6 +44,7 @@ it("mounts with the real Convex hook and keeps the same watches on an unrelated 
       getFunctionName(queries.getLiveNow),
       getFunctionName(queries.getBidsToday),
       getFunctionName(queries.getBusinessComparison),
+      getFunctionName(api.cronJobs.getJobHealth),
     ])
   );
   const watches = watchQuery.mock.calls.length;
