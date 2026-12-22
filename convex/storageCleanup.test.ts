@@ -11,6 +11,7 @@ import {
 } from "./constants";
 import schema from "./schema";
 import {
+  applySweepResults,
   describeCandidate,
   REFERENCE_TABLES,
   runOrphanSweep,
@@ -22,6 +23,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-03-20T00:00:00Z").getTime();
 
 type Tester = ReturnType<typeof convexTest>;
+
+let fileCount = 0;
 
 const lotFields = (images: {
   additional?: string[];
@@ -65,7 +68,10 @@ const lotFields = (images: {
  */
 async function storeFile(t: Tester, ageMs: number): Promise<Id<"_storage">> {
   vi.setSystemTime(NOW - ageMs);
-  const id = await t.run((ctx) => ctx.storage.store(new Blob(["x"])));
+  // Distinct content: convex-test builds a file's URL from its hash.
+  fileCount++;
+  const content = new Blob([`file-${fileCount.toString()}`]);
+  const id = await t.run((ctx) => ctx.storage.store(content));
   vi.setSystemTime(NOW);
   return id;
 }
@@ -105,6 +111,11 @@ const auctionRow = (bannerImage?: Id<"_storage">) => ({
   createdAt: 1,
   updatedAt: 1,
   bannerImage,
+});
+
+const candidate = (storageId: Id<"_storage">) => ({
+  storageId,
+  urlKey: null,
 });
 
 async function exists(t: Tester, id: Id<"_storage">): Promise<boolean> {
@@ -445,6 +456,7 @@ describe("orphaned-upload sweep", () => {
     const lotUrl = await urlOf(onLot);
     const textUrl = await urlOf(inText);
     const settingUrl = await urlOf(inSetting);
+    expect(new Set([lotUrl, textUrl, settingUrl]).size).toBe(3);
     await inPast(t, async (ctx) => {
       await ctx.db.insert("lots", lotFields({ additional: [lotUrl] }));
       await ctx.db.insert("legalPages", {
@@ -497,7 +509,7 @@ describe("orphaned-upload sweep", () => {
     const deleted = await t.mutation(
       internal.storageCleanup.applySweepResults,
       {
-        orphanIds: [ancient, young],
+        orphans: [candidate(ancient), candidate(young)],
         referencedIds: [],
         scanStartedAt: NOW,
       }
@@ -558,7 +570,7 @@ describe("orphaned-upload sweep", () => {
       const deleted = await t.mutation(
         internal.storageCleanup.applySweepResults,
         {
-          orphanIds: [used, other],
+          orphans: [candidate(used), candidate(other)],
           referencedIds: [],
           scanStartedAt: NOW - 1000,
         }
@@ -570,6 +582,62 @@ describe("orphaned-upload sweep", () => {
     }
   );
 
+  it("delete mutation spares a candidate a new row points at by URL", async () => {
+    const used = await storeFile(t, 3 * DAY);
+    const url = await urlOf(used);
+    await recordLongAgo([used]);
+    await t.run((ctx) =>
+      ctx.db.insert("faqItems", {
+        question: "q",
+        answer: `![photo](${url})`,
+        order: 1,
+        isPublished: true,
+      })
+    );
+
+    const deleted = await t.mutation(
+      internal.storageCleanup.applySweepResults,
+      {
+        orphans: [{ storageId: used, urlKey: url.split("/api/storage/")[1] }],
+        referencedIds: [],
+        scanStartedAt: NOW - 1000,
+      }
+    );
+
+    expect(deleted).toBe(0);
+    expect(await exists(t, used)).toBe(true);
+  });
+
+  it("keeps a candidate listed when deleting its file fails", async () => {
+    const orphan = await storeFile(t, 3 * DAY);
+    await recordLongAgo([orphan]);
+
+    // A mutation's own storage cannot be spied on, so run the handler with one
+    // whose delete fails.
+    const { _handler } = applySweepResults as unknown as {
+      _handler: (ctx: unknown, args: object) => Promise<number>;
+    };
+    const deleted = await t.run((ctx) =>
+      _handler(
+        {
+          ...ctx,
+          storage: {
+            ...ctx.storage,
+            delete: () => Promise.reject(new Error("boom")),
+          },
+        },
+        {
+          orphans: [candidate(orphan)],
+          referencedIds: [],
+          scanStartedAt: NOW,
+        }
+      )
+    );
+
+    expect(deleted).toBe(0);
+    expect(await candidateRows()).toHaveLength(1);
+  });
+
   it("delete mutation deletes nothing when there are too many fresh rows to re-check", async () => {
     const old = await storeFile(t, 3 * DAY);
     await recordLongAgo([old]);
@@ -579,7 +647,11 @@ describe("orphaned-upload sweep", () => {
 
     const deleted = await t.mutation(
       internal.storageCleanup.applySweepResults,
-      { orphanIds: [old], referencedIds: [], scanStartedAt: NOW - 1000 }
+      {
+        orphans: [candidate(old)],
+        referencedIds: [],
+        scanStartedAt: NOW - 1000,
+      }
     );
 
     expect(deleted).toBe(0);
@@ -677,6 +749,20 @@ describe("sweep coverage guard", () => {
     // A new table that can point at a stored file must be added to
     // REFERENCE_TABLES, or to SWEEP_EXCLUDED_TABLES with the reason.
     expect(uncovered).toEqual([]);
+  });
+
+  it("finds no _storage id on a table excluded for another reason", () => {
+    const holdsId = Object.entries(tables)
+      .filter(([, table]) => inspect(table.validator.json, new Set()))
+      .map(([name]) => name);
+
+    // Proves the detection works before relying on what it does not find.
+    expect(holdsId).toEqual(
+      expect.arrayContaining(["lots", "profiles", "uploads"])
+    );
+    expect(
+      holdsId.filter((name) => name in SWEEP_EXCLUDED_TABLES).sort()
+    ).toEqual(["storageSweepCandidates", "uploads"]);
   });
 
   it("lists only tables that exist", () => {

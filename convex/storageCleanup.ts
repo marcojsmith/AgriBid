@@ -8,7 +8,6 @@ import {
   internalQuery,
 } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
-import { safeDelete } from "./lib/storage";
 import {
   STORAGE_SWEEP_BATCH_SIZE,
   STORAGE_SWEEP_LOOKBACK_MS,
@@ -157,6 +156,17 @@ interface SweepCandidate {
   urlKey: string | null;
 }
 
+/**
+ * The strings that would count as a reference to a candidate.
+ *
+ * @param candidate - The file.
+ * @returns Its id, and its URL tail when it has one.
+ */
+function keysOf(candidate: SweepCandidate): string[] {
+  const { storageId, urlKey } = candidate;
+  return urlKey === null ? [storageId] : [storageId, urlKey];
+}
+
 /** Result of one orphan sweep run. */
 export interface SweepResult {
   scanned: number;
@@ -245,8 +255,9 @@ export const listSweepCandidates = internalQuery({
  * {@link STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS} on, still finds it unused.
  *
  * Race guard: the scan spans many transactions. Here, in ONE transaction, rows
- * of the reference tables created at or after `scanStartedAt` are re-read,
- * and uploads and registration documents are looked up by index. If more than
+ * of the reference tables created at or after `scanStartedAt` are re-read (for
+ * ids and URLs), and uploads and registration documents are looked up by
+ * index. If more than
  * {@link RECHECK_ROW_CAP} new rows exist in any table the re-check cannot
  * finish, so nothing changes.
  *
@@ -254,13 +265,13 @@ export const listSweepCandidates = internalQuery({
  */
 export const applySweepResults = internalMutation({
   args: {
-    orphanIds: v.array(v.id("_storage")),
+    orphans: v.array(candidateValidator),
     referencedIds: v.array(v.id("_storage")),
     scanStartedAt: v.number(),
   },
   returns: v.number(),
   handler: async (ctx, args) => {
-    const wanted = new Set<string>(args.orphanIds);
+    const wanted = new Set<string>(args.orphans.flatMap(keysOf));
     const fresh = new Set<string>();
     for (const table of REFERENCE_TABLES) {
       const rows = await ctx.db
@@ -288,11 +299,12 @@ export const applySweepResults = internalMutation({
     const cutoff = now - STORAGE_SWEEP_MIN_AGE_MS;
     const windowStart = cutoff - STORAGE_SWEEP_LOOKBACK_MS;
     let deleted = 0;
-    for (const storageId of args.orphanIds) {
+    for (const candidate of args.orphans) {
+      const { storageId } = candidate;
       const file = await ctx.db.system.get("_storage", storageId);
       if (
         !file ||
-        fresh.has(storageId) ||
+        keysOf(candidate).some((key) => fresh.has(key)) ||
         (await isProtectedByIndex(ctx, storageId))
       ) {
         await forget(storageId);
@@ -316,7 +328,13 @@ export const applySweepResults = internalMutation({
       if (now - listed.firstSeenAt < STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS) {
         continue;
       }
-      await safeDelete(ctx, storageId, "orphaned upload");
+      try {
+        await ctx.storage.delete(storageId);
+      } catch (error) {
+        // Stays listed, so a later run retries it.
+        console.warn(`Failed to delete orphaned upload: ${storageId}`, error);
+        continue;
+      }
       const uploads = await ctx.db
         .query("uploads")
         .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
@@ -373,9 +391,7 @@ export async function runOrphanSweep(
     internal.storageCleanup.listSweepCandidates,
     {}
   );
-  const keys = candidates.flatMap((c) =>
-    c.urlKey === null ? [c.storageId] : [c.storageId, c.urlKey]
-  );
+  const keys = candidates.flatMap(keysOf);
   const found = new Set<string>();
 
   for (const table of keys.length > 0 ? REFERENCE_TABLES : []) {
@@ -403,11 +419,14 @@ export async function runOrphanSweep(
     }
   }
 
-  const orphanIds: Id<"_storage">[] = [];
+  const orphans: SweepCandidate[] = [];
   const referencedIds: Id<"_storage">[] = [];
-  for (const { storageId, urlKey } of candidates) {
-    const used = found.has(storageId) || (urlKey !== null && found.has(urlKey));
-    (used ? referencedIds : orphanIds).push(storageId);
+  for (const candidate of candidates) {
+    if (keysOf(candidate).some((key) => found.has(key))) {
+      referencedIds.push(candidate.storageId);
+    } else {
+      orphans.push(candidate);
+    }
   }
 
   let deleted = 0;
@@ -415,7 +434,7 @@ export async function runOrphanSweep(
     deleted += await ctx.runMutation(
       internal.storageCleanup.applySweepResults,
       {
-        orphanIds: orphanIds.slice(i, i + APPLY_CHUNK_SIZE),
+        orphans: orphans.slice(i, i + APPLY_CHUNK_SIZE),
         referencedIds: referencedIds.slice(i, i + APPLY_CHUNK_SIZE),
         scanStartedAt,
       }
