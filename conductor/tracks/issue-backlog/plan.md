@@ -24,7 +24,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513 |
 | 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516 |
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | doing  | #518 |
-| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | review |      |
+| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | review | #523 |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
 | 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
 | 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |
@@ -153,4 +153,4 @@ Not checked in a browser (they need sign-in): `/sell`, `/dashboard/*`, `/account
 - 2026-12-22: WP17 second module (v0.69.4): `convex/seed.ts` split into `convex/seeding/`; function paths, validators and seeded data checked identical. Three modules remain.
 - 2026-12-22: WP17 third module (v0.70.1): `convex/admin/settings.ts` split into `convex/admin/settingsParts/`; function paths, visibility, args and returns validators checked identical. Two modules remain.
 - 2026-12-22: WP17 fifth module (v0.70.2): `src/pages/admin/AdminLots.tsx` split into `src/pages/admin/lots/`; markup, copy and queries unchanged. `AuctionDetail.tsx` remains.
-- 2026-12-22: WP18 (v0.71.1): public routes audited in a browser at three widths; signed-in and admin routes not checked visually. Fixes and findings are in the WP18 table above.
+- 2026-12-22: WP18 opened as #523 (v0.71.1): public routes audited in a browser at three widths; signed-in and admin routes not checked visually. Fixes and findings are in the WP18 table above.
