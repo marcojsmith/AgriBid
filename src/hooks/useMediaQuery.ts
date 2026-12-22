@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * Returns the window.matchMedia function, or undefined when unavailable
@@ -15,31 +15,24 @@ const getMatchMedia = (): ((query: string) => MediaQueryList) | undefined => {
 /**
  * Custom hook to detect media query matches.
  *
- * Initialises synchronously to avoid layout jumps.
+ * Reads the match during render, so there is no layout jump.
  * @param query - The media query to match
  * @returns Whether the media query matches
  */
 export function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(() => {
-    const matchMedia = getMatchMedia();
-    if (!matchMedia) return false;
-    return matchMedia(query).matches;
-  });
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = getMatchMedia()?.(query);
+      media?.addEventListener("change", onChange);
+      return () => {
+        media?.removeEventListener("change", onChange);
+      };
+    },
+    [query]
+  );
 
-  useEffect(() => {
-    const matchMedia = getMatchMedia();
-    if (!matchMedia) return;
-    const media = matchMedia(query);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional: syncs matches state immediately when query prop changes
-    setMatches(media.matches);
-    const listener = () => {
-      setMatches(media.matches);
-    };
-    media.addEventListener("change", listener);
-    return () => {
-      media.removeEventListener("change", listener);
-    };
-  }, [query]);
-
-  return matches;
+  return useSyncExternalStore(
+    subscribe,
+    () => getMatchMedia()?.(query).matches ?? false
+  );
 }

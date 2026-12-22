@@ -244,6 +244,14 @@ describe("toLotSummary", () => {
     expect(result.categoryName).toBe("Unknown");
   });
 
+  it("treats an empty category name as missing", async () => {
+    mockCtx = setupMockCtx({ _id: "cat_123", name: "" });
+
+    const result = await toLotSummary(mockCtx, createMockLot());
+
+    expect(result.categoryName).toBe("Unknown");
+  });
+
   it("should handle category found but missing name", async () => {
     mockCtx = setupMockCtx({ _id: "cat_123" });
     const auction = createMockLot();
@@ -405,6 +413,14 @@ describe("toLotDetail", () => {
     expect(result.bidCount).toBe(2);
     expect(result.watcherCount).toBe(3);
     expect(result.buyerPremiumFraction).toBe(0.12);
+  });
+
+  it("treats an empty category name as missing", async () => {
+    mockCtx = setupMockCtx({ _id: "cat_123", name: "" }, true);
+
+    const result = await toLotDetail(mockCtx, createMockLot());
+
+    expect(result.categoryName).toBe("Unknown");
   });
 
   it("never returns the seller id, winner id or seller email", async () => {

@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-
 import { useAuctionStarted } from "./useAuctionStarted";
+import { useTimeReached } from "./useTimeReached";
 
 /**
  * The lifecycle phase of a lot from a bidder's perspective.
@@ -128,27 +127,7 @@ export function getLotLiveWindow(
 export function useLotLiveWindow(lot: LotLiveWindowInput): LotLiveWindow {
   const hasStarted = useAuctionStarted(lot.auctionStartTime);
   const effectiveEndTime = lot.extendedEndTime ?? lot.auctionEndTime;
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (effectiveEndTime === undefined) return;
-
-    const msUntilEnd = effectiveEndTime - Date.now();
-    if (msUntilEnd <= 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reflecting an already-passed end boundary is the point of this hook
-      setNow(Date.now());
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      setNow(Date.now());
-    }, msUntilEnd + 25);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [effectiveEndTime]);
-
-  const hasEnded = effectiveEndTime === undefined || now >= effectiveEndTime;
+  const hasEnded = useTimeReached(effectiveEndTime, 25);
 
   return deriveLotLiveWindow(lot, hasStarted, hasEnded, effectiveEndTime);
 }

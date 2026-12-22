@@ -29,6 +29,7 @@ import type {
   ReviewDocument,
 } from "@/hooks/admin/useUserManagement";
 
+import { orIfEmpty } from "../../../../convex/lib/text";
 import { RegistrationReviewPanel } from "./RegistrationReviewPanel";
 
 /**
@@ -177,9 +178,7 @@ export function KycReviewDialog({
                       label="ID/Passport"
                       value={
                         showFullId
-                          ? // Intentionally `||` not `??`: an empty string ID also means "not provided"
-                            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                            user.idNumber || "Not Provided"
+                          ? orIfEmpty(user.idNumber, "Not Provided")
                           : user.idNumber
                             ? `****${user.idNumber.slice(-4)}`
                             : "Not Provided"
@@ -201,20 +200,12 @@ export function KycReviewDialog({
                   </div>
                   <DetailItem
                     label="Phone"
-                    value={
-                      // Intentionally `||` not `??`: an empty string phone also means "not provided"
-                      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                      user.phoneNumber || "Not Provided"
-                    }
+                    value={orIfEmpty(user.phoneNumber, "Not Provided")}
                     icon={<Phone className="h-4 w-4" />}
                   />
                   <DetailItem
                     label="Email"
-                    value={
-                      // Intentionally `||` not `??`: an empty string email also means "not provided"
-                      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                      user.kycEmail || "Not Provided"
-                    }
+                    value={orIfEmpty(user.kycEmail, "Not Provided")}
                     icon={<Mail className="h-4 w-4" />}
                   />
                 </div>

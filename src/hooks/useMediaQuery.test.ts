@@ -51,6 +51,24 @@ describe("useMediaQuery", () => {
     expect(result.current).toBe(true);
   });
 
+  it("follows a changed query", () => {
+    const wide = { ...matchMediaMock, matches: true };
+    vi.mocked(window.matchMedia).mockImplementation(
+      (query) =>
+        (query === "wide" ? wide : matchMediaMock) as unknown as MediaQueryList
+    );
+    const { result, rerender } = renderHook(
+      ({ query }) => useMediaQuery(query),
+      { initialProps: { query: "narrow" } }
+    );
+    expect(result.current).toBe(false);
+
+    rerender({ query: "wide" });
+
+    expect(result.current).toBe(true);
+    expect(matchMediaMock.removeEventListener).toHaveBeenCalled();
+  });
+
   it("should clean up listener on unmount", () => {
     const removeSpy = vi.spyOn(matchMediaMock, "removeEventListener");
     const { unmount } = renderHook(() => useMediaQuery("(max-width: 768px)"));

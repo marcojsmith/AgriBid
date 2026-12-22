@@ -65,4 +65,28 @@ describe("useAuctionStarted", () => {
 
     expect(result.current).toBe(true);
   });
+
+  it("waits out a start beyond the longest timer delay", () => {
+    const day = 86_400_000;
+    const startTime = Date.now() + 30 * day;
+    const { result } = renderHook(() => useAuctionStarted(startTime));
+
+    act(() => {
+      vi.advanceTimersByTime(29 * day);
+    });
+    expect(result.current).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(day);
+    });
+    expect(result.current).toBe(true);
+  });
+
+  it("clears its timer on unmount", () => {
+    const { unmount } = renderHook(() =>
+      useAuctionStarted(Date.now() + 60_000)
+    );
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
