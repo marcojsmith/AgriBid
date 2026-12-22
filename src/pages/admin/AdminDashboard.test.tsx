@@ -4,6 +4,8 @@ import { useLayoutEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AdminDashboard from "./AdminDashboard";
 
 vi.mock("convex/react", () => ({ useQueries: vi.fn(), useQuery: vi.fn() }));
@@ -101,7 +103,45 @@ describe("Admin Today", () => {
     }
   });
 
-  it("groups work in server order and preserves capped, unavailable and draft states", () => {
+  it("warns about overdue lots, and says when job health cannot be read", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      health: {
+        jobs: [],
+        overdue: { count: 3, capped: false, settleEnabled: false },
+      },
+    });
+    const { unmount } = showToday();
+    expect(
+      screen.getByText(/3 lots are past their close.*The settle job is off/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Background jobs" })
+    ).toHaveAttribute("href", "/admin/performance");
+    unmount();
+
+    vi.mocked(useQueries).mockReturnValue({ health: new Error("limit") });
+    showToday();
+    expect(
+      screen.getByText("Background jobs could not be checked.")
+    ).toBeInTheDocument();
+  });
+
+  it("does not claim all is well under a job warning", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: { allClear: true, queues: [], unavailable: [] },
+      health: {
+        jobs: [],
+        overdue: { count: 1, capped: false, settleEnabled: true },
+      },
+    });
+    showToday();
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("No work is waiting in the queues.")
+    ).toBeInTheDocument();
+  });
+
+  it("groups work in server order and preserves capped, unavailable and draft states", async () => {
     const base = {
       count: 1,
       capped: false,
@@ -176,6 +216,10 @@ describe("Admin Today", () => {
     expect(work.getByText("0+")).toBeInTheDocument();
     expect(work.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+
+    // axe schedules its own work, so it needs the real clock.
+    vi.useRealTimers();
+    await expectNoA11yViolations({ page: true });
   });
 
   it.each([
@@ -274,7 +318,7 @@ describe("Admin Today", () => {
     expect(screen.getByText("No open sales.")).toBeInTheDocument();
   });
 
-  it("shows an incomplete live ranking, real and uncertain close times, and today's bids", () => {
+  it("shows an incomplete live ranking, real and uncertain close times, and today's bids", async () => {
     vi.mocked(useQueries).mockReturnValue({
       sales: {
         closingSoon: [
@@ -310,6 +354,10 @@ describe("Admin Today", () => {
     expect(
       screen.getByRole("heading", { name: "Top lots from the latest bids" })
     ).toBeInTheDocument();
+
+    // axe schedules its own work, so it needs the real clock.
+    vi.useRealTimers();
+    await expectNoA11yViolations({ page: true });
   });
 
   it("retries a failed section in place while the other sections keep their data", () => {

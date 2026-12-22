@@ -8,11 +8,14 @@ import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/react";
 
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { setUnsentWorkCheck } from "./lib/chunkReload";
 import { appearance, localization } from "./lib/clerkAppearance";
 import "./index.css";
 import App from "./App";
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
+// A stale-file reload waits for saves that are still on their way.
+setUnsentWorkCheck(() => convex.connectionState().hasInflightRequests);
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

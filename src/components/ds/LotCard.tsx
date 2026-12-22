@@ -1,4 +1,5 @@
 import { Eye } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { formatRand } from "@/lib/currency";
 import { cn } from "@/lib/utils";
@@ -11,7 +12,8 @@ import { WatchButton } from "./WatchButton";
 
 /**
  * The state of a lot card: `open` (no bids yet), `current-bid`, or a closed
- * outcome: `sold`, `not-sold`, `under-consideration`.
+ * outcome: `sold`, `not-sold`, `under-consideration`, or `closed` (bidding is
+ * over and the result is not recorded yet).
  */
 export type LotCardState = "open" | "current-bid" | LotOutcome;
 
@@ -47,6 +49,8 @@ interface LotCardProps {
   reserve?: ReserveState;
   /** The relative close line, e.g. "2d 3h". Shown as "Closes in 2d 3h" under the town. */
   closesIn?: string;
+  /** The opening date of a lot whose sale has not opened, shown as "Opens …". */
+  opensOn?: string;
   /** Whether the viewer watches this lot (open and current-bid lots only). */
   watching?: boolean;
   /** Show the heart on closed lots too (a watchlist needs to drop them). */
@@ -68,6 +72,7 @@ const PRICE_LABEL: Record<LotCardState, string> = {
   sold: "Sold for",
   "not-sold": "Highest bid",
   "under-consideration": "Top bid",
+  closed: "Highest bid",
 };
 
 /**
@@ -92,11 +97,12 @@ function groupDigits(n: number): string {
  *
  * @param props - Component props
  * @param props.lot - The lot facts
- * @param props.state - open, current-bid, sold, not-sold or under-consideration
+ * @param props.state - open, current-bid, sold, not-sold, under-consideration or closed
  * @param props.price - The figure for the state; left out for a lot that closed with no bids
  * @param props.count - Watchers (open) or bids (other states)
  * @param props.reserve - Reserve state for open and current-bid lots
  * @param props.closesIn - Relative close text, e.g. "2d 3h"
+ * @param props.opensOn - Opening date of a lot that is not open yet
  * @param props.watching - Whether the viewer watches the lot
  * @param props.alwaysShowWatch - Show the heart on closed lots too
  * @param props.onToggleWatch - Toggles the heart
@@ -111,6 +117,7 @@ export function LotCard({
   count,
   reserve,
   closesIn,
+  opensOn,
   watching = false,
   alwaysShowWatch = false,
   onToggleWatch,
@@ -160,9 +167,9 @@ export function LotCard({
             !tightTitle && "min-h-10 lg:min-h-0"
           )}
         >
-          <a href={lot.href} className="after:absolute after:inset-0">
+          <Link to={lot.href} className="after:absolute after:inset-0">
             {lot.title}
-          </a>
+          </Link>
         </h3>
         <p className="mb-1.5 min-h-10 text-sm leading-[1.35] text-muted-foreground lg:text-body">
           {specs.length > 0 ? (
@@ -172,6 +179,12 @@ export function LotCard({
             </span>
           ) : null}
           {lot.town ?? <>&nbsp;</>}
+          {opensOn ? (
+            <>
+              <br />
+              Opens {opensOn}
+            </>
+          ) : null}
           {closesIn ? (
             <>
               <br />
@@ -187,15 +200,15 @@ export function LotCard({
           <StatusPill size="card" outcome={state} />
         )}
         {price === undefined ? null : (
-          <p className="mt-auto flex flex-col pt-2 leading-tight lg:mt-3 lg:flex-row lg:items-baseline lg:gap-3.5 lg:border-t lg:border-border lg:pt-3">
-            <span className="text-sm text-muted-foreground">
+          <p className="mt-auto flex flex-col pt-2 leading-tight lg:mt-3 lg:flex-row lg:flex-wrap lg:items-baseline lg:gap-x-3.5 lg:border-t lg:border-border lg:pt-3">
+            <span className="text-sm whitespace-nowrap text-muted-foreground">
               {PRICE_LABEL[state]}
             </span>
-            <strong className="num text-lg font-bold lg:text-xl">
+            <strong className="num text-lg font-bold whitespace-nowrap lg:text-xl">
               {formatRand(price)}
             </strong>
             {countText ? (
-              <span className="num mt-px flex items-center gap-[5px] text-sm text-muted-foreground lg:mt-0 lg:ml-auto">
+              <span className="num mt-px flex items-center gap-[5px] text-sm whitespace-nowrap text-muted-foreground lg:mt-0 lg:ml-auto">
                 {state === "open" ? (
                   <Eye aria-hidden="true" className="size-[15px]" />
                 ) : null}

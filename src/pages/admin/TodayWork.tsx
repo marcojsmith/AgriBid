@@ -196,16 +196,19 @@ export function TodayWorkSummary({ data }: { data: TodayQueues }) {
  * @param props.data - The queue data.
  * @param props.now - The current wall time in milliseconds.
  * @param props.nextOpeningAt - The next opening time, when known.
+ * @param props.jobWarning - Whether a background job warning is showing.
  * @returns The work queues or the all-clear state.
  */
 export function TodayWork({
   data,
   now,
   nextOpeningAt,
+  jobWarning = false,
 }: {
   data: TodayQueues;
   now: number;
   nextOpeningAt?: number;
+  jobWarning?: boolean;
 }) {
   if (data.allClear) {
     return (
@@ -215,7 +218,11 @@ export function TodayWork({
           className="mt-0.5 size-4 shrink-0 text-ok-fg"
         />
         <div>
-          <p className="font-semibold">Nothing needs your attention.</p>
+          <p className="font-semibold">
+            {jobWarning
+              ? "No work is waiting in the queues."
+              : "Nothing needs your attention."}
+          </p>
           {nextOpeningAt !== undefined && nextOpeningAt > now && (
             <p className="mt-0.5 text-meta text-muted-foreground">
               Next sale opens {formatSastDate(nextOpeningAt)}.
@@ -239,7 +246,7 @@ export function TodayWork({
           );
           if (previous && queueBand(previous) === band) return [item];
           return [
-            <li key={band} role="presentation">
+            <li key={band}>
               <h3 className="px-1 pt-3 pb-1 font-sans text-meta font-medium text-muted-foreground">
                 {band}
               </h3>

@@ -548,6 +548,11 @@ describe("Queries Branch Coverage Expansion", () => {
   });
 
   describe("getLotBidsHandler additional branches", () => {
+    beforeEach(() => {
+      // A public lot: who may read the list is covered in lotVisibility tests.
+      dbGetMock.mockResolvedValue({ _id: "a1", status: "assigned" });
+    });
+
     it("hides bidder names and ids from the seller", async () => {
       const longBidderId = "user_1234567890";
       vi.mocked(queryMock.paginate).mockResolvedValue({
@@ -558,6 +563,7 @@ describe("Queries Branch Coverage Expansion", () => {
       vi.mocked(dbGetMock).mockResolvedValue({
         _id: "a1" as Id<"lots">,
         sellerId: "seller1",
+        status: "assigned",
       });
       vi.mocked(auth.getAuthenticatedProfile).mockResolvedValue({
         userId: "seller1",
@@ -596,6 +602,7 @@ describe("Queries Branch Coverage Expansion", () => {
       vi.mocked(dbGetMock).mockResolvedValue({
         _id: "a1" as Id<"lots">,
         sellerId: "seller1",
+        status: "assigned",
       });
       vi.mocked(auth.getAuthenticatedProfile).mockResolvedValue({
         userId: "admin1",
@@ -781,6 +788,11 @@ describe("Queries Branch Coverage Expansion", () => {
   });
 
   describe("getLotBidsHandler branches", () => {
+    beforeEach(() => {
+      // A public lot: who may read the list is covered in lotVisibility tests.
+      dbGetMock.mockResolvedValue({ _id: "a1", status: "assigned" });
+    });
+
     it("should not treat unauthenticated caller as seller when auction is missing", async () => {
       // Regression: isSeller used to be `auction?.sellerId === auth?.userId`,
       // which evaluated true (undefined === undefined) when the auction doc
@@ -790,7 +802,6 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(dbGetMock).mockResolvedValue(null);
       vi.mocked(auth.getAuthenticatedProfile).mockResolvedValue(null);
       vi.mocked(queryMock.unique).mockResolvedValue({
         _id: "u1" as unknown as Id<"profiles">,

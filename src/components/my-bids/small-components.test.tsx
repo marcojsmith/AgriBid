@@ -9,7 +9,6 @@ import {
   setQuery,
 } from "@/pages/register/testing";
 
-import { AlertsSummary } from "./AlertsSummary";
 import { makeBidRow } from "./fixtures";
 import { LostRow } from "./LostRow";
 import { RegistrationBanner } from "./RegistrationBanner";
@@ -18,7 +17,11 @@ import { TabEmpty } from "./TabEmpty";
 
 vi.mock("convex/react", async () => {
   const t = await import("@/pages/register/testing");
-  return { useQuery: t.mockUseQuery };
+  return {
+    useQuery: t.mockUseQuery,
+    useMutation: t.mockUseMutation,
+    useConvexAuth: () => ({ isAuthenticated: true }),
+  };
 });
 
 const NOW = Date.UTC(2026, 10, 25, 6, 30);
@@ -117,7 +120,7 @@ describe("RegistrationBanner", () => {
 });
 
 describe("TabEmpty", () => {
-  it("shows the title, text and a Browse auctions link", () => {
+  it("shows the title, text and a Browse sales link", () => {
     render(
       <MemoryRouter>
         <TabEmpty
@@ -130,9 +133,10 @@ describe("TabEmpty", () => {
     );
     expect(screen.getByRole("heading", { name: "No bids yet" })).toBeVisible();
     expect(screen.getByText("Lots you bid on show here.")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Browse auctions" })
-    ).toHaveAttribute("href", "/auctions");
+    expect(screen.getByRole("link", { name: "Browse sales" })).toHaveAttribute(
+      "href",
+      "/auctions"
+    );
   });
 
   it("can be just a title", () => {
@@ -142,47 +146,6 @@ describe("TabEmpty", () => {
       </MemoryRouter>
     );
     expect(screen.queryByRole("link")).toBeNull();
-  });
-});
-
-describe("AlertsSummary", () => {
-  beforeEach(() => {
-    resetConvexState();
-  });
-
-  it("shows a skeleton while preferences load", () => {
-    render(
-      <MemoryRouter>
-        <AlertsSummary />
-      </MemoryRouter>
-    );
-    expect(screen.queryByText(/Alerts/)).toBeNull();
-  });
-
-  it("is on by default (no saved preferences)", () => {
-    setQuery(api.userPreferences.getMyPreferences, null);
-    render(
-      <MemoryRouter>
-        <AlertsSummary />
-      </MemoryRouter>
-    );
-    expect(screen.getByText("Alerts on")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
-      "href",
-      "/account/notifications"
-    );
-  });
-
-  it("says when the buyer turned them off", () => {
-    setQuery(api.userPreferences.getMyPreferences, {
-      notificationsWatchedLots: false,
-    });
-    render(
-      <MemoryRouter>
-        <AlertsSummary />
-      </MemoryRouter>
-    );
-    expect(screen.getByText("Alerts off")).toBeVisible();
   });
 });
 

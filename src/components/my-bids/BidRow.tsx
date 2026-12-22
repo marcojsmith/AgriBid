@@ -6,7 +6,7 @@ import { useLotBid } from "@/hooks/useLotBid";
 import { useNow } from "@/hooks/useNow";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
-import { confirmBreakdown } from "@/lib/lotPage";
+import { confirmBreakdown, isInExtension } from "@/lib/lotPage";
 import { bidRowBadge, rowClosesAt } from "@/lib/myBids";
 
 import { ClosesLine } from "./ClosesLine";
@@ -20,6 +20,12 @@ interface BidRowProps {
   vatRatePct: number | undefined;
   /** False while the buyer's registration stops them bidding: no button. */
   canBid: boolean;
+  /** Called after a bid from this row is accepted, with its title link. */
+  onBidPlaced?: (returnTo: HTMLElement | null) => void;
+  /** Called when this row's confirm sheet opens or closes. */
+  onSheetChange?: (lotId: string, open: boolean) => void;
+  /** Whether this row has just changed place, so a tap may be a mistake. */
+  justMoved?: (lotId: string) => boolean;
 }
 
 /**
@@ -32,6 +38,9 @@ interface BidRowProps {
  * @param props.vatRatePct - VAT rate in percent
  * @param props.showButton - Whether the "Bid R x" button shows (the sheet stays either way)
  * @param props.focusTarget - Where focus goes when the sheet closes
+ * @param props.onPlaced - Called after an accepted bid
+ * @param props.onSheetChange - Told when the sheet opens or closes
+ * @param props.justMoved - Ignores a tap on a row that has just moved
  * @returns The button and sheet
  */
 function BidAction({
@@ -39,6 +48,9 @@ function BidAction({
   vatRatePct,
   showButton,
   focusTarget,
+  onPlaced,
+  onSheetChange,
+  justMoved,
 }: {
   row: MyBidRow;
   vatRatePct: number | undefined;
@@ -46,11 +58,17 @@ function BidAction({
   showButton: boolean;
   /** Where focus goes when the sheet closes and its button is gone. */
   focusTarget: RefObject<HTMLElement | null>;
+  onPlaced?: (returnTo: HTMLElement | null) => void;
+  onSheetChange?: (lotId: string, open: boolean) => void;
+  justMoved?: (lotId: string) => boolean;
 }) {
   const bid = useLotBid({
     lotId: row._id,
     minimum: row.nextMinBid,
     window: row,
+    onPlaced: () => {
+      onPlaced?.(focusTarget.current);
+    },
   });
   const breakdown = confirmBreakdown({
     bid: bid.amount,
@@ -58,6 +76,19 @@ function BidAction({
     fixedFees: row.buyerFixedFees,
     vatRatePct: vatRatePct ?? 0,
   });
+  // The list holds its order while a sheet is open. Cleanup also covers a
+  // row that leaves the list with its sheet open.
+  const report = useRef(onSheetChange);
+  useEffect(() => {
+    report.current = onSheetChange;
+  });
+  useEffect(() => {
+    if (!bid.confirmOpen) return;
+    report.current?.(row._id, true);
+    return () => {
+      report.current?.(row._id, false);
+    };
+  }, [bid.confirmOpen, row._id]);
   // The sheet's owner stays mounted while it is open, even if the row turns
   // winning or closes underneath it. When it closes and the button that
   // opened it is gone, focus moves to the row's title instead of <body>.
@@ -85,6 +116,7 @@ function BidAction({
           className="w-full"
           disabled={vatRatePct === undefined}
           onClick={() => {
+            if (justMoved?.(row._id)) return;
             bid.startBid(row.nextMinBid);
           }}
         >
@@ -110,21 +142,32 @@ function BidAction({
 }
 
 /**
- * A lot the buyer is bidding on: open for bids (Outbid, Leading or Extended)
- * or with the seller (Under consideration). An open lot shows the buyer's bid,
- * the current bid, the closing line and, when outbid, a one-tap "Bid R x" that
- * opens the confirm sheet. A lot with the seller shows the seller's deadline.
+ * A lot the buyer is bidding on: open for bids (Outbid or Leading) or with
+ * the seller (Under consideration). An open lot shows the buyer's bid, the
+ * current bid and the closing line, with a note when the close has been
+ * extended. When outbid, a one-tap "Bid R x" opens the confirm sheet. A lot
+ * with the seller shows the seller's deadline.
  *
  * @param props - Component props
  * @param props.row - The row from `getMyBidsOverview`
  * @param props.vatRatePct - VAT rate in percent
  * @param props.canBid - Whether the buyer may bid right now
+ * @param props.onBidPlaced - Called after a bid from this row is accepted
+ * @param props.onSheetChange - Told when the confirm sheet opens or closes
+ * @param props.justMoved - Whether this row has just changed place
  * @returns The row
  */
-export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
+export function BidRow({
+  row,
+  vatRatePct,
+  canBid,
+  onBidPlaced,
+  onSheetChange,
+  justMoved,
+}: BidRowProps) {
   const now = useNow(5000);
   const titleRef = useRef<HTMLAnchorElement>(null);
-  const badge = bidRowBadge(row, now);
+  const badge = bidRowBadge(row);
   const lot = {
     ...row,
     photo: row.images.front,
@@ -165,14 +208,7 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
       label={row.title}
       lot={lot}
       badge={
-        badge === "extended" ? (
-          <RowBadge kind="extended">
-            Extended +2 min
-            {row.isWinning ? null : (
-              <span className="sr-only">, you&apos;re outbid</span>
-            )}
-          </RowBadge>
-        ) : badge === "leading" ? (
+        badge === "leading" ? (
           <RowBadge kind="leading">Leading</RowBadge>
         ) : (
           <RowBadge kind="outbid">Outbid</RowBadge>
@@ -187,9 +223,9 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
       footer={
         <>
           {closesAt === undefined ? null : <ClosesLine closesAt={closesAt} />}
-          {badge === "extended" ? (
+          {isInExtension(row, now) ? (
             <p className="text-sm text-muted-foreground">
-              A bid in the last 2 minutes added 2 minutes.
+              Extended: a late bid restarted the 2-minute countdown.
             </p>
           ) : null}
         </>
@@ -204,6 +240,9 @@ export function BidRow({ row, vatRatePct, canBid }: BidRowProps) {
               !row.isWinning && (closesAt === undefined || closesAt > now)
             }
             focusTarget={titleRef}
+            onPlaced={onBidPlaced}
+            onSheetChange={onSheetChange}
+            justMoved={justMoved}
           />
         ) : null
       }

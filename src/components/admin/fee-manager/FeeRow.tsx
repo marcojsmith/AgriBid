@@ -58,7 +58,7 @@ function FeeRowComponent({
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 w-6 p-0"
+            className="h-6 w-6 p-0 max-md:w-11"
             onClick={() => {
               onMoveUp(index);
             }}
@@ -70,7 +70,7 @@ function FeeRowComponent({
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 w-6 p-0"
+            className="h-6 w-6 p-0 max-md:w-11"
             onClick={() => {
               onMoveDown(index);
             }}

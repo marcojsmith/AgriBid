@@ -15,6 +15,7 @@ This document describes the complete database schema for AgriBid, including all 
 | `reviews`             | Seller reviews from auction winners                      |
 | `bids`                | Bid records for all bidding activity                     |
 | `bidCooldowns`        | Per-user bid cooldown state                              |
+| `rateLimits`          | Per-user write limit windows                             |
 | `proxy_bids`          | Automated proxy bidding configurations                   |
 | `profiles`            | User profiles linking auth users to application metadata |
 | `auditLogs`           | Administrative action audit trail                        |
@@ -295,6 +296,25 @@ Immutable record of all bids placed.
 
 ---
 
+## rateLimits
+
+Per-user limits on public writes (`convex/lib/rateLimit.ts`, which holds the numbers). One row per user and action.
+
+### Fields
+
+| Field         | Type     | Required | Description                      |
+| ------------- | -------- | -------- | -------------------------------- |
+| `userId`      | `string` | Yes      | User ID                          |
+| `action`      | `string` | Yes      | The limited action               |
+| `windowStart` | `number` | Yes      | When the window opened (Unix ms) |
+| `count`       | `number` | Yes      | Calls made in the window         |
+
+### Indexes
+
+- `by_userId_and_action`: The row for one user's action
+
+---
+
 ## bidCooldowns
 
 Per-user bid cooldown state.
@@ -349,6 +369,7 @@ User application profiles linking auth users to role-based metadata. Contains KY
 | `kycStatus`          | `union` (optional)            | No       | KYC status: `pending`, `verified`, `rejected`                                                                                                                                     |
 | `kycDocuments`       | `id("_storage")[]` (optional) | No       | KYC document storage IDs                                                                                                                                                          |
 | `kycRejectionReason` | `string` (optional)           | No       | Reason for KYC rejection                                                                                                                                                          |
+| `registrationLotId`  | `id("lots")` (optional)       | No       | Lot the buyer last started registering from; set only for a lot they could see, checked again on every read                                                                       |
 | `firstName`          | `string` (optional)           | No       | Encrypted PII - First name                                                                                                                                                        |
 | `lastName`           | `string` (optional)           | No       | Encrypted PII - Last name                                                                                                                                                         |
 | `idNumber`           | `string` (optional)           | No       | Encrypted PII - ID number                                                                                                                                                         |
@@ -606,26 +627,26 @@ Per-user UI and notification preferences.
 
 ### Fields
 
-| Field                                | Type                 | Required | Description                                           |
-| ------------------------------------ | -------------------- | -------- | ----------------------------------------------------- |
-| `userId`                             | `string`             | Yes      | User ID                                               |
-| `viewMode`                           | `union` (optional)   | No       | View mode: `compact`, `detailed`                      |
-| `sidebarOpen`                        | `boolean` (optional) | No       | Sidebar state                                         |
-| `defaultStatusFilter`                | `union` (optional)   | No       | Default status filter: `active`, `closed`, `all`      |
-| `defaultMake`                        | `string` (optional)  | No       | Default make filter                                   |
-| `defaultMinYear`                     | `number` (optional)  | No       | Default minimum year filter                           |
-| `defaultMaxYear`                     | `number` (optional)  | No       | Default maximum year filter                           |
-| `defaultMaxHours`                    | `number` (optional)  | No       | Default max operating hours filter                    |
-| `defaultMinPrice`                    | `number` (optional)  | No       | Default minimum price filter                          |
-| `defaultMaxPrice`                    | `number` (optional)  | No       | Default maximum price filter                          |
-| `biddingRequireConfirmation`         | `boolean` (optional) | No       | Require bid confirmation                              |
-| `biddingProxyBidDefault`             | `boolean` (optional) | No       | Default to proxy bid                                  |
-| `notificationsBidOutbid`             | `boolean` (optional) | No       | Outbid notification preference                        |
-| `notificationsWatchlistEnding`       | `union` (optional)   | No       | Watchlist ending alert: `disabled`, `1h`, `3h`, `24h` |
-| `notificationsAuctionWon`            | `boolean` (optional) | No       | Auction won notification preference                   |
-| `notificationsSellerAuctionApproved` | `boolean` (optional) | No       | Listing approved notification preference              |
-| `notificationsEmailEnabled`          | `boolean` (optional) | No       | Email notification preference                         |
-| `updatedAt`                          | `number`             | Yes      | Last update timestamp                                 |
+| Field                                | Type                 | Required | Description                                               |
+| ------------------------------------ | -------------------- | -------- | --------------------------------------------------------- |
+| `userId`                             | `string`             | Yes      | User ID                                                   |
+| `viewMode`                           | `union` (optional)   | No       | Unused since 0.67.0 (no view toggle); stored rows keep it |
+| `sidebarOpen`                        | `boolean` (optional) | No       | Sidebar state                                             |
+| `defaultStatusFilter`                | `union` (optional)   | No       | Default status filter: `active`, `closed`, `all`          |
+| `defaultMake`                        | `string` (optional)  | No       | Default make filter                                       |
+| `defaultMinYear`                     | `number` (optional)  | No       | Default minimum year filter                               |
+| `defaultMaxYear`                     | `number` (optional)  | No       | Default maximum year filter                               |
+| `defaultMaxHours`                    | `number` (optional)  | No       | Default max operating hours filter                        |
+| `defaultMinPrice`                    | `number` (optional)  | No       | Default minimum price filter                              |
+| `defaultMaxPrice`                    | `number` (optional)  | No       | Default maximum price filter                              |
+| `biddingRequireConfirmation`         | `boolean` (optional) | No       | Require bid confirmation                                  |
+| `biddingProxyBidDefault`             | `boolean` (optional) | No       | Default to proxy bid                                      |
+| `notificationsBidOutbid`             | `boolean` (optional) | No       | Outbid notification preference                            |
+| `notificationsWatchlistEnding`       | `union` (optional)   | No       | Watchlist ending alert: `disabled`, `1h`, `3h`, `24h`     |
+| `notificationsAuctionWon`            | `boolean` (optional) | No       | Auction won notification preference                       |
+| `notificationsSellerAuctionApproved` | `boolean` (optional) | No       | Listing approved notification preference                  |
+| `notificationsEmailEnabled`          | `boolean` (optional) | No       | Email notification preference                             |
+| `updatedAt`                          | `number`             | Yes      | Last update timestamp                                     |
 
 ### Indexes
 

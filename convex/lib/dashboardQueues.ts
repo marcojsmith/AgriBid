@@ -62,9 +62,9 @@ export interface QueueItem {
 
 /**
  * How a deadline is compared with now: "instant" is overdue the moment it
- * passes (a sale's opening, a payment's pay-by); "day" is overdue from the day
- * after, by the SAST calendar day (a lot review closes at the end of its day, a
- * payout is due on its day).
+ * passes (a sale's opening); "day" is overdue from the day after, by the SAST
+ * calendar day (a lot review closes at the end of its day, a payout and a
+ * buyer's payment are due on their day).
  */
 export type DueRule = "instant" | "day";
 

@@ -1,24 +1,17 @@
 // app/src/pages/Home.tsx
 import { useMemo, useState } from "react";
-import {
-  useConvexAuth,
-  useMutation,
-  usePaginatedQuery,
-  useQuery,
-} from "convex/react";
+import { useConvexAuth, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ArrowRight } from "lucide-react";
-import { toast } from "sonner";
 
 import { BeforeYouBid } from "@/components/ds/BeforeYouBid";
 import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
 import { SellerStrip } from "@/components/ds/SellerStrip";
 import { StickyBar } from "@/components/ds/StickyBar";
 import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
-import { showToast } from "@/components/ds/showToast";
 import { HomeFilters, type PriceFilter } from "@/components/home/HomeFilters";
 import { HomeHero } from "@/components/home/HomeHero";
 import { HomeLotGrid } from "@/components/home/HomeLotGrid";
@@ -29,7 +22,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useNow } from "@/hooks/useNow";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
-import { useWatchAlerts } from "@/hooks/useWatchAlerts";
+import { useCardWatch } from "@/hooks/useCardWatch";
 import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
 import { formatClosesIn } from "@/lib/countdown";
@@ -92,7 +85,7 @@ export default function Home() {
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
   const { isAuthenticated } = useConvexAuth();
-  const watchAlerts = useWatchAlerts();
+  const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
   const rawQuery = searchParams.get("q");
@@ -176,33 +169,6 @@ export default function Home() {
     api.auctions.getHomeFacets,
     gridSaleIds.length > 0 ? { auctionIds: gridSaleIds } : "skip"
   );
-
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
-  );
-  const watchedSet = useMemo(
-    () => new Set<string>(watchedIds ?? []),
-    [watchedIds]
-  );
-  const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
-
-  const handleToggleWatch = async (lotId: string) => {
-    if (!isAuthenticated) {
-      toast.info("Please sign in to watch a lot");
-      void navigate(`/login?callbackUrl=${encodeURIComponent("/")}`);
-      return;
-    }
-    try {
-      const watching = await toggleWatchlist({
-        lotId: lotId as Id<"lots">,
-      });
-      if (watching) showToast(await watchAlerts.afterWatch());
-      else toast.success("Removed from watchlist");
-    } catch {
-      toast.error("Failed to update watchlist");
-    }
-  };
 
   const pageTitle = buildTitle("Agricultural Equipment Auctions");
   const canonical = buildCanonical("/");
@@ -341,26 +307,26 @@ export default function Home() {
           {loading ? (
             <p
               role="status"
-              className="px-4 py-10 text-center text-muted-foreground"
+              className="min-h-dvh px-4 py-10 text-center text-muted-foreground"
             >
-              Loading auctions
+              Loading sales
             </p>
           ) : null}
 
           {mode === "none" && !loading ? (
             <section className="container mx-auto max-w-page px-4 py-10">
               <h1 className="font-display text-title font-semibold">
-                No auctions are open right now
+                No sales are open right now
               </h1>
               <Button asChild variant="outline" className="mt-4">
-                <Link to="/auctions">See past auctions</Link>
+                <Link to="/auctions">See past sales</Link>
               </Button>
             </section>
           ) : null}
 
           {mode === "multi" ? (
             <section
-              aria-label="Lots by auction"
+              aria-label="Lots by sale"
               className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
               {liveSales.map((sale) => (
@@ -368,9 +334,9 @@ export default function Home() {
                   key={sale._id}
                   sale={sale}
                   now={now}
-                  watchedIds={watchedSet}
+                  watchedIds={watch.watchedIds}
                   onToggleWatch={(id) => {
-                    void handleToggleWatch(id);
+                    void watch.toggleWatch(id);
                   }}
                 />
               ))}
@@ -382,6 +348,8 @@ export default function Home() {
               aria-label="Lots"
               className="container mx-auto max-w-page px-4 py-5 md:py-8"
             >
+              {/* Names the grid for screen readers: the cards are h3. */}
+              <h2 className="sr-only">Lots</h2>
               <HomeFilters
                 total={totalLots}
                 totalCapped={totalCapped}
@@ -408,17 +376,38 @@ export default function Home() {
               {gridLots.length > 0 ? (
                 <HomeLotGrid
                   lots={gridLots}
-                  watchedIds={watchedSet}
+                  watchedIds={watch.watchedIds}
                   onToggleWatch={(id) => {
-                    void handleToggleWatch(id);
+                    void watch.toggleWatch(id);
                   }}
                   showCloses={mode === "multi"}
                   now={now}
                 />
               ) : (
-                <p className="py-8 text-muted-foreground">
-                  No lots match these filters.
-                </p>
+                <div className="py-8">
+                  <p className="text-muted-foreground">
+                    No lots match these filters.
+                  </p>
+                  {category !== null ||
+                  make !== null ||
+                  price.min !== undefined ||
+                  price.max !== undefined ? (
+                    <Button
+                      variant="outline"
+                      className="mt-3"
+                      onClick={() => {
+                        setFilters({
+                          saleKey,
+                          category: null,
+                          make: null,
+                          price: {},
+                        });
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </div>
               )}
               <Button
                 asChild
@@ -473,14 +462,14 @@ export default function Home() {
               whatsappHref={waHref}
               cta={isAuthenticated ? "My bids" : "Register to bid"}
               onCta={() => {
-                void navigate(isAuthenticated ? "/dashboard/bids" : "/login");
+                void navigate(isAuthenticated ? "/dashboard/bids" : "/sign-up");
               }}
               label={isAuthenticated ? "My bids" : "Register to bid"}
             />
           ) : null}
         </>
       )}
-      <PermissionPrompt {...watchAlerts.promptProps} />
+      <PermissionPrompt {...watch.promptProps} />
     </>
   );
 }

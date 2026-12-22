@@ -21,6 +21,7 @@ import { COLLECTION_WINDOW_DAYS, PAY_BY_WINDOW_TEXT } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
 import { groupDigits as group } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
+import { INLINE_TAP_TARGET } from "@/lib/tapTarget";
 
 /**
  * A tap-to-call link.
@@ -32,7 +33,10 @@ import { cn } from "@/lib/utils";
  */
 function CallLink({ phone, tel }: { phone: string; tel: string }) {
   return (
-    <a href={tel} className="font-medium underline underline-offset-2">
+    <a
+      href={tel}
+      className="font-medium whitespace-nowrap underline underline-offset-2"
+    >
       {phone}
     </a>
   );
@@ -111,7 +115,7 @@ export function ConditionSection({
         <Link
           to={`/sellers/${sellerSlug}`}
           aria-label={`Sold by ${sellerPublicName}, view seller's page`}
-          className="inline-flex items-center font-medium underline underline-offset-2"
+          className={`inline-flex items-center font-medium underline underline-offset-2 ${INLINE_TAP_TARGET}`}
         >
           Sold by {sellerPublicName}
           <ChevronRight aria-hidden className="size-4" />
@@ -155,7 +159,7 @@ export function ConditionSection({
 }
 
 /**
- * "If you win": invoice, EFT within 2 business days, the deposit counting towards
+ * "If you win": the amount in My bids, EFT within 2 business days, the deposit counting towards
  * payment (when a deposit is charged), and collection within 7 days. The
  * windows come from `auctionRules`.
  *
@@ -165,12 +169,12 @@ export function ConditionSection({
  */
 export function IfYouWinSection({ deposit }: { deposit?: number }) {
   const steps: ReactNode[] = [
-    "We email your invoice when the auction closes.",
+    "My bids shows what to pay and by when.",
     `Pay by EFT within ${PAY_BY_WINDOW_TEXT}.`,
     ...(deposit
       ? [`Your ${formatRand(deposit)} deposit counts towards payment.`]
       : []),
-    `Collect within ${String(COLLECTION_WINDOW_DAYS)} days of payment, or we arrange transport.`,
+    `Collect within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment, or ask us for a transport quote.`,
   ];
   return (
     <LotSection title="If you win">

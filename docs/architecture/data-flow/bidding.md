@@ -57,7 +57,7 @@ User Views Auction Detail
     Clicks "Place Bid"
            │
            ▼
-    BidConfirmation Modal
+    ConfirmBidSheet (bid, premium, VAT)
            │
      ┌─────┴─────┐
      │           │
@@ -167,7 +167,7 @@ export const placeBid = mutation({
 
 ### Anti-Sniping Logic
 
-The soft close feature extends auctions by 2 minutes if a bid is placed in the final 2 minutes.
+The soft close feature restarts a lot's 2-minute countdown (end = now + 2 minutes) if a bid is placed in its final 2 minutes.
 
 ```text
 ┌─────────────────────────────────────────┐
@@ -343,7 +343,7 @@ sold   unsold
 
 ### Settlement Implementation
 
-`settleExpiredLotsHandler` in `convex/auctions/internal.ts`:
+`settleExpiredLotsHandler` in `convex/auctions/settlement/settle.ts`:
 
 1. Reads each `published` sale and takes its due `assigned` lots through `by_status_and_auctionId_and_extendedEndTime`. A lot is due once `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are not read.
 2. Settles up to `SETTLEMENT_BATCH_SIZE` of them with `settleLot`: highest valid bid, then `sold`, `under_consideration` or `unsold` (or `pending_review` when a legacy bid history cannot be verified). Each result takes the lot out of `assigned`.

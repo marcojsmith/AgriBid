@@ -108,6 +108,7 @@ function buildFrames(now: number): Frame[] {
     deposit: received,
     depositSettings: { enabled: true, amount: 5000, refundDays: 3 },
     submittedAt: now - 4 * DAY,
+    returnLot: null,
     ...over,
   });
   const noneToPay = {
@@ -117,6 +118,7 @@ function buildFrames(now: number): Frame[] {
     nextPayBy: null,
     nextAmountDue: null,
     nextLotId: null,
+    awaiting: [],
   };
   const toPay = {
     unpaidCount: 1,
@@ -125,6 +127,7 @@ function buildFrames(now: number): Frame[] {
     nextPayBy: now + 1 * DAY,
     nextAmountDue: 113_496,
     nextLotId: null,
+    awaiting: [{ payBy: now + 1 * DAY, amountDue: 113_496 }],
   };
   const creditedLot = {
     lotNumber: 1,

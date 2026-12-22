@@ -6,6 +6,15 @@ export type ClerkAppearance = NonNullable<ClerkProviderProps["appearance"]>;
 /** Clerk's `localization` prop. */
 export type ClerkLocalization = NonNullable<ClerkProviderProps["localization"]>;
 
+/** The 48px button shared by the form's submit and social buttons. */
+const buttonStyle = {
+  height: "48px",
+  borderRadius: "6px",
+  fontSize: "var(--text-body)",
+  fontWeight: 600,
+  textTransform: "none",
+} as const;
+
 /**
  * Clerk's sign-in and sign-up forms, styled to match the app (design
  * `register-r2`): the theme's primary colour and 6px radius, Inter, a flat
@@ -18,17 +27,50 @@ export const appearance: ClerkAppearance = {
   cssLayerName: "clerk",
   variables: {
     colorPrimary: "hsl(var(--primary))",
+    // Clerk's text and inputs are dark by default, unreadable on the dark card.
+    colorForeground: "hsl(var(--foreground))",
+    colorMutedForeground: "hsl(var(--muted-foreground))",
+    colorBackground: "hsl(var(--card))",
+    colorInput: "hsl(var(--background))",
+    colorInputForeground: "hsl(var(--foreground))",
+    colorNeutral: "hsl(var(--foreground))",
     borderRadius: "6px",
     fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
   },
   elements: {
-    card: "rounded-lg border border-border shadow-none bg-card",
-    headerTitle: "font-display text-title-lg font-semibold",
-    formFieldInput: "h-[52px] rounded-md",
-    formButtonPrimary: "h-12 rounded-md text-body font-semibold normal-case",
-    socialButtonsBlockButton:
-      "h-12 rounded-md text-body font-semibold normal-case",
-    footerActionLink: "underline text-primary font-semibold",
+    // Style objects throughout, because Clerk's own styles outrank Tailwind
+    // utility classes. Clerk also gives the card a fixed width; keep it inside
+    // its container.
+    rootBox: { width: "100%", minWidth: 0 },
+    // The outer box carries Clerk's drop shadow; the card below is flat.
+    cardBox: {
+      width: "100%",
+      maxWidth: "100%",
+      borderRadius: "8px",
+      boxShadow: "none",
+    },
+    card: {
+      // Clerk pulls the card out by 1px, which clips its border.
+      margin: 0,
+      border: "1px solid hsl(var(--border))",
+      borderRadius: "8px",
+      boxShadow: "none",
+      backgroundColor: "hsl(var(--card))",
+    },
+    headerTitle: {
+      fontFamily: "var(--font-display)",
+      fontSize: "var(--text-title-lg)",
+      fontWeight: 600,
+    },
+    // Clerk caps inputs at 36px with `max-height`, which beats `height`.
+    formFieldInput: { height: "52px", maxHeight: "52px", borderRadius: "6px" },
+    formButtonPrimary: buttonStyle,
+    socialButtonsBlockButton: buttonStyle,
+    footerActionLink: {
+      color: "hsl(var(--primary))",
+      fontWeight: 600,
+      textDecoration: "underline",
+    },
   },
 };
 

@@ -165,6 +165,18 @@ describe("buildAuctionDescription", () => {
     expect(result).toContain("2020 John Deere 6R 150");
   });
 
+  it("does not claim a lot is live, since closed lots use it too", () => {
+    const result = buildAuctionDescription(
+      "Plough",
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    );
+    expect(result).toContain("For sale by auction on AgriBid");
+    expect(result).not.toContain("Live");
+  });
+
   it("falls back to title when make/model/year are missing", () => {
     const result = buildAuctionDescription(
       "Tractor Listing",

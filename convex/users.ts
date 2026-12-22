@@ -25,6 +25,7 @@ import { getPresenceThresholdMs } from "./presence";
 import { notifyAdmins } from "./lib/notify";
 import { sellerTypeValidator, type SellerType } from "./lib/lotSpecs";
 import { MAX_PROFILE_BIO_LENGTH, MAX_PROFILE_FIELD_LENGTH } from "./constants";
+import { enforceRateLimit, rateLimited } from "./lib/rateLimit";
 
 /** Where an About-text edit stands in the admin review. */
 export const bioStatusValidator = v.union(
@@ -122,7 +123,9 @@ export const KYCDetailsValidator = v.object({
  * `getMyCollectionAddress` and a confirmed winner's collection details return
  * it, decrypted), which the strict profile validator does not carry.
  *
- * It also drops `registrationClearedAt`, which only admin figures read, and
+ * It also drops `registrationClearedAt`, which only admin figures read,
+ * `registrationLotId` (the buyer reads it through `getMyRegistration`, which
+ * checks they may still see the lot) and
  * the suspension fields: the reason is for admins (`listAllProfiles`).
  *
  * @param profile - The profile row
@@ -136,6 +139,7 @@ function withoutDocumentRefs(
   | "kycDocumentsEncrypted"
   | "collectionAddress"
   | "registrationClearedAt"
+  | "registrationLotId"
   | "suspendedAt"
   | "suspendedBy"
   | "suspensionReason"
@@ -145,6 +149,7 @@ function withoutDocumentRefs(
   delete rest.kycDocumentsEncrypted;
   delete rest.collectionAddress;
   delete rest.registrationClearedAt;
+  delete rest.registrationLotId;
   delete rest.suspendedAt;
   delete rest.suspendedBy;
   delete rest.suspensionReason;
@@ -154,6 +159,7 @@ function withoutDocumentRefs(
     | "kycDocumentsEncrypted"
     | "collectionAddress"
     | "registrationClearedAt"
+    | "registrationLotId"
   >;
 }
 
@@ -712,6 +718,7 @@ export const updateMyProfileHandler = async (
     bioFields.bioStatus === "pending" &&
     bioFields.bioSubmittedAt !== undefined
   ) {
+    await enforceRateLimit(ctx, userId, "bio_review");
     await notifyAdmins(ctx, {
       kind: "sellerBioReviewRequested",
       target: { type: "sellerBio", userId },
@@ -786,7 +793,7 @@ export const updateMyProfile = mutation({
     withdrawPendingBio: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: updateMyProfileHandler,
+  handler: rateLimited("profile_edit", updateMyProfileHandler),
 });
 
 /**

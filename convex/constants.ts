@@ -106,6 +106,15 @@ export const ENGAGEMENT_DEFAULT_LIMIT = 1;
 export const COLD_START_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
+ * The largest lot photo or sale banner accepted. The app resizes photos before
+ * upload, so only an original the browser couldn't resize comes near this.
+ */
+export const MAX_LOT_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/** The largest condition report PDF accepted. */
+export const MAX_CONDITION_REPORT_BYTES = 20 * 1024 * 1024;
+
+/**
  * Longest cold start video. Checked in the browser only: stored file metadata
  * has no duration, so the server caps the size instead.
  */
@@ -173,6 +182,21 @@ export const CONSIDERATION_WINDOW_MS = 48 * 60 * 60 * 1000;
 // South African business-day calendar (ADR 0020). The buyer copy in `src/` is
 // worded from this same constant, so the deadline and the words cannot drift.
 export const PAY_BY_BUSINESS_DAYS = 2;
+
+// Days after payment is confirmed that the buyer has to collect the lot.
+export const COLLECT_WITHIN_DAYS = 7;
+
+// How far ahead, in South African calendar days from today, an admin may move
+// a late buyer's pay-by date.
+export const PAY_BY_EXTENSION_MAX_DAYS = 60;
+
+// The longest reason an admin may give for moving a pay-by date (audit only).
+export const MAX_PAY_BY_EXTENSION_REASON_LENGTH = 500;
+
+// What a buyer is told about waiting for payment confirmation. No time is
+// promised yet (owner): add one here and every payment screen follows.
+export const PAYMENT_CONFIRMATION_WAIT_TEXT =
+  "We'll notify you once your payment is confirmed.";
 
 // Safety cap for admin-only moderation/management views that would otherwise
 // `.collect()` an entire status bucket unbounded.
@@ -370,3 +394,6 @@ export const MAX_SALE_LOTS = 100;
  * (epoch ms), written by `migrations:backfillRegistrationCleared`.
  */
 export const REGISTRATION_TRACKING_SINCE_KEY = "registration_tracking_since";
+
+/** `code` of the ConvexError a per-user write limit throws (lib/rateLimit). */
+export const RATE_LIMITED_CODE = "RATE_LIMITED";

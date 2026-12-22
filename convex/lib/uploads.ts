@@ -39,6 +39,13 @@ export const UPLOAD_ON_ANOTHER_LOT =
   "That file is already on another listing. Upload it again.";
 
 /**
+ * Shown when a file's contents were never checked: an upload from a page
+ * opened before the check existed, or a client that skipped it.
+ */
+export const UPLOAD_NOT_CHECKED =
+  "This file hasn't been checked. Reload the page and upload it again.";
+
+/**
  * The registry row of a storage file, if any.
  *
  * @param ctx - Query or mutation context.
@@ -94,7 +101,8 @@ export async function registerUploadFor(
 
 /**
  * Binds the caller's uploads to a lot. Refs the lot already has are left
- * alone (legacy and imported refs included).
+ * alone (legacy and imported refs included). A file new to the lot must have
+ * passed the content check for this kind.
  *
  * @param ctx - Mutation context.
  * @param args - What to bind.
@@ -104,8 +112,8 @@ export async function registerUploadFor(
  * @param args.existingRefs - The refs the lot already had.
  * @param args.kind - What the files are.
  * @param args.notOwnedMessage - Error shown for a file that isn't the caller's.
- * @throws ConvexError when a new ref is not the caller's upload, or is
- *   already on another lot.
+ * @throws ConvexError when a new ref is not the caller's upload, is already
+ *   on another lot, or was not checked.
  */
 export async function bindUploadsToLot(
   ctx: MutationCtx,
@@ -127,11 +135,16 @@ export async function bindUploadsToLot(
         ? null
         : await registerUploadFor(ctx, args.userId, storageId, args.kind);
     if (row === null) throw new ConvexError(args.notOwnedMessage);
-    if (row.lotId === undefined) {
-      await ctx.db.patch("uploads", row._id, { lotId: args.lotId });
-    } else if (row.lotId !== args.lotId) {
+    if (row.lotId === args.lotId) {
+      // Back on its own lot, but only as what it already is.
+      if ((row.checkedAs ?? row.kind) === args.kind) continue;
+      throw new ConvexError(UPLOAD_NOT_CHECKED);
+    }
+    if (row.lotId !== undefined) {
       throw new ConvexError(UPLOAD_ON_ANOTHER_LOT);
     }
+    if (row.checkedAs !== args.kind) throw new ConvexError(UPLOAD_NOT_CHECKED);
+    await ctx.db.patch("uploads", row._id, { lotId: args.lotId });
   }
 }
 

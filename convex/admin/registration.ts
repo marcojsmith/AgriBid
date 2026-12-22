@@ -29,6 +29,10 @@ import {
 } from "../lib/depositRefund";
 import { applyDepositCredit } from "../lib/lotPayments";
 import { getBiddingState } from "../lib/bidGuard";
+import {
+  DEPOSIT_RECEIVED_KEY,
+  DOCS_APPROVED_KEY,
+} from "../lib/registrationNotices";
 import { isSuspended } from "../lib/suspension";
 import type { RegDocKind } from "../lib/registration";
 import {
@@ -386,16 +390,21 @@ export const reviewDocument = mutation({
         loadDeposit(ctx, doc.userId),
       ]);
       const depositDue = setting.enabled && deposit?.status !== "received";
+      // The notice can't know whether they came to buy or sell, so it says both.
+      const bidStep =
+        deposit?.status === "refund_requested"
+          ? "Cancel your deposit refund request to bid."
+          : "You can bid once your deposit is received.";
       await notify(ctx, {
         recipientId: doc.userId,
         kind: "registrationUpdate",
         target: { type: "registration" },
-        eventKey: `docs-approved:${doc._id}:${String(Date.now())}`,
+        eventKey: `${DOCS_APPROVED_KEY}${doc._id}:${String(Date.now())}`,
         title: "Documents approved",
         message: isSuspended(profile)
           ? "Your documents are approved."
           : depositDue
-            ? "You can bid once your deposit is received."
+            ? `${bidStep} You don't need a deposit to sell.`
             : "You can bid.",
         severity: "success",
         link: STATUS_LINK,
@@ -526,7 +535,7 @@ export const markDepositReceived = mutation({
       recipientId: args.userId,
       kind: "registrationUpdate",
       target: { type: "registration" },
-      eventKey: `deposit-received:${deposit._id}:${String(now)}`,
+      eventKey: `${DEPOSIT_RECEIVED_KEY}${deposit._id}:${String(now)}`,
       title: "Deposit received",
       message:
         state?.kind === "ok"

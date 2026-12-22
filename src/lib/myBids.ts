@@ -2,8 +2,11 @@ import type { BidEligibility } from "convex/lib/bidEligibility";
 
 import { formatRand } from "@/lib/currency";
 import type { LotCardState } from "@/components/ds/LotCard";
-import { formatSastDate } from "@/lib/dates";
+import { formatSastWeekday } from "@/lib/dates";
 import { groupDigits } from "@/lib/lotPage";
+
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
+import { isPayByOverdue } from "../../convex/lib/sastDay";
 
 /** The four tabs of My bids, in display order. */
 export const MY_BIDS_TABS = ["bidding", "won", "lost", "watching"] as const;
@@ -37,37 +40,50 @@ export function defaultTab(input: {
   return input.biddingCount === 0 && input.awaitingPayment ? "won" : "bidding";
 }
 
-/** The facts of a Bidding row the confirm sheet and the badge need. */
+/** The facts of a Bidding row the badge needs. */
 export interface BiddingRowFacts {
   status: string;
   isWinning: boolean;
-  isLeadingConsideration: boolean;
-  isExtended?: boolean;
-  extendedEndTime?: number;
 }
 
 /** What the badge on a Bidding row says. */
-export type BidRowBadge = "outbid" | "leading" | "extended" | "consideration";
+export type BidRowBadge = "outbid" | "leading" | "consideration";
 
 /**
- * Chooses the badge of a Bidding row. A lot still open and inside its soft
- * close shows "Extended" first (the buyer's own position follows from the
- * button), an `under_consideration` lot always shows its own pill.
+ * Chooses the badge of a Bidding row. An open lot always says where the buyer
+ * stands, also while the close is extended (the row says that separately); an
+ * `under_consideration` lot shows its own pill.
  *
  * @param row - The row facts
- * @param now - Current time (ms)
  * @returns The badge
  */
-export function bidRowBadge(row: BiddingRowFacts, now: number): BidRowBadge {
+export function bidRowBadge(row: BiddingRowFacts): BidRowBadge {
   if (row.status === "under_consideration") return "consideration";
-  if (
-    row.isExtended === true &&
-    row.extendedEndTime !== undefined &&
-    row.extendedEndTime > now
-  ) {
-    return "extended";
-  }
   return row.isWinning ? "leading" : "outbid";
+}
+
+/**
+ * The order of the open lots on the Bidding tab: outbid lots first, then the
+ * lots closing soonest. A lot whose close has passed (waiting to be settled)
+ * goes last, as there is nothing left to do on it.
+ *
+ * @param rows - The open rows
+ * @param now - Current time (ms)
+ * @returns A new, sorted array
+ */
+export function sortLiveRows<
+  Row extends {
+    isWinning: boolean;
+    extendedEndTime?: number;
+    auctionEndTime?: number;
+  },
+>(rows: readonly Row[], now: number): Row[] {
+  const closes = (row: Row) => rowClosesAt(row) ?? Number.MAX_SAFE_INTEGER;
+  const rank = (row: Row) => {
+    if (closes(row) <= now) return 2;
+    return row.isWinning ? 1 : 0;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || closes(a) - closes(b));
 }
 
 /** What a registration banner shows. */
@@ -154,12 +170,18 @@ export interface PaymentBannerRow {
   collectBy?: number;
 }
 
+/** An unpaid amount and its deadline. */
+export interface DuePayment {
+  payBy: number;
+  amountDue: number;
+}
+
 /** The payment summary facts the banner can use instead of the loaded rows. */
 export interface PaymentSummaryFacts {
-  awaitingCount: number;
   claimedCount: number;
-  nextPayBy: number | null;
-  nextAmountDue: number | null;
+  awaitingCount: number;
+  /** Every awaiting payment, loaded or not. Absent from an older backend. */
+  awaiting?: readonly DuePayment[];
 }
 
 /** What the banner above the Won tab says. */
@@ -169,38 +191,67 @@ export interface PaymentBannerModel {
 }
 
 /**
- * The banner above the Won tab: money to pay first, then a payment being
- * checked, then the collection date of a confirmed payment.
+ * The banner text for buyers with at least one late payment: the late amounts
+ * together, then anything still due later.
+ *
+ * @param late - The overdue payments (at least one)
+ * @param ahead - The payments not yet due
+ * @param offerContact - Whether a way to reach us is beside the banner
+ * @returns The sentence
+ */
+function overdueText(
+  late: readonly DuePayment[],
+  ahead: readonly DuePayment[],
+  offerContact: boolean
+): string {
+  const total = formatRand(late.reduce((sum, row) => sum + row.amountDue, 0));
+  const first = formatSastWeekday(Math.min(...late.map((row) => row.payBy)));
+  const contact = offerContact ? ", or contact us if you need more time" : "";
+  // Several payments are never worded as one EFT: each has its own reference.
+  const text =
+    late.length === 1
+      ? `Payment overdue. Pay ${total} now${contact}. It was due ${first}.`
+      : `${String(late.length)} payments overdue, ${total} in total. Pay each lot separately, using its own reference. The first was due ${first}.`;
+  if (ahead.length === 0) return text;
+  const next = formatSastWeekday(Math.min(...ahead.map((row) => row.payBy)));
+  return `${text} ${String(ahead.length)} more ${ahead.length === 1 ? "lot" : "lots"} to pay, next by ${next}.`;
+}
+
+/**
+ * The banner above the Won tab: late payments first, then money to pay, then a
+ * payment being checked, then the collection date of a confirmed payment. A
+ * claimed payment is never called late.
  *
  * @param rows - The buyer's payments (newest first)
  * @param now - Current time (ms)
  * @param summary - The payment summary, which counts every payment (not only the loaded ones)
+ * @param options - How the banner is used
+ * @param options.offerContact - False where no contact link is beside it
  * @returns The banner, or null when there is nothing to say
  */
 export function paymentBanner(
   rows: readonly PaymentBannerRow[],
   now: number,
-  summary?: PaymentSummaryFacts
+  summary?: PaymentSummaryFacts,
+  { offerContact = true }: { offerContact?: boolean } = {}
 ): PaymentBannerModel | null {
-  const awaitingRows = rows.filter((row) => row.status === "awaiting");
-  const awaitingCount = summary?.awaitingCount ?? awaitingRows.length;
-  const earliest =
-    summary?.nextPayBy ??
-    (awaitingRows.length > 0
-      ? Math.min(...awaitingRows.map((row) => row.payBy))
-      : null);
-  const amount =
-    summary?.nextAmountDue ?? awaitingRows.at(0)?.amountDue ?? null;
-  if (awaitingCount === 1 && earliest !== null && amount !== null) {
-    return {
-      kind: "warn",
-      text: `Pay ${formatRand(amount)} by ${formatSastDate(earliest)}`,
-    };
+  const awaiting: readonly DuePayment[] =
+    summary?.awaiting ?? rows.filter((row) => row.status === "awaiting");
+  const late = awaiting.filter((row) => isPayByOverdue(row.payBy, now));
+  if (late.length > 0) {
+    const ahead = awaiting.filter((row) => !isPayByOverdue(row.payBy, now));
+    return { kind: "warn", text: overdueText(late, ahead, offerContact) };
   }
-  if (awaitingCount > 1 && earliest !== null) {
+  if (awaiting.length > 0) {
+    const next = awaiting.reduce((best, row) =>
+      row.payBy < best.payBy ? row : best
+    );
     return {
       kind: "warn",
-      text: `${String(awaitingCount)} lots to pay. First due ${formatSastDate(earliest)}`,
+      text:
+        awaiting.length === 1
+          ? `Pay ${formatRand(next.amountDue)} by ${formatSastWeekday(next.payBy)}`
+          : `${String(awaiting.length)} lots to pay. First due ${formatSastWeekday(next.payBy)}`,
     };
   }
   const claimed =
@@ -208,7 +259,7 @@ export function paymentBanner(
       ? rows.some((row) => row.status === "paid_claimed")
       : summary.claimedCount > 0;
   if (claimed) {
-    return { kind: "info", text: "We're checking your payment." };
+    return { kind: "info", text: PAYMENT_CONFIRMATION_WAIT_TEXT };
   }
   const collect = rows
     .flatMap((row) =>

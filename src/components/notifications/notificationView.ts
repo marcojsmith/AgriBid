@@ -163,6 +163,8 @@ export function emphasizedRowId(rows: InboxRow[]): InboxRow["_id"] | null {
   let bestId: InboxRow["_id"] | null = null;
   let bestRank = Infinity;
   for (const row of rows) {
+    // A row with nowhere to go has no button to fill.
+    if (row.action === undefined && row.link === undefined) continue;
     const rank = actNowRank(row);
     if (rank !== null && rank < bestRank) {
       bestRank = rank;

@@ -86,7 +86,9 @@ describe("RegistrationStatus", () => {
       within(row("Proof of address")).getByText("Under review")
     ).toBeInTheDocument();
     expect(
-      within(row("Deposit")).getByText(`R${SP}5${SP}000 · not yet received`)
+      within(row("Deposit")).getByText(
+        `R${SP}5${SP}000 · needed to bid, not yet received`
+      )
     ).toBeInTheDocument();
     expect(
       within(row("Deposit")).getByRole("link", { name: "Pay now" })
@@ -189,7 +191,9 @@ describe("RegistrationStatus", () => {
         `R${SP}5${SP}000 received Sun 22 Nov, 10:40`
       )
     ).toBeInTheDocument();
-    expect(within(row("Deposit")).queryByRole("link")).toBeNull();
+    expect(
+      within(row("Deposit")).getByRole("link", { name: "Deposit details" })
+    ).toHaveAttribute("href", "/account/deposit");
     expect(
       screen.getByText("Bidding opens when your documents are approved.")
     ).toBeInTheDocument();
@@ -236,10 +240,10 @@ describe("RegistrationStatus", () => {
     );
     renderStatus(LOT_ENTRY);
     expect(screen.queryByText("Deposit", { selector: "b" })).toBeNull();
-    expect(screen.queryByText(/deposit, refunded/)).toBeNull();
+    expect(screen.queryByText(/refunded within/)).toBeNull();
   });
 
-  it("without a callback: See auctions", () => {
+  it("without a callback: See sales", () => {
     setQuery(
       api.registration.getMyRegistration,
       makeRegistration({
@@ -249,7 +253,7 @@ describe("RegistrationStatus", () => {
       })
     );
     renderStatus();
-    expect(screen.getByRole("link", { name: "See auctions" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "See sales" })).toHaveAttribute(
       "href",
       "/"
     );
@@ -292,6 +296,174 @@ describe("RegistrationStatus", () => {
       screen.getByRole("link", { name: "Back to Lot 3" })
     ).toBeInTheDocument();
   });
+
+  describe("the way back to the lot", () => {
+    const STORED = {
+      state: "open",
+      lotId: "lot52" as never,
+      lotNumber: 52,
+      started: true,
+    } as const;
+    const approved = (returnLot: unknown) => {
+      setQuery(api.registration.getMyRegistration, {
+        ...makeRegistration({
+          eligibility: { kind: "ok" },
+          details: SA_DETAILS,
+        }),
+        returnLot,
+      });
+    };
+
+    it("uses the stored lot when the address has no return path", () => {
+      approved(STORED);
+      renderStatus();
+      expect(
+        screen.getByRole("link", { name: "Bid on Lot 52" })
+      ).toHaveAttribute("href", "/auction/lot52");
+    });
+
+    it("says View until the sale opens, for the stored lot", () => {
+      approved({ ...STORED, started: false });
+      renderStatus();
+      expect(screen.getByRole("link", { name: "View Lot 52" })).toHaveAttribute(
+        "href",
+        "/auction/lot52"
+      );
+    });
+
+    it("says View until the sale opens, for the lot in the address", () => {
+      setQuery(api.auctions.getLotHeadline, {
+        title: "Baler",
+        lotNumber: 3,
+        open: true,
+        started: false,
+      });
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        screen.getByRole("link", { name: "View Lot 3" })
+      ).toBeInTheDocument();
+    });
+
+    it("holds the button until the lot in the address has loaded", () => {
+      setQuery(api.auctions.getLotHeadline, undefined);
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        screen.getByRole("button", { name: "Loading lot..." })
+      ).toBeDisabled();
+      expect(screen.queryByRole("link", { name: /Bid on/ })).toBeNull();
+    });
+
+    it("remembers the lot in the address while the buyer cannot bid", () => {
+      setQuery(
+        api.registration.getMyRegistration,
+        makeRegistration({
+          eligibility: { kind: "deposit_due", amount: 5000 },
+          details: SA_DETAILS,
+        })
+      );
+      renderStatus(LOT_ENTRY);
+      expect(
+        mutationMock(api.registration.rememberMyRegistrationLot)
+      ).toHaveBeenCalledWith({ lotId: LOT_ID });
+    });
+
+    it("remembers nothing once the buyer may bid", () => {
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        mutationMock(api.registration.rememberMyRegistrationLot)
+      ).not.toHaveBeenCalled();
+    });
+
+    it("says Back to Lot 52 while the deposit is outstanding", () => {
+      setQuery(api.registration.getMyRegistration, {
+        ...makeRegistration({
+          eligibility: { kind: "deposit_due", amount: 5000 },
+          details: SA_DETAILS,
+        }),
+        returnLot: STORED,
+      });
+      renderStatus();
+      expect(
+        screen.getByRole("link", { name: "Back to Lot 52" })
+      ).toBeInTheDocument();
+    });
+
+    it("gives See sales when the stored lot has gone", () => {
+      approved({ state: "gone" });
+      renderStatus();
+      expect(screen.getByRole("link", { name: "See sales" })).toHaveAttribute(
+        "href",
+        "/"
+      );
+    });
+
+    it("lets a return path in the address win", () => {
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(
+        screen.getByRole("link", { name: "Bid on Lot 3" })
+      ).toHaveAttribute("href", `/auction/${LOT_ID}`);
+    });
+
+    it.each([
+      ["closed", { title: "Baler", lotNumber: 3, open: false }],
+      ["not visible", null],
+    ])("gives See sales when the lot in the address is %s", (_name, lot) => {
+      setQuery(api.auctions.getLotHeadline, lot);
+      approved(STORED);
+      renderStatus(LOT_ENTRY);
+      expect(screen.getByRole("link", { name: "See sales" })).toHaveAttribute(
+        "href",
+        "/"
+      );
+      expect(screen.queryByRole("link", { name: /Bid on/ })).toBeNull();
+    });
+
+    it("goes back to a return page that is not a lot", () => {
+      approved(STORED);
+      renderStatus("/register/status?callbackUrl=%2Fauctions%2Fa1");
+      expect(screen.getByRole("link", { name: "Go back" })).toHaveAttribute(
+        "href",
+        "/auctions/a1"
+      );
+    });
+
+    it.each(["https%3A%2F%2Fevil.com", "%2F%2Fevil.com", "%2F%5Cevil.com"])(
+      "ignores the outside address %s",
+      (url) => {
+        approved(STORED);
+        renderStatus(`/register/status?callbackUrl=${url}`);
+        expect(
+          screen.getByRole("link", { name: "Bid on Lot 52" })
+        ).toHaveAttribute("href", "/auction/lot52");
+      }
+    );
+  });
+
+  it.each([true, false])(
+    "links to the deposit page once received, deposit on: %s",
+    (enabled) => {
+      setQuery(
+        api.registration.getMyRegistration,
+        makeRegistration({
+          eligibility: { kind: "ok" },
+          details: SA_DETAILS,
+          deposit: { reference: "AB-7K3F2", status: "received", amount: 5000 },
+          depositSettings: { enabled, amount: 5000, refundDays: 3 },
+        })
+      );
+      renderStatus();
+      const link = screen.queryByRole("link", { name: "Deposit details" });
+      if (enabled) {
+        expect(link).toHaveAttribute("href", "/account/deposit");
+      } else {
+        expect(link).toBeNull();
+      }
+    }
+  );
 
   describe("refund requested", () => {
     beforeEach(() => {

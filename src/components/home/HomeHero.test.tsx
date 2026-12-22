@@ -54,7 +54,9 @@ describe("HomeHero", () => {
     expect(screen.getByText("Closes in 2d 3h")).toBeVisible();
     expect(screen.getByText("Wed 25 Nov, 14:00 · 85 lots")).toBeVisible();
     expect(
-      screen.getByText("Bids in the last 2 minutes add 2 minutes.")
+      screen.getByText(
+        "A bid in the last 2 minutes restarts a 2-minute countdown."
+      )
     ).toBeVisible();
   });
 
@@ -122,18 +124,20 @@ describe("HomeHero", () => {
     renderHero();
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login");
+    ).toHaveAttribute("href", "/sign-up");
     expect(
       screen.getByRole("link", { name: "View all 85 lots" })
     ).toHaveAttribute("href", "/auctions/a1");
     expect(
-      screen.getByText(/R 5 000 deposit, refunded within 3 working days/)
+      screen.getByText(
+        /R 5 000 deposit\. Ask for it back and it's refunded within 3 working days/
+      )
     ).toBeVisible();
     expect(
       screen.getByText(/Have ready: ID \+ proof of address/)
     ).toBeVisible();
     expect(screen.getByText("Seller ID checked (FICA)")).toBeVisible();
-    expect(screen.getByText("Inspection photos on every lot")).toBeVisible();
+    expect(screen.getByText("Seller's photos on every lot")).toBeVisible();
   });
 
   it("signed-in visitors see My bids and no deposit or trust lines", () => {
@@ -160,7 +164,7 @@ describe("HomeHero", () => {
     });
     expect(screen.getByText("Opens Mon 23 Nov, 12:00")).toBeVisible();
     expect(screen.queryByText(/Closes in/)).toBeNull();
-    expect(screen.queryByText(/add 2 minutes/)).toBeNull();
+    expect(screen.queryByText(/restarts a 2-minute/)).toBeNull();
     expect(screen.getByText("Mon 23 Nov, 12:00 · 1 lot")).toBeVisible();
   });
 
@@ -186,10 +190,10 @@ describe("HomeHero", () => {
     ];
     renderHero({ sale: null, sales, lotsHref: "/auctions", totalLots: 21 });
     expect(
-      screen.getByRole("heading", { level: 1, name: /auctions/i })
+      screen.getByRole("heading", { level: 1, name: /sales/i })
     ).toBeVisible();
     expect(screen.getByText(/^1 live · 1 opens /)).toBeVisible();
-    const rows = within(screen.getByRole("list", { name: "Auctions" }));
+    const rows = within(screen.getByRole("list", { name: "Sales" }));
     expect(rows.getAllByRole("listitem")).toHaveLength(2);
     expect(rows.getByText(/85\+ lots/)).toBeVisible();
     expect(screen.queryByRole("link", { name: /View all/ })).toBeNull();
@@ -200,7 +204,7 @@ describe("HomeHero", () => {
   it("shows no heading or list with no sale and fewer than two sales", () => {
     renderHero({ sale: null, lotsHref: "/auctions", totalLots: 21 });
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-    expect(screen.queryByRole("list", { name: "Auctions" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Sales" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "View all 21 lots" })
     ).toHaveAttribute("href", "/auctions");

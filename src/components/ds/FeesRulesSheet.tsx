@@ -98,7 +98,7 @@ export function FeesRulesSheet({
   if (deposit?.enabled) {
     rows.push([
       "Registration deposit",
-      `${formatRand(deposit.amount)}, refunded within ${String(deposit.refundDays)} working days if you don't buy`,
+      `${formatRand(deposit.amount)}, refunded within ${String(deposit.refundDays)} working days of your request`,
     ]);
   }
   rows.push(
@@ -106,7 +106,10 @@ export function FeesRulesSheet({
       "Payment",
       `EFT within ${PAY_BY_WINDOW_TEXT}.${deposit?.enabled ? " Your deposit counts towards payment" : ""}`,
     ],
-    ["Collection", `Within ${String(COLLECTION_WINDOW_DAYS)} days of payment`],
+    [
+      "Collection",
+      `Within ${String(COLLECTION_WINDOW_DAYS)} days of confirmed payment`,
+    ],
     ["Closing", softCloseRule()],
     [
       "Reserve",

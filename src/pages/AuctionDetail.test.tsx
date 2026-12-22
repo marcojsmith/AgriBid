@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { formatSastDate } from "@/lib/dates";
 
 import AuctionDetail from "./AuctionDetail";
@@ -84,10 +85,14 @@ const wa = vi.hoisted(() => ({
   message: "Watching. Find this lot in your watchlist.",
   open: false,
   onAllow: vi.fn(),
+  afterBid: vi.fn(),
+  installHint: false,
 }));
 vi.mock("@/hooks/useWatchAlerts", () => ({
   useWatchAlerts: () => ({
     afterWatch: () => Promise.resolve(wa.message),
+    afterBid: wa.afterBid,
+    installHint: wa.installHint,
     promptProps: {
       open: wa.open,
       onOpenChange: vi.fn(),
@@ -267,6 +272,29 @@ describe("AuctionDetail (lot page)", () => {
     setup();
   });
 
+  it("has no accessibility violations: lot page and bid sheet", async () => {
+    h.authed = true;
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Bid R\s403|^Bid R\s400/ })
+    );
+    await screen.findByRole("dialog", { name: "Confirm your bid" });
+    await expectNoA11yViolations({ page: true });
+  });
+
+  it("has no accessibility violations: lot page fees and transport sheets", async () => {
+    const view = renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: /Fees & rules/ })[0]);
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+    renderPage();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Request a transport quote/ })[0]
+    );
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows loading, then not found for a missing lot", () => {
     h.results = { getLotById: undefined };
     const { unmount } = renderPage();
@@ -275,6 +303,22 @@ describe("AuctionDetail (lot page)", () => {
     h.results = { getLotById: null, getPlatformSettings: settings };
     renderPage();
     expect(screen.getByText("Lot not found")).toBeInTheDocument();
+  });
+
+  // jsdom does no layout, so this pins the classes a browser measurement
+  // showed are needed: without a column template the grid's column grows to
+  // the thumbnail strip and the page scrolls sideways on phones.
+  it("lets the phone grid column shrink and adds no second side gutter", () => {
+    const { container } = renderPage();
+    const column = "grid-cols-[minmax(0,1fr)]";
+    expect(
+      [...container.querySelectorAll(".grid")].some((element) =>
+        element.classList.contains(column)
+      )
+    ).toBe(true);
+    const page = container.querySelector(".max-w-page");
+    expect(page).toHaveClass("md:px-4");
+    expect(page).not.toHaveClass("px-4");
   });
 
   it("guest: title block, key facts, panel, sections and 'More in this sale'", () => {
@@ -305,7 +349,7 @@ describe("AuctionDetail (lot page)", () => {
     expect(clean(panel.textContent)).toContain("Bid R 400 000 → pay R 455 200");
     expect(
       within(panel).getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login?callbackUrl=%2Fauction%2Fl1");
+    ).toHaveAttribute("href", "/sign-up?callbackUrl=%2Fauction%2Fl1");
     expect(clean(panel.textContent)).toContain("R 5 000 deposit");
     expect(screen.getByText("No bids yet.")).toBeInTheDocument();
     expect(screen.getByText("Seller ID checked (FICA)")).toBeInTheDocument();
@@ -468,6 +512,51 @@ describe("AuctionDetail (lot page)", () => {
         screen.queryByRole("dialog", { name: "Confirm your bid" })
       ).toBeNull();
     });
+  });
+
+  it("offers alerts only after an accepted bid", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    expect(wa.afterBid).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(wa.afterBid).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("offers no alerts when the bid fails", async () => {
+    h.authed = true;
+    wa.afterBid.mockClear();
+    h.mutations.placeBid = vi.fn().mockRejectedValue(new Error("boom"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    expect(await within(sheet).findByText("boom")).toBeInTheDocument();
+    expect(wa.afterBid).not.toHaveBeenCalled();
+  });
+
+  it("shows the quiet iPhone line under the leading banner", () => {
+    h.authed = true;
+    wa.installHint = true;
+    setup(
+      { bidCount: 1 },
+      { getMyLotBidState: { state: "leading", myHighest: 400_000 } }
+    );
+    renderPage();
+    expect(
+      screen.getByText(
+        "For outbid alerts on iPhone, add AgriBid to your Home Screen."
+      )
+    ).toBeInTheDocument();
+    wa.installHint = false;
   });
 
   it("a Bid again link opens the confirm sheet at the minimum and places no bid", async () => {
@@ -758,7 +847,7 @@ describe("AuctionDetail (lot page)", () => {
     });
     renderPage();
     expect(
-      screen.getByText("Extended: a bid in the last 2 minutes added 2 minutes")
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown")
     ).toBeInTheDocument();
   });
 
@@ -806,6 +895,55 @@ describe("AuctionDetail (lot page)", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
+  it.each([
+    ["the top bidder", true],
+    ["everyone else", false],
+  ])(
+    "closed but not settled: no win and no outcome for %s",
+    (_who, isWinner) => {
+      h.authed = true;
+      setup({
+        auctionEndTime: NOW - HOUR,
+        extendedEndTime: undefined,
+        bidCount: 3,
+        isWinner,
+      });
+      renderPage();
+      expect(
+        screen.getByText("Bidding closed. Result coming.")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("You won this lot")).toBeNull();
+      expect(screen.queryByText("Not sold")).toBeNull();
+      expect(screen.queryByText("Sold")).toBeNull();
+    }
+  );
+
+  it("unsold: says Not sold and never that the top bidder won", () => {
+    h.authed = true;
+    setup({ status: "unsold", bidCount: 3, isWinner: true });
+    renderPage();
+    expect(screen.getByText("Not sold")).toBeInTheDocument();
+    expect(screen.queryByText("You won this lot")).toBeNull();
+    expect(screen.queryByText("Bidding closed. Result coming.")).toBeNull();
+  });
+
+  it("shows no urgent Extended banner while the buyer's position loads", () => {
+    h.authed = true;
+    setup(
+      { isExtended: true, extendedEndTime: Date.now() + 112_000 },
+      { getMyLotBidState: undefined }
+    );
+    renderPage();
+    expect(
+      screen.queryByText(
+        "Extended: a late bid restarted the 2-minute countdown"
+      )
+    ).toBeNull();
+    expect(
+      screen.getByText("Extended: a late bid restarted the 2-minute countdown.")
+    ).toBeInTheDocument();
+  });
+
   it("sold: one Sold pill, sold price, no sticky bar, no View & collect, seller strip", () => {
     h.pastCta = true;
     setup({
@@ -823,7 +961,7 @@ describe("AuctionDetail (lot page)", () => {
     );
     expect(screen.getByText("You won this lot")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "See current auctions" })
+      screen.getByRole("link", { name: "See current sales" })
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("region", { name: "Bidding" })).toHaveLength(
       0
@@ -1017,7 +1155,7 @@ describe("AuctionDetail (lot page)", () => {
     setup({ auctionId: undefined, lotNumber: undefined });
     h.results.getEventFacets = undefined;
     renderPage();
-    expect(screen.getByRole("link", { name: "Auctions" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
       "/auctions"
     );

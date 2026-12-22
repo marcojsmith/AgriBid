@@ -9,10 +9,13 @@ import {
 import { api } from "convex/_generated/api";
 
 import { Banner } from "@/components/ds/Banner";
+import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertsSummary } from "@/components/my-bids/AlertsSummary";
 import { BidRow } from "@/components/my-bids/BidRow";
+import { LiveRows } from "@/components/my-bids/LiveRows";
 import { LostRow } from "@/components/my-bids/LostRow";
 import { MyBidsTabs } from "@/components/my-bids/MyBidsTabs";
 import { RegistrationBanner } from "@/components/my-bids/RegistrationBanner";
@@ -23,6 +26,7 @@ import { WatchingPanel } from "@/components/my-bids/WatchingPanel";
 import { WonRow } from "@/components/my-bids/WonRow";
 import { useNow } from "@/hooks/useNow";
 import { useVatRate } from "@/hooks/useVatRate";
+import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { formatSastDate } from "@/lib/dates";
 import {
   defaultTab,
@@ -37,6 +41,13 @@ import {
 
 /** Won lots loaded per page. */
 const WON_PAGE_SIZE = 10;
+
+/** Screen-reader heading of each tab panel that has no heading of its own. */
+const PANEL_HEADINGS: Record<Exclude<MyBidsTab, "bidding">, string> = {
+  won: "Won lots",
+  lost: "Lost lots",
+  watching: "Watched lots",
+};
 
 /**
  * A section heading with an optional note on the right ("Live", "Closes Wed
@@ -134,22 +145,25 @@ function RowSkeletons() {
 
 /**
  * The Bidding tab: lots open for bids ("Live"), then lots with the seller
- * ("With the seller").
+ * ("With the seller"). Live lots show the outbid ones first.
  *
  * @param props - Component props
  * @param props.rows - The Bidding rows
  * @param props.vatRatePct - VAT rate in percent
  * @param props.canBid - Whether the buyer may bid
+ * @param props.onBidPlaced - Called after a bid from a row is accepted
  * @returns The panel contents
  */
 function BiddingPanel({
   rows,
   vatRatePct,
   canBid,
+  onBidPlaced,
 }: {
   rows: readonly MyBidRow[];
   vatRatePct: number | undefined;
   canBid: boolean;
+  onBidPlaced: (returnTo: HTMLElement | null) => void;
 }) {
   const now = useNow();
   const live = rows.filter((row) => row.status === "assigned");
@@ -165,6 +179,10 @@ function BiddingPanel({
   }
   return (
     <>
+      {/* From lg the side column shows the alerts instead. */}
+      <div className="border-b border-border pb-2 lg:hidden">
+        <AlertsSummary compact />
+      </div>
       {live.length > 0 ? (
         <section aria-labelledby="my-bids-live">
           <GroupHeading
@@ -172,14 +190,13 @@ function BiddingPanel({
             title="Live"
             note={liveNote(live, now)}
           />
-          {live.map((row) => (
-            <BidRow
-              key={row._id}
-              row={row}
-              vatRatePct={vatRatePct}
-              canBid={canBid}
-            />
-          ))}
+          <LiveRows
+            rows={live}
+            now={now}
+            vatRatePct={vatRatePct}
+            canBid={canBid}
+            onBidPlaced={onBidPlaced}
+          />
         </section>
       ) : null}
       {withSeller.length > 0 ? (
@@ -261,10 +278,12 @@ function WonPanel({
 export default function MyBids() {
   const [params, setParams] = useSearchParams();
   const overview = useQuery(api.auctions.queries.getMyBidsOverview);
+  const watching = useQuery(api.watchlist.getWatchedCount);
   const eligibility = useQuery(api.registration.getMyBidEligibility);
   const summary = useQuery(api.lotPayments.getMyPaymentSummary);
   const vatRatePct = useVatRate();
   const now = useNow();
+  const alerts = useWatchAlerts();
 
   const explicit = parseTab(params.get("tab"));
   const ready =
@@ -309,7 +328,11 @@ export default function MyBids() {
     </h1>
   );
 
-  if (overview === undefined || (explicit === null && !ready)) {
+  if (
+    overview === undefined ||
+    watching === undefined ||
+    (explicit === null && !ready)
+  ) {
     return (
       <div className="mx-auto max-w-page">
         {pageHead}
@@ -325,12 +348,15 @@ export default function MyBids() {
     );
   }
 
-  const { counts } = overview;
+  const counts = { ...overview.counts, watching };
   const brandNew =
     counts.bidding + counts.won + counts.lost + counts.watching === 0;
   const canBid = eligibility?.kind === "ok";
+  // Never from the loaded rows alone: they may not be every payment.
   const banner =
-    tab === "won" ? paymentBanner(won.results, now, summary) : null;
+    tab === "won" && summary !== undefined
+      ? paymentBanner(won.results, now, summary)
+      : null;
 
   let panel: ReactNode;
   if (tab === "bidding") {
@@ -339,6 +365,9 @@ export default function MyBids() {
         rows={overview.bidding}
         vatRatePct={vatRatePct}
         canBid={canBid}
+        onBidPlaced={(returnTo) => {
+          void alerts.afterBid(returnTo);
+        }}
       />
     );
   } else if (tab === "won") {
@@ -365,7 +394,7 @@ export default function MyBids() {
           ) : null}
           <Button asChild variant="outline" className="mt-4 w-full">
             <Link to="/auctions">
-              See current auctions
+              See current sales
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
@@ -404,6 +433,10 @@ export default function MyBids() {
                 aria-labelledby={tabId(tab)}
                 tabIndex={0}
               >
+                {/* Bidding has its own group headings; the other tabs' rows are h3. */}
+                {tab === "bidding" ? null : (
+                  <h2 className="sr-only">{PANEL_HEADINGS[tab]}</h2>
+                )}
                 <RouteErrorBoundary>{panel}</RouteErrorBoundary>
               </div>
             </>
@@ -411,6 +444,7 @@ export default function MyBids() {
         </div>
         <RegistrationRail />
       </div>
+      <PermissionPrompt {...alerts.promptProps} />
     </div>
   );
 }

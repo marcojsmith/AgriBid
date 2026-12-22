@@ -67,6 +67,7 @@ import { contrastRatio, readHslTokens } from "@/lib/color-contrast";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { formatClosesIn } from "@/lib/countdown";
+import { lotTitle } from "@/lib/lotTitle";
 import type { DisplayStatus } from "@/lib/auction-badges";
 
 import { faqTopics } from "../../convex/lib/helpTopics";
@@ -481,6 +482,20 @@ export default function DesignSystem() {
             count={4}
           />
           <LotCard
+            lot={{
+              ...LOT,
+              number: 8,
+              title: lotTitle({
+                make: "John Deere",
+                model: "",
+                title: "Tractor",
+              }),
+            }}
+            state="closed"
+            price={298_000}
+            count={3}
+          />
+          <LotCard
             lot={{ ...LOT, number: 7, photoSrc: null, hours: null }}
             state="under-consideration"
             price={355_000}
@@ -504,7 +519,9 @@ export default function DesignSystem() {
         <div className="grid gap-2 md:grid-cols-2">
           <Banner kind="ok">You&apos;re leading</Banner>
           <Banner kind="warn">You&apos;ve been outbid</Banner>
-          <Banner kind="urgent">Bidding extended by 2 minutes</Banner>
+          <Banner kind="urgent">
+            Bidding extended: 2-minute countdown restarted
+          </Banner>
           <Banner kind="info">
             Under consideration: the seller decides within 48 hours
           </Banner>
@@ -587,9 +604,9 @@ export default function DesignSystem() {
           </IconList>
           <NumberedSteps
             steps={[
-              "Invoice by email",
+              "Amount and pay-by date in My bids",
               `Pay by EFT within ${PAY_BY_WINDOW_TEXT}`,
-              "Collect within 7 days, or we arrange transport",
+              "Collect within 7 days, or ask us for a transport quote",
             ]}
           />
         </div>

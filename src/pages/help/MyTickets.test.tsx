@@ -9,6 +9,8 @@ import { getFunctionName } from "convex/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import MyTickets from "./MyTickets";
 
 type Ref = Parameters<typeof getFunctionName>[0];
@@ -52,6 +54,7 @@ const fixture = vi.hoisted(() => {
   };
 });
 
+vi.mock("@/pages/help/HelpContact", () => ({ HelpContact: () => null }));
 vi.mock("convex/react", () => ({
   useQuery: () => fixture.ticket,
   useMutation: (ref: Ref) =>
@@ -130,6 +133,11 @@ beforeEach(() => {
 });
 
 describe("ticket thread", () => {
+  it("has no accessibility violations", async () => {
+    show();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows the newest window and the unread staff reply before marking it read", () => {
     show();
     expect(screen.getByText("Newest message")).toBeVisible();

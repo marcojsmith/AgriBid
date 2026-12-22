@@ -294,6 +294,16 @@ export default defineSchema({
     ),
     lotId: v.optional(v.id("lots")),
     ticketId: v.optional(v.id("supportTickets")),
+    // The kind the file's own bytes were checked as (`uploadChecks`). A file
+    // can't be newly attached without it.
+    checkedAs: v.optional(
+      v.union(
+        v.literal("lot_photo"),
+        v.literal("condition_report"),
+        v.literal("cold_start_video"),
+        v.literal("sale_banner")
+      )
+    ),
     createdAt: v.number(),
   })
     .index("by_storageId", ["storageId"])
@@ -404,6 +414,15 @@ export default defineSchema({
     lastBidAt: v.number(),
   }).index("by_userId", ["userId"]),
 
+  // Per-user write limits (lib/rateLimit): one row per user and action,
+  // holding the current window and the calls made in it.
+  rateLimits: defineTable({
+    userId: v.string(),
+    action: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  }).index("by_userId_and_action", ["userId", "action"]),
+
   // A standing proxy is scoped to the lot's sale assignment it was given in
   // (`lots.saleAssignedAt`, ADR 0026). Rows without the field were written before
   // stamping. On a legacy lot with no stamp they rank. On a stamped lot one ranks
@@ -474,6 +493,9 @@ export default defineSchema({
     // the deposit when it is on). `0` means it cleared before this was
     // recorded (`migrations:backfillRegistrationCleared`).
     registrationClearedAt: v.optional(v.number()),
+    // The lot the buyer last started registering from, so approval can lead
+    // back to it. Only a lot they could see is stored; no backfill.
+    registrationLotId: v.optional(v.id("lots")),
     // Suspension (admin-set, all three set or none). A suspended account
     // cannot bid, hold a proxy that bids, or send lots (ADR 0030).
     suspendedAt: v.optional(v.number()),
@@ -624,7 +646,7 @@ export default defineSchema({
     paidClaimedAt: v.optional(v.number()),
     confirmedAt: v.optional(v.number()),
     confirmedBy: v.optional(v.string()),
-    // When the "payment due tomorrow" reminder went out (once only).
+    // When the pay-by reminder went out: once per deadline (an extension clears it).
     reminderSentAt: v.optional(v.number()),
     // When the buyer collects, as recorded by the seller after payment is
     // confirmed (My listings "Collection arranged"), and when it was recorded.
@@ -982,6 +1004,19 @@ export default defineSchema({
     value: v.union(v.string(), v.number(), v.boolean()),
     description: v.optional(v.string()),
     updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+
+  // Last run and last failure of each background job (`convex/cronRegistry.ts`).
+  cronStatus: defineTable({
+    key: v.string(),
+    // True when the newest recorded run threw.
+    failing: v.boolean(),
+    // Last successful run; written at most every 15 minutes while healthy.
+    lastRunAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    // When an admin last switched the job from off to on.
+    enabledAt: v.optional(v.number()),
   }).index("by_key", ["key"]),
 
   // Public FAQ items — managed by admins, visible to all visitors

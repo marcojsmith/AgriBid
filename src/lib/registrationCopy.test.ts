@@ -13,8 +13,12 @@ import {
   idKinds,
   idLabel,
   kindTitle,
+  missingDocumentsText,
+  needItems,
   registerPath,
   rejectedDocuments,
+  isSellPath,
+  registrationReturnPath,
   safeCallbackPath,
   statusFootnote,
   stepProgress,
@@ -154,7 +158,11 @@ describe("buildStatusRows", () => {
       ["Your details", "Saved", "ok"],
       ["ID", "Under review", "pending"],
       ["Proof of address", "Under review", "pending"],
-      ["Deposit", `R${NBSP}5${NBSP}000 · not yet received`, "neutral"],
+      [
+        "Deposit",
+        `R${NBSP}5${NBSP}000 · needed to bid, not yet received`,
+        "neutral",
+      ],
     ]);
     expect(rows[3]?.action).toEqual({ label: "Pay now", step: "deposit" });
   });
@@ -220,7 +228,10 @@ describe("buildStatusRows", () => {
       sub: `R${NBSP}5${NBSP}000 received Sun 22 Nov, 10:40`,
       tone: "ok",
     });
-    expect(rows[3]?.action).toBeUndefined();
+    expect(rows[3]?.action).toEqual({
+      label: "Deposit details",
+      command: "deposit_page",
+    });
   });
 
   it("says received without a date when none is stored", () => {
@@ -262,7 +273,7 @@ describe("buildStatusRows", () => {
       })
     );
     expect(rows[3]).toMatchObject({
-      sub: `R${NBSP}4${NBSP}000 · not yet received`,
+      sub: `R${NBSP}4${NBSP}000 · needed to bid, not yet received`,
       action: { label: "Pay now" },
     });
   });
@@ -409,5 +420,61 @@ describe("rejectedDocuments", () => {
         reviewedAt: undefined,
       },
     ]);
+  });
+});
+
+describe("what a buyer needs", () => {
+  it("lists the documents and the deposit when the deposit is on", () => {
+    expect(needItems({ enabled: true, amount: 5000 })).toEqual([
+      "Your ID or passport",
+      "Proof of address, not older than 3 months",
+      `R${NBSP}5${NBSP}000 deposit. It counts towards payment if you win, and can be refunded on request`,
+    ]);
+  });
+
+  it("lists only the documents when the deposit is off", () => {
+    expect(needItems({ enabled: false, amount: 5000 })).toEqual([
+      "Your ID or passport",
+      "Proof of address, not older than 3 months",
+    ]);
+  });
+});
+
+describe("missingDocumentsText", () => {
+  it.each([
+    [["id_front", "id_back"], "To continue, add your ID front and ID back."],
+    [["id_back"], "To continue, add your ID back."],
+    [["passport_photo"], "To continue, add your passport photo page."],
+    [["proof_of_address"], "To continue, add your proof of address."],
+  ] as const)("names %j", (kinds, text) => {
+    expect(missingDocumentsText([...kinds])).toBe(text);
+  });
+});
+
+describe("registrationReturnPath", () => {
+  it.each([
+    ["/auction/abc", "/auction/abc"],
+    ["/registered", "/registered"],
+    ["/register", null],
+    ["/register/status?callbackUrl=%2Fauction%2Fabc", "/auction/abc"],
+    ["/register?callbackUrl=%2Fregister%3FcallbackUrl%3D%252Fsell", "/sell"],
+    ["/register?callbackUrl=%2F%2Fevil.com", null],
+    ["/register?callbackUrl=https%3A%2F%2Fevil.com", null],
+    ["//evil.com/register", null],
+  ])("reads %s as %s", (url, expected) => {
+    expect(registrationReturnPath(url)).toBe(expected);
+  });
+});
+
+describe("isSellPath", () => {
+  it.each([
+    ["/sell", true],
+    ["/sell?edit=l1", true],
+    ["/sell/new", true],
+    ["/seller/abc", false],
+    ["/auction/sell", false],
+    [null, false],
+  ])("%s → %s", (path, expected) => {
+    expect(isSellPath(path)).toBe(expected);
   });
 });

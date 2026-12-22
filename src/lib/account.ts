@@ -245,7 +245,7 @@ export function accountBanner(input: {
 }): AccountBannerModel | null {
   const { summary, registration, now } = input;
   if (summary && summary.awaitingCount > 0) {
-    const pay = paymentBanner([], now, summary);
+    const pay = paymentBanner([], now, summary, { offerContact: false });
     if (pay?.kind === "warn") {
       return {
         kind: "urgent",
@@ -333,13 +333,13 @@ export function idEndsIn(last3: string | undefined): string {
 }
 
 /**
- * "Refunded within 3 working days".
+ * "Refunded within 3 working days of your request".
  *
  * @param days - Working days
  * @returns The sentence
  */
 export function refundWithin(days: number): string {
-  return `Refunded within ${String(days)} working ${days === 1 ? "day" : "days"}.`;
+  return `Refunded within ${String(days)} working ${days === 1 ? "day" : "days"} of your request.`;
 }
 
 /**
@@ -390,6 +390,46 @@ export function watchedAlertsAny(
       ending === "1h")
   );
 }
+
+/**
+ * Whether the saved preferences let an outbid alert through (the server's
+ * rule for `outbid`): the "Watched lots" switch and the retired outbid
+ * setting. No saved row means yes.
+ *
+ * @param prefs - The saved preferences, or null
+ * @returns True when outbid alerts are allowed
+ */
+export function outbidAlertsAllowed(
+  prefs: AlertPrefs | null | undefined
+): boolean {
+  return (
+    prefs?.notificationsWatchedLots !== false &&
+    prefs?.notificationsBidOutbid !== false
+  );
+}
+
+/**
+ * Whether the saved preferences let the 1-hour closing alert through (the
+ * server's rule for `closing`). No saved row means yes.
+ *
+ * @param prefs - The saved preferences, or null
+ * @returns True when the closing alert is allowed
+ */
+export function closingAlertsAllowed(
+  prefs: AlertPrefs | null | undefined
+): boolean {
+  const ending = prefs?.notificationsWatchlistEnding;
+  return (
+    prefs?.notificationsWatchedLots !== false &&
+    (ending === undefined || ending === "1h")
+  );
+}
+
+/** Turns outbid alerts on and leaves the 1-hour setting as it is. */
+export const OUTBID_ALERTS_ON_PATCH = {
+  notificationsWatchedLots: true,
+  notificationsBidOutbid: true,
+} as const;
 
 /** The fields that make {@link watchedAlertsAny} true. */
 export const WATCHED_ALERTS_ON_PATCH = {

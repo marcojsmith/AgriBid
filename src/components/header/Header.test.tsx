@@ -13,6 +13,7 @@ import { useQuery } from "convex/react";
 import { toast } from "sonner";
 import { useClerk } from "@clerk/clerk-react";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { UserProfileProvider } from "@/contexts/UserProfileContext";
 
 import { Header } from "./Header";
@@ -113,7 +114,7 @@ describe("Header", () => {
     renderHeader();
     expect(screen.getByText("AgriBid")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).getByRole("link", { name: "Auctions" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
       "/auctions"
     );
@@ -192,7 +193,7 @@ describe("Header", () => {
 
   it("marks the current page in the navigation", () => {
     renderHeader("/auctions");
-    const link = screen.getByRole("link", { name: "Auctions" });
+    const link = screen.getByRole("link", { name: "Sales" });
     expect(link).toHaveAttribute("aria-current", "page");
     expect(link).toHaveClass("text-foreground");
     expect(screen.getByRole("link", { name: "Help" })).not.toHaveAttribute(
@@ -236,7 +237,7 @@ describe("Header", () => {
     );
     expect(
       screen.getByRole("link", { name: "Register to bid" })
-    ).toHaveAttribute("href", "/login?callbackUrl=%2F");
+    ).toHaveAttribute("href", "/sign-up");
     expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
     expect(screen.queryByTestId("user-dropdown")).toBeNull();
   });
@@ -252,8 +253,8 @@ describe("Header", () => {
       "/login?callbackUrl=%2Fauction%2Flot-1",
     ],
     ["/faq?bid=next", "/login?callbackUrl=%2Ffaq"],
-    ["/login?callbackUrl=%2Ffaq", "/login"],
-    ["/sign-up?callbackUrl=%2Ffaq", "/login"],
+    ["/login?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/sign-up?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
     [
       "/auction/abc/?bid=next",
       "/login?callbackUrl=%2Fauction%2Fabc%2F%3Fbid%3Dnext",
@@ -266,16 +267,23 @@ describe("Header", () => {
       "/%61uction/abc?bid=next",
       "/login?callbackUrl=%2F%2561uction%2Fabc%3Fbid%3Dnext",
     ],
-    ["/login/?callbackUrl=%2Ffaq", "/login"],
-    ["/LOGIN?callbackUrl=%2Ffaq", "/login"],
-    ["/%6Cogin?callbackUrl=%2Ffaq", "/login"],
-    ["/sign-up/?callbackUrl=%2Ffaq", "/login"],
+    ["/login/?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/LOGIN?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/%6Cogin?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/sign-up/?callbackUrl=%2Ffaq", "/login?callbackUrl=%2Ffaq"],
+    ["/login", "/login"],
+    ["/sign-up?callbackUrl=https%3A%2F%2Fevil.com", "/login"],
+    ["/login?callbackUrl=%2F%2Fevil.com", "/login"],
   ])("sanitises the header return path from %s", (path, href) => {
     auth.signedIn = false;
     renderHeader(path);
-    for (const name of ["Sign in", "Register to bid"]) {
-      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
-    }
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      href
+    );
+    expect(
+      screen.getByRole("link", { name: "Register to bid" })
+    ).toHaveAttribute("href", href.replace("/login", "/sign-up"));
   });
 
   it("shows a Sell link for the phone layout", () => {
@@ -297,6 +305,12 @@ describe("Header", () => {
     expect(
       screen.getByRole("link", { name: "Call 083 7 000 000" })
     ).toHaveAttribute("href", "tel:0837000000");
+  });
+
+  it("has no accessibility violations with the phone menu open", async () => {
+    renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    await expectNoA11yViolations();
   });
 
   it("keeps the desktop search field and hides the menu until the button is pressed", () => {
@@ -321,6 +335,54 @@ describe("Header", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
     expect(screen.queryByTestId("search-search-mobile")).toBeNull();
+  });
+
+  it("closes the menu on Escape and returns focus to the menu button", () => {
+    renderHeader();
+    const toggle = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(toggle);
+    const link = within(
+      screen.getByRole("navigation", { name: "Menu" })
+    ).getByRole("link", { name: "Help" });
+    link.focus();
+    fireEvent.keyDown(link, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+  });
+
+  it("keeps the menu open for other keys and for an Escape already handled", () => {
+    renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    // A popover or sheet above the menu claims its own Escape.
+    const handled = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    });
+    handled.preventDefault();
+    act(() => {
+      document.dispatchEvent(handled);
+    });
+    expect(screen.getByRole("navigation", { name: "Menu" })).toBeVisible();
+  });
+
+  it("leaves Escape to a field with text, and to fields outside the menu", () => {
+    renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const inside = document.createElement("input");
+    inside.value = "John Deere";
+    document.getElementById("mobile-menu")?.append(inside);
+    fireEvent.keyDown(inside, { key: "Escape" });
+    const outside = document.createElement("input");
+    document.body.append(outside);
+    fireEvent.keyDown(outside, { key: "Escape" });
+    expect(screen.getByRole("navigation", { name: "Menu" })).toBeVisible();
+
+    inside.value = "";
+    fireEvent.keyDown(inside, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    outside.remove();
   });
 
   it("closes the menu when the route changes", () => {

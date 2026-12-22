@@ -43,7 +43,7 @@ In a market where machinery often costs between $50k and $500k, trust is everyth
 ### 👤 For Buyers
 
 - **Real-Time Bidding**: Instant price updates and outbid notifications via WebSockets.
-- **Dynamic Views**: Detailed vs. Compact view toggle for high-density browsing.
+- **One Lot Card**: The same card on the home page, sales and search results, with year and hours.
 - **Advanced Filtering**: Filter by Make, Model, Year, Price, and Maximum Operating Hours.
 - **Watchlist & Alerts**: Save auctions and receive toast notifications for status changes.
 - **Proxy Bidding**: Set your maximum price and let the system bid on your behalf.
@@ -152,7 +152,7 @@ Coding rules, naming conventions and the full command list are in [`AGENTS.md`](
 - **PII Protection**: Sensitive KYC data is encrypted at rest using **AES-256-GCM**.
 - **Role-Based Access**: Granular control for Buyers, Sellers, and Admins.
 - **Input Validation**: We enforce strict typing and validate critical inputs using Zod/Convex schemas to ensure data integrity.
-- **Anti-Sniping**: Auctions automatically extend by 2 minutes if a bid is placed in the final 2 minutes.
+- **Anti-Sniping**: A bid placed in a lot's final 2 minutes restarts a 2-minute countdown.
 - **Immutable Logs**: Bid history and admin actions are append-only.
 
 ---

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -13,7 +13,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { formatRand } from "@/lib/currency";
 import { whatsappLink } from "@/lib/homeSales";
-import { entryStep, stepProgress } from "@/lib/registrationCopy";
+import { entryStep, forReturnPath, stepProgress } from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
 import { RegisterLayout } from "./RegisterLayout";
@@ -22,20 +22,24 @@ import { RegisterLayout } from "./RegisterLayout";
  * Step 4: pay the deposit by EFT. Shows the bank details from the Admin
  * settings (or a notice when they aren't set), the buyer's permanent
  * reference, a WhatsApp link for the proof of payment, "I've paid" and
- * "I'll pay later". Creates the reference on first visit.
+ * "I'll pay later". Creates the reference on first visit, with "Try again" if
+ * that fails.
  *
  * @returns The deposit step
  */
 export default function DepositStep() {
-  const registration = useQuery(api.registration.getMyRegistration);
+  const data = useQuery(api.registration.getMyRegistration);
   const bank = useQuery(api.admin.platformSettings.getDepositBankDetails);
   const startDeposit = useMutation(api.registration.startMyDeposit);
   const claimPaid = useMutation(api.registration.claimMyDepositPaid);
   const branding = useBranding();
   const navigate = useNavigate();
   const { callbackUrl, path } = useRegisterParams();
+  // Someone on their way to sell has no deposit step (see `forReturnPath`).
+  const registration = data && forReturnPath(data, callbackUrl);
   const [startedReference, setStartedReference] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
+  const [failed, setFailed] = useState(false);
   const started = useRef(false);
 
   // Only a buyer who finished steps 1 to 3 gets a reference (and only once).
@@ -43,20 +47,25 @@ export default function DepositStep() {
     registration?.depositSettings.enabled === true &&
     registration.eligibility.kind !== "incomplete" &&
     registration.deposit == null;
-  useEffect(() => {
-    if (!canStart || started.current) return;
-    started.current = true;
+  const createReference = useCallback(() => {
+    setFailed(false);
     startDeposit({})
       .then((result) => {
         setStartedReference(result.reference);
       })
       .catch((err: unknown) => {
+        setFailed(true);
         showToast(
           getErrorMessage(err, "Couldn't create your payment reference."),
           "error"
         );
       });
-  }, [canStart, startDeposit]);
+  }, [startDeposit]);
+  useEffect(() => {
+    if (!canStart || started.current) return;
+    started.current = true;
+    createReference();
+  }, [canStart, createReference]);
 
   if (!registration || bank === undefined) {
     return <LoadingPage message="Loading deposit..." />;
@@ -104,7 +113,7 @@ export default function DepositStep() {
     <RegisterLayout
       callbackUrl={callbackUrl}
       title={`Pay your ${amount} deposit`}
-      intro={`Refunded within ${String(depositSettings.refundDays)} working days if you don't buy. If you win, it counts towards payment.`}
+      intro={`You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`}
       progress={stepProgress("deposit", registration)}
       deposit={depositSettings}
     >
@@ -131,6 +140,15 @@ export default function DepositStep() {
         )}
         {reference ? (
           <CopyRow label="Reference. Use exactly" value={reference} highlight />
+        ) : failed ? (
+          <div role="alert" className="py-2.5">
+            <p className="mb-2 text-base">
+              We couldn&apos;t create your reference.
+            </p>
+            <Button type="button" variant="outline" onClick={createReference}>
+              Try again
+            </Button>
+          </div>
         ) : (
           <p role="status" className="py-2.5 text-sm text-muted-foreground">
             Creating your reference...

@@ -4,6 +4,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import { showToast } from "@/components/ds/showToast";
 
 import Home from "./Home";
@@ -225,6 +226,11 @@ describe("Home page", () => {
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
   });
 
+  it("has no accessibility violations", async () => {
+    renderHome();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows the sale hero, the featured lot and the grid for one live sale", () => {
     renderHome();
     expect(
@@ -260,6 +266,19 @@ describe("Home page", () => {
     expect(screen.getByText("No lots match these filters.")).toBeVisible();
   });
 
+  it("offers Clear filters when the picked filters match nothing", () => {
+    renderHome();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    data.home = { matched: 0, lots: [] };
+    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
   it("uses the multi-sale list when two sales are open", () => {
     data.sales = [
       sale("a"),
@@ -285,9 +304,9 @@ describe("Home page", () => {
       },
     };
     renderHome();
-    expect(screen.getByRole("list", { name: "Auctions" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Sales" })).toBeVisible();
     expect(
-      screen.getByRole("heading", { level: 1, name: /auctions/i })
+      screen.getByRole("heading", { level: 1, name: /sales/i })
     ).toBeVisible();
     expect(screen.getByText(/^1 live · 1 opens /)).toBeVisible();
     // The featured lot is the most engaged across the live sales.
@@ -313,10 +332,10 @@ describe("Home page", () => {
     data.home = undefined;
     renderHome();
     expect(
-      screen.getByRole("heading", { name: "No auctions are open right now" })
+      screen.getByRole("heading", { name: "No sales are open right now" })
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "See past auctions" })
+      screen.getByRole("link", { name: "See past sales" })
     ).toHaveAttribute("href", "/auctions");
   });
 
@@ -324,7 +343,8 @@ describe("Home page", () => {
     data.sales = [];
     data.salesStatus = "LoadingFirstPage";
     renderHome();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading auctions");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
+    expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
   });
 
   it("shows the lot browser for a search query", () => {
@@ -354,7 +374,7 @@ describe("Home page", () => {
       "https://wa.me/27825550100"
     );
     fireEvent.click(screen.getByRole("button", { name: "Register to bid" }));
-    expect(data.navigate).toHaveBeenCalledWith("/login");
+    expect(data.navigate).toHaveBeenCalledWith("/sign-up");
   });
 
   it("sticky bar says when an upcoming sale opens and routes signed-in users to My bids", () => {

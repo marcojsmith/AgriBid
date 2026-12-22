@@ -70,9 +70,7 @@ describe("useFilterSidebar hook", () => {
 
   it("seeds the filters from the current URL", () => {
     setSearchParams({ status: "closed", make: "John Deere", minYear: "2020" });
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     expect(result.current.filters).toEqual({
       status: "closed",
@@ -89,9 +87,7 @@ describe("useFilterSidebar hook", () => {
   });
 
   it("writes local filter changes to the URL", () => {
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     act(() => {
       result.current.updateParam("minYear", "2024");
@@ -102,26 +98,8 @@ describe("useFilterSidebar hook", () => {
     expect(result.current.hasFilters).toBe(true);
   });
 
-  it("leaves the URL status alone when the status filter is hidden", () => {
-    const onClose = vi.fn();
-    setSearchParams({ status: "closed" });
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: true, onClose })
-    );
-
-    act(() => {
-      result.current.updateParam("make", "John Deere");
-    });
-
-    const [written] = mockSetSearchParams.mock.calls[0] as [URLSearchParams];
-    expect(written.get("make")).toBe("John Deere");
-    expect(written.get("status")).toBe("closed");
-  });
-
   it("syncs filters when the URL changes externally", () => {
-    const { result, rerender } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result, rerender } = renderHook(() => useFilterSidebar());
     expect(result.current.filters.status).toBe("active");
 
     // An external navigation (browser back/forward, a link) swaps the URL
@@ -135,7 +113,7 @@ describe("useFilterSidebar hook", () => {
 
   it("does not rewrite an unchanged URL on the first render", () => {
     setSearchParams({ status: "all" });
-    renderHook(() => useFilterSidebar({ hideStatus: false }));
+    renderHook(() => useFilterSidebar());
 
     expect(mockSetSearchParams).not.toHaveBeenCalled();
   });
@@ -143,9 +121,7 @@ describe("useFilterSidebar hook", () => {
   it("resets filters, keeps the search query and closes the sidebar", () => {
     const onClose = vi.fn();
     setSearchParams({ q: "tractor", make: "John Deere" });
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false, onClose })
-    );
+    const { result } = renderHook(() => useFilterSidebar({ onClose }));
 
     act(() => {
       result.current.resetFilters();
@@ -169,9 +145,7 @@ describe("useFilterSidebar hook", () => {
 
   it("resets without an onClose callback", () => {
     setSearchParams({ make: "John Deere" });
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     expect(() => {
       act(() => {
@@ -183,9 +157,7 @@ describe("useFilterSidebar hook", () => {
   it("saves the current filters as defaults", async () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     mockUpdateMyPreferences.mockResolvedValue(null);
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     act(() => {
       result.current.updateParam("status", "closed");
@@ -211,30 +183,8 @@ describe("useFilterSidebar hook", () => {
     expect(result.current.pendingDefaultsAction).toBeNull();
   });
 
-  it("never persists the status default when the status filter is hidden", async () => {
-    (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
-    mockUpdateMyPreferences.mockResolvedValue(null);
-    const { result } = renderHook(() => useFilterSidebar({ hideStatus: true }));
-
-    act(() => {
-      result.current.updateParam("status", "closed");
-    });
-    await act(async () => {
-      await result.current.saveDefaults();
-    });
-
-    expect(mockUpdateMyPreferences).toHaveBeenCalledTimes(1);
-    const payload = mockUpdateMyPreferences.mock.calls[0]?.[0] as Record<
-      string,
-      unknown
-    >;
-    expect(Object.keys(payload)).not.toContain("defaultStatusFilter");
-  });
-
   it("ignores the defaults actions when signed out", async () => {
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     await act(async () => {
       await result.current.saveDefaults();
@@ -249,9 +199,7 @@ describe("useFilterSidebar hook", () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     mockUpdateMyPreferences.mockResolvedValue(null);
     setSearchParams({ q: "tractor", make: "John Deere" });
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     act(() => {
       result.current.updateParam("minYear", "2020");
@@ -281,9 +229,7 @@ describe("useFilterSidebar hook", () => {
   it("reports a failed save", async () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     mockUpdateMyPreferences.mockRejectedValue(new Error("offline"));
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     await act(async () => {
       await result.current.saveDefaults();
@@ -296,9 +242,7 @@ describe("useFilterSidebar hook", () => {
   it("reports a failed clear", async () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     mockUpdateMyPreferences.mockRejectedValue(new Error("offline"));
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     await act(async () => {
       await result.current.clearDefaults();
@@ -310,9 +254,7 @@ describe("useFilterSidebar hook", () => {
   it("applies saved preferences once they load", () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     preferences = { defaultStatusFilter: "closed", defaultMake: "Case IH" };
-    const { result } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result } = renderHook(() => useFilterSidebar());
 
     expect(result.current.filters.status).toBe("closed");
     expect(result.current.filters.make).toBe("Case IH");
@@ -321,9 +263,7 @@ describe("useFilterSidebar hook", () => {
   it("re-applies preferences after the signed-in user changes", () => {
     (useSession as Mock).mockReturnValue({ data: { user: { id: "u1" } } });
     preferences = { defaultMake: "John Deere" };
-    const { result, rerender } = renderHook(() =>
-      useFilterSidebar({ hideStatus: false })
-    );
+    const { result, rerender } = renderHook(() => useFilterSidebar());
     expect(result.current.filters.make).toBe("John Deere");
 
     // A user switch resets the "preferences applied" flag so the next user's

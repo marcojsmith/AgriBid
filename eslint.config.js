@@ -40,7 +40,13 @@ const noSecretsIgnoreContent = [
 ];
 
 export default defineConfig([
-  globalIgnores(["dist", "convex/_generated", "coverage", ".claude/worktrees", ".share-esm-*"]),
+  globalIgnores([
+    "dist",
+    "convex/_generated",
+    "coverage",
+    ".claude/worktrees",
+    ".share-esm-*",
+  ]),
 
   // -----------------------------------------------------------------------
   // Node/config files — vite.config.ts, vitest.config.ts, eslint.config.js
@@ -208,10 +214,23 @@ export default defineConfig([
   },
 
   // -----------------------------------------------------------------------
+  // Convex derives a function's args type from the handler's args type,
+  // which needs a type alias: an interface has no implicit index signature
+  // and fails Convex's args constraint. Only these files declare one.
+  // -----------------------------------------------------------------------
+  {
+    files: [
+      "convex/admin/settingsParts/github.ts",
+      "convex/auctions/queries/browse.ts",
+    ],
+    rules: { "@typescript-eslint/consistent-type-definitions": "off" },
+  },
+
+  // -----------------------------------------------------------------------
   // Standalone seeding script — CLI output via console.log is fine
   // -----------------------------------------------------------------------
   {
-    files: ["convex/seed.ts"],
+    files: ["convex/seed.ts", "convex/seeding/**/*.ts"],
     rules: { "no-console": "off" },
   },
 

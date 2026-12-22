@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## How to keep this file useful
 
@@ -14,8 +14,9 @@ Last updated: 2026-12-22
 
 ## In progress
 
-- Track [`generic-platform`](../conductor/tracks/generic-platform/plan.md) (`docs/generic-auction-platform-review`): repository review and phased plan ready for an owner decision on the deployment model, pilot and brand theming.
-- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505, branch `feature/account-suspension-wp11`) is in review.
+- Track [`generic-platform`](../conductor/tracks/generic-platform/plan.md) (`docs/generic-auction-platform-review`, #506): plan for a public fork-and-run platform with neutral defaults, self-serve setup and AgriBid as an example.
+- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot, #515) is merged. WP3b (sellers skip the deposit step, #517) is merged. WP4 (outbid shown first, alerts offered after a bid, the phone's real alert status, #520) is merged and live. WP5 (after winning: overdue message, help link, admin can move the pay-by date; #524) is merged.
+- Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is merged. WP17 (split oversized modules, #302, one PR per module; first: `convex/auctions/internal.ts`, #518, is merged; second: `convex/seed.ts`, #519, is merged; third: `convex/admin/settings.ts`, #521, is merged; fifth: `src/pages/admin/AdminLots.tsx`, #522, is merged; fourth: `src/pages/AuctionDetail.tsx`, #525, is merged). WP18 (mobile audit, v0.71.1, #523) is merged; signed-in and admin screens still need a visual mobile check.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
 
@@ -23,6 +24,7 @@ Last updated: 2026-12-22
 
 No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- WP14 (0.68.0): after it deploys, upload one photo and one video in the Sell wizard, to confirm the Node action can read storage on the self-hosted backend.
 - WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
 - #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
 - #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). The orphan sweep was switched on 2026-12-22 (owner).
@@ -30,7 +32,7 @@ No record shows these ran. Nothing was run or checked against production while c
 - #417: set `BIDDER_LABEL_SALT` on the backend.
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #424: `migrations:backfillAuctionLotCounts`.
-- #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend.
+- #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend. 2026-12-22: the live server returns a push public key; the private key and a real send are still unverified.
 - #432: owner switches "Watched-lot alerts" on in Admin settings.
 - #433, #437, #438: check the registration deposit setting is off (the code default is on, and it was to be switched off before #433 merged); enter the real deposit bank details in Admin; then switch the deposit on with the owner.
 - #436, in order: set `DOCUMENT_ENCRYPTION_KEY`; run `migrations:encryptLegacyKycDocuments`; check `VITE_CONVEX_SITE_URL` on Vercel; check a raw `/api/storage/<id>` fetch of a document returns ciphertext.
@@ -41,12 +43,11 @@ No record shows these ran. Nothing was run or checked against production while c
 
 ## Next (prioritised)
 
-1. Backlog work packages 12 to 18, one PR each, in the [plan](../conductor/tracks/issue-backlog/plan.md): job health, rate limits, upload checks and accessibility (#259), lint exceptions (#171), module splits (#302), mobile audit.
-2. Comment on and close or narrow #286 and #251; post #259's status after WP11 to WP15.
-3. Owner decisions still open in the plan (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
+1. Owner decisions still open in the [backlog plan](../conductor/tracks/issue-backlog/plan.md) (disputes and VAT invoices, shill-bid detection, legal text, admin MFA and others).
 
 Follow-ups not in the plan's work packages:
 
+- Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
 - Settlement writes no ledger row for setting-based seller commission, though the payout deducts it (#501; needs a decision).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).

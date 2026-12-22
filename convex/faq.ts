@@ -145,3 +145,125 @@ export const migrateHelpFaqs = internalMutation({
     return null;
   },
 });
+
+const buyerAnswersKey = "buyer_faq_answers_v1";
+/** The answers this migration adds to a deployment seeded before them. */
+const buyerAnswerSlugs = ["how-to-bid", "cancel-bid", "viewing"];
+const oldClosingAnswer =
+  "A bid in the last 2 minutes extends that lot’s closing time by 2 minutes.";
+const oldBiddingQuestion = "How does the bidding process work?";
+/** Every wording the seed has used for the retired bidding answer. */
+const oldBiddingAnswers = [
+  "Each auction lists a starting price and minimum bid increment. Place your bid before the countdown timer reaches zero. The highest bid when the timer expires wins — if the reserve price has been met.",
+  "Each lot lists a starting price and minimum bid increment. Place your bid before the auction's countdown timer reaches zero. The highest bid when the timer expires wins — if the reserve price has been met.",
+];
+
+/**
+ * Install the first-time-buyer answers once, correct the closing answer and
+ * unpublish the old bidding answer. A row whose text an admin has changed is
+ * left as it is. Reads at most 200 rows, the number Help shows.
+ *
+ * @returns How many rows were installed, corrected and unpublished
+ */
+export const installBuyerAnswers = internalMutation({
+  args: {},
+  returns: v.object({
+    installed: v.number(),
+    corrected: v.number(),
+    retired: v.number(),
+  }),
+  handler: async (ctx) => {
+    const result = { installed: 0, corrected: 0, retired: 0 };
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", buyerAnswersKey))
+      .unique();
+    if (marker) return result;
+
+    const rows = await ctx.db.query("faqItems").withIndex("by_order").take(200);
+    for (const item of rows) {
+      if (item.slug === "closing" && item.answer === oldClosingAnswer) {
+        const closing = helpFaqs.find(({ slug }) => slug === "closing");
+        if (!closing) continue;
+        await ctx.db.patch("faqItems", item._id, { answer: closing.answer });
+        result.corrected++;
+      } else if (
+        item.isPublished &&
+        item.question === oldBiddingQuestion &&
+        oldBiddingAnswers.includes(item.answer)
+      ) {
+        await ctx.db.patch("faqItems", item._id, { isPublished: false });
+        result.retired++;
+      }
+    }
+
+    const last = await ctx.db
+      .query("faqItems")
+      .withIndex("by_order")
+      .order("desc")
+      .first();
+    let order = (last?.order ?? -1) + 1;
+    for (const answer of helpFaqs) {
+      if (!buyerAnswerSlugs.includes(answer.slug)) continue;
+      const existing = await ctx.db
+        .query("faqItems")
+        .withIndex("by_slug", (q) => q.eq("slug", answer.slug))
+        .first();
+      if (existing) continue;
+      await ctx.db.insert("faqItems", {
+        ...answer,
+        order: order++,
+        isPublished: true,
+      });
+      result.installed++;
+    }
+
+    await ctx.db.insert("settings", {
+      key: buyerAnswersKey,
+      value: true,
+      updatedAt: Date.now(),
+    });
+    return result;
+  },
+});
+
+const depositAnswerKey = "deposit_faq_answer_v1";
+/** The seeded wording that implied the refund is automatic. */
+const oldDepositAnswer =
+  "When a deposit is required, pay it by EFT. It counts towards your first won lot. If you don’t buy, the refund goes back to the account you paid from.";
+
+/**
+ * Once, replace the seeded deposit answer, which implied an automatic refund,
+ * with the current wording. A row whose text an admin has changed is left as
+ * it is.
+ *
+ * @returns How many rows were corrected
+ */
+export const correctDepositAnswer = internalMutation({
+  args: {},
+  returns: v.object({ corrected: v.number() }),
+  handler: async (ctx) => {
+    const result = { corrected: 0 };
+    const marker = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", depositAnswerKey))
+      .unique();
+    if (marker) return result;
+
+    const deposit = helpFaqs.find(({ slug }) => slug === "deposit");
+    const rows = await ctx.db.query("faqItems").withIndex("by_order").take(200);
+    for (const item of rows) {
+      if (deposit && item.answer === oldDepositAnswer) {
+        await ctx.db.patch("faqItems", item._id, { answer: deposit.answer });
+        result.corrected++;
+      }
+    }
+
+    await ctx.db.insert("settings", {
+      key: depositAnswerKey,
+      value: true,
+      updatedAt: Date.now(),
+    });
+    return result;
+  },
+});

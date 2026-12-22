@@ -2,7 +2,6 @@ import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
-import type { Id } from "convex/_generated/dataModel";
 
 import { useSession } from "@/lib/auth-client";
 
@@ -30,42 +29,34 @@ vi.mock("react-router-dom", async () => {
 vi.mock("@/components/FilterSidebar", () => ({
   FilterSidebar: ({
     onClose,
-    hideStatus,
     "data-testid": testid = "filter-sidebar",
   }: {
     onClose?: () => void;
-    hideStatus?: boolean;
     "data-testid"?: string;
   }) => (
-    <div data-testid={testid} data-hide-status={String(hideStatus ?? false)}>
+    <div data-testid={testid}>
       Filter Sidebar
       {onClose && <button onClick={onClose}>Close Sidebar</button>}
     </div>
   ),
 }));
 
-// Mock AuctionCard to keep it simple
-vi.mock("@/components/auction/AuctionCard", () => ({
-  AuctionCard: ({
-    auction,
-    viewMode,
-    isWatched,
-  }: {
-    auction: { title: string };
-    viewMode: string;
-    isWatched: boolean;
-  }) => (
-    <div data-testid="auction-card" data-watched={String(isWatched)}>
-      {auction.title} ({viewMode})
-    </div>
-  ),
-}));
+const watch = vi.hoisted(() => ({ toggle: vi.fn() }));
 
-// Mock AuctionCardSkeleton
-vi.mock("@/components/AuctionCardSkeleton", () => ({
-  AuctionCardSkeleton: () => (
-    <div data-testid="auction-skeleton">Loading...</div>
-  ),
+vi.mock("@/hooks/useCardWatch", () => ({
+  useCardWatch: (signInHref: string) => ({
+    watchedIds: new Set(["2"]),
+    toggleWatch: (id: string) => {
+      watch.toggle(id, signInHref);
+    },
+    promptProps: {
+      open: false,
+      onOpenChange: vi.fn(),
+      onAllow: vi.fn(),
+      description: "",
+      allowLabel: "",
+    },
+  }),
 }));
 
 // Mock LoadingIndicator
@@ -74,13 +65,40 @@ vi.mock("@/components/LoadingIndicator", () => ({
   LoadingIndicator: () => <div data-testid="loading-indicator">Spinner</div>,
 }));
 
-const TEST_AUCTION_ID = "a1" as Id<"auctions">;
-
 describe("LotBrowser", () => {
-  const mockAuctions = [
-    { _id: "1", title: "Auction 1" },
-    { _id: "2", title: "Auction 2" },
-  ];
+  const HOUR = 3_600_000;
+
+  /**
+   * A result row as `getActiveLots` returns it.
+   *
+   * @param id - Lot id
+   * @param over - Fields to override
+   * @returns The row
+   */
+  const row = (id: string, over: Record<string, unknown> = {}) => ({
+    _id: id,
+    title: `Auction ${id}`,
+    make: "Other",
+    model: "",
+    year: 2016,
+    operatingHours: 4850,
+    location: "Malmesbury",
+    lotNumber: Number(id),
+    startingPrice: 400_000,
+    currentPrice: 400_000,
+    reserveState: "applies",
+    status: "assigned",
+    bids: 0,
+    watchers: 8,
+    auctionStatus: "published",
+    auctionStartTime: Date.now() - HOUR,
+    auctionEndTime: Date.now() + 3 * HOUR,
+    ...over,
+  });
+
+  const cards = () => screen.queryAllByRole("article");
+
+  const mockAuctions = [row("1"), row("2")];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -112,11 +130,10 @@ describe("LotBrowser", () => {
     );
   };
 
-  it("renders active auctions by default", () => {
+  it("renders active lots by default", () => {
     renderLotBrowser();
-    expect(screen.getByText(/Active Auctions/i)).toBeInTheDocument();
-    expect(screen.getAllByTestId("auction-card")).toHaveLength(2);
-    expect(screen.getByText(/Auction 1 \(detailed\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Active lots/i)).toBeInTheDocument();
+    expect(cards()).toHaveLength(2);
   });
 
   it("renders loading state", () => {
@@ -133,18 +150,7 @@ describe("LotBrowser", () => {
     });
 
     renderLotBrowser();
-    expect(screen.getByText(/No auctions found/i)).toBeInTheDocument();
-  });
-
-  it("toggles view mode manually", () => {
-    renderLotBrowser();
-    const compactBtn = screen.getByText(/Compact/i);
-    fireEvent.click(compactBtn);
-    expect(screen.getByText(/Auction 1 \(compact\)/i)).toBeInTheDocument();
-
-    const detailedBtn = screen.getByText(/Detailed/i);
-    fireEvent.click(detailedBtn);
-    expect(screen.getByText(/Auction 1 \(detailed\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/No lots match/i)).toBeInTheDocument();
   });
 
   it("toggles desktop sidebar", () => {
@@ -165,7 +171,7 @@ describe("LotBrowser", () => {
       vi.fn(),
     ]);
     (usePaginatedQuery as Mock).mockReturnValue({
-      results: [{ _id: "3", title: "Tractor X" }],
+      results: [row("3", { title: "Tractor X" })],
       status: "Exhausted",
       loadMore: vi.fn(),
     });
@@ -181,14 +187,14 @@ describe("LotBrowser", () => {
       vi.fn(),
     ]);
     renderLotBrowser();
-    expect(screen.getByText(/Closed Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Closed lots/i)).toBeInTheDocument();
 
     (useSearchParams as Mock).mockReturnValue([
       new URLSearchParams("status=all"),
       vi.fn(),
     ]);
     renderLotBrowser();
-    expect(screen.getByText(/All Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/All lots/i)).toBeInTheDocument();
   });
 
   it("renders removable filter chips when filters are active", () => {
@@ -331,21 +337,6 @@ describe("LotBrowser", () => {
     expect(screen.queryByTestId("active-filter-chips")).not.toBeInTheDocument();
   });
 
-  it("initializes in mobile view (compact) when viewport is small", () => {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === "(max-width: 768px)",
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
-
-    renderLotBrowser();
-
-    // Mobile view defaults to compact
-    expect(screen.getByText(/Auction 1 \(compact\)/i)).toBeInTheDocument();
-  });
-
   it("shows mobile filter overlay", () => {
     // Mock mobile viewport
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -422,47 +413,7 @@ describe("LotBrowser", () => {
     });
 
     renderLotBrowser();
-    expect(screen.getAllByTestId("auction-skeleton")).toHaveLength(3);
-  });
-
-  it("updates view when media query matches change", () => {
-    let changeHandler: () => void = () => {
-      // intentional no-op: placeholder until LotBrowser registers its change listener
-    };
-    const mql = {
-      matches: false,
-      media: "(max-width: 768px)",
-      onchange: null,
-      addEventListener: vi.fn((event: string, handler: () => void) => {
-        if (event === "change") changeHandler = handler;
-      }),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    };
-
-    window.matchMedia = vi.fn().mockReturnValue(mql);
-
-    const { rerender } = render(
-      <BrowserRouter>
-        <LotBrowser />
-      </BrowserRouter>
-    );
-
-    expect(screen.getByText(/Auction 1 \(detailed\)/i)).toBeInTheDocument();
-
-    // Simulate media query change
-    act(() => {
-      mql.matches = true;
-      changeHandler();
-    });
-
-    rerender(
-      <BrowserRouter>
-        <LotBrowser />
-      </BrowserRouter>
-    );
-
-    expect(screen.getByText(/Auction 1 \(compact\)/i)).toBeInTheDocument();
+    expect(screen.getByTestId("lot-skeletons").children).toHaveLength(4);
   });
 
   it("renders clear search results link and clears it", () => {
@@ -495,7 +446,7 @@ describe("LotBrowser", () => {
   it("handles missing search query and filters gracefully", () => {
     (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
     renderLotBrowser();
-    expect(screen.getByText(/Active Auctions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Active lots/i)).toBeInTheDocument();
     expect(screen.queryByText(/Filters Applied/i)).not.toBeInTheDocument();
   });
 
@@ -543,44 +494,129 @@ describe("LotBrowser", () => {
 
     renderLotBrowser();
     expect(
-      screen.getByText(/No auctions found matching "tractor"/i)
+      screen.getByText(/No lots found matching "tractor"/i)
     ).toBeInTheDocument();
   });
 
-  it("handles undefined watchedAuctionIds gracefully", () => {
-    (useQuery as Mock).mockReturnValue(undefined);
-    renderLotBrowser();
-    expect(screen.getAllByTestId("auction-card")).toHaveLength(2);
-  });
-
   it("marks only the lots present in the watched ids as watched", () => {
-    // Second auction watched, first not
-    (useQuery as Mock).mockReturnValue(["2"]);
-
     renderLotBrowser();
 
-    const cards = screen.getAllByTestId("auction-card");
-    expect(cards[0]).toHaveAttribute("data-watched", "false");
-    expect(cards[1]).toHaveAttribute("data-watched", "true");
+    expect(
+      screen.getByRole("button", { name: /^Watch lot 1/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Watching lot 2/ })
+    ).toBeInTheDocument();
   });
 
-  it("applies saved viewMode preference on load", async () => {
-    (useSession as Mock).mockReturnValue({
-      data: { user: { id: "u1" } },
-      isPending: false,
-    });
-    // First useQuery call → preferences, second → watchedAuctionIds
-    (useQuery as Mock)
-      .mockReturnValueOnce({ viewMode: "compact", sidebarOpen: false })
-      .mockReturnValueOnce(["1"]);
+  it("toggles the watch and returns a guest to these results", () => {
+    window.history.pushState({}, "", "/?q=auction");
+    renderLotBrowser();
+    fireEvent.click(screen.getByRole("button", { name: /Watch lot 1/ }));
+    expect(watch.toggle).toHaveBeenCalledWith(
+      "1",
+      "/login?callbackUrl=%2F%3Fq%3Dauction"
+    );
+    window.history.pushState({}, "", "/");
+  });
 
+  it("shows the shared lot card: link, facts, reserve, price and closing", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        row("1", { make: "John Deere", title: "Tractor" }),
+        row("2", {
+          title: "Tractor",
+          year: 0,
+          operatingHours: 0,
+          bids: 3,
+          currentPrice: 450_000,
+          reserveState: "not_met",
+          leadImageUrl: "https://img/lead.jpg",
+        }),
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
     renderLotBrowser();
 
-    await act(async () => {
-      // intentional no-op: flush async preference-loading effects before asserting
-    });
+    expect(
+      screen.getByRole("link", { name: "John Deere Tractor" })
+    ).toHaveAttribute("href", "/auction/1");
+    expect(screen.getAllByText(/2016 · 4 850 hrs/)).toHaveLength(1);
+    expect(screen.getByText("Opening bid")).toBeInTheDocument();
+    expect(screen.getByText("8 watching")).toBeInTheDocument();
+    expect(screen.getByText("Current bid")).toBeInTheDocument();
+    expect(screen.getByText("R 450 000")).toBeInTheDocument();
+    expect(screen.getByText("3 bids")).toBeInTheDocument();
+    expect(screen.getByText("Reserve not met")).toBeInTheDocument();
+    expect(screen.getAllByText(/Closes in/)).toHaveLength(2);
+  });
 
-    expect(screen.getByText(/Auction 1 \(compact\)/i)).toBeInTheDocument();
+  it("offers no way to bid from a result", () => {
+    renderLotBrowser();
+    expect(screen.queryByRole("button", { name: /Bid/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Compact" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Detailed" })).toBeNull();
+  });
+
+  it("drops closed lots from Active results and shows the empty state", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [row("1", { auctionEndTime: Date.now() - 1 })],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderLotBrowser();
+    expect(cards()).toHaveLength(0);
+    expect(screen.getByText(/No lots match/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["only closed lots", [row("1", { auctionEndTime: Date.now() - 1 })]],
+    ["no lots at all", []],
+  ])("explains a loaded page with %s and keeps Load more", (_name, results) => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results,
+      status: "CanLoadMore",
+      loadMore: vi.fn(),
+    });
+    renderLotBrowser();
+    expect(
+      screen.getByText("The lots loaded so far have closed.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Load More Lots/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No lots match/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a lot once when two pages both return it", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [row("1"), row("2"), row("1")],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderLotBrowser();
+    expect(cards()).toHaveLength(2);
+  });
+
+  it("keeps closed and upcoming lots in All results", () => {
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("status=all"),
+      vi.fn(),
+    ]);
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        row("1", { auctionEndTime: Date.now() - 1 }),
+        row("2", { auctionStatus: "closed", extendedEndTime: undefined }),
+        row("3", { auctionStartTime: Date.now() + HOUR }),
+        row("4", { status: "sold", bids: 2 }),
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderLotBrowser();
+    expect(cards()).toHaveLength(4);
+    expect(screen.getAllByText("Closed")).toHaveLength(2);
+    expect(screen.getByText("Sold for")).toBeInTheDocument();
+    expect(screen.queryByText(/Closes in/)).toBeNull();
   });
 
   it("applies saved sidebarOpen preference on load", async () => {
@@ -601,19 +637,33 @@ describe("LotBrowser", () => {
     expect(screen.getByText(/Hide Filters/i)).toBeInTheDocument();
   });
 
-  it("fires updateMyPreferences when authenticated user toggles view mode", () => {
-    const mockMutate = vi.fn().mockResolvedValue(undefined);
-    (useMutation as Mock).mockReturnValue(mockMutate);
+  it("applies the saved sidebar preference once, when it arrives", () => {
+    let preferences: { sidebarOpen: boolean } | undefined;
     (useSession as Mock).mockReturnValue({
       data: { user: { id: "u1" } },
       isPending: false,
     });
-    (useQuery as Mock).mockReturnValue(null);
+    (useQuery as Mock).mockImplementation(() => preferences);
+    const view = renderLotBrowser();
+    const rerender = () => {
+      view.rerender(
+        <BrowserRouter>
+          <LotBrowser />
+        </BrowserRouter>
+      );
+    };
 
-    renderLotBrowser();
-    fireEvent.click(screen.getByText(/Compact/i));
+    // A toggle made before the preference loads is replaced by it.
+    fireEvent.click(screen.getByText(/Show Filters/i));
+    expect(screen.getByText(/Hide Filters/i)).toBeInTheDocument();
+    preferences = { sidebarOpen: false };
+    rerender();
+    expect(screen.getByText(/Show Filters/i)).toBeInTheDocument();
 
-    expect(mockMutate).toHaveBeenCalledWith({ viewMode: "compact" });
+    // Later preference updates leave the sidebar alone.
+    preferences = { sidebarOpen: true };
+    rerender();
+    expect(screen.getByText(/Show Filters/i)).toBeInTheDocument();
   });
 
   it("fires updateMyPreferences when authenticated user toggles sidebar", () => {
@@ -629,53 +679,6 @@ describe("LotBrowser", () => {
     fireEvent.click(screen.getByText(/Show Filters/i));
 
     expect(mockMutate).toHaveBeenCalledWith({ sidebarOpen: true });
-  });
-
-  it("does not fire updateMyPreferences when unauthenticated user toggles view mode", () => {
-    const mockMutate = vi.fn();
-    (useMutation as Mock).mockReturnValue(mockMutate);
-    (useSession as Mock).mockReturnValue({ data: null, isPending: false });
-    (useQuery as Mock).mockReturnValue(null);
-
-    renderLotBrowser();
-    fireEvent.click(screen.getByText(/Compact/i));
-
-    expect(mockMutate).not.toHaveBeenCalled();
-  });
-
-  it("fires updateMyPreferences when authenticated user clicks Detailed", () => {
-    const mockMutate = vi.fn().mockResolvedValue(undefined);
-    (useMutation as Mock).mockReturnValue(mockMutate);
-    (useSession as Mock).mockReturnValue({
-      data: { user: { id: "u1" } },
-      isPending: false,
-    });
-    (useQuery as Mock).mockReturnValue(null);
-
-    renderLotBrowser();
-    fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
-
-    expect(mockMutate).toHaveBeenCalledWith({ viewMode: "detailed" });
-  });
-
-  it("applies compact grid classes in loading state", () => {
-    (usePaginatedQuery as Mock).mockReturnValue({
-      results: [],
-      status: "LoadingFirstPage",
-      loadMore: vi.fn(),
-    });
-
-    // Set compact mode
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === "(max-width: 768px)",
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
-
-    renderLotBrowser();
-    const skeletons = screen.getAllByTestId("auction-skeleton");
-    expect(skeletons[0].parentElement).toHaveClass("max-w-[500px]");
   });
 
   it("shows the Sell button by default", () => {
@@ -705,127 +708,5 @@ describe("LotBrowser", () => {
 
     // The toolbar-to-grid gap only matters once the sidebar appears at `lg`.
     expect(container.firstElementChild).toHaveClass("gap-4", "lg:gap-8");
-  });
-
-  describe("scoped to an auction container", () => {
-    it("passes auctionId to the paginated lot query", () => {
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-      expect(usePaginatedQuery).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ auctionId: TEST_AUCTION_ID }),
-        expect.anything()
-      );
-    });
-
-    it("does not pass auctionId in the global (search) mode", () => {
-      renderLotBrowser();
-      const args = (usePaginatedQuery as Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
-      expect(args.auctionId).toBeUndefined();
-    });
-
-    it("omits the <h1> so the page provides its own heading", () => {
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID, heading: "Ignored" });
-      expect(
-        screen.queryByRole("heading", { level: 1 })
-      ).not.toBeInTheDocument();
-    });
-
-    it("defaults statusFilter to 'all', ignoring the saved preference", async () => {
-      (useSession as Mock).mockReturnValue({
-        data: { user: { id: "u1" } },
-        isPending: false,
-      });
-      (useQuery as Mock)
-        .mockReturnValueOnce({ defaultStatusFilter: "closed" })
-        .mockReturnValueOnce(["1"]);
-
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-
-      await act(async () => {
-        // intentional no-op: flush async preference-loading effects before asserting
-      });
-
-      expect(usePaginatedQuery).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ statusFilter: "all" }),
-        expect.anything()
-      );
-    });
-
-    it("ignores a stale status param from the URL — no visible control to see or clear it", () => {
-      (useSearchParams as Mock).mockReturnValue([
-        new URLSearchParams("status=closed"),
-        vi.fn(),
-      ]);
-
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-
-      expect(usePaginatedQuery).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ statusFilter: "all" }),
-        expect.anything()
-      );
-    });
-
-    it("hides the status filter in the sidebar", () => {
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-
-      const sidebars = screen.getAllByTestId("filter-sidebar");
-      expect(sidebars.length).toBeGreaterThan(0);
-      for (const sidebar of sidebars) {
-        expect(sidebar).toHaveAttribute("data-hide-status", "true");
-      }
-    });
-
-    it("does not render a status chip even for a non-default URL status", () => {
-      (useSearchParams as Mock).mockReturnValue([
-        new URLSearchParams("status=closed"),
-        vi.fn(),
-      ]);
-
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-      expect(
-        screen.queryByTestId("filter-chip-status")
-      ).not.toBeInTheDocument();
-    });
-
-    it("shows the auction-scoped empty state with a Clear filters button", () => {
-      (usePaginatedQuery as Mock).mockReturnValue({
-        results: [],
-        status: "Exhausted",
-        loadMore: vi.fn(),
-      });
-
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-      expect(
-        screen.getByText("No lots match your current filters.")
-      ).toBeInTheDocument();
-
-      const clearButton = screen.getByRole("button", { name: "Clear filters" });
-      expect(clearButton).not.toHaveAttribute("href");
-    });
-
-    it("clears search params on the current path when Clear filters is clicked", () => {
-      const setSearchParams = vi.fn();
-      (useSearchParams as Mock).mockReturnValue([
-        new URLSearchParams("make=John+Deere&q=tractor"),
-        setSearchParams,
-      ]);
-      (usePaginatedQuery as Mock).mockReturnValue({
-        results: [],
-        status: "Exhausted",
-        loadMore: vi.fn(),
-      });
-
-      renderLotBrowser({ auctionId: TEST_AUCTION_ID });
-      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-
-      expect(setSearchParams).toHaveBeenCalledTimes(1);
-      const calledWith = setSearchParams.mock.calls[0][0] as URLSearchParams;
-      expect(calledWith.toString()).toBe("");
-    });
   });
 });

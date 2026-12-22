@@ -29,6 +29,7 @@ import type {
   ReviewDocument,
 } from "@/hooks/admin/useUserManagement";
 
+import { orIfEmpty } from "../../../../convex/lib/text";
 import { RegistrationReviewPanel } from "./RegistrationReviewPanel";
 
 /**
@@ -177,9 +178,7 @@ export function KycReviewDialog({
                       label="ID/Passport"
                       value={
                         showFullId
-                          ? // Intentionally `||` not `??`: an empty string ID also means "not provided"
-                            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                            user.idNumber || "Not Provided"
+                          ? orIfEmpty(user.idNumber, "Not Provided")
                           : user.idNumber
                             ? `****${user.idNumber.slice(-4)}`
                             : "Not Provided"
@@ -190,7 +189,7 @@ export function KycReviewDialog({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-2 text-xs font-medium absolute right-0 top-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="h-6 pointer-coarse:h-11 px-2 text-xs font-medium transition-opacity pointer-fine:absolute pointer-fine:right-0 pointer-fine:top-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 pointer-fine:focus-visible:opacity-100"
                         onClick={() => {
                           setShowFullId(!showFullId);
                         }}
@@ -201,20 +200,12 @@ export function KycReviewDialog({
                   </div>
                   <DetailItem
                     label="Phone"
-                    value={
-                      // Intentionally `||` not `??`: an empty string phone also means "not provided"
-                      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                      user.phoneNumber || "Not Provided"
-                    }
+                    value={orIfEmpty(user.phoneNumber, "Not Provided")}
                     icon={<Phone className="h-4 w-4" />}
                   />
                   <DetailItem
                     label="Email"
-                    value={
-                      // Intentionally `||` not `??`: an empty string email also means "not provided"
-                      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-                      user.kycEmail || "Not Provided"
-                    }
+                    value={orIfEmpty(user.kycEmail, "Not Provided")}
                     icon={<Mail className="h-4 w-4" />}
                   />
                 </div>

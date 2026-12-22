@@ -4,7 +4,6 @@ import {
   getActiveLotsHandler,
   getActiveMakesHandler,
   getLotByIdHandler,
-  getRelatedLots,
 } from "./browse";
 import * as auth from "../../lib/auth";
 import * as helpers from "../helpers";
@@ -140,7 +139,10 @@ function createBrowseCtx(
     lotsQuery,
     ctx: {
       db: {
-        query: vi.fn(() => lotsQuery),
+        // The draft-sale read finds none; every other read is of lots.
+        query: vi.fn((table: string) =>
+          table === "auctions" ? createFakeQuery([]) : lotsQuery
+        ),
         get: vi.fn(async (_table: string, id: string) => {
           if (id in auctions) return auctions[id];
           return lots.find((lot) => lot._id === id) ?? null;
@@ -652,62 +654,6 @@ describe("getActiveLotsHandler", () => {
   });
 });
 
-describe("getRelatedLots", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  const callHandler = async (
-    ctx: unknown,
-    args: { make: string; excludeId: Id<"lots"> }
-  ) =>
-    await (
-      getRelatedLots as unknown as {
-        handler: (ctx: unknown, args: unknown) => Promise<Doc<"lots">[]>;
-      }
-    ).handler(ctx, args);
-
-  it("returns only live lots of the same make and stops at four", async () => {
-    const lots = Array.from({ length: 6 }, (_, index) =>
-      makeLiveLot({ _id: `l${String(index)}` })
-    );
-    const dead = makeLiveLot({ _id: "dead", status: "unsold" });
-    const { ctx, lotsQuery } = createBrowseCtx({
-      lots: [...lots, dead],
-      auctions: { auction1: makePublishedAuction({ _id: "auction1" }) },
-    });
-
-    const related = await callHandler(ctx, {
-      make: "John Deere",
-      excludeId: "current" as Id<"lots">,
-    });
-
-    expect(lotsQuery.withIndex).toHaveBeenCalledWith(
-      "by_status_make",
-      expect.any(Function)
-    );
-    expect(lotsQuery.indexBuilder.eq).toHaveBeenCalledWith(
-      "make",
-      "John Deere"
-    );
-    expect(lotsQuery.take).toHaveBeenCalledWith(MAX_RESULTS_CAP + 1);
-    expect(related.map((lot) => lot._id)).toEqual(["l0", "l1", "l2", "l3"]);
-  });
-
-  it("returns an empty array when nothing is live", async () => {
-    const { ctx } = createBrowseCtx({
-      lots: [makeLiveLot({ _id: "closed", status: "unsold" })],
-    });
-
-    const related = await callHandler(ctx, {
-      make: "John Deere",
-      excludeId: "current" as Id<"lots">,
-    });
-
-    expect(related).toEqual([]);
-  });
-});
-
 describe("getActiveMakesHandler", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -768,7 +714,10 @@ describe("getLotByIdHandler", () => {
 
   it("returns public lots without requiring authentication", async () => {
     const lot = makeLiveLot({ _id: "public", status: "sold" });
-    const { ctx } = createBrowseCtx({ lots: [lot] });
+    const { ctx } = createBrowseCtx({
+      lots: [lot],
+      auctions: { auction1: makePublishedAuction({ _id: "auction1" }) },
+    });
 
     const result = await getLotByIdHandler(ctx as unknown as QueryCtx, {
       lotId: "public" as Id<"lots">,

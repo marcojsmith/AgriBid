@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AuctionContainerDetail from "./AuctionContainerDetail";
 
 const SPACES = /[\u202f\u00a0]/g;
@@ -199,6 +201,7 @@ function pageTree(path = "/auctions/a1") {
         <Routes>
           <Route path="/auctions/:id" element={<AuctionContainerDetail />} />
           <Route path="/login" element={<LoginEcho />} />
+          <Route path="/sign-up" element={<LoginEcho page="sign-up page" />} />
         </Routes>
       </MemoryRouter>
     </HelmetProvider>
@@ -208,13 +211,15 @@ function pageTree(path = "/auctions/a1") {
 /**
  * The sign-in page stand-in: shows the query string it was opened with.
  *
+ * @param props - Component props
+ * @param props.page - Which page it stands for
  * @returns The page text and the query string in a hidden output element
  */
-function LoginEcho() {
+function LoginEcho({ page = "login page" }: { page?: string }) {
   const { search } = useLocation();
   return (
     <>
-      <p>login page</p>
+      <p>{page}</p>
       <output data-testid="login-search">{search}</output>
     </>
   );
@@ -257,10 +262,23 @@ describe("AuctionContainerDetail", () => {
     setup();
   });
 
+  it("has no accessibility violations: sale page, fees and transport sheets", async () => {
+    const view = renderPage();
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Fees & rules" })[0]);
+    await expectNoA11yViolations({ page: true });
+    view.unmount();
+    renderPage();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Request a transport quote/ })[0]
+    );
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows a loading state, then not-found for a missing sale", () => {
     h.results = { getPublishedAuction: undefined };
     const { unmount } = renderPage();
-    expect(screen.getByText(/Loading auction/i)).toBeInTheDocument();
+    expect(screen.getByText(/Loading sale/i)).toBeInTheDocument();
     unmount();
     h.results = {
       getPublishedAuction: null,
@@ -268,7 +286,7 @@ describe("AuctionContainerDetail", () => {
       getVatRate: { vatRatePct: 15 },
     };
     renderPage();
-    expect(screen.getByText("Auction not found")).toBeInTheDocument();
+    expect(screen.getByText("Sale not found")).toBeInTheDocument();
   });
 
   it("renders a live sale: header, cost box on the most engaged lot, lots and footer blocks", () => {
@@ -284,7 +302,7 @@ describe("AuctionContainerDetail", () => {
     expect(
       screen.getByRole("link", { name: /free valuation/ })
     ).toHaveAttribute("href", "https://wa.me/27837000000");
-    expect(screen.getByRole("link", { name: /Auctions/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Sales/ })).toHaveAttribute(
       "href",
       "/auctions"
     );
@@ -413,6 +431,12 @@ describe("AuctionContainerDetail", () => {
     expect(screen.queryByText("Loading lots")).toBeNull();
   });
 
+  it("holds the page height while the first lots load", () => {
+    setup({ getEventLots: undefined });
+    renderPage();
+    expect(screen.getByText("Loading lots")).toHaveClass("min-h-dvh");
+  });
+
   it("shows more lots 24 at a time", () => {
     setup({ getEventLots: { matched: 85, lots: [lot()] } });
     renderPage();
@@ -530,20 +554,20 @@ describe("AuctionContainerDetail", () => {
     fireEvent.click(
       lastOf(screen.getAllByRole("button", { name: "Register to bid" }))
     );
-    expect(screen.getByText("login page")).toBeInTheDocument();
+    expect(screen.getByText("sign-up page")).toBeInTheDocument();
     expect(screen.getByTestId("login-search").textContent).toBe(
       "?callbackUrl=%2Fauctions%2Fa1"
     );
   });
 
-  it("sends a guest from the header to sign in and back to this sale", () => {
+  it("sends a guest from the header to sign up and back to this sale", () => {
     renderPage();
     const links = screen.getAllByRole("link", { name: "Register to bid" });
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
       expect(link).toHaveAttribute(
         "href",
-        "/login?callbackUrl=%2Fauctions%2Fa1"
+        "/sign-up?callbackUrl=%2Fauctions%2Fa1"
       );
     }
   });
@@ -784,7 +808,7 @@ describe("AuctionContainerDetail", () => {
       expect(screen.getByText("Sold for")).toBeVisible();
       expect(screen.getByText("Highest bid")).toBeVisible();
       expect(
-        screen.getAllByRole("link", { name: /See current auctions/ })
+        screen.getAllByRole("link", { name: /See current sales/ })
       ).toHaveLength(2);
       expect(
         screen.queryByRole("region", { name: "Register to bid" })

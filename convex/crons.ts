@@ -98,8 +98,9 @@ crons.interval(
 );
 
 /**
- * Remind buyers a day before a won-lot payment is due. Once per payment
- * (`reminderSentAt`), bounded per run.
+ * Remind buyers a day before a won-lot payment is due. Once per deadline
+ * (`reminderSentAt`), bounded per run. A date an admin extended ends with the
+ * day and is reminded from 06:00 on that day.
  */
 crons.interval(
   "send payment reminders",

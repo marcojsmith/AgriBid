@@ -207,7 +207,7 @@ export function LotGallery({
         <button
           type="button"
           aria-label="View full screen"
-          className="absolute right-2.5 bottom-2.5 flex size-9 items-center justify-center rounded-sm bg-black/65 text-white md:right-2.5"
+          className="absolute right-2.5 bottom-2.5 flex size-9 items-center justify-center rounded-sm bg-black/65 text-white after:absolute after:-inset-1 md:right-2.5"
           onClick={() => {
             onViewerChange(index);
           }}

@@ -17,7 +17,8 @@ vi.mock("./lib/auth", () => ({
   getAuthUser: vi.fn(),
 }));
 
-vi.mock("./lib/lotCounters", () => ({
+vi.mock("./lib/lotCounters", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/lotCounters")>()),
   adjustWatcherCount: vi.fn().mockResolvedValue(undefined),
 }));
 

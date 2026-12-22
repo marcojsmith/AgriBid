@@ -1,9 +1,17 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import {
   fixtureLotId,
   makeBidRow,
@@ -12,9 +20,11 @@ import {
 } from "@/components/my-bids/fixtures";
 import {
   makeRegistration,
+  mutationMock,
   resetConvexState,
   setQuery,
 } from "@/pages/register/testing";
+import { formatSastWeekday } from "@/lib/dates";
 
 import MyBids from "./MyBids";
 
@@ -111,6 +121,10 @@ function seed(
     ],
     counts: overrides.counts ?? COUNTS,
   });
+  setQuery(
+    api.watchlist.getWatchedCount,
+    (overrides.counts ?? COUNTS).watching
+  );
   setQuery(api.registration.getMyBidEligibility, { kind: "ok" });
   setQuery(api.lotPayments.getMyPaymentSummary, {
     unpaidCount: 0,
@@ -118,6 +132,7 @@ function seed(
     claimedCount: 0,
     nextPayBy: null,
     nextAmountDue: null,
+    awaiting: [],
     nextLotId: null,
   });
   setQuery(api.admin.getVatRate, { vatRatePct: 15 });
@@ -129,6 +144,28 @@ describe("MyBids", () => {
   beforeEach(() => {
     resetConvexState();
     pages.value = {};
+  });
+
+  it("has no accessibility violations: every tab and the bid sheet", async () => {
+    seed();
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    pages.value[getFunctionName(api.watchlist.getWatchedLots)] = {
+      results: [makeWatchedLot(NOW)],
+      status: "Exhausted",
+    };
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+    for (const tab of [/^Won/, /^Lost/, /^Watching/]) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      await expectNoA11yViolations({ page: true });
+    }
+    fireEvent.click(screen.getByRole("tab", { name: /^Bidding/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bid R/ }));
+    await screen.findByRole("dialog");
+    await expectNoA11yViolations({ page: true });
   });
 
   it("shows a loading state until the overview arrives", () => {
@@ -174,7 +211,7 @@ describe("MyBids", () => {
     );
     expect(screen.getByText("Ford 5000")).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "See current auctions" })
+      screen.getByRole("link", { name: "See current sales" })
     ).toHaveAttribute("href", "/auctions");
   });
 
@@ -206,6 +243,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW + 3_600_000,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW + 3_600_000, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -246,6 +284,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -286,6 +325,7 @@ describe("MyBids", () => {
       claimedCount: 0,
       nextPayBy: NOW,
       nextAmountDue: 113_496,
+      awaiting: [{ payBy: NOW, amountDue: 113_496 }],
       nextLotId: fixtureLotId("jcb3cx"),
     };
     setQuery(api.lotPayments.getMyPaymentSummary, awaiting);
@@ -301,6 +341,7 @@ describe("MyBids", () => {
     setQuery(api.lotPayments.getMyPaymentSummary, {
       ...awaiting,
       awaitingCount: 0,
+      awaiting: [],
       claimedCount: 1,
     });
     view.rerender(
@@ -320,8 +361,12 @@ describe("MyBids", () => {
       unpaidCount: 3,
       awaitingCount: 3,
       claimedCount: 0,
-      nextPayBy: Date.UTC(2026, 10, 26, 9, 0),
+      nextPayBy: NOW + 86_400_000,
       nextAmountDue: 1000,
+      awaiting: Array.from({ length: 3 }, () => ({
+        payBy: NOW + 86_400_000,
+        amountDue: 1000,
+      })),
       nextLotId: fixtureLotId("jcb3cx"),
     });
     pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
@@ -330,8 +375,40 @@ describe("MyBids", () => {
     };
     renderPage("/dashboard/bids?tab=won");
     expect(
-      screen.getByText("3 lots to pay. First due Thu 26 Nov, 11:00")
+      screen.getByText(
+        `3 lots to pay. First due ${formatSastWeekday(NOW + 86_400_000)}`
+      )
     ).toBeVisible();
+  });
+
+  it("shows no payment banner until the summary has loaded", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, undefined);
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "CanLoadMore",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.queryByText(/^Pay R/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Pay by EFT" })).toBeVisible();
+  });
+
+  it("uses the loaded rows when the summary has no awaiting list", () => {
+    seed();
+    setQuery(api.lotPayments.getMyPaymentSummary, {
+      unpaidCount: 1,
+      awaitingCount: 1,
+      claimedCount: 0,
+      nextPayBy: NOW + 3_600_000,
+      nextAmountDue: 99_696,
+      nextLotId: fixtureLotId("jcb3cx"),
+    });
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.getByText(/^Pay R.99.696 by /)).toBeVisible();
   });
 
   it("says how many lost lots are shown when there are more", () => {
@@ -356,7 +433,7 @@ describe("MyBids", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByText("No bids yet")).toBeVisible();
     expect(screen.getByText("Lots you bid on show here.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Browse auctions" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Browse sales" })).toBeVisible();
   });
 
   it("tells an unfinished buyer they can still watch lots", () => {
@@ -417,5 +494,184 @@ describe("MyBids", () => {
     expect(
       screen.getByText(/^Closes (Mon|Tue|Wed|Thu|Fri|Sat|Sun) /)
     ).toBeVisible();
+  });
+});
+
+describe("MyBids bidding order and alerts", () => {
+  const offer = "Your bid is placed. Want an alert if you're outbid?";
+  const lotA = (winning: boolean) =>
+    makeBidRow(NOW, {
+      _id: fixtureLotId("a"),
+      title: "Lot Alpha",
+      isWinning: winning,
+      auctionEndTime: NOW + 3_600_000,
+    });
+  const lotB = (winning: boolean) =>
+    makeBidRow(NOW, {
+      _id: fixtureLotId("b"),
+      title: "Lot Bravo",
+      isWinning: winning,
+      auctionEndTime: NOW + 7_200_000,
+    });
+  const titles = () =>
+    screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"));
+  const bidButton = (title: string) =>
+    within(screen.getByRole("article", { name: title })).getByRole("button", {
+      name: /^Bid R/,
+    });
+  const tree = () => (
+    <MemoryRouter initialEntries={["/dashboard/bids?tab=bidding"]}>
+      <MyBids />
+    </MemoryRouter>
+  );
+
+  beforeEach(() => {
+    resetConvexState();
+    pages.value = {};
+    localStorage.clear();
+    vi.stubGlobal("Notification", { permission: "default" });
+    vi.stubGlobal("PushManager", {});
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistration: () => Promise.resolve(undefined),
+      },
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
+  function seedOrder(a: boolean, b: boolean) {
+    seed({ bidding: [lotA(a), lotB(b)] });
+    setQuery(api.admin.platformSettings.getPlatformSettings, {
+      watchAlertsEnabled: true,
+    });
+    setQuery(api.push.getVapidPublicKey, "key");
+    setQuery(api.push.hasMySubscription, false);
+  }
+
+  it("lists the outbid lot first", () => {
+    seedOrder(true, false);
+    render(tree());
+    expect(titles()).toEqual(["Lot Bravo", "Lot Alpha"]);
+  });
+
+  it("keeps the order while the list is focused and re-sorts after", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    seedOrder(false, false);
+    const view = render(tree());
+    act(() => {
+      bidButton("Lot Bravo").focus();
+    });
+    seedOrder(true, false);
+    view.rerender(tree());
+    expect(titles()).toEqual(["Lot Alpha", "Lot Bravo"]);
+    act(() => {
+      bidButton("Lot Bravo").blur();
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(titles()).toEqual(["Lot Bravo", "Lot Alpha"]);
+  });
+
+  it.each(["touch", "mouse"])(
+    "holds the order while a %s is down, and re-sorts after it lifts",
+    (kind) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      seedOrder(false, false);
+      const view = render(tree());
+      const row = screen.getByRole("article", { name: "Lot Alpha" });
+      if (kind === "touch") fireEvent.touchStart(row);
+      else fireEvent.pointerDown(row, { pointerType: "mouse" });
+      // Scrolling cancels a touch pointer while the finger stays down.
+      fireEvent.pointerCancel(row, { pointerType: "touch" });
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      seedOrder(true, false);
+      view.rerender(tree());
+      expect(titles()).toEqual(["Lot Alpha", "Lot Bravo"]);
+      if (kind === "touch") fireEvent.touchEnd(row);
+      else fireEvent.pointerUp(row, { pointerType: "mouse" });
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(titles()).toEqual(["Lot Bravo", "Lot Alpha"]);
+    }
+  );
+
+  it("ignores a Bid tap on a row that has just moved", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    seedOrder(false, false);
+    const view = render(tree());
+    seedOrder(true, false);
+    view.rerender(tree());
+    fireEvent.click(bidButton("Lot Bravo"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    fireEvent.click(bidButton("Lot Bravo"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Lot Bravo");
+  });
+
+  it("holds the order under an open sheet and bids on the lot it names", async () => {
+    seedOrder(false, false);
+    const view = render(tree());
+    fireEvent.click(bidButton("Lot Bravo"));
+    const sheet = screen.getByRole("dialog");
+    expect(sheet).toHaveTextContent("Lot Bravo");
+    seedOrder(true, false);
+    view.rerender(tree());
+    expect(
+      Array.from(document.querySelectorAll("article")).map((a) =>
+        a.getAttribute("aria-label")
+      )
+    ).toEqual(["Lot Alpha", "Lot Bravo"]);
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(
+        mutationMock(api.auctions.mutations.bidding.placeBid)
+      ).toHaveBeenCalledWith({ lotId: fixtureLotId("b"), amount: 421_000 });
+    });
+  });
+
+  it("offers alerts after a bid from a row, and focuses its title after", async () => {
+    seedOrder(false, false);
+    render(tree());
+    fireEvent.click(bidButton("Lot Alpha"));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm bid/ }));
+    expect(await screen.findByText(offer)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Lot Alpha" })).toHaveFocus();
+    });
+  });
+
+  it("shows the alerts row on the Bidding tab", async () => {
+    seedOrder(false, false);
+    render(tree());
+    const panel = screen.getByRole("tabpanel");
+    expect(
+      await within(panel).findByText("Alerts off on this phone")
+    ).toBeVisible();
+  });
+
+  it("says once, in the row, what an iPhone needs after a bid", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    seedOrder(false, false);
+    render(tree());
+    fireEvent.click(bidButton("Lot Alpha"));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const panel = screen.getByRole("tabpanel");
+    expect(
+      within(panel).getAllByText(/add AgriBid to your Home Screen/)
+    ).toHaveLength(1);
+    vi.restoreAllMocks();
   });
 });

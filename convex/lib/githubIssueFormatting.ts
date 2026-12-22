@@ -5,6 +5,8 @@
  * GitHub issue bodies and comments.
  */
 
+import { orIfEmpty } from "./text";
+
 interface ErrorReportForIssue {
   errorType: string;
   errorMessage: string;
@@ -56,11 +58,9 @@ export function formatIssueBody(report: ErrorReportForIssue): string {
         .join("\n")
     : "None";
 
-  // Intentionally `||` not `??`: an empty string user ID/role also means "missing"
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-  const userIdLabel = report.userId || "Anonymous";
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-  const userRoleLabel = report.userRole || "N/A";
+  // An empty string user ID or role also means "missing"
+  const userIdLabel = orIfEmpty(report.userId, "Anonymous");
+  const userRoleLabel = orIfEmpty(report.userRole, "N/A");
 
   return `## Production Error Report
 

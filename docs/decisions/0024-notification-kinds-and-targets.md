@@ -107,3 +107,11 @@ addresses or phone numbers into history.
 - The single-lot editor and bulk End Unsold keep their administrative unsold transition and queue the same outcome worker as other closes. If a legacy history cannot verify which bids belong to the sale, only generic watcher notices are sent. The inbox query redacts withdrawn rows to a generic notice and removes their kind, target, snapshot and link. Removed rows still show their saved lot title.
 - Each inbox page commits with its continuation. Push preparation runs in a separate scheduled mutation, so failures such as duplicate platform settings leave the rows available. Settlement notices and scheduling use best-effort delivery. A missing profile suppresses watcher push even if a subscription remains. Profiles have no blocked or deleted state field.
 - Deploy the optional assignment fields, updated functions, `bids.by_lotId_and_saleAssignedAt_and_status_and_amount_and_timestamp`, `bids.by_lotId_and_saleAssignedAt` and `auditLogs.by_action_and_targetId_and_details`. No data migration is needed. Follow-ups cover the winner notice’s inline transaction cost and standing proxy instructions that carry across assignments.
+
+## Amendment (pay-by extension, 2026-12-22, #524)
+
+- **Kind.** `payByExtended` (Bids, push under "Lots you win") tells the buyer an admin moved their pay-by date. It never carries the admin's reason.
+- **Same payment row.** It shares `payment:${paymentId}` but uses `onExisting: "refresh"`, so a second extension marks the row unread again. `refresh` now also rewrites `kind`, `category` and `target`.
+- **Push text.** "Lot 4: you now have until Wed 30 Dec to pay." No amount (D-1).
+- **Days, not times.** The won notice, pay-by reminder and both pay-by pushes name the pay-by day only ("Pay by Tue 1 Dec."), matching the screens, which count a payment late from the next day. This replaces the "Pay by 17:00." example above.
+- **Reminder.** Once per deadline: an extension clears `reminderSentAt`. A deadline at the end of a day is reminded from 06:00 on that day.

@@ -4,10 +4,12 @@ import { ChevronRight } from "lucide-react";
 
 import { AdminConnectionError } from "@/components/admin/AdminConnectionError";
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { JobHealthAlert } from "@/components/admin/JobHealthAlert";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
 import { useLoadingTimeout } from "@/hooks/useLoadingTimeout";
 import { formatSastWeekday } from "@/lib/dates";
+import { jobWarnings } from "@/lib/jobHealth";
 
 import { sastDateKey } from "../../../convex/lib/sastDay";
 import { TodayBusiness } from "./TodayBusiness";
@@ -124,15 +126,23 @@ export default function AdminDashboard() {
     liveData,
     bidData,
     businessData,
+    health,
+    healthData,
     now,
     visible,
   } = dashboard;
+  const jobHealth = health instanceof Error ? health : healthData;
+  const jobWarning = jobWarnings(jobHealth).length > 0;
 
   return (
     <AdminLayout
       compact
       title="Today"
-      titleDetail={queueData ? <TodayWorkSummary data={queueData} /> : null}
+      titleDetail={
+        queueData && !(jobWarning && queueData.allClear) ? (
+          <TodayWorkSummary data={queueData} />
+        ) : null
+      }
       headerAction={
         <time
           dateTime={sastDateKey(now)}
@@ -142,6 +152,9 @@ export default function AdminDashboard() {
         </time>
       }
     >
+      <div className="mb-4 empty:hidden">
+        <JobHealthAlert data={jobHealth} showLink />
+      </div>
       <div className="grid gap-6 text-sm lg:grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] lg:gap-8">
         <section aria-labelledby="today-work">
           <SectionHeading id="today-work" title="Needs you" />
@@ -150,6 +163,7 @@ export default function AdminDashboard() {
               data={queueData}
               now={now}
               nextOpeningAt={liveData?.nextOpeningAt}
+              jobWarning={jobWarning}
             />
           )}
           {visible && (

@@ -31,23 +31,16 @@ export default function NotFound() {
         </p>
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <Button
-            asChild
-            className="font-semibold rounded-md"
-          >
+          <Button asChild className="font-semibold rounded-md">
             <Link to="/">
               <Home className="h-4 w-4 mr-2" />
               Go Home
             </Link>
           </Button>
-          <Button
-            variant="outline"
-            asChild
-            className="font-medium rounded-md"
-          >
+          <Button variant="outline" asChild className="font-medium rounded-md">
             <Link to="/auctions">
               <Gavel className="h-4 w-4 mr-2" />
-              Browse Auctions
+              Browse Sales
             </Link>
           </Button>
         </div>

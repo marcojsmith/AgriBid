@@ -171,8 +171,12 @@ describe("deposit", () => {
       "R 5 000 received"
     );
     expect(depositDated("refunded", 5000, NOW)).toContain("refunded");
-    expect(refundWithin(3)).toBe("Refunded within 3 working days.");
-    expect(refundWithin(1)).toBe("Refunded within 1 working day.");
+    expect(refundWithin(3)).toBe(
+      "Refunded within 3 working days of your request."
+    );
+    expect(refundWithin(1)).toBe(
+      "Refunded within 1 working day of your request."
+    );
   });
 });
 
@@ -182,6 +186,7 @@ describe("accountBanner", () => {
     claimedCount: 0,
     nextPayBy: NOW + 86_400_000,
     nextAmountDue: 113_496,
+    awaiting: [{ payBy: NOW + 86_400_000, amountDue: 113_496 }],
   };
   const rejected = reg({
     eligibility: { kind: "needs_replacing", count: 1 },
@@ -196,7 +201,7 @@ describe("accountBanner", () => {
   });
 
   it("falls back to registration actions", () => {
-    const quiet = { ...summary, awaitingCount: 0 };
+    const quiet = { ...summary, awaitingCount: 0, awaiting: [] };
     const replace = accountBanner({
       summary: quiet,
       registration: rejected,
@@ -233,7 +238,7 @@ describe("accountBanner", () => {
     ).toBeNull();
     expect(
       accountBanner({
-        summary: { ...summary, nextPayBy: null },
+        summary: { ...summary, awaiting: [] },
         registration: undefined,
         now: NOW,
       })

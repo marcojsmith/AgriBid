@@ -28,6 +28,7 @@ import { loadUnpaidPayments } from "./lib/depositRefund";
 import { collectByFrom } from "./lib/lotPayments";
 import { notify, notifyAdmins } from "./lib/notify";
 import { publicNameForProfile } from "./lib/sellerSlugs";
+import { limitCaller } from "./lib/rateLimit";
 
 const paymentStatusValidator = v.union(
   v.literal("awaiting"),
@@ -301,6 +302,11 @@ export const getMyPaymentSummary = query({
     nextPayBy: v.union(v.number(), v.null()),
     nextAmountDue: v.union(v.number(), v.null()),
     nextLotId: v.union(v.id("lots"), v.null()),
+    /**
+     * Every awaiting payment's deadline and amount. Which are overdue depends
+     * on the reader's clock, so the client judges that, not a cached query.
+     */
+    awaiting: v.array(v.object({ payBy: v.number(), amountDue: v.number() })),
   }),
   handler: async (ctx) => {
     const userId = await callerId(ctx);
@@ -316,6 +322,7 @@ export const getMyPaymentSummary = query({
       nextPayBy: next?.payBy ?? null,
       nextAmountDue: next?.amountDue ?? null,
       nextLotId: next?.lotId ?? null,
+      awaiting: awaiting.map(({ payBy, amountDue }) => ({ payBy, amountDue })),
     };
   },
 });
@@ -328,6 +335,7 @@ export const updateMyCollectionAddress = mutation({
   args: { address: v.string() },
   returns: SuccessValidator,
   handler: async (ctx, args) => {
+    await limitCaller(ctx, "profile_edit");
     const { profile } = await requireProfile(ctx);
     const address = args.address.trim();
     if (address.length > MAX_COLLECTION_ADDRESS_LENGTH) {

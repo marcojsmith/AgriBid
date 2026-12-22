@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getFunctionName } from "convex/server";
 import { toast } from "sonner";
 
+import { expectNoA11yViolations } from "@/test/axe";
+
 import AdminLotReview from "./AdminLotReview";
 
 const { approve, reject, address } = vi.hoisted(() => ({
@@ -120,6 +122,21 @@ describe("admin lot review", () => {
     vi.clearAllMocks();
     showHidden = false;
     proclaimedHolidays = [];
+  });
+
+  it("has no accessibility violations: queue, review and both dialogs", async () => {
+    showHidden = true;
+    const queue = renderReview();
+    await expectNoA11yViolations();
+    queue.unmount();
+
+    renderReview("/admin/lots?review=test-lot");
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await expectNoA11yViolations({ page: true });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Return to seller" }));
+    await expectNoA11yViolations({ page: true });
   });
 
   it("switches to read-only returned and draft lists", () => {

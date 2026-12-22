@@ -21,6 +21,11 @@ import {
   type InboxRow,
 } from "@/components/notifications/notificationView";
 import { useNotificationActions } from "@/components/notifications/useNotificationActions";
+import {
+  closingAlertsAllowed,
+  outbidAlertsAllowed,
+  type AlertPrefs,
+} from "@/lib/account";
 import { useNow } from "@/hooks/useNow";
 import { useLastLoaded } from "@/hooks/useLastLoaded";
 import { useUserProfile } from "@/hooks/useUserProfile";
@@ -57,9 +62,31 @@ const PAGE_SIZE = 20;
 /** The longest list the inbox loads (the server reads at most this many). */
 const LIST_MAX = 200;
 
-/** Empty-state copy for the All feed (N-6). */
-const EMPTY_COPY =
-  "No notifications yet. We'll tell you when you're outbid, when a lot you watch is closing, and when to pay. Tap ♡ on a lot to watch it.";
+/**
+ * Empty-state copy for the All feed (N-6). It promises only the notices this
+ * buyer will get, and nothing while that is still loading.
+ *
+ * @param paused - The admin switch, or undefined while loading
+ * @param prefs - The saved preferences, or undefined while loading
+ * @returns The sentence
+ */
+function emptyCopy(
+  paused: boolean | undefined,
+  prefs: AlertPrefs | null | undefined
+): string {
+  const start = "No notifications yet.";
+  if (paused === undefined || prefs === undefined) return start;
+  if (paused) {
+    return `${start} We'll tell you when to pay. Outbid alerts are paused, so check My bids.`;
+  }
+  const closing = closingAlertsAllowed(prefs)
+    ? "when a lot you watch is closing, and "
+    : "";
+  if (!outbidAlertsAllowed(prefs)) {
+    return `${start} We'll tell you ${closing}when to pay. Outbid alerts are off in your settings, so check My bids.`;
+  }
+  return `${start} We'll tell you when you're outbid, ${closing || "and "}when to pay. Tap ♡ on a lot to watch it.`;
+}
 
 /** The filter chip look, the same as the Home category chips. */
 const CHIP =
@@ -175,6 +202,8 @@ export default function Notifications() {
   }, []);
 
   const counts = useQuery(api.notifications.getUnreadCountsByCategory, {});
+  const settings = useQuery(api.admin.platformSettings.getPlatformSettings);
+  const prefs = useQuery(api.userPreferences.getMyPreferences);
   const markAllRead = useMutation(api.notifications.markAllRead);
   const { openRow, markRead } = useNotificationActions();
 
@@ -239,10 +268,13 @@ export default function Notifications() {
     ) : filter === "all" ? (
       <div data-slot="inbox-empty" className="space-y-4 py-12 text-center">
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
-          {EMPTY_COPY}
+          {emptyCopy(
+            settings === undefined ? undefined : !settings.watchAlertsEnabled,
+            prefs
+          )}
         </p>
         <Button asChild className="h-12 rounded-md px-5">
-          <Link to="/auctions">Browse auctions</Link>
+          <Link to="/auctions">Browse sales</Link>
         </Button>
       </div>
     ) : (

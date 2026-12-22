@@ -76,8 +76,8 @@ describe("LotStickyBar", () => {
       />
     );
     expect(screen.getByText("1m 52s left")).toHaveClass("text-urgent-fg");
-    expect(clean(screen.getByText(/· Outbid/).textContent)).toBe(
-      "R 428 000 · Outbid"
+    expect(clean(screen.getByText(/^Outbid ·/).textContent)).toBe(
+      "Outbid · R 428 000"
     );
   });
 

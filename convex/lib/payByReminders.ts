@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import { notify } from "./notify";
 import { payByPushBody } from "./notificationSpecs";
+import { isEarlyMorning } from "./pushLimits";
 
 /** Milliseconds in a day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +21,17 @@ const weekdayFormatter = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
+ * Whether a deadline is the last millisecond of a South African day, as an
+ * admin's extended pay-by date is.
+ *
+ * @param payBy - The deadline (ms)
+ * @returns True at 23:59:59.999 SAST
+ */
+function isEndOfSastDay(payBy: number): boolean {
+  return (payBy + 1 + SAST_OFFSET_MS) % DAY_MS === 0;
+}
+
+/**
  * The due label for a pay-by deadline, judged by the SAST calendar day of
  * each, so the title always matches the date shown: "today", "tomorrow", or
  * the weekday name of the deadline's day for anything later (N-10).
@@ -37,11 +49,15 @@ export function dueLabelFor(payBy: number, now: number): string {
 }
 
 /**
- * Sends the "payment due tomorrow" reminder, once per payment: every
+ * Sends the pay-by reminder, once per deadline (an admin's extension clears
+ * `reminderSentAt`, so the new date is reminded too): every
  * `awaiting` payment whose pay-by deadline is still ahead but within 24 hours
  * and that has no `reminderSentAt`. Writes the in-app notification always and
  * the push unless the buyer switched "Lots you win" off, then stamps
- * `reminderSentAt` so the reminder never repeats.
+ * `reminderSentAt` so the reminder never repeats for that deadline.
+ *
+ * A deadline at the end of a day (an admin's extension) enters the window at
+ * midnight, so its reminder is held until 06:00 on the due day.
  *
  * Payments already past their deadline are not reminded ("due tomorrow" would
  * be wrong), and a buyer who claimed to have paid is left alone.
@@ -65,7 +81,11 @@ export async function sendPayByRemindersHandler(
     )
     .take(PAY_BY_REMINDER_BATCH);
 
+  const early = isEarlyMorning(now);
+  let sent = 0;
   for (const payment of due) {
+    if (early && isEndOfSastDay(payment.payBy)) continue;
+    sent += 1;
     const lot = await ctx.db.get("lots", payment.lotId);
     await ctx.db.patch("lotPayments", payment._id, {
       reminderSentAt: now,
@@ -93,7 +113,9 @@ export async function sendPayByRemindersHandler(
     });
   }
   return {
-    sent: due.length,
-    hasMore: due.length >= PAY_BY_REMINDER_BATCH,
+    sent,
+    // Held rows stay in the window, so only a fully processed batch asks for
+    // another run.
+    hasMore: sent >= PAY_BY_REMINDER_BATCH,
   };
 }

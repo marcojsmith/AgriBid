@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, matchPath } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoA11yViolations } from "@/test/axe";
 import {
   makeDetails,
   makeDoc,
@@ -120,6 +121,9 @@ function seed(over: SeedOptions = {}) {
     nextPayBy: over.awaiting ? NOW + 86_400_000 : null,
     nextAmountDue: over.awaiting ? 113_496 : null,
     nextLotId: null,
+    awaiting: over.awaiting
+      ? [{ payBy: NOW + 86_400_000, amountDue: 113_496 }]
+      : [],
   });
   setQuery(
     api.auctions.getMyListingsStats,
@@ -149,6 +153,12 @@ beforeEach(() => {
 });
 
 describe("Account", () => {
+  it("has no accessibility violations", async () => {
+    seed({ awaiting: 1 });
+    renderPage();
+    await expectNoA11yViolations({ page: true });
+  });
+
   it("shows a skeleton while loading", () => {
     renderPage();
     expect(

@@ -88,7 +88,7 @@ describe("NotificationRow", () => {
       title: "Reserve met",
       message: "Reserve met on the lot. Top bid R 100 000.",
       card: { title: "John Deere 8370RT" },
-      action: { label: "Browse auctions", href: "/auctions" },
+      action: { label: "Browse sales", href: "/auctions" },
     });
     renderRow(row, { emphasis: "link" });
     expect(screen.getByText("Reserve met")).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("NotificationRow", () => {
       screen.queryByText("Reserve met on the lot. Top bid R 100 000.")
     ).toBeNull();
     const action = screen.getByRole("button", {
-      name: "Browse auctions: John Deere 8370RT",
+      name: "Browse sales: John Deere 8370RT",
     });
     expect(action).toHaveAttribute("data-variant", "link");
     expect(action).toHaveClass("min-h-11");

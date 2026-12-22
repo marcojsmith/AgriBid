@@ -4,13 +4,14 @@ import { Navigate, useNavigate } from "react-router-dom";
 
 import { LoadingPage } from "@/components/LoadingIndicator";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
+import { forReturnPath } from "@/lib/registrationCopy";
 
 import { DocumentStep } from "./DocumentStep";
 
 /**
  * Step 3: proof of address. "Next: deposit" (or "Send documents" when the
- * deposit is off) submits the registration for review. Redirects to the
- * earlier steps until they are done.
+ * deposit is off, or for someone on their way to sell) submits the
+ * registration for review. Redirects to the earlier steps until they are done.
  *
  * @returns The proof-of-address step
  */
@@ -18,10 +19,11 @@ export default function AddressStep() {
   const registration = useQuery(api.registration.getMyRegistration);
   const submit = useMutation(api.registration.submitMyDocuments);
   const navigate = useNavigate();
-  const { replace, path } = useRegisterParams();
+  const { callbackUrl, replace, path } = useRegisterParams();
 
   if (!registration) return <LoadingPage message="Loading registration..." />;
-  const { eligibility, depositSettings } = registration;
+  const { eligibility } = registration;
+  const { depositSettings } = forReturnPath(registration, callbackUrl);
   if (!replace && eligibility.kind !== "incomplete") {
     // Already submitted (or verified): never submit twice.
     return <Navigate to={path("status")} replace />;

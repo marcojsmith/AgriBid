@@ -113,6 +113,9 @@ export default function AdminPerformance() {
       subtitle="Background Activity & Resource Usage"
     >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* First, so a job warning is seen without scrolling. */}
+        <CronJobsCard />
+
         <Card className="lg:col-span-3">
           <CardHeader>
             <div className="flex items-center gap-3">
@@ -176,8 +179,6 @@ export default function AdminPerformance() {
             </div>
           </CardContent>
         </Card>
-
-        <CronJobsCard />
       </div>
     </AdminLayout>
   );

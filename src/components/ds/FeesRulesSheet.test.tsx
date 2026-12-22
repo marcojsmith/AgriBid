@@ -17,7 +17,7 @@ describe("FeesRulesSheet", () => {
     expect(screen.getByText("12% of the bid")).toBeInTheDocument();
     expect(screen.getByText(/15% on the premium/)).toBeInTheDocument();
     expect(
-      screen.getByText(/refunded within 3 working days if you don't buy/)
+      screen.getByText(/refunded within 3 working days of your request/)
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -25,7 +25,9 @@ describe("FeesRulesSheet", () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Bids in the last 2 minutes add 2 minutes")
+      screen.getByText(
+        "A bid in the last 2 minutes restarts a 2-minute countdown"
+      )
     ).toBeInTheDocument();
   });
 

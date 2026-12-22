@@ -128,27 +128,19 @@ const ALLOWLIST: AllowEntry[] = [
   },
   {
     match: "text-[11px]",
-    files: [
-      "src/components/auction/AuctionCard.tsx",
-      "src/pages/admin/AdminLegal.tsx",
-    ],
+    files: ["src/pages/admin/AdminLegal.tsx"],
     reason: BELOW_FLOOR,
   },
   {
     match: "text-[10px]",
-    files: [
-      "src/components/auction/AuctionCard.tsx",
-      "src/components/auction/AuctionCardThumbnail.tsx",
-      "src/pages/admin/AdminLots.tsx",
-    ],
+    files: ["src/pages/admin/lots/LotRow.tsx"],
     reason: BELOW_FLOOR,
   },
   {
     match: "text-[8px]",
     files: [
-      "src/components/auction/AuctionCardThumbnail.tsx",
       "src/components/header/UserDropdown.tsx",
-      "src/pages/admin/AdminLots.tsx",
+      "src/pages/admin/lots/LotRow.tsx",
     ],
     reason: BELOW_FLOOR,
   },
@@ -174,12 +166,8 @@ const ALLOWLIST: AllowEntry[] = [
   },
   {
     match: "max-w-[500px]",
-    files: [
-      "src/components/LotBrowser.tsx",
-      "src/pages/admin/AdminAnnouncements.tsx",
-    ],
-    reason:
-      "Older screens (compact lot list, admin dialog) not yet redesigned. One-off.",
+    files: ["src/pages/admin/AdminAnnouncements.tsx"],
+    reason: "Older admin dialog not yet redesigned. One-off.",
   },
   {
     match: "max-w-[360px]",

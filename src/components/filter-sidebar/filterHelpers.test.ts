@@ -26,7 +26,7 @@ const makeFilters = (overrides: Partial<LocalFilters> = {}): LocalFilters => ({
 });
 
 describe("getDefaultFilters", () => {
-  it("starts on active auctions with no other filters", () => {
+  it("starts on active lots with no other filters", () => {
     expect(getDefaultFilters()).toEqual({
       status: "active",
       make: "",
@@ -114,8 +114,7 @@ describe("mergePreferencesWithUrlFilters", () => {
         defaultMake: "Case IH",
         defaultMinYear: 2015,
         defaultMaxYear: 2025,
-      },
-      false
+      }
     );
 
     expect(merged).toEqual(
@@ -129,17 +128,13 @@ describe("mergePreferencesWithUrlFilters", () => {
   });
 
   it("applies saved preferences where the URL is empty", () => {
-    const merged = mergePreferencesWithUrlFilters(
-      getDefaultFilters(),
-      {
-        defaultStatusFilter: "closed",
-        defaultMake: " Case IH ",
-        defaultMinPrice: 50000,
-        defaultMaxPrice: 500000,
-        defaultMaxHours: 3500,
-      },
-      false
-    );
+    const merged = mergePreferencesWithUrlFilters(getDefaultFilters(), {
+      defaultStatusFilter: "closed",
+      defaultMake: " Case IH ",
+      defaultMinPrice: 50000,
+      defaultMaxPrice: 500000,
+      defaultMaxHours: 3500,
+    });
 
     expect(merged).toEqual(
       makeFilters({
@@ -153,31 +148,17 @@ describe("mergePreferencesWithUrlFilters", () => {
   });
 
   it("tolerates null preference values", () => {
-    const merged = mergePreferencesWithUrlFilters(
-      getDefaultFilters(),
-      {
-        defaultStatusFilter: null,
-        defaultMake: null,
-        defaultMinYear: null,
-        defaultMaxYear: null,
-        defaultMinPrice: null,
-        defaultMaxPrice: null,
-        defaultMaxHours: null,
-      },
-      false
-    );
+    const merged = mergePreferencesWithUrlFilters(getDefaultFilters(), {
+      defaultStatusFilter: null,
+      defaultMake: null,
+      defaultMinYear: null,
+      defaultMaxYear: null,
+      defaultMinPrice: null,
+      defaultMaxPrice: null,
+      defaultMaxHours: null,
+    });
 
     expect(merged).toEqual(getDefaultFilters());
-  });
-
-  it("keeps the URL status untouched when status is hidden", () => {
-    const merged = mergePreferencesWithUrlFilters(
-      getDefaultFilters(),
-      { defaultStatusFilter: "closed" },
-      true
-    );
-
-    expect(merged.status).toBe(DEFAULT_STATUS_FILTER);
   });
 });
 
@@ -190,8 +171,7 @@ describe("toPreferenceUpdate", () => {
           make: "  John Deere  ",
           minYear: "2020",
           maxHours: "1000",
-        }),
-        false
+        })
       )
     ).toEqual({
       defaultStatusFilter: "closed",
@@ -204,27 +184,21 @@ describe("toPreferenceUpdate", () => {
     });
   });
 
-  it("omits the status when it is hidden and drops blank values", () => {
-    const update = toPreferenceUpdate(
-      makeFilters({ status: "closed", make: "   " }),
-      true
-    );
-
-    expect(update).not.toHaveProperty("defaultStatusFilter");
-    expect(update.defaultMake).toBeUndefined();
+  it("drops blank values", () => {
+    expect(
+      toPreferenceUpdate(makeFilters({ make: "   " })).defaultMake
+    ).toBeUndefined();
   });
 
   it("drops an unsupported status", () => {
     expect(
-      toPreferenceUpdate(makeFilters({ status: "bogus" }), false)
-        .defaultStatusFilter
+      toPreferenceUpdate(makeFilters({ status: "bogus" })).defaultStatusFilter
     ).toBeUndefined();
   });
 
   it("drops a non-numeric year or price", () => {
     const update = toPreferenceUpdate(
-      makeFilters({ minYear: "abc", maxPrice: "R5M" }),
-      false
+      makeFilters({ minYear: "abc", maxPrice: "R5M" })
     );
 
     expect(update.defaultMinYear).toBeUndefined();

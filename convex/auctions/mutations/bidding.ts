@@ -129,7 +129,7 @@ export const placeBidHandler = async (
 
   // Prevent sellers from bidding on their own lot
   if (lot.sellerId === userId) {
-    throw new ConvexError("Sellers cannot bid on their own auction");
+    throw new ConvexError("Sellers cannot bid on their own lot");
   }
 
   // Anti-snipe extensions push the lot's own end time past the auction window.

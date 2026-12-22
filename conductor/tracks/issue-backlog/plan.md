@@ -5,29 +5,29 @@ One worker at a time. Each row is one PR unless it says otherwise.
 
 ## Tracker
 
-| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR   |
-| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | ---- |
-| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | done   | #489 |
-| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490 |
-| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492 |
-| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493 |
-| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | done   | #494 |
-| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
-| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
-| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503 |
-| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504 |
-| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | review | #505 |
-| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
-| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | todo   |      |
-| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | todo   |      |
-| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | todo   |      |
-| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | todo   |      |
-| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
-| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
-| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
-| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
-| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |
+| WP  | Goal                                                                | Issue              | Tier                                   | Depends  | Status | PR                           |
+| --- | ------------------------------------------------------------------- | ------------------ | -------------------------------------- | -------- | ------ | ---------------------------- |
+| 1   | Recover and ship the rich link preview fix                          | handoff            | crucial (live routing)                 | none     | done   | #489                         |
+| 2   | Settlement loop: respect the cron switch, read only due lots        | #425               | crucial (settlement)                   | none     | done   | #490                         |
+| 3   | Remove the remaining public data exposure                           | #420               | crucial (other people's data)          | none     | done   | #492                         |
+| 4   | Dependency bundle, drop the unused aggregate package                | #308, #484 to #488 | standard                               | 1        | done   | #493                         |
+| 5   | Tracker, STATUS and redesign docs tidy-up                           | handoff            | standard                               | 1 to 4   | done   | #494                         |
+| 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495                         |
+| 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496                         |
+| 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497                         |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | done   | #503                         |
+| 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | done   | #504                         |
+| 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | done   | #505                         |
+| 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | done   | #508                         |
+| 13  | Rate-limit gaps on writes                                           | #259 item 6        | crucial (mutations)                    | 11       | done   | #509                         |
+| 14  | Server-side checks on lot photo and video uploads                   | #259 item 20       | crucial (uploads)                      | 8        | done   | #512                         |
+| 15  | Automated accessibility checks and fixes                            | #259 item 18       | standard                               | none     | done   | #513                         |
+| 16  | Clear production lint exceptions                                    | #171               | standard                               | none     | done   | #516                         |
+| 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | done   | #518, #519, #521, #522, #525 |
+| 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | done   | #523                         |
+| 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499                         |
+| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502                         |
+| 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500                         |
 
 ## Findings behind the work packages
 
@@ -70,7 +70,29 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 
 **WP17.** Largest first, one module per PR, mechanical moves only: `convex/auctions/internal.ts`, `convex/seed.ts`, `convex/admin/settings.ts`, `src/pages/AuctionDetail.tsx`, `src/pages/admin/AdminLots.tsx`.
 
+Doing. The list is one PR each. First (`convex/auctions/internal.ts` into `convex/auctions/settlement/`): branch `refactor/wp17-auctions-internal`. Second (`convex/seed.ts` into `convex/seeding/`): branch `refactor/wp17-seed`. Third (`convex/admin/settings.ts` into `convex/admin/settingsParts/`): branch `refactor/wp17-admin-settings`. Fifth (`src/pages/admin/AdminLots.tsx` into `src/pages/admin/lots/`): branch `refactor/wp17-admin-lots`. Fourth (`src/pages/AuctionDetail.tsx` into `src/pages/auction-detail/`): branch `refactor/wp17-auction-detail`.
+
 **WP18.** Read-only pass over buyer and admin routes at 375 x 812, then 768 and 1440. Fix clear bugs (overflow, small touch targets, broken focus, layout shift). Anything that changes the approved design becomes a mockup for the owner, not a change.
+
+## WP18 findings (2026-12-22)
+
+Checked in a browser at 375 x 812, 768 x 1024 and 1440 x 900, signed out, against live data with writes blocked: `/`, `/auctions`, `/auctions/:id`, `/auction/:id`, `/sellers/:slug`, `/faq`, `/support`, `/terms`, `/privacy`, `/paia`, `/login`, `/sign-up`, not-found and `/design-system`. No page scrolled sideways.
+
+Not checked in a browser (they need sign-in): `/sell`, `/dashboard/*`, `/account*`, `/register/*`, `/notifications`, `/support/tickets*`, every `/admin*` page. Admin got a code-only pass; those fixes have tests but no visual check.
+
+| Route                     | Width    | Problem                                                       | Outcome                                  |
+| ------------------------- | -------- | ------------------------------------------------------------- | ---------------------------------------- |
+| Home, sale, lot           | all      | Closing a bottom sheet left focus on the page body            | fixed (`BottomSheet`)                    |
+| Home, sale, lot           | all      | "Fees & rules" was 20px tall                                  | fixed (tap area only)                    |
+| Lot                       | all      | Seller link 23px tall; full-screen button 36px                | fixed (tap area only)                    |
+| Lot                       | 1440     | Phone number broke across two lines                           | fixed                                    |
+| Home, sales, sale, seller | 375      | Footer and lower sections jumped as data loaded (CLS to 0.76) | fixed (loading placeholders hold height) |
+| Help                      | 375      | Same, 0.55; now 0.06                                          | fixed                                    |
+| Admin users (KYC)         | touch    | ID "Reveal" button showed only on hover                       | fixed (code pass)                        |
+| Admin fees                | 375      | Reorder buttons 24px wide                                     | fixed (code pass)                        |
+| Admin moderation          | 375      | Four condition columns did not fit                            | fixed (code pass)                        |
+| Sign-in, sign-up          | 375, 768 | Clerk's "Show password" 40x24, footer links 18px tall         | left: third-party widget styling         |
+| Sales list                | 768      | Sale title links 24px tall on tablets                         | left: owner design item                  |
 
 ## Issues to close without code
 
@@ -112,3 +134,25 @@ Checked against `origin/main` at `ef64190c` on 2026-12-22. Line numbers may move
 - 2026-12-22: WP8 merged. Follow-up filed: #498.
 - 2026-12-22: the owner authorised switching on the orphaned-upload sweep (`sweep_orphaned_uploads`). Done, after a full export with file storage. The setting row was added directly, so there is no admin audit entry. Every other cron is unchanged.
 - 2026-12-22: WP9 merged. After a full export, `migrations:backfillRegistrationCleared` was run once on the live backend (12 accounts, complete).
+- 2026-12-22: WP14 merged. The new upload check was tested on the live backend with a throwaway identity (a photo accepted, a fake video refused); the two unattached test files expire with the sweep.
+- 2026-12-22: WP15 merged. The coordinator handed over to a fresh one for WP16 to WP18.
+- 2026-12-22: WP17 fourth module (v0.72.1): `src/pages/AuctionDetail.tsx` split into `src/pages/auction-detail/`; markup, copy, queries and effect order unchanged. All five modules now have a PR.
+
+## Follow-ups for the owner (collected from the run)
+
+- Pay-by, upload expiry and upload checks are live but not tried signed in: upload one photo and one video in the Sell wizard.
+- Should a cover photo change when another photo is tagged "Front" on a live lot? Should "Drive" get a visible clear control?
+- Should a draft sale that fails its checks show "Overdue" after its opening time? Should accounts verified outside buyer registration count as new registrations?
+- Should outbid alerts to suspended accounts be suppressed, and should a suspended account still accept a top bid (today it can)?
+- Low-contrast theme colours found by the accessibility checks (see docs/STATUS.md follow-ups).
+- Older owed operations in docs/STATUS.md have no evidence of having run.
+- Sale titles on `/auctions` are 24px tap targets on tablets. Making them 44px changes the list spacing (WP18).
+- Sign-in and sign-up use Clerk's small "Show password" button and footer links. Enlarge them through Clerk appearance settings (WP18)?
+- The signed-in and admin screens have not had a visual mobile check (WP18).
+- 2026-12-22: WP16 opened as #516 (v0.69.1): no `eslint-disable` left in production code. #171 stays open for the unreviewed `as unknown as` casts and the pre-commit hook accepting documented disables.
+- 2026-12-22: WP17 first module opened as #518 (v0.69.3): `convex/auctions/internal.ts` split into `convex/auctions/settlement/`, function paths unchanged. Four modules remain, one PR each.
+- 2026-12-22: WP17 second module (v0.69.4): `convex/seed.ts` split into `convex/seeding/`; function paths, validators and seeded data checked identical. Three modules remain.
+- 2026-12-22: WP17 third module (v0.70.1): `convex/admin/settings.ts` split into `convex/admin/settingsParts/`; function paths, visibility, args and returns validators checked identical. Two modules remain.
+- 2026-12-22: WP17 fifth module (v0.70.2): `src/pages/admin/AdminLots.tsx` split into `src/pages/admin/lots/`; markup, copy and queries unchanged. `AuctionDetail.tsx` remains.
+- 2026-12-22: WP18 opened as #523 (v0.71.1): public routes audited in a browser at three widths; signed-in and admin routes not checked visually. Fixes and findings are in the WP18 table above.
+- 2026-12-23: WP17 finished (#525, v0.72.1, lot page split; no visual check, the dev deployment is paused) and WP18 is merged (#523). All 21 work packages are merged. #302 stays open for its duplicated logic and other large files.

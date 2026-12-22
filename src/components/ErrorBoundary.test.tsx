@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   describe,
   it,
@@ -10,6 +10,7 @@ import {
 } from "vitest";
 
 import * as errorReporter from "@/lib/error-reporter";
+import { setUnsentWorkCheck } from "@/lib/chunkReload";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 
@@ -154,5 +155,60 @@ describe("ErrorBoundary", () => {
       cyclic,
       expect.any(Object)
     );
+  });
+});
+
+describe("ErrorBoundary with a page file that no longer exists", () => {
+  const reload = vi.fn();
+
+  const MissingChunk = () => {
+    throw new TypeError("Importing a module script failed.");
+  };
+
+  const renderMissing = () =>
+    render(
+      <ErrorBoundary>
+        <MissingChunk />
+      </ErrorBoundary>
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    setUnsentWorkCheck(() => false);
+    vi.stubGlobal("location", { reload });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reloads, then shows the error screen if that did not help", () => {
+    const first = renderMissing();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading the latest version..."
+    );
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    first.unmount();
+    renderMissing();
+    expect(screen.getByRole("button", { name: "Reload Page" })).toBeVisible();
+  });
+
+  it("returns to the error screen when a save never finishes", () => {
+    setUnsentWorkCheck(() => true);
+    renderMissing();
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Reload Page" })).toBeVisible();
+    expect(errorReporter.reportErrorAsync).toHaveBeenCalledTimes(1);
   });
 });

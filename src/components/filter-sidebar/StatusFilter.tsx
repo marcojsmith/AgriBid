@@ -24,10 +24,7 @@ interface StatusFilterProps {
  */
 export function StatusFilter({ status, onStatusChange }: StatusFilterProps) {
   return (
-    <FilterGroup
-      label="Auction Status"
-      labelProps={{ htmlFor: "filter-status" }}
-    >
+    <FilterGroup label="Lot status" labelProps={{ htmlFor: "filter-status" }}>
       <select
         id="filter-status"
         value={status}
@@ -36,9 +33,9 @@ export function StatusFilter({ status, onStatusChange }: StatusFilterProps) {
         }}
         className="w-full h-10 rounded-md border bg-background px-3 font-medium text-sm focus:ring-2 focus:ring-primary outline-none transition-all"
       >
-        <option value="active">Active Auctions</option>
-        <option value="closed">Closed Auctions</option>
-        <option value="all">All Auctions</option>
+        <option value="active">Active lots</option>
+        <option value="closed">Closed lots</option>
+        <option value="all">All lots</option>
       </select>
     </FilterGroup>
   );

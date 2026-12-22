@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { ConvexError } from "convex/values";
 
-import { cn, isValidCallbackUrl, getErrorMessage, signInHref } from "./utils";
+import {
+  cn,
+  isValidCallbackUrl,
+  getErrorMessage,
+  signInHref,
+  signUpHref,
+} from "./utils";
 
 describe("signInHref", () => {
   it("rejects callbacks longer than 512 characters", () => {
@@ -26,6 +32,28 @@ describe("signInHref", () => {
     expect(signInHref("/\t/evil.example")).toBe("/login");
     expect(signInHref("//evil.example")).toBe("/login");
     expect(signInHref("https://evil.example")).toBe("/login");
+  });
+});
+
+describe("signUpHref", () => {
+  it("opens account creation and keeps the return path", () => {
+    expect(signUpHref("/auction/l1?bid=next")).toBe(
+      "/sign-up?callbackUrl=%2Fauction%2Fl1%3Fbid%3Dnext"
+    );
+  });
+
+  it("carries no return path for the home page", () => {
+    expect(signUpHref("/")).toBe("/sign-up");
+  });
+
+  it.each([
+    "//evil.example",
+    "https://evil.example",
+    "/\\evil.example",
+    "/\t/evil.example",
+    `/${"a".repeat(512)}`,
+  ])("drops the unsafe return path %s", (url) => {
+    expect(signUpHref(url)).toBe("/sign-up");
   });
 });
 

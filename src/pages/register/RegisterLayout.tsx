@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { DepositLines } from "@/components/ds/DepositLines";
 import { RegProgress } from "@/components/ds/RegProgress";
 import { useCallbackLot } from "@/hooks/useCallbackLot";
+import { useStepFocus } from "@/hooks/useStepFocus";
 import { formatSastDate } from "@/lib/dates";
 
 interface RegisterLayoutProps {
@@ -47,7 +48,8 @@ export function RegisterLayout({
   children,
 }: RegisterLayoutProps) {
   const callback = useCallbackLot(callbackUrl);
-  const back = callback ?? { href: "/", label: "Auctions" };
+  const heading = useStepFocus();
+  const back = callback ?? { href: "/", label: "Sales" };
   const lot = callback?.lot;
 
   return (
@@ -61,7 +63,11 @@ export function RegisterLayout({
           {back.label}
         </Link>
         {progress ? <RegProgress {...progress} /> : null}
-        <h1 className="mt-2 font-display text-title-lg leading-tight font-semibold">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-2 font-display text-title-lg leading-tight font-semibold focus:outline-none"
+        >
           {title}
         </h1>
         {intro ? (

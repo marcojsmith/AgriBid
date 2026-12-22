@@ -237,7 +237,11 @@ export function NotificationDropdown() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{bellButton()}</PopoverTrigger>
-      <PopoverContent align="end" className="w-96 p-0">
+      <PopoverContent
+        align="end"
+        aria-label="Notifications"
+        className="w-96 p-0"
+      >
         <BellPanel {...panelProps} inSheet={false} />
       </PopoverContent>
     </Popover>

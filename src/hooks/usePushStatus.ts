@@ -9,6 +9,7 @@ import {
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 
+import { PUSH_CHANGED_EVENT } from "@/lib/constants";
 import { ensurePushSubscription } from "@/lib/ensurePushSubscription";
 import { browserNeedsHomeScreenInstall } from "@/lib/homeScreen";
 import {
@@ -28,7 +29,7 @@ export type PushState =
 
 /** What {@link PushStatus.turnOn} ends with. */
 export type TurnOnResult =
-  "on" | "blocked" | "install" | "unsupported" | "failed";
+  "on" | "blocked" | "dismissed" | "install" | "unsupported" | "failed";
 
 /** The push state of this browser and the actions to change it. */
 export interface PushStatus {
@@ -62,7 +63,7 @@ function readPermission(): NotificationPermission | "unsupported" {
  * says (permission, its own subscription) with what the server has saved, and
  * offers turn on and turn off for this browser. The permission is read again
  * when the window regains focus, so coming back from the browser settings
- * shows the new state.
+ * shows the new state, and when another part of the page has just subscribed.
  *
  * @returns The state and the actions
  */
@@ -109,9 +110,11 @@ export function usePushStatus(): PushStatus {
     };
     refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener(PUSH_CHANGED_EVENT, refresh);
     return () => {
       active = false;
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(PUSH_CHANGED_EVENT, refresh);
     };
   }, [saveSubscription]);
 
@@ -123,7 +126,10 @@ export function usePushStatus(): PushStatus {
     try {
       const result = await requestReminderPermission();
       setPermission(readPermission());
-      if (result === "denied") return "blocked";
+      // Closing the browser's question leaves the permission undecided.
+      if (result === "denied") {
+        return readPermission() === "default" ? "dismissed" : "blocked";
+      }
       if (result === "unsupported") return "unsupported";
       // Still loading is a failure to retry, not "this browser can't".
       if (typeof vapidKey !== "string") return "failed";

@@ -5,6 +5,8 @@
  * using the Web Crypto API with AES-GCM. Compatible with Convex standard runtime.
  */
 
+import { orIfEmpty } from "./text";
+
 /**
  * Robust encryption/decryption for PII using AES-256-GCM (Web Crypto API).
  * Compatible with Convex standard runtime.
@@ -32,11 +34,11 @@ if (ENCRYPTION_KEY_STR) {
 
 // Only allow fallback to temporary dev key when explicitly opted-in via env
 const DEV_FALLBACK_KEY = "temporary-dev-key-32-chars-long!";
-// Intentionally `||` not `??`: an empty string ("") must also fall through to the dev-key check, not just null/undefined
-const FINAL_KEY_STR =
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-  ENCRYPTION_KEY_STR ||
-  (ALLOW_DEV_FALLBACK && !IS_PRODUCTION ? DEV_FALLBACK_KEY : "");
+// An empty string ("") falls through to the dev-key check like a missing key
+const FINAL_KEY_STR = orIfEmpty(
+  ENCRYPTION_KEY_STR,
+  ALLOW_DEV_FALLBACK && !IS_PRODUCTION ? DEV_FALLBACK_KEY : ""
+);
 
 if (!FINAL_KEY_STR) {
   throw new Error(

@@ -10,12 +10,15 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { getBiddingState } from "./bidGuard";
 import { collectImageRefs } from "./lotSpecs";
-import { PUBLIC_STATUSES } from "../auctions/queries/lotPage";
+import { canViewLot } from "./lotVisibility";
 import type {
   NotificationCategory,
   NotificationTarget,
 } from "./notificationSpecs";
+import { DEPOSIT_RECEIVED_KEY, DOCS_APPROVED_KEY } from "./registrationNotices";
+import { getReturnLot } from "./returnLot";
 
 /**
  * Most rows one inbox read returns. The inbox loads its list as one growing
@@ -318,17 +321,21 @@ export interface ResolvedInboxRow {
   resolution: InboxResolution;
   card?: InboxCard;
   action?: InboxAction;
+  /** Replaces the stored message when that has gone out of date. */
+  message?: string;
   /**
    * For a buyer's payment row: unpaid and due within a day, so it stays at the
    * top of Today until it is paid (owner decision D-2).
    */
   pinnedUntilPaid?: boolean;
+  /** The row stays readable but its stored link must not be sent. */
+  hideLink?: boolean;
 }
 
 /** A payment is pinned when its pay-by time is within this window (D-2). */
 const PIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const BROWSE: InboxAction = { label: "Browse auctions", href: "/auctions" };
+const BROWSE: InboxAction = { label: "Browse sales", href: "/auctions" };
 
 /**
  * The first image of a lot as a public URL, when it is a stored upload.
@@ -346,23 +353,6 @@ async function thumbnailOf(
   const stored = ctx.db.system.normalizeId("_storage", ref);
   if (!stored) return undefined;
   return (await ctx.storage.getUrl(stored)) ?? undefined;
-}
-
-/**
- * Whether any signed-in user may read a lot: a public status, not hidden by
- * reports, and, while it is only assigned, in a published sale rather than a
- * draft.
- *
- * @param ctx - Query context
- * @param lot - The lot
- * @returns True for a public lot
- */
-async function isPublicLot(ctx: QueryCtx, lot: Doc<"lots">): Promise<boolean> {
-  if (!PUBLIC_STATUSES.includes(lot.status) || lot.hiddenByFlags) return false;
-  if (lot.status !== "assigned") return true;
-  if (lot.auctionId === undefined) return false;
-  const sale = await ctx.db.get("auctions", lot.auctionId);
-  return sale?.status === "published";
 }
 
 /**
@@ -437,14 +427,66 @@ async function lotActionOf(
   return { label: "View lot", href: `/auction/${lot._id}` };
 }
 
+/** Said on a "step done" notice once the buyer may bid; true before a sale opens too. */
+const APPROVED_MESSAGE = "You're approved to bid.";
+
+/**
+ * What a "step done" registration notice says and offers once the buyer may
+ * bid: a current message, since the stored one may still ask for the other
+ * step, and the way back to the lot they started from. While anything is still
+ * outstanding the row is left as stored and opens the status page.
+ *
+ * @param ctx - Query context
+ * @param row - The notification row
+ * @param viewer - The caller
+ * @returns The message and action to overlay, or nothing
+ */
+async function approvedNotice(
+  ctx: QueryCtx,
+  row: Doc<"notifications">,
+  viewer: InboxViewer
+): Promise<Pick<ResolvedInboxRow, "message" | "action">> {
+  const stepDone = [DOCS_APPROVED_KEY, DEPOSIT_RECEIVED_KEY].some(
+    (prefix) => row.eventKey?.startsWith(prefix) === true
+  );
+  if (!stepDone || row.recipientId !== viewer.userId) return {};
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", viewer.userId))
+    .unique();
+  if (!profile || (await getBiddingState(ctx, profile)).kind !== "ok") {
+    return {};
+  }
+  const message = APPROVED_MESSAGE;
+  const lot = await getReturnLot(ctx, profile.registrationLotId);
+  if (lot === null) return { message };
+  if (lot.state === "gone") {
+    return { message, action: { label: "See sales", href: "/" } };
+  }
+  const name =
+    lot.lotNumber === undefined ? "lot" : `Lot ${String(lot.lotNumber)}`;
+  return {
+    message,
+    action: {
+      label: `${lot.started ? "Bid on" : "View"} ${name}`,
+      href: `/auction/${lot.lotId}`,
+    },
+  };
+}
+
 /**
  * Resolves one row's target for a viewer: the authorised card, thumbnail and
  * the current action, or the removed / withdrawn states. A row without a
  * target resolves to `none` and opens by its link.
  *
+ * A lot row shows the live lot only when the caller may see it
+ * ({@link canViewLot}, which reads the caller from `ctx`, so `viewer` must be
+ * the caller). Someone involved with a lot they may no longer see keeps the
+ * stored notice, without the lot or a link.
+ *
  * @param ctx - Query context
  * @param row - The notification row
- * @param viewer - Who is reading
+ * @param viewer - The caller
  * @returns The resolved presentation
  */
 export async function resolveInboxRow(
@@ -466,15 +508,19 @@ export async function resolveInboxRow(
     case "lot": {
       const lot = await ctx.db.get("lots", target.lotId);
       if (!lot) return removed(snapshotTitle);
-      // Any signed-in user may read a public lot; the rest is limited to the
-      // people involved with it.
-      const allowed =
-        viewer.isAdmin ||
-        lot.sellerId === viewer.userId ||
-        lot.winnerId === viewer.userId ||
-        (await isPublicLot(ctx, lot)) ||
-        (await hasBid(ctx, lot._id, viewer.userId));
-      if (!allowed) return withdrawn;
+      if (!(await canViewLot(ctx, lot))) {
+        const involved =
+          lot.sellerId === viewer.userId ||
+          lot.winnerId === viewer.userId ||
+          (await hasBid(ctx, lot._id, viewer.userId));
+        if (!involved) return withdrawn;
+        return {
+          resolution: "none",
+          card:
+            snapshotTitle === undefined ? undefined : { title: snapshotTitle },
+          hideLink: true,
+        };
+      }
       return {
         resolution: "current",
         card: { title: lot.title, thumbnailUrl: await thumbnailOf(ctx, lot) },
@@ -592,6 +638,9 @@ export async function resolveInboxRow(
       };
     }
     case "registration":
-      return { resolution: "current" };
+      return {
+        resolution: "current",
+        ...(await approvedNotice(ctx, row, viewer)),
+      };
   }
 }

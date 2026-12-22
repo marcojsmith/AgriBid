@@ -28,6 +28,7 @@ import {
   PHOTO_ANGLES,
   type PhotoAngle,
 } from "../lib/lotSpecs";
+import { orIfEmpty } from "../lib/text";
 
 /**
  * Narrows a string to a photo angle.
@@ -305,6 +306,7 @@ export const BidValidator = v.object({
  * @param preloaded - Optional preloaded lookups for batch processing
  * @param preloaded.categories - Map of category id to category document
  * @param preloaded.auctions - Map of auction id to auction document
+ * @param preloaded.bidCounts - Bid counts the caller has already read
  * @param preloaded.viewerIds - The caller's ids (profile and auth user id)
  * @returns An object with selected lot fields, the parent auction's window, and an `images` object whose entries are resolved URLs for `front`, `engine`, `cabin`, `rear` and an `additional` array of resolved URLs.
  *   The reserve amount, seller id and winner id are never included: callers get
@@ -320,6 +322,8 @@ export async function toLotSummary(
     >;
     auctions: Map<Id<"auctions">, Doc<"auctions"> | null>;
     viewerIds: string[];
+    /** Bid counts the caller has already read. */
+    bidCounts?: ReadonlyMap<Id<"lots">, number>;
   }
 ) {
   const [category, auction, bidCount, viewerIds] = await Promise.all([
@@ -331,7 +335,7 @@ export async function toLotSummary(
       ? (preloaded?.auctions.get(lot.auctionId) ??
         ctx.db.get("auctions", lot.auctionId))
       : null,
-    getBidCount(ctx, lot._id),
+    preloaded?.bidCounts?.get(lot._id) ?? getBidCount(ctx, lot._id),
     preloaded ? preloaded.viewerIds : getViewerIds(ctx),
   ]);
 
@@ -362,9 +366,7 @@ export async function toLotSummary(
     operatingHours: lot.operatingHours,
     location: lot.location,
     categoryId: lot.categoryId,
-    // Intentionally `||` not `??`: an empty string category name also means "no category"
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-    categoryName: category?.name || "Unknown",
+    categoryName: orIfEmpty(category?.name, "Unknown"),
     conditionReportUrl: lot.conditionReportUrl,
     isExtended: lot.isExtended,
     seedId: lot.seedId,
@@ -382,11 +384,13 @@ export async function toLotSummary(
  *
  * @param ctx - Query context
  * @param lots - Array of lot documents to convert
+ * @param bidCounts - Bid counts the caller has already read, if any
  * @returns Array of lot summaries in the same order as input
  */
 export async function toLotSummaries(
   ctx: QueryCtx,
-  lots: Doc<"lots">[]
+  lots: Doc<"lots">[],
+  bidCounts?: ReadonlyMap<Id<"lots">, number>
 ): Promise<Awaited<ReturnType<typeof toLotSummary>>[]> {
   // Nothing to convert: skip the category, auction and caller lookups.
   if (lots.length === 0) return [];
@@ -426,7 +430,12 @@ export async function toLotSummaries(
 
   return Promise.all(
     lots.map((lot) =>
-      toLotSummary(ctx, lot, { categories, auctions, viewerIds })
+      toLotSummary(ctx, lot, {
+        categories,
+        auctions,
+        viewerIds,
+        bidCounts,
+      })
     )
   );
 }
@@ -635,9 +644,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     operatingHours: lot.operatingHours,
     location: lot.location,
     categoryId: lot.categoryId,
-    // Intentionally `||` not `??`: an empty string category name also means "no category"
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-    categoryName: category?.name || "Unknown",
+    categoryName: orIfEmpty(category?.name, "Unknown"),
     startingPrice: lot.startingPrice,
     reservePrice: canSeeReserve ? lot.reservePrice : undefined,
     reserveState: reserveStateOf(lot, bidCount),

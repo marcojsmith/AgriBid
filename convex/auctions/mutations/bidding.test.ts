@@ -325,7 +325,7 @@ describe("Bidding Coverage", () => {
           lotId: "l1" as Id<"lots">,
           amount: 100,
         })
-      ).rejects.toThrow("Sellers cannot bid on their own auction");
+      ).rejects.toThrow("Sellers cannot bid on their own lot");
     });
 
     it("should throw if auction ended", async () => {
@@ -429,7 +429,9 @@ describe("Bidding Coverage", () => {
           _creationTime: Date.now(),
         }),
       });
-      mockCtx.db.get = vi.fn().mockResolvedValue({ _id: "l1" });
+      mockCtx.db.get = vi
+        .fn()
+        .mockResolvedValue({ _id: "l1", status: "assigned" });
 
       const result = await getMyProxyBidHandler(
         mockCtx as unknown as QueryCtx,

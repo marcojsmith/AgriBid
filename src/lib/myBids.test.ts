@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
 import {
   MY_BIDS_TABS,
   bidRowBadge,
+  sortLiveRows,
   defaultTab,
   formatShortDay,
   lotMeta,
@@ -71,30 +73,23 @@ describe("bidRowBadge", () => {
   };
 
   it("shows Outbid when the buyer does not lead", () => {
-    expect(bidRowBadge(base, NOW)).toBe("outbid");
+    expect(bidRowBadge(base)).toBe("outbid");
   });
 
   it("shows Leading when the buyer leads", () => {
-    expect(bidRowBadge({ ...base, isWinning: true }, NOW)).toBe("leading");
+    expect(bidRowBadge({ ...base, isWinning: true })).toBe("leading");
   });
 
-  it("shows Extended while the soft close is running", () => {
-    expect(
-      bidRowBadge(
-        { ...base, isExtended: true, extendedEndTime: NOW + 60_000 },
-        NOW
-      )
-    ).toBe("extended");
-  });
-
-  it("ignores an extension that has passed", () => {
-    expect(
-      bidRowBadge({ ...base, isExtended: true, extendedEndTime: NOW - 1 }, NOW)
-    ).toBe("outbid");
+  it("says where the buyer stands while the close is extended", () => {
+    const extended = { isExtended: true, extendedEndTime: NOW + 60_000 };
+    expect(bidRowBadge({ ...base, ...extended })).toBe("outbid");
+    expect(bidRowBadge({ ...base, ...extended, isWinning: true })).toBe(
+      "leading"
+    );
   });
 
   it("shows the consideration pill for a lot with the seller", () => {
-    expect(bidRowBadge({ ...base, status: "under_consideration" }, NOW)).toBe(
+    expect(bidRowBadge({ ...base, status: "under_consideration" })).toBe(
       "consideration"
     );
   });
@@ -164,21 +159,21 @@ describe("paymentBanner", () => {
   it("asks for the one unpaid lot", () => {
     const banner = paymentBanner([awaiting], NOW);
     expect(banner?.kind).toBe("warn");
-    expect(plain(banner?.text)).toBe("Pay R 113 496 by Thu 26 Nov, 11:00");
+    expect(plain(banner?.text)).toBe("Pay R 113 496 by Thu 26 Nov");
   });
 
   it("counts several unpaid lots and names the first deadline", () => {
     const later = { ...awaiting, payBy: awaiting.payBy + 24 * HOUR };
     expect(paymentBanner([later, awaiting], NOW)).toEqual({
       kind: "warn",
-      text: "2 lots to pay. First due Thu 26 Nov, 11:00",
+      text: "2 lots to pay. First due Thu 26 Nov",
     });
   });
 
   it("says a claimed payment is being checked", () => {
     expect(
       paymentBanner([{ ...awaiting, status: "paid_claimed" }], NOW)
-    ).toEqual({ kind: "info", text: "We're checking your payment." });
+    ).toEqual({ kind: "info", text: PAYMENT_CONFIRMATION_WAIT_TEXT });
   });
 
   it("gives the collection date of a confirmed payment", () => {
@@ -210,6 +205,72 @@ describe("paymentBanner", () => {
     expect(
       paymentBanner([{ ...awaiting, status: "confirmed" }], NOW)
     ).toBeNull();
+  });
+});
+
+describe("paymentBanner when late", () => {
+  const DAY = 24 * HOUR;
+  const late = {
+    status: "awaiting" as const,
+    amountDue: 1000,
+    payBy: Date.UTC(2026, 10, 20, 9, 0),
+  };
+  const ahead = { ...late, amountDue: 500, payBy: NOW + 2 * DAY };
+
+  it("says one payment is overdue, how much and when it was due", () => {
+    expect(plain(paymentBanner([late], NOW)?.text)).toBe(
+      "Payment overdue. Pay R 1 000 now, or contact us if you need more time. It was due Fri 20 Nov."
+    );
+  });
+
+  it("adds up several overdue payments", () => {
+    const later = { ...late, amountDue: 250, payBy: late.payBy + DAY };
+    expect(plain(paymentBanner([later, late], NOW)?.text)).toBe(
+      "2 payments overdue, R 1 250 in total. Pay each lot separately, using its own reference. The first was due Fri 20 Nov."
+    );
+  });
+
+  it("keeps several overdue and one still ahead apart", () => {
+    expect(plain(paymentBanner([ahead, late, late], NOW)?.text)).toMatch(
+      /^2 payments overdue, R 2 000 in total\. Pay each lot separately, using its own reference\. The first was due Fri 20 Nov\. 1 more lot to pay, next by /
+    );
+  });
+
+  it("can leave out 'contact us' where there is no link for it", () => {
+    expect(
+      plain(
+        paymentBanner([late], NOW, undefined, { offerContact: false })?.text
+      )
+    ).toBe("Payment overdue. Pay R 1 000 now. It was due Fri 20 Nov.");
+  });
+
+  it("keeps the overdue amount apart from what is not yet due", () => {
+    const text = plain(paymentBanner([ahead, late], NOW)?.text);
+    expect(text).toContain("Payment overdue. Pay R 1 000 now");
+    expect(text).toContain("1 more lot to pay, next by ");
+    expect(plain(paymentBanner([ahead, ahead, late], NOW)?.text)).toContain(
+      "2 more lots to pay"
+    );
+  });
+
+  it("counts from the summary, not only the loaded rows", () => {
+    const banner = paymentBanner([], NOW, {
+      awaitingCount: 2,
+      claimedCount: 0,
+      awaiting: [late, late],
+    });
+    expect(plain(banner?.text)).toContain(
+      "2 payments overdue, R 2 000 in total. Pay each lot separately"
+    );
+  });
+
+  it("is not late on the pay-by day, and never for a claimed payment", () => {
+    expect(
+      plain(paymentBanner([{ ...late, payBy: NOW - HOUR }], NOW)?.text)
+    ).toMatch(/^Pay R 1 000 by /);
+    expect(
+      paymentBanner([{ ...late, status: "paid_claimed" }], NOW)?.text
+    ).toBe(PAYMENT_CONFIRMATION_WAIT_TEXT);
   });
 });
 
@@ -298,5 +359,49 @@ describe("watchedCardState", () => {
     expect(
       watchedCardState({ ...base, currentPrice: 150, status: "assigned" })
     ).toEqual({ state: "current-bid", price: 150 });
+  });
+});
+
+describe("sortLiveRows", () => {
+  const row = (id: string, isWinning: boolean, closesIn: number) => ({
+    id,
+    isWinning,
+    auctionEndTime: NOW + closesIn,
+  });
+
+  it("puts outbid lots first, then the lots closing soonest", () => {
+    const sorted = sortLiveRows(
+      [
+        row("leading-soon", true, 1_000),
+        row("outbid-late", false, 9_000),
+        row("leading-late", true, 8_000),
+        row("outbid-soon", false, 5_000),
+      ],
+      NOW
+    );
+    expect(sorted.map((r) => r.id)).toEqual([
+      "outbid-soon",
+      "outbid-late",
+      "leading-soon",
+      "leading-late",
+    ]);
+  });
+
+  it("uses the extended close, and puts lots already closed last", () => {
+    const sorted = sortLiveRows(
+      [
+        row("closed-outbid", false, -1_000),
+        { ...row("extended", false, -5_000), extendedEndTime: NOW + 60_000 },
+        row("leading", true, 1_000),
+        row("outbid", false, 30_000),
+      ],
+      NOW
+    );
+    expect(sorted.map((r) => r.id)).toEqual([
+      "outbid",
+      "extended",
+      "leading",
+      "closed-outbid",
+    ]);
   });
 });

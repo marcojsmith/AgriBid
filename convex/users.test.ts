@@ -18,6 +18,12 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { AuthUser } from "./lib/auth";
 
+// The bio review limit needs a real database (rateLimits tests cover it).
+vi.mock("./lib/rateLimit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/rateLimit")>()),
+  enforceRateLimit: vi.fn(),
+}));
+
 vi.mock("./lib/auth", () => ({
   getAuthUser: vi.fn(),
   requireAuth: vi.fn(),

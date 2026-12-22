@@ -55,6 +55,18 @@ export function mockUseMutation(ref: FunctionReference<"mutation">): Mock {
 }
 
 /**
+ * Stand-in for `useAction`: like {@link mockUseMutation}.
+ *
+ * @param ref - The function reference
+ * @returns The action mock (created on first use)
+ */
+export function mockUseAction(ref: FunctionReference<"action">): Mock {
+  const name = getFunctionName(ref);
+  convexState.mutations[name] ??= vi.fn().mockResolvedValue(null);
+  return convexState.mutations[name];
+}
+
+/**
  * Registers the answer of a query.
  *
  * @param ref - The query
@@ -65,6 +77,16 @@ export function setQuery(
   value: unknown
 ): void {
   convexState.queries[getFunctionName(ref)] = value;
+}
+
+/**
+ * Returns (creating it if needed) the mock behind an action.
+ *
+ * @param ref - The action
+ * @returns The mock
+ */
+export function actionMock(ref: FunctionReference<"action">): Mock {
+  return mockUseAction(ref);
 }
 
 /**
@@ -112,6 +134,7 @@ export function makeRegistration(
       : null,
     depositSettings: { enabled: true, amount: 5000, refundDays: 3 },
     submittedAt: undefined,
+    returnLot: null,
     ...rest,
   };
 }

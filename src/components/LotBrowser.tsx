@@ -1,24 +1,26 @@
 // app/src/components/LotBrowser.tsx
-import { useState, useRef, useLayoutEffect, useMemo } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SlidersHorizontal, ChevronDown, X } from "lucide-react";
-import type { Id } from "convex/_generated/dataModel";
 
 import { useSession } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
-import { AuctionCard } from "@/components/auction/AuctionCard";
+import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
+import { HomeLotGrid } from "@/components/home/HomeLotGrid";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCardWatch } from "@/hooks/useCardWatch";
+import { useNow } from "@/hooks/useNow";
 import { formatCurrency } from "@/lib/currency";
-import { AuctionCardSkeleton } from "@/components/AuctionCardSkeleton";
 import { FilterSidebar } from "@/components/FilterSidebar";
-import { cn } from "@/lib/utils";
+import { searchGridLot } from "@/lib/searchLots";
+import { cn, signInHref } from "@/lib/utils";
 import { LoadingPage, LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   PAGINATION_INITIAL_ITEMS,
   PAGINATION_LOAD_MORE_ITEMS,
 } from "@/lib/constants";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Status filter values accepted by the lot browser. */
 type StatusFilterValue = "active" | "closed" | "all";
@@ -27,17 +29,7 @@ type StatusFilterValue = "active" | "closed" | "all";
  * Props for the LotBrowser component.
  */
 export interface LotBrowserProps {
-  /**
-   * Scope the browser to a single auction container's lots. Changes the
-   * default status filter to "all" (ignoring the saved preference), hides the
-   * sidebar status select, drops the status chip and swaps the empty state
-   * for an auction-scoped one.
-   */
-  auctionId?: Id<"auctions">;
-  /**
-   * Overrides the default `<h1>` heading. Ignored (and no `<h1>` rendered)
-   * when `auctionId` is set — the page provides its own heading.
-   */
+  /** Overrides the default `<h1>` heading. */
   heading?: string;
   /**
    * Whether to render the Sell button in the toolbar. Defaults to true.
@@ -51,26 +43,25 @@ const isValidStatus = (value: string | null): value is StatusFilterValue => {
 
 /**
  * Reusable lot browser: paginated lot grid with URL-driven filters, desktop
- * sidebar and mobile filter overlay, removable filter chips, view-mode toggle
- * with saved preferences, watchlist state and load-more pagination.
- *
- * Used for global search results (no `auctionId`) and for browsing the lots
- * of a single auction container (`auctionId` set).
+ * sidebar and mobile filter overlay, removable filter chips, watch hearts and
+ * load-more pagination. Results use the home page's lot card; bidding happens
+ * on the lot page.
  *
  * @param props - Component props.
- * @param props.auctionId - Optional auction container to scope lots to.
  * @param props.heading - Optional heading override for the `<h1>`.
  * @param props.showSellButton - Whether to show the Sell button.
  * @returns The JSX element for the lot browser.
  */
 export const LotBrowser = ({
-  auctionId,
   heading,
   showSellButton = true,
 }: LotBrowserProps) => {
   const { data: session, isPending } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isMobile = useMediaQuery("(max-width: 768px)");
+  const { pathname, search } = useLocation();
+  const watch = useCardWatch(signInHref(`${pathname}${search}`));
+  // Ticks every 5 s so the seconds in the last 10 minutes stay current.
+  const now = useNow(5000);
 
   const preferences = useQuery(
     api.userPreferences.getMyPreferences,
@@ -81,36 +72,19 @@ export const LotBrowser = ({
   );
 
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(false);
+  const [sidebar, setSidebar] = useState({
+    open: false,
+    preferencesApplied: false,
+  });
+  const isDesktopSidebarOpen = sidebar.open;
 
-  // Track if user has manually toggled viewMode
-  const [manualViewMode, setManualViewMode] = useState<
-    "compact" | "detailed" | null
-  >(null);
-  const prefsAppliedRef = useRef<boolean | null>(null);
-
-  // Apply saved preferences once when they arrive
-  useLayoutEffect(() => {
-    if (preferences && prefsAppliedRef.current == null) {
-      prefsAppliedRef.current = true;
-      if (preferences.viewMode != null) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time initialization of view mode from saved user preferences
-        setManualViewMode(preferences.viewMode);
-      }
-      if (preferences.sidebarOpen != null) {
-        setIsDesktopSidebarOpen(preferences.sidebarOpen);
-      }
-    }
-  }, [preferences]);
-
-  // Derive viewMode from isMobile, but respect manual override and saved preferences
-  const viewMode =
-    manualViewMode ??
-    (session
-      ? (preferences?.viewMode ?? (isMobile ? "compact" : "detailed"))
-      : isMobile
-        ? "compact"
-        : "detailed");
+  // Apply saved preferences once, when they arrive (adjusted during render)
+  if (preferences && !sidebar.preferencesApplied) {
+    setSidebar({
+      open: preferences.sidebarOpen ?? sidebar.open,
+      preferencesApplied: true,
+    });
+  }
 
   // Extract filter params
   let searchQuery = searchParams.get("q") ?? undefined;
@@ -121,16 +95,10 @@ export const LotBrowser = ({
   make = make === "" ? undefined : make;
 
   const rawStatus = searchParams.get("status");
-  // Inside an auction container the status control is hidden, so it is
-  // always "all" — a stale/crafted `?status=` in the URL must not silently
-  // filter out lots with no visible way to see or clear it. Elsewhere the
-  // URL wins, then saved preferences.
-  const statusFilter =
-    auctionId !== undefined
-      ? "all"
-      : isValidStatus(rawStatus)
-        ? rawStatus
-        : (preferences?.defaultStatusFilter ?? "active");
+  // The URL wins, then saved preferences.
+  const statusFilter = isValidStatus(rawStatus)
+    ? rawStatus
+    : (preferences?.defaultStatusFilter ?? "active");
 
   const parseFiniteInt = (key: string) => {
     const val = searchParams.get(key);
@@ -160,19 +128,8 @@ export const LotBrowser = ({
       maxPrice,
       maxHours,
       statusFilter,
-      auctionId,
     },
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
-  );
-
-  // Batch-fetch watched auction IDs to avoid per-card queries
-  const watchedAuctionIds = useQuery(api.watchlist.getWatchedLotIds, {});
-
-  // Set lookup keeps the per-card watch check O(1) instead of scanning the
-  // array for every rendered lot.
-  const watchedIdSet = useMemo(
-    () => new Set(watchedAuctionIds ?? []),
-    [watchedAuctionIds]
   );
 
   if (isPending) {
@@ -253,11 +210,7 @@ export const LotBrowser = ({
       paramKeys: ["maxHours"],
     });
   }
-  if (
-    auctionId === undefined &&
-    isValidStatus(rawStatus) &&
-    rawStatus !== "active"
-  ) {
+  if (isValidStatus(rawStatus) && rawStatus !== "active") {
     activeFilterChips.push({
       key: "status",
       label: `Status: ${rawStatus === "closed" ? "Closed" : "All"}`,
@@ -273,27 +226,22 @@ export const LotBrowser = ({
     setSearchParams(newParams);
   };
 
-  /**
-   * Clear every search param on the current path (auction-scoped empty state).
-   */
-  const clearFilters = () => {
-    setSearchParams(new URLSearchParams());
-  };
+  // A cached result cannot track time, so lots that have closed since the
+  // query ran are dropped from the Active view.
+  // A sale that opens between two page loads can put a lot on both pages.
+  const lots = [...new Map(auctions.map((row) => [row._id, row])).values()]
+    .map(searchGridLot)
+    .filter((lot) => statusFilter !== "active" || lot.effectiveEndTime > now);
+  // More pages may still hold open lots, so an empty page is not yet "none".
+  const isEmpty =
+    lots.length === 0 &&
+    auctionsStatus !== "CanLoadMore" &&
+    auctionsStatus !== "LoadingMore";
 
-  const getGridClasses = (mode: "compact" | "detailed", sidebarOpen: boolean) =>
-    cn(
-      "grid",
-      mode === "compact"
-        ? cn(
-            "grid-cols-1 gap-2 sm:gap-3",
-            sidebarOpen ? "md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3"
-          )
-        : cn(
-            "grid-cols-1 md:grid-cols-2",
-            sidebarOpen ? "xl:grid-cols-3" : "xl:grid-cols-4",
-            "gap-3 md:gap-8"
-          )
-    );
+  // Fewer columns while the desktop sidebar takes width.
+  const gridClassName = isDesktopSidebarOpen
+    ? "lg:grid-cols-2 xl:grid-cols-3"
+    : undefined;
 
   const filterChips =
     activeFilterChips.length > 0 ? (
@@ -320,10 +268,10 @@ export const LotBrowser = ({
   const defaultHeading = searchQuery
     ? `Results for "${searchQuery}"`
     : statusFilter === "active"
-      ? "Active Auctions"
+      ? "Active lots"
       : statusFilter === "closed"
-        ? "Closed Auctions"
-        : "All Auctions";
+        ? "Closed lots"
+        : "All lots";
 
   return (
     <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 pb-12">
@@ -336,7 +284,7 @@ export const LotBrowser = ({
         )}
       >
         <div className="h-full w-80">
-          <FilterSidebar hideStatus={auctionId !== undefined} />
+          <FilterSidebar />
         </div>
       </aside>
 
@@ -357,7 +305,6 @@ export const LotBrowser = ({
           {/* Sidebar Container */}
           <div className="absolute inset-y-0 left-0 w-[280px] sm:w-80 z-20">
             <FilterSidebar
-              hideStatus={auctionId !== undefined}
               onClose={() => {
                 setIsMobileFilterOpen(false);
               }}
@@ -368,34 +315,30 @@ export const LotBrowser = ({
 
       <div className="flex-1 space-y-6 md:space-y-8">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          {auctionId === undefined ? (
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight text-primary">
-                {heading ?? defaultHeading}
-              </h1>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {searchQuery && (
-                  <Button
-                    variant="link"
-                    className="p-0 h-auto text-muted-foreground hover:text-primary font-medium text-xs"
-                    asChild
-                  >
-                    <Link to="/">Clear search results</Link>
-                  </Button>
-                )}
-                {filterChips}
-              </div>
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-primary">
+              {heading ?? defaultHeading}
+            </h1>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {searchQuery && (
+                <Button
+                  variant="link"
+                  className="p-0 h-auto text-muted-foreground hover:text-primary font-medium text-xs"
+                  asChild
+                >
+                  <Link to="/">Clear search results</Link>
+                </Button>
+              )}
+              {filterChips}
             </div>
-          ) : (
-            filterChips
-          )}
+          </div>
           <div className="flex items-center gap-2 w-full md:w-auto">
             {/* Sidebar Toggle (Desktop Only) */}
             <Button
               variant={isDesktopSidebarOpen ? "default" : "outline"}
               onClick={() => {
                 const next = !isDesktopSidebarOpen;
-                setIsDesktopSidebarOpen(next);
+                setSidebar((current) => ({ ...current, open: next }));
                 if (session) void updateMyPreferences({ sidebarOpen: next });
               }}
               className="hidden lg:flex h-10 px-4 rounded-md border gap-2 font-medium text-xs"
@@ -403,34 +346,6 @@ export const LotBrowser = ({
               <SlidersHorizontal className="h-4 w-4" />
               {isDesktopSidebarOpen ? "Hide Filters" : "Show Filters"}
             </Button>
-
-            {/* View Toggle */}
-            <div className="flex bg-muted p-1 rounded-md border shrink-0">
-              <Button
-                variant={viewMode === "detailed" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => {
-                  setManualViewMode("detailed");
-                  if (session)
-                    void updateMyPreferences({ viewMode: "detailed" });
-                }}
-                className="h-8 px-3 rounded-md text-xs font-medium"
-              >
-                Detailed
-              </Button>
-              <Button
-                variant={viewMode === "compact" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => {
-                  setManualViewMode("compact");
-                  if (session)
-                    void updateMyPreferences({ viewMode: "compact" });
-                }}
-                className="h-8 px-3 rounded-md text-xs font-medium"
-              >
-                Compact
-              </Button>
-            </div>
 
             <Button
               variant="outline"
@@ -456,83 +371,51 @@ export const LotBrowser = ({
 
         {auctionsStatus === "LoadingFirstPage" ? (
           <div
+            data-testid="lot-skeletons"
             className={cn(
-              "transition-all duration-300",
-              getGridClasses(viewMode, isDesktopSidebarOpen)
+              "grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-3 md:gap-x-5 md:gap-y-8",
+              gridClassName
             )}
           >
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div
-                key={i}
-                className={cn(
-                  "w-full h-full transition-all duration-300",
-                  viewMode === "compact" && "max-w-[500px]"
-                )}
-              >
-                <AuctionCardSkeleton viewMode={viewMode} />
-              </div>
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-64 w-full rounded-md" />
             ))}
           </div>
-        ) : auctions.length === 0 ? (
-          auctionId !== undefined ? (
-            <div className="text-center py-24 bg-card rounded-lg border border-dashed">
-              <div className="text-5xl mb-4" aria-hidden="true">
-                🚜
-              </div>
-              <p className="text-muted-foreground font-medium mb-6 px-4">
-                No lots match your current filters.
-              </p>
-              <Button
-                variant="outline"
-                onClick={clearFilters}
-                className="rounded-md font-medium px-8 border"
-              >
-                Clear filters
-              </Button>
+        ) : isEmpty ? (
+          <div className="text-center py-24 bg-card rounded-lg border border-dashed">
+            <div className="text-5xl mb-4" aria-hidden="true">
+              🚜
             </div>
-          ) : (
-            <div className="text-center py-24 bg-card rounded-lg border border-dashed">
-              <div className="text-5xl mb-4" aria-hidden="true">
-                🚜
-              </div>
-              <p className="text-muted-foreground font-medium mb-6 px-4">
-                {searchQuery
-                  ? `No auctions found matching "${searchQuery}".`
-                  : "No auctions found matching your current filters."}
-              </p>
-              <Button
-                asChild
-                variant="outline"
-                className="rounded-md font-medium px-8 border"
-              >
-                <Link to="/">Clear All Filters</Link>
-              </Button>
-            </div>
-          )
+            <p className="text-muted-foreground font-medium mb-6 px-4">
+              {searchQuery
+                ? `No lots found matching "${searchQuery}".`
+                : "No lots match your current filters."}
+            </p>
+            <Button
+              asChild
+              variant="outline"
+              className="rounded-md font-medium px-8 border"
+            >
+              <Link to="/">Clear All Filters</Link>
+            </Button>
+          </div>
         ) : (
           <div className="space-y-8">
-            <div
-              className={cn(
-                "transition-all duration-300",
-                getGridClasses(viewMode, isDesktopSidebarOpen)
-              )}
-            >
-              {auctions.map((auction) => (
-                <div
-                  key={auction._id}
-                  className={cn(
-                    "w-full h-full transition-all duration-300",
-                    viewMode === "compact" && "max-w-[500px]"
-                  )}
-                >
-                  <AuctionCard
-                    auction={auction}
-                    viewMode={viewMode}
-                    isWatched={watchedIdSet.has(auction._id)}
-                  />
-                </div>
-              ))}
-            </div>
+            <HomeLotGrid
+              lots={lots}
+              watchedIds={watch.watchedIds}
+              onToggleWatch={(lotId) => {
+                void watch.toggleWatch(lotId);
+              }}
+              showCloses
+              now={now}
+              className={gridClassName}
+            />
+            {lots.length === 0 && auctionsStatus === "CanLoadMore" && (
+              <p className="text-center text-muted-foreground">
+                The lots loaded so far have closed.
+              </p>
+            )}
             {auctionsStatus === "CanLoadMore" && (
               <div className="flex justify-center pt-4">
                 <Button
@@ -556,6 +439,7 @@ export const LotBrowser = ({
           </div>
         )}
       </div>
+      <PermissionPrompt {...watch.promptProps} />
     </div>
   );
 };

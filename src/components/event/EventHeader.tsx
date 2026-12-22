@@ -12,6 +12,7 @@ import {
 import { CostBox } from "@/components/ds/CostBox";
 import { DepositLines } from "@/components/ds/DepositLines";
 import type { DepositSettings } from "@/components/ds/FeesRulesSheet";
+import { INLINE_TAP_TARGET, STACKED_TAP_TARGET } from "@/lib/tapTarget";
 import { IconList, IconRow } from "@/components/ds/IconRow";
 import { ShareButton } from "@/components/ds/ShareButton";
 import { StatusBadge } from "@/components/ds/StatusBadge";
@@ -52,7 +53,7 @@ interface EventHeaderProps {
   vatRatePct?: number;
   deposit: DepositSettings;
   signedIn: boolean;
-  /** Where a guest's "Register to bid" goes: sign-in that returns to this sale. */
+  /** Where a guest's "Register to bid" goes: sign-up that returns to this sale. */
   registerHref: string;
   /** Totals for a closed sale's header line. */
   closed?: ClosedTotals | null;
@@ -79,7 +80,7 @@ interface EventHeaderProps {
  * the cost box worked on this sale's most-engaged lot, "View & collect where
  * each lot stands · Fees & rules", then the call to action beside the share
  * button, and the deposit lines for guests. On desktop the facts sit in a
- * second column. A closed sale shows its totals and "See current auctions"
+ * second column. A closed sale shows its totals and "See current sales"
  * instead of the cost box and Register to bid. An upcoming sale adds a Remind
  * me button when the reminders feature is on.
  *
@@ -91,7 +92,7 @@ interface EventHeaderProps {
  * @param props.vatRatePct - VAT percentage
  * @param props.deposit - Deposit settings
  * @param props.signedIn - Whether the visitor is signed in
- * @param props.registerHref - Sign-in link for a guest's Register to bid
+ * @param props.registerHref - Sign-up link for a guest's Register to bid
  * @param props.closed - Totals for a closed sale
  * @param props.onRemind - Called by Remind me; the button is hidden without it
  * @param props.reminded - Whether a reminder is already set
@@ -199,7 +200,7 @@ export function EventHeader({
                 View &amp; collect where each lot stands ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${INLINE_TAP_TARGET}`}
                   onClick={onFeesClick}
                 >
                   Fees &amp; rules
@@ -212,7 +213,7 @@ export function EventHeader({
             {isClosed ? (
               <Button asChild className={`flex-1 sm:flex-none ${ctaClass}`}>
                 <Link to="/">
-                  See current auctions
+                  See current sales
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>
@@ -282,7 +283,7 @@ export function EventHeader({
                 View &amp; collect where each lot stands ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${STACKED_TAP_TARGET}`}
                   onClick={onFeesClick}
                 >
                   Fees &amp; rules
@@ -292,7 +293,7 @@ export function EventHeader({
                 Collect within {COLLECTION_WINDOW_DAYS} days ·{" "}
                 <button
                   type="button"
-                  className="text-hero-foreground underline underline-offset-2"
+                  className={`text-hero-foreground underline underline-offset-2 ${STACKED_TAP_TARGET}`}
                   onClick={onTransportClick}
                 >
                   Request a transport quote

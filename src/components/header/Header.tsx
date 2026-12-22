@@ -1,5 +1,5 @@
 // app/src/components/header/Header.tsx
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, matchPath, useLocation } from "react-router-dom";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { ArrowRight, Menu, Phone, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { Button } from "@/components/ui/button";
-import { cn, signInHref } from "@/lib/utils";
+import { cn, signInHref, signUpHref } from "@/lib/utils";
 import { telLink } from "@/lib/homeSales";
 import { NotificationDropdown } from "@/components/NotificationDropdown";
 
@@ -16,7 +16,7 @@ import { SearchBar } from "./SearchBar";
 import { UserDropdown } from "./UserDropdown";
 
 const NAV_LINKS: readonly { name: string; href: string }[] = [
-  { name: "Auctions", href: "/auctions" },
+  { name: "Sales", href: "/auctions" },
   { name: "Sell equipment", href: "/sell" },
   { name: "Help", href: "/faq" },
 ];
@@ -64,13 +64,41 @@ export const Header = () => {
       { path: "/auction/:id", caseSensitive: false, end: true },
       matchPathname
     ) !== null && params.get("bid") === "next";
-  const loginHref = isAuthRoute
-    ? "/login"
-    : signInHref(location.pathname + (bidNext ? "?bid=next" : ""));
+  // The sign-in and sign-up pages pass on the return path they were given.
+  const returnTo = isAuthRoute
+    ? (params.get("callbackUrl") ?? "/")
+    : location.pathname + (bidNext ? "?bid=next" : "");
+  const loginHref =
+    isAuthRoute && returnTo === "/" ? "/login" : signInHref(returnTo);
+  const registerHref = signUpHref(returnTo);
   // The menu is open for the page it was opened on, so it closes by itself
   // when the route changes.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === location.pathname;
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  // Escape closes the menu and puts focus back on its button. A popover or
+  // sheet opened above it handles its own Escape and marks the event.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // In a field, Escape belongs to the field while it has text to clear,
+      // and one outside the menu (the desktop search) never closes it.
+      const field = event.target;
+      if (
+        field instanceof HTMLInputElement &&
+        (field.value !== "" || field.closest("#mobile-menu") === null)
+      ) {
+        return;
+      }
+      setMenuPath(null);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
   const activePath = /^\/support(?:\/|$)/.test(location.pathname)
     ? "/faq"
     : location.pathname;
@@ -195,11 +223,12 @@ export const Header = () => {
               Sign in
             </Link>
             <Button asChild className="hidden h-10 md:inline-flex">
-              <Link to={loginHref}>Register to bid</Link>
+              <Link to={registerHref}>Register to bid</Link>
             </Button>
           </Unauthenticated>
 
           <Button
+            ref={menuButtonRef}
             variant="ghost"
             size="icon"
             className="lg:hidden"

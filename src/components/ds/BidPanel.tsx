@@ -105,6 +105,8 @@ interface BidPanelProps {
   closesAt: number;
   /** The lot is in its soft-close extension. */
   extended: boolean;
+  /** Whether the viewer leads or is outbid is not known yet. */
+  positionPending?: boolean;
   /** Server-computed reserve state, for the explainer in the leading and outbid states. */
   reserve: ReserveState;
   /** The cost box: worked at the minimum bid. */
@@ -126,7 +128,7 @@ interface BidPanelProps {
   onAmountChange: (amount: number) => void;
   /** Opens the confirm sheet for the field's amount. */
   onBid: () => void;
-  /** Where "Register to bid" goes (the sign-in page, back to this lot). */
+  /** Where "Register to bid" goes (account creation, back to this lot). */
   registerHref: string;
   /** Where "Continue registration" goes (`/register?callbackUrl=…`). */
   registrationHref: string;
@@ -134,6 +136,8 @@ interface BidPanelProps {
   registrationStatusHref: string;
   /** Where a signed-in viewer stands on registration. */
   eligibility: PanelEligibility;
+  /** One quiet line under the leading or outbid banner. */
+  alertsNote?: string;
   /** Ref for the main call to action; the sticky bar shows once it scrolls away. */
   ctaRef?: Ref<HTMLDivElement>;
   /** Id so the sticky bar can scroll here. */
@@ -183,7 +187,9 @@ function reserveNote(reserve: ReserveState): string | null {
  * the worked total, then the action for the viewer. A guest gets "Register to
  * bid" and the deposit lines. A registered viewer gets "Your bid" prefilled
  * with the minimum, three quick amounts and "Bid R x"; the leading viewer
- * gets the same with an outline "Raise my bid". Only the next minimum is
+ * gets the same with an outline "Raise my bid". "Leading" or "outbid" is
+ * always the first thing shown; an extension is then a quiet line under the
+ * closing time. Only the next minimum is
  * shown, never an increment table, and there is no maximum (proxy) bid field.
  * A bid always goes through the confirm sheet (`onBid` opens it).
  *
@@ -194,6 +200,7 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.watchers - Number of watchers
  * @param props.closesAt - Closing time (ms)
  * @param props.extended - Whether the soft close has extended the lot
+ * @param props.positionPending - The viewer's position is still loading
  * @param props.reserve - Reserve state
  * @param props.cost - Worked-total inputs
  * @param props.deposit - Deposit lines for guests
@@ -202,10 +209,11 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.amount - The bid field's value
  * @param props.onAmountChange - Called when the field or a quick amount changes it
  * @param props.onBid - Opens the confirm sheet
- * @param props.registerHref - Sign-in link for guests
+ * @param props.registerHref - Account creation link for guests
  * @param props.registrationHref - Registration flow link
  * @param props.registrationStatusHref - Registration status link
  * @param props.eligibility - Whether the viewer may bid, or what stops them
+ * @param props.alertsNote - A quiet line under the leading or outbid banner
  * @param props.ctaRef - Ref for the main call to action
  * @param props.id - Element id
  * @param props.className - Extra classes merged onto the root element
@@ -218,6 +226,7 @@ export function BidPanel({
   watchers,
   closesAt,
   extended,
+  positionPending,
   reserve,
   cost,
   deposit,
@@ -230,14 +239,17 @@ export function BidPanel({
   registrationHref,
   registrationStatusHref,
   eligibility,
+  alertsNote,
   ctaRef,
   id,
   className,
 }: BidPanelProps) {
   const hasBids = bidCount > 0;
   const belowMinimum = amount < minimum;
-  const note =
-    viewer === "leading" || viewer === "outbid" ? reserveNote(reserve) : null;
+  const hasPosition = viewer === "leading" || viewer === "outbid";
+  const note = hasPosition ? reserveNote(reserve) : null;
+  // Keep the extension quiet while "Outbid" may still arrive above it.
+  const quietExtension = hasPosition || positionPending === true;
   const counts = [
     hasBids
       ? `${String(bidCount)} ${bidCount === 1 ? "bid" : "bids"}`
@@ -248,6 +260,8 @@ export function BidPanel({
   return (
     <section
       id={id}
+      // Focus returns here when the alerts prompt closes.
+      tabIndex={-1}
       data-slot="bid-panel"
       data-viewer={viewer}
       aria-label="Bidding"
@@ -256,9 +270,9 @@ export function BidPanel({
         className
       )}
     >
-      {extended ? (
+      {extended && !quietExtension ? (
         <Banner kind="urgent">
-          Extended: a bid in the last 2 minutes added 2 minutes
+          Extended: a late bid restarted the 2-minute countdown
         </Banner>
       ) : null}
       {viewer === "leading" ? (
@@ -266,6 +280,9 @@ export function BidPanel({
       ) : null}
       {viewer === "outbid" ? (
         <Banner kind="warn">You&apos;ve been outbid</Banner>
+      ) : null}
+      {hasPosition && alertsNote ? (
+        <p className="text-sm text-muted-foreground">{alertsNote}</p>
       ) : null}
       {note ? <p className="text-body text-muted-foreground">{note}</p> : null}
 
@@ -290,9 +307,13 @@ export function BidPanel({
             · {formatSastDate(closesAt)}
           </span>
         </p>
-        {extended ? null : (
+        {!extended ? (
           <p className="text-sm text-muted-foreground">{softCloseRule()}.</p>
-        )}
+        ) : quietExtension ? (
+          <p className="text-sm text-muted-foreground">
+            Extended: a late bid restarted the 2-minute countdown.
+          </p>
+        ) : null}
       </div>
 
       <CostBox

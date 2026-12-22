@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { api } from "convex/_generated/api";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mutationMock, resetConvexState } from "@/pages/register/testing";
@@ -338,5 +339,111 @@ describe("useSellDraft, PR #453 round 2", () => {
       )
     );
     for (const args of calls) expect(args).not.toHaveProperty("imageAngles");
+  });
+});
+
+describe("useSellDraft, saving too often", () => {
+  const refused = new ConvexError({
+    code: "RATE_LIMITED",
+    message: "Too many saves. Try again in 30 seconds.",
+    retryAfterMs: 30_000,
+  });
+
+  it("keeps the typed data and saves it by itself once allowed", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockRejectedValueOnce(refused);
+    save.mockResolvedValue("lot1");
+    const { result } = renderHook(() =>
+      useSellDraft({ initial: savedDraft() })
+    );
+
+    act(() => {
+      result.current.update({ make: "Massey" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(result.current.saveState).toBe("error");
+    expect(result.current.saveError).toBe(
+      "Too many saves. Try again in 30 seconds. Your changes are kept and will save automatically."
+    );
+    expect(result.current.form.make).toBe("Massey");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lotId: "lot1", make: "Massey" })
+    );
+    expect(result.current.saveState).toBe("saved");
+    expect(result.current.saveError).toBeNull();
+  });
+
+  it("still saves when the wizard closed while waiting", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockRejectedValueOnce(refused);
+    save.mockRejectedValueOnce(refused);
+    save.mockResolvedValue("lot1");
+    const { result, unmount } = renderHook(() =>
+      useSellDraft({ initial: savedDraft() })
+    );
+    act(() => {
+      result.current.update({ make: "Massey" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("useSellDraft, a retry left behind", () => {
+  it("is dropped once the draft is saved by a reopened wizard", async () => {
+    const save = mutationMock(saveDraftRef);
+    save.mockRejectedValueOnce(
+      new ConvexError({
+        code: "RATE_LIMITED",
+        message: "Too many saves. Try again in 30 seconds.",
+        retryAfterMs: 30_000,
+      })
+    );
+    save.mockResolvedValue("lot1");
+    const first = renderHook(() => useSellDraft({ initial: savedDraft() }));
+    act(() => {
+      first.result.current.update({ make: "Massey" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    // The close-time save is refused too.
+    save.mockRejectedValueOnce(
+      new ConvexError({
+        code: "RATE_LIMITED",
+        message: "Too many saves. Try again in 29 seconds.",
+        retryAfterMs: 29_000,
+      })
+    );
+    await act(async () => {
+      first.unmount();
+      await Promise.resolve();
+    });
+
+    const second = renderHook(() => useSellDraft({ initial: savedDraft() }));
+    act(() => {
+      second.result.current.update({ make: "Deere" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ make: "Deere" })
+    );
   });
 });

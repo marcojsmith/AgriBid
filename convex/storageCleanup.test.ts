@@ -509,6 +509,8 @@ describe("orphaned-upload sweep", () => {
     await sweep();
 
     await t.run(async (ctx) => {
+      const row = (await ctx.db.query("uploads").first()) as Doc<"uploads">;
+      await ctx.db.patch("uploads", row._id, { checkedAs: "lot_photo" });
       await bindUploadsToLot(ctx, {
         userId: "s",
         lotId,

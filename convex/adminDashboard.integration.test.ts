@@ -762,7 +762,10 @@ describe("getTodayQueues: buyer payments", () => {
     await seedUsers(t);
     const lateBy = sast(2026, 12, 1, 17);
     await insertPayment(t, { status: "awaiting", payBy: lateBy });
-    await insertPayment(t, { status: "awaiting", payBy: CLOCK - 1000 });
+    // Late from the day after the pay-by day: yesterday counts, today does not.
+    const todayStarts = sast(2026, 12, 2, 0);
+    await insertPayment(t, { status: "awaiting", payBy: todayStarts - 1 });
+    await insertPayment(t, { status: "awaiting", payBy: todayStarts });
     await insertPayment(t, { status: "awaiting", payBy: CLOCK + DAY });
     await insertPayment(t, {
       status: "paid_claimed",
