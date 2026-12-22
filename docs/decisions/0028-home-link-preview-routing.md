@@ -12,4 +12,4 @@ Use Vercel's ordered `routes` to match allowlisted preview crawlers at `/` befor
 
 ## Consequences
 
-Crawler metadata, `/` and the SPA fallback send `Vary: User-Agent` (a direct `/index.html` request does not). Lot and sale routes capture only id-shaped segments, because `routes` pastes captures into the destination as raw text. Keep the short shared cache for crawler metadata and the existing versioned image cache. The browser redirect from the share function uses `no-store`.
+Crawler metadata, `/` and the SPA fallback send `Vary: User-Agent` (a direct `/index.html` request does not). Lot and sale routes capture only id-shaped segments, because `routes` pastes captures into the destination as raw text. The generic crawler route's `$1` capture is unrestricted and relies on `safePath` and on `searchParams.get` returning the first value. Unknown `/api` paths and missing `/assets` files return 404 instead of the SPA. Keep the short shared cache for crawler metadata and the existing versioned image cache. The browser redirect from the share function uses `no-store`.

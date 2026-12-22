@@ -31,6 +31,7 @@ const { routes } = JSON.parse(
     handle?: string;
     headers?: Record<string, string>;
     continue?: boolean;
+    status?: number;
     has?: { type: string; key: string; value: string }[];
   }[];
 };
@@ -114,6 +115,16 @@ describe("vercel.json crawler rewrites", () => {
       continue: true,
     });
     expect(routes.at(-1)?.headers).toEqual({ Vary: "User-Agent" });
+  });
+
+  it("returns 404 for unknown API paths and missing assets", () => {
+    const filesystem = routes.findIndex(
+      (route) => route.handle === "filesystem"
+    );
+    expect(routes.slice(filesystem + 1, filesystem + 3)).toEqual([
+      { src: "^/api(/.*)?$", status: 404 },
+      { src: "^/assets/.*", status: 404 },
+    ]);
   });
 
   it("ends with the SPA catch-all", () => {
