@@ -61,6 +61,31 @@ describe("errorFingerprint", () => {
       );
     });
 
+    it.each([
+      ["at fn (/app/a.ts:1:2)", "fn"],
+      ["at async Promise.all (index 0)", "async Promise.all"],
+      ["at new Foo (file:///C:/a b/c.js:3:4)", "new Foo"],
+      ["at Object.fn [as alias]  (a.js:1:1)", "Object.fn [as alias]"],
+      ["at eval (eval at run (a.js:1:1), <anonymous>:1:1)", "eval"],
+      ["at /app/(group)/page.js:1:1", "/app/(group)/page.js:1:1"],
+      ["at    https://x.test/a.js:1:1", "https://x.test/a.js:1:1"],
+      ["at (anonymous)", "(anonymous"],
+      ["at (a) (b)", "(a)"],
+      ["at fn(a.js:1:1)", "fn(a.js:1:1"],
+      ["at fn (", "fn"],
+    ])("reads the top frame of %j", (line, frame) => {
+      expect(generateFingerprint("Error", "msg", `Error\n    ${line}\r`)).toBe(
+        `Error:msg:${frame}`
+      );
+    });
+
+    it("reads a very long frame quickly", () => {
+      const line = `at ${"a ".repeat(100_000)}`;
+      const started = performance.now();
+      generateFingerprint("Error", "msg", line);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     it("covers non-matching at lines branch", () => {
       const stack = "Just some text\nMore text";
       expect(generateFingerprint("Error", "msg", stack)).toBe("Error:msg:");

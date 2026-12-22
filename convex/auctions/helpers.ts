@@ -28,6 +28,7 @@ import {
   PHOTO_ANGLES,
   type PhotoAngle,
 } from "../lib/lotSpecs";
+import { orIfEmpty } from "../lib/text";
 
 /**
  * Narrows a string to a photo angle.
@@ -365,9 +366,7 @@ export async function toLotSummary(
     operatingHours: lot.operatingHours,
     location: lot.location,
     categoryId: lot.categoryId,
-    // Intentionally `||` not `??`: an empty string category name also means "no category"
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-    categoryName: category?.name || "Unknown",
+    categoryName: orIfEmpty(category?.name, "Unknown"),
     conditionReportUrl: lot.conditionReportUrl,
     isExtended: lot.isExtended,
     seedId: lot.seedId,
@@ -645,9 +644,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     operatingHours: lot.operatingHours,
     location: lot.location,
     categoryId: lot.categoryId,
-    // Intentionally `||` not `??`: an empty string category name also means "no category"
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- see comment above
-    categoryName: category?.name || "Unknown",
+    categoryName: orIfEmpty(category?.name, "Unknown"),
     startingPrice: lot.startingPrice,
     reservePrice: canSeeReserve ? lot.reservePrice : undefined,
     reserveState: reserveStateOf(lot, bidCount),

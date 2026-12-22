@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-22 - `setTimeout` fires at once for a delay over 2147483647 ms (24.8 days), so a timer to a far sale opening reported it as open → clamp the delay and re-arm (`src/hooks/useTimeReached.ts`).
 - 2026-12-22 - Clerk's own styles outrank Tailwind classes passed in `appearance.elements`, even with `cssLayerName`, and its inputs are capped by `max-height: 2.25rem`, so `height` alone does nothing → pass style objects, override `maxHeight` too, and check the computed size in a browser; a unit test of the appearance object proves nothing about the screen.
 - 2026-12-22 - `src/lib/lotTitle.ts` is also run by the Vercel share functions under Node ESM, so a relative import without `.js` passes type-check and build but breaks link previews → write `.js` on relative imports in any `src` file `api/` reaches (`api/_lib/functionEntries.test.ts` catches it).
 - 2026-12-22 - Two lot cards drifted apart: the older one on search results placed bids with its own confirmation, which showed no premium or VAT and asked one step too much on a lot with no bids → money flows belong to one component (`ConfirmBidSheet` on the lot page); a card only links there.

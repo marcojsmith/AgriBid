@@ -637,6 +637,35 @@ describe("LotBrowser", () => {
     expect(screen.getByText(/Hide Filters/i)).toBeInTheDocument();
   });
 
+  it("applies the saved sidebar preference once, when it arrives", () => {
+    let preferences: { sidebarOpen: boolean } | undefined;
+    (useSession as Mock).mockReturnValue({
+      data: { user: { id: "u1" } },
+      isPending: false,
+    });
+    (useQuery as Mock).mockImplementation(() => preferences);
+    const view = renderLotBrowser();
+    const rerender = () => {
+      view.rerender(
+        <BrowserRouter>
+          <LotBrowser />
+        </BrowserRouter>
+      );
+    };
+
+    // A toggle made before the preference loads is replaced by it.
+    fireEvent.click(screen.getByText(/Show Filters/i));
+    expect(screen.getByText(/Hide Filters/i)).toBeInTheDocument();
+    preferences = { sidebarOpen: false };
+    rerender();
+    expect(screen.getByText(/Show Filters/i)).toBeInTheDocument();
+
+    // Later preference updates leave the sidebar alone.
+    preferences = { sidebarOpen: true };
+    rerender();
+    expect(screen.getByText(/Show Filters/i)).toBeInTheDocument();
+  });
+
   it("fires updateMyPreferences when authenticated user toggles sidebar", () => {
     const mockMutate = vi.fn().mockResolvedValue(undefined);
     (useMutation as Mock).mockReturnValue(mockMutate);

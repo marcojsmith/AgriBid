@@ -81,6 +81,23 @@ describe("githubIssueFormatting", () => {
     });
   });
 
+  describe("empty strings", () => {
+    it("treats an empty user ID and role as missing", () => {
+      const body = formatIssueBody({
+        errorType: "Error",
+        errorMessage: "boom",
+        userId: "",
+        userRole: "",
+        breadcrumbs: [],
+        metadata: { url: "u", userAgent: "ua", timestamp: now },
+        instanceCount: 1,
+      });
+
+      expect(body).toContain("**User ID:** Anonymous");
+      expect(body).toContain("**User Role:** N/A");
+    });
+  });
+
   describe("formatCommentBody", () => {
     it("formats a comment for an existing issue", () => {
       const report = {

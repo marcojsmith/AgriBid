@@ -1,5 +1,5 @@
 // app/src/components/LotBrowser.tsx
-import { useState, useRef, useLayoutEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -72,20 +72,19 @@ export const LotBrowser = ({
   );
 
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(false);
+  const [sidebar, setSidebar] = useState({
+    open: false,
+    preferencesApplied: false,
+  });
+  const isDesktopSidebarOpen = sidebar.open;
 
-  const prefsAppliedRef = useRef(false);
-
-  // Apply saved preferences once when they arrive
-  useLayoutEffect(() => {
-    if (preferences && !prefsAppliedRef.current) {
-      prefsAppliedRef.current = true;
-      if (preferences.sidebarOpen != null) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time initialization of the sidebar from saved user preferences
-        setIsDesktopSidebarOpen(preferences.sidebarOpen);
-      }
-    }
-  }, [preferences]);
+  // Apply saved preferences once, when they arrive (adjusted during render)
+  if (preferences && !sidebar.preferencesApplied) {
+    setSidebar({
+      open: preferences.sidebarOpen ?? sidebar.open,
+      preferencesApplied: true,
+    });
+  }
 
   // Extract filter params
   let searchQuery = searchParams.get("q") ?? undefined;
@@ -339,7 +338,7 @@ export const LotBrowser = ({
               variant={isDesktopSidebarOpen ? "default" : "outline"}
               onClick={() => {
                 const next = !isDesktopSidebarOpen;
-                setIsDesktopSidebarOpen(next);
+                setSidebar((current) => ({ ...current, open: next }));
                 if (session) void updateMyPreferences({ sidebarOpen: next });
               }}
               className="hidden lg:flex h-10 px-4 rounded-md border gap-2 font-medium text-xs"

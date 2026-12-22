@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useTimeReached } from "./useTimeReached";
 
 /**
  * Hook that tracks whether an auction's scheduled startTime has arrived.
@@ -12,33 +12,7 @@ import { useEffect, useState } from "react";
  * @returns True once the auction has started (or has no scheduled startTime)
  */
 export function useAuctionStarted(startTime?: number): boolean {
-  const [hasStarted, setHasStarted] = useState(
-    () => !startTime || startTime <= Date.now()
-  );
-
-  /* eslint-disable react-hooks/set-state-in-effect -- flipping to "started" once the scheduled startTime arrives is the point of this hook */
-  useEffect(() => {
-    if (!startTime) {
-      setHasStarted(true);
-      return;
-    }
-
-    const msUntilStart = startTime - Date.now();
-    if (msUntilStart <= 0) {
-      setHasStarted(true);
-      return;
-    }
-
-    setHasStarted(false);
-    const timer = setTimeout(() => {
-      setHasStarted(true);
-    }, msUntilStart);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [startTime]);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  return hasStarted;
+  // 0 and NaN count as "no scheduled start".
+  const unscheduled = startTime === 0 || Number.isNaN(startTime);
+  return useTimeReached(unscheduled ? undefined : startTime);
 }
