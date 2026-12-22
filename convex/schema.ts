@@ -235,6 +235,12 @@ export default defineSchema({
     .index("by_auctionId", ["auctionId"])
     .index("by_auctionId_lotNumber", ["auctionId", "lotNumber"])
     .index("by_status_auctionId", ["status", "auctionId"])
+    // Expiry settlement: the due lots of a sale (no extension sorts first).
+    .index("by_status_and_auctionId_and_extendedEndTime", [
+      "status",
+      "auctionId",
+      "extendedEndTime",
+    ])
     .index("by_status_considerationDeadline", [
       "status",
       "considerationDeadline",

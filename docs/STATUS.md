@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-19
+Last updated: 2026-12-22
 
 ## How to keep this file useful
 
@@ -14,6 +14,7 @@ Last updated: 2026-12-19
 
 ## In progress
 
+- Branch `fix/settlement-gated-due-lots` (v0.62.10): settlement reads only due lots and its continuation obeys the cron switch (#425).
 - Branch `fix/rich-link-preview-esm` (v0.62.9): restore the D7 home, lot and sale link previews. Node now loads the share and image functions, and the Vercel router serves live or upcoming sale metadata to preview crawlers at `/`. See ADR 0028.
 - Branch `fix/dependency-security-advisories-1` (v0.62.8) is ready for independent review. The production audit is clear and the critical `cross-spawn` advisory is resolved. Two moderate advisories remain on the `minimatch` 10.x line required by TypeScript ESLint: [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [incorrect literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). The patched releases for both are in 11.x.
 

@@ -53,6 +53,7 @@ vi.mock("../lib/uploads", async () => {
 
 vi.mock("../lib/lotCounters", () => ({
   removeLotWatchData: vi.fn().mockResolvedValue(undefined),
+  deleteAuctionEngagementScores: vi.fn().mockResolvedValue(0),
   syncAuctionLotCount: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -178,6 +179,13 @@ describe("Internal Mutations Branch Coverage", () => {
         q.take = vi.fn().mockResolvedValue(lots);
         return q;
       }
+      if (table === "auctions") {
+        const q = mockQuery();
+        q.collect = vi
+          .fn()
+          .mockResolvedValue([{ _id: "auction1", endTime: 100 }]);
+        return q;
+      }
       if (table === "bids") {
         const q = mockQuery();
         q.collect = vi.fn().mockResolvedValue(bids);
@@ -221,7 +229,8 @@ describe("Internal Mutations Branch Coverage", () => {
   });
 
   describe("settleExpiredLotsHandler", () => {
-    it("queries assigned lots by status", async () => {
+    it("reads the lots of each published sale", async () => {
+      setupTableQuery();
       await settleExpiredLotsHandler(mockCtx as unknown as MutationCtx);
       expect(mockCtx.db.query).toHaveBeenCalledWith("lots");
     });
