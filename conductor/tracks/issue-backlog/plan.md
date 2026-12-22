@@ -15,7 +15,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 6   | Sell and admin lot gaps: photo angles, clearing specs, video length | #414               | crucial (mutations)                    | none     | done   | #495 |
 | 7   | Proclaimed one-off public holidays                                  | #458               | crucial (settings, deadlines)          | none     | done   | #496 |
 | 8   | Orphan upload sweep made safe (stays off)                           | #395               | crucial (deletes files)                | none     | done   | #497 |
-| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | todo   |      |
+| 9   | Admin Today gaps: publish readiness, first-time registrations       | handoff            | crucial (schema)                       | none     | doing  |      |
 | 10  | Structured-data logo that resolves                                  | #265 (part)        | standard                               | none     | todo   |      |
 | 11  | Account suspension                                                  | #259 item 13       | crucial (auth)                         | 3        | todo   |      |
 | 12  | Background job health and overdue settlement warning                | #259 item 14       | crucial (schema, cron)                 | 2        | todo   |      |
@@ -26,7 +26,7 @@ One worker at a time. Each row is one PR unless it says otherwise.
 | 17  | Split oversized modules (several PRs, no behaviour change)          | #302               | crucial where money or auth code moves | 2, 7, 12 | todo   |      |
 | 18  | Mobile audit at 375 px, buyer and admin (findings, then clear bugs) | handoff            | standard                               | 1 to 15  | todo   |      |
 | 19  | Buyer pay-by date skips public holidays                             | owner              | crucial (payment deadlines)            | 7        | done   | #499 |
-| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | review | #502 |
+| 20  | Remove the unused listing fee setting                               | #413               | standard                               | 19       | done   | #502 |
 | 21  | Expire uploads not attached after 7 days                            | owner              | crucial (deletes files)                | 8, 19    | done   | #500 |
 
 ## Findings behind the work packages
