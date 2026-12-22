@@ -37,27 +37,8 @@ export const DEFAULT_DESCRIPTION =
   "Online farm equipment auctions in South Africa";
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/api/og?kind=home`;
 
-export const ORGANIZATION_SCHEMA = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: SITE_NAME,
-  url: SITE_URL,
-  logo: `${SITE_URL}/logo.png`,
-  description: DEFAULT_DESCRIPTION,
-  address: {
-    "@type": "PostalAddress",
-    streetAddress: "123 Harvest Road",
-    addressLocality: "Agricultural Hub",
-    addressCountry: "ZA",
-    postalCode: "4500",
-  },
-  contactPoint: {
-    "@type": "ContactPoint",
-    telephone: "+27-11-555-0123",
-    contactType: "customer service",
-  },
-  sameAs: [],
-} as const;
+/** Organization logo for structured data: a square PNG shipped in `public/`. */
+export const DEFAULT_LOGO = `${SITE_URL}/icon-512.png`;
 
 /**
  * Build a page title in the format "Page Name | AgriBid".

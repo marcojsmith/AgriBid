@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
@@ -6,7 +9,7 @@ import {
   DEFAULT_TITLE,
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
-  ORGANIZATION_SCHEMA,
+  DEFAULT_LOGO,
   buildTitle,
   buildCanonical,
   truncate,
@@ -14,6 +17,16 @@ import {
   buildBreadcrumbSchema,
   getSiteUrl,
 } from "./seo";
+
+/**
+ * Whether a URL on this site is backed by a file shipped from `public/`.
+ *
+ * @param url - Absolute URL under SITE_URL
+ * @returns True when the file exists
+ */
+const isPublicAsset = (url: string) =>
+  url.startsWith(`${SITE_URL}/`) &&
+  existsSync(resolve(process.cwd(), "public", url.slice(SITE_URL.length + 1)));
 
 describe("SEO constants", () => {
   it("SITE_NAME is AgriBid", () => {
@@ -81,14 +94,8 @@ describe("SEO constants (continued)", () => {
     expect(DEFAULT_OG_IMAGE).toMatch(/^https?:\/\//);
   });
 
-  it("ORGANIZATION_SCHEMA has correct type and name", () => {
-    expect(ORGANIZATION_SCHEMA["@type"]).toBe("Organization");
-    expect(ORGANIZATION_SCHEMA.name).toBe(SITE_NAME);
-    expect(ORGANIZATION_SCHEMA.url).toBe(SITE_URL);
-  });
-
-  it("ORGANIZATION_SCHEMA address is in ZA", () => {
-    expect(ORGANIZATION_SCHEMA.address.addressCountry).toBe("ZA");
+  it("DEFAULT_LOGO is a file that exists in public/", () => {
+    expect(isPublicAsset(DEFAULT_LOGO)).toBe(true);
   });
 });
 

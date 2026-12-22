@@ -14,6 +14,7 @@ import {
   DEFAULT_TITLE,
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
+  DEFAULT_LOGO,
   SITE_NAME,
   SITE_URL,
   buildCanonical,
@@ -67,7 +68,9 @@ const LayoutHelmet = ({
             "@type": "Organization",
             name: businessInfo.businessName,
             url: businessInfo.website ?? SITE_URL,
-            logo: businessInfo.logoUrl ?? `${SITE_URL}/logo.png`,
+            logo: businessInfo.logoUrl?.trim()
+              ? businessInfo.logoUrl
+              : DEFAULT_LOGO,
             description:
               businessInfo.businessDescription ?? DEFAULT_DESCRIPTION,
             address: {

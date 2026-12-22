@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { BrowserRouter } from "react-router-dom";
@@ -6,6 +9,7 @@ import * as convexReact from "convex/react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 
 import { useBranding } from "@/hooks/useBranding";
+import { SITE_URL } from "@/lib/seo";
 
 import { Layout } from "./Layout";
 
@@ -196,6 +200,26 @@ describe("Layout", () => {
     expect(container.innerHTML).toContain("Agricultural Hub");
     expect(container.innerHTML).toContain("+27-11-555-0123");
   });
+
+  it.each([undefined, null, "", "  "])(
+    "uses a logo file that exists in public/ when the logo setting is %j",
+    async (logoUrl) => {
+      mockAdminSettings({}, { businessName: "AgriBid", logoUrl });
+
+      const { container } = renderLayout("/");
+
+      await waitFor(() => {
+        expect(container.innerHTML).toContain("PostalAddress");
+      });
+      const { logo } = JSON.parse(
+        container.querySelector('script[type="application/ld+json"]')
+          ?.textContent ?? "{}"
+      ) as { logo: string };
+      expect(logo.startsWith(`${SITE_URL}/`)).toBe(true);
+      const file = logo.slice(SITE_URL.length + 1);
+      expect(existsSync(resolve(process.cwd(), "public", file))).toBe(true);
+    }
+  );
 
   it("omits the analytics scripts for a malformed GA4 measurement id", async () => {
     mockAdminSettings({ ga4MeasurementId: "UA-12345-1" }, undefined);
