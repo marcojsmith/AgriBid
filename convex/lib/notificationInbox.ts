@@ -73,7 +73,8 @@ export function isAfterCursor(
  */
 export function encodeInboxCursor(cursor: InboxCursor | null): string {
   if (!cursor) return "";
-  return Buffer.from(JSON.stringify(cursor)).toString("base64");
+  // The Convex runtime has no Buffer. The cursor is a number and an ASCII id.
+  return btoa(JSON.stringify(cursor));
 }
 
 /**
@@ -87,9 +88,7 @@ export function decodeInboxCursor(
 ): InboxCursor | null {
   if (!cursor) return null;
   try {
-    const parsed: unknown = JSON.parse(
-      Buffer.from(cursor, "base64").toString("utf8")
-    );
+    const parsed: unknown = JSON.parse(atob(cursor));
     if (
       typeof parsed === "object" &&
       parsed !== null &&
