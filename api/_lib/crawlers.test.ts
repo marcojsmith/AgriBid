@@ -35,6 +35,9 @@ const { routes } = JSON.parse(
     has?: { type: string; key: string; value: string }[];
   }[];
 };
+// Routes after `handle: hit` only run for files that exist.
+const hit = routes.findIndex((route) => route.handle === "hit");
+const routing = routes.slice(0, hit);
 const crawlerRoutes = routes.filter((route) =>
   route.dest?.startsWith("/api/share?")
 );
@@ -114,7 +117,7 @@ describe("vercel.json crawler rewrites", () => {
       headers: { Vary: "User-Agent" },
       continue: true,
     });
-    expect(routes.at(-1)?.headers).toEqual({ Vary: "User-Agent" });
+    expect(routing.at(-1)?.headers).toEqual({ Vary: "User-Agent" });
   });
 
   it("returns 404 for unknown API paths and missing assets", () => {
@@ -123,12 +126,31 @@ describe("vercel.json crawler rewrites", () => {
     );
     expect(routes.slice(filesystem + 1, filesystem + 3)).toEqual([
       { src: "^/api(/.*)?$", status: 404 },
-      { src: "^/assets/.*", status: 404 },
+      {
+        src: "^/assets/.*",
+        status: 404,
+        headers: { "Cache-Control": "no-store" },
+      },
     ]);
   });
 
-  it("ends with the SPA catch-all", () => {
-    const last = routes.at(-1);
+  it("caches only existing hashed assets for a year", () => {
+    expect(hit).toBeGreaterThanOrEqual(0);
+    expect(routes.slice(hit + 1)).toEqual([
+      {
+        src: "^/assets/.*",
+        headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+        continue: true,
+      },
+    ]);
+    const immutable = routes.filter((route) =>
+      route.headers?.["Cache-Control"]?.includes("immutable")
+    );
+    expect(immutable).toEqual(routes.slice(hit + 1));
+  });
+
+  it("ends routing with the SPA catch-all", () => {
+    const last = routing.at(-1);
     expect(last).toMatchObject({ src: "^/(.*)$", dest: "/index.html" });
     expect(last?.has).toBeUndefined();
   });

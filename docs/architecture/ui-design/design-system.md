@@ -70,6 +70,7 @@ Image filter: photos get `brightness(.92)` in dark mode.
 
 - **Lora** (`font-display`): the wordmark, `h1` to `h3` (weight 600), card titles, sheet and dialog titles.
 - **Inter** (`font-sans`): everything else, including all prices (700, tabular).
+- Both are self-hosted variable fonts (`@fontsource-variable/*`, imported in `src/main.tsx`), with no italic files.
 - **Numbers**: money, counts and times use the `num` utility (tabular figures). Never use a monospace font for timers.
 
 | Role                            | Size (px)                                           | Class                                           | Weight, font   | Line height | Notes                                                                                          |

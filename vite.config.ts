@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 import pkg from "./package.json" with { type: "json" };
+import { convexOrigin } from "./src/lib/convexOrigin";
 
 export default defineConfig(({ mode }) => {
   // TLS cert issued by `tailscale cert` for this machine's MagicDNS name.
@@ -48,8 +49,24 @@ export default defineConfig(({ mode }) => {
     transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", siteUrl),
   };
 
+  // Open the connection to the backend before the bundle asks for it.
+  const backendOrigin = convexOrigin(env.VITE_CONVEX_URL);
+  const preconnectPlugin: Plugin = {
+    name: "agribid-convex-preconnect",
+    transformIndexHtml: () =>
+      backendOrigin
+        ? [
+            {
+              tag: "link",
+              attrs: { rel: "preconnect", href: backendOrigin },
+              injectTo: "head",
+            },
+          ]
+        : [],
+  };
+
   return {
-    plugins: [react(), tailwindcss(), siteUrlPlugin],
+    plugins: [react(), tailwindcss(), siteUrlPlugin, preconnectPlugin],
     define: {
       "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
       "import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
