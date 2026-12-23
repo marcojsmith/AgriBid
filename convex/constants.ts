@@ -193,10 +193,26 @@ export const PAY_BY_EXTENSION_MAX_DAYS = 60;
 // The longest reason an admin may give for moving a pay-by date (audit only).
 export const MAX_PAY_BY_EXTENSION_REASON_LENGTH = 500;
 
-// What a buyer is told about waiting for payment confirmation. No time is
-// promised yet (owner): add one here and every payment screen follows.
-export const PAYMENT_CONFIRMATION_WAIT_TEXT =
-  "We'll notify you once your payment is confirmed.";
+// Business days within which we confirm a payment or a registration deposit a
+// buyer says they made (owner, 2026-12-23). Both sentences below are built from
+// it, so they cannot drift apart.
+export const CONFIRMATION_BUSINESS_DAYS = 1;
+
+/**
+ * The promise made to a buyer who is waiting for us to confirm money.
+ *
+ * @param what - What is being confirmed
+ * @returns The sentence
+ */
+function confirmationWaitText(what: "payments" | "deposits"): string {
+  const days = CONFIRMATION_BUSINESS_DAYS === 1 ? "day" : "days";
+  return `We confirm ${what} within ${String(CONFIRMATION_BUSINESS_DAYS)} business ${days} and notify you.`;
+}
+
+/** Said wherever a buyer waits for a payment to be confirmed. */
+export const PAYMENT_CONFIRMATION_WAIT_TEXT = confirmationWaitText("payments");
+/** Said wherever a buyer waits for a deposit to be confirmed. */
+export const DEPOSIT_CONFIRMATION_WAIT_TEXT = confirmationWaitText("deposits");
 
 // Safety cap for admin-only moderation/management views that would otherwise
 // `.collect()` an entire status bucket unbounded.

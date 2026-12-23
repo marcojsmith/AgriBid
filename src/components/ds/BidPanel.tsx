@@ -6,6 +6,7 @@ import type { BidEligibility } from "convex/lib/bidEligibility";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DEPOSIT_CHECKING_TEXT } from "@/lib/registrationCopy";
 import { softCloseRule } from "@/lib/auctionRules";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
@@ -68,6 +69,15 @@ function registrationPrompt(
         variant: "default",
       };
     case "deposit_due":
+      if (eligibility.claimed) {
+        return {
+          kind: "info",
+          text: DEPOSIT_CHECKING_TEXT,
+          label: "See my registration",
+          href: hrefs.statusHref,
+          variant: "outline",
+        };
+      }
       return {
         kind: "warn",
         text: `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,

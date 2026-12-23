@@ -241,6 +241,19 @@ describe("BidPanel", () => {
     ).toHaveAttribute("href", STATUS);
   });
 
+  it("claimed deposit: says it is being checked, with nothing to pay", () => {
+    renderPanel({
+      eligibility: { kind: "deposit_due", amount: 5000, claimed: true },
+    });
+    expect(
+      screen.getByText(/We're checking your deposit payment\./)
+    ).toBeVisible();
+    expect(screen.queryByText(/Pay your/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "See my registration" })
+    ).toHaveAttribute("href", STATUS);
+  });
+
   it("deposit due: names the amount and links to Pay deposit", () => {
     renderPanel({ eligibility: { kind: "deposit_due", amount: 5000 } });
     expect(text(screen.getByRole("alert"))).toBe(

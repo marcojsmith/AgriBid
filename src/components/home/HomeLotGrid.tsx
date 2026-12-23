@@ -36,7 +36,7 @@ interface HomeLotGridProps {
   lots: readonly HomeGridLot[];
   watchedIds: ReadonlySet<string>;
   onToggleWatch: (lotId: string) => void;
-  /** Show "Closes in …" on each card (the multi-sale state). */
+  /** Show "Closes in …" on each card (search results). */
   showCloses: boolean;
   now: number;
   /**

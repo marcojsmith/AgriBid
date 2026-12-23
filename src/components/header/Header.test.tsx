@@ -286,12 +286,16 @@ describe("Header", () => {
     ).toHaveAttribute("href", href.replace("/login", "/sign-up"));
   });
 
-  it("shows a Sell link for the phone layout", () => {
+  it("leaves selling to the menu, so buyers are not met by it", () => {
     renderHeader();
-    expect(screen.getByRole("link", { name: "Sell" })).toHaveAttribute(
-      "href",
-      "/sell"
-    );
+    expect(screen.queryByRole("link", { name: "Sell" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(
+      within(screen.getByRole("navigation", { name: "Menu" })).getByRole(
+        "link",
+        { name: "Sell equipment" }
+      )
+    ).toHaveAttribute("href", "/sell");
   });
 
   it("shows the call icon only when a phone number is set", () => {

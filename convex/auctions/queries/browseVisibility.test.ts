@@ -216,3 +216,47 @@ describe("getActiveLots paging while lots close", () => {
     expect((await browse(t, "all")).names).toEqual(["later", "now"]);
   });
 });
+
+describe("getActiveLots by category", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns only that category, with or without a search, and none for junk", async () => {
+    const t = convexTest(schema, modules);
+    const sale = await addSale(t, "published");
+    const tractors = await t.run((ctx) =>
+      ctx.db.insert("equipmentCategories", {
+        name: "Tractors",
+        isActive: true,
+      })
+    );
+    await addLot(t, "A", { auctionId: sale, categoryId: tractors });
+    await addLot(t, "B", { auctionId: sale });
+
+    const titles = async (args: {
+      categoryId: string;
+      search?: string;
+      statusFilter?: "all";
+    }) =>
+      (
+        await t.query(api.auctions.getActiveLots, {
+          paginationOpts: { numItems: 10, cursor: null },
+          ...args,
+        })
+      ).page.map((row) => row.title);
+
+    expect(await titles({ categoryId: tractors })).toEqual(["Tractor A"]);
+    expect(await titles({ categoryId: tractors, search: "Tractor" })).toEqual([
+      "Tractor A",
+    ]);
+    expect(await titles({ categoryId: tractors, statusFilter: "all" })).toEqual(
+      ["Tractor A"]
+    );
+    expect(await titles({ categoryId: "junk" })).toEqual([]);
+  });
+});

@@ -34,6 +34,22 @@ export interface UseFilterSidebarOptions {
 }
 
 /**
+ * The URL with every filter cleared: the search text and the all-lots view
+ * stay, so resetting never leaves the results page.
+ *
+ * @param current - The current search params
+ * @returns The params to keep
+ */
+function withoutFilters(current: URLSearchParams): URLSearchParams {
+  const kept = new URLSearchParams();
+  for (const key of ["q", "lots"]) {
+    const value = current.get(key);
+    if (value) kept.set(key, value);
+  }
+  return kept;
+}
+
+/**
  * Owns the sidebar's filter state and keeps it in sync with the URL and the
  * signed-in user's saved default filters.
  *
@@ -46,7 +62,7 @@ export interface UseFilterSidebarOptions {
  * - `isSignedIn` — whether a session exists, gating the defaults actions.
  * - `pendingDefaultsAction` — "save" or "clear" while a defaults mutation runs.
  * - `updateParam(key, value)` — updates a single filter.
- * - `resetFilters()` — clears filters and URL params, keeping `q`.
+ * - `resetFilters()` — clears filters and URL params, keeping `q` and `lots`.
  * - `saveDefaults()` — persists the current filters as the user's defaults.
  * - `clearDefaults()` — clears the saved defaults and resets the filters.
  */
@@ -66,6 +82,9 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   // Tracks whether the next searchParams change was triggered locally (filter
   // change or reset) so the external-navigation sync effect can skip it.
   const isLocalUpdateRef = useRef<boolean>(true);
+  // Set while saved defaults are being written to the URL, which must replace
+  // the history entry so that Back leaves the page in one press.
+  const fromPreferencesRef = useRef(false);
   // Track the current user ID to detect user switches
   const lastUserIdRef = useRef<string | undefined>(session?.user.id);
 
@@ -104,7 +123,13 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
     });
     if (newParams.toString() !== currentParams.toString()) {
       isLocalUpdateRef.current = true;
-      setSearchParams(newParams);
+      // Cleared only on a write: this effect also runs, with nothing to write,
+      // between the preferences arriving and their filters rendering.
+      setSearchParams(
+        newParams,
+        fromPreferencesRef.current ? { replace: true } : undefined
+      );
+      fromPreferencesRef.current = false;
     }
   }, [filters, setSearchParams]);
 
@@ -136,11 +161,12 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   useLayoutEffect(() => {
     if (preferences && !prefsAppliedRef.current) {
       prefsAppliedRef.current = true;
+      // The all-lots and category views show what their link promised.
+      const url = searchParamsRef.current;
+      if (url.get("lots") === "all" || url.get("category")) return;
+      fromPreferencesRef.current = true;
       setFilters(
-        mergePreferencesWithUrlFilters(
-          parseUrlFilters(searchParamsRef.current),
-          preferences
-        )
+        mergePreferencesWithUrlFilters(parseUrlFilters(url), preferences)
       );
     }
   }, [preferences, searchParamsString]);
@@ -152,10 +178,7 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
   const resetFilters = useCallback(() => {
     prefsAppliedRef.current = true;
     isLocalUpdateRef.current = true;
-    const q = searchParams.get("q");
-    const newParams = new URLSearchParams();
-    if (q) newParams.set("q", q);
-    setSearchParams(newParams);
+    setSearchParams(withoutFilters(searchParams));
     setFilters(getDefaultFilters());
     onClose?.();
   }, [onClose, searchParams, setSearchParams]);
@@ -189,10 +212,7 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
       prefsAppliedRef.current = true;
       isLocalUpdateRef.current = true;
       setFilters(getDefaultFilters());
-      const newParams = new URLSearchParams();
-      const q = searchParams.get("q");
-      if (q) newParams.set("q", q);
-      setSearchParams(newParams);
+      setSearchParams(withoutFilters(searchParams));
       toast.success("Default filters cleared");
     } catch {
       toast.error("Failed to clear default filters");
@@ -207,7 +227,12 @@ export function useFilterSidebar({ onClose }: UseFilterSidebarOptions = {}) {
     updateMyPreferences,
   ]);
 
-  const hasFilters = useMemo(() => hasActiveFilters(filters), [filters]);
+  // The category filter lives in the URL only.
+  const hasCategory = Boolean(searchParams.get("category"));
+  const hasFilters = useMemo(
+    () => hasActiveFilters(filters) || hasCategory,
+    [filters, hasCategory]
+  );
 
   return {
     filters,

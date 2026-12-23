@@ -1,47 +1,71 @@
 // app/src/pages/Home.tsx
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
 import { useConvexAuth, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import type { Id } from "convex/_generated/dataModel";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  NavigationType,
+  useNavigationType,
+  useSearchParams,
+} from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { ArrowRight } from "lucide-react";
+import { Search } from "lucide-react";
 
 import { BeforeYouBid } from "@/components/ds/BeforeYouBid";
-import { FeesRulesSheet } from "@/components/ds/FeesRulesSheet";
-import { SellerStrip } from "@/components/ds/SellerStrip";
-import { StickyBar } from "@/components/ds/StickyBar";
+import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
-import { HomeFilters, type PriceFilter } from "@/components/home/HomeFilters";
-import { HomeHero } from "@/components/home/HomeHero";
+import { HomeHero, type HeroPhoto } from "@/components/home/HomeHero";
 import { HomeLotGrid } from "@/components/home/HomeLotGrid";
-import { SaleLotGroup } from "@/components/home/SaleLotGroup";
+import { HowItWorksSheet } from "@/components/home/HowItWorksSheet";
+import { SaleList } from "@/components/home/SaleList";
+import { SellerLine } from "@/components/home/SellerLine";
 import { LotBrowser } from "@/components/LotBrowser";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
-import { useNow } from "@/hooks/useNow";
-import { useScrolledPast } from "@/hooks/useScrolledPast";
-import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { useCardWatch } from "@/hooks/useCardWatch";
-import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
-import { lotTitle, lotTitleWithYear } from "@/lib/lotTitle";
-import { formatClosesIn } from "@/lib/countdown";
-import { URGENT_MS } from "@/lib/auction-badges";
+import { useNow } from "@/hooks/useNow";
+import { useTransportQuote } from "@/hooks/useTransportQuote";
+import { PAGINATION_INITIAL_ITEMS } from "@/lib/constants";
+import { formatRand } from "@/lib/currency";
 import { formatSastDate } from "@/lib/dates";
 import { formatLotCount, pickHomeSales, whatsappLink } from "@/lib/homeSales";
+import { lotTitleWithYear } from "@/lib/lotTitle";
 import {
   buildTitle,
   buildCanonical,
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
-import { PAGINATION_INITIAL_ITEMS } from "@/lib/constants";
 
-/** The grid size on Home. */
-const GRID_SIZE = 6;
+/** Lots in the Home grid: two show on phones, all four from `md`. */
+const GRID_SIZE = 4;
 
-/** The most sales the Home grid and filters read (matches the backend cap). */
-const MAX_OPEN_SALES = 4;
+/** The most sales the lot queries read (matches the backend cap). */
+const MAX_LOT_SALES = 4;
+
+/** The most sales Home lists; `/auctions` has the rest. */
+const LISTED_SALES = 3;
+
+/** The most category chips. */
+const MAX_CATEGORIES = 6;
+
+/** How many more sales to read while looking for a live one. */
+const SALE_PAGE = 12;
+
+/** The most sales read while looking for a live one. */
+const MAX_SALES_READ = 60;
+
+const CONTAINER = "mx-auto max-w-page px-4";
+const HEADING = "font-display text-xl font-semibold md:text-2xl";
 
 /** The resolved image URLs of a lot. */
 interface LotImages {
@@ -70,174 +94,249 @@ function leadPhoto(images: LotImages): string | undefined {
 }
 
 /**
- * Render the AgriBid home page (design `home-r5`): the sale hero (or the
- * multi-sale list when two or more sales are live or upcoming), the most
- * engaged lot, search and filters, the lot grid, the free-valuation strip, the
- * "Before you bid" block and, on phones once the hero call to action scrolls
- * out, a sticky bar. Every price, date and count comes from data. When a
- * search query (`?q=`) is present the global lot-results view is shown instead.
+ * Says a lot's price as the cards do.
+ *
+ * @param bids - Number of bids
+ * @param current - The current bid
+ * @param opening - The opening price
+ * @returns "Current bid R 230 000" or "Opening bid R 15 500"
+ */
+function priceText(bids: number, current: number, opening: number): string {
+  return bids > 0
+    ? `Current bid ${formatRand(current)}`
+    : `Opening bid ${formatRand(opening)}`;
+}
+
+/**
+ * The home search box: goes to the results page.
+ *
+ * @returns The form
+ */
+function HomeSearch() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    const text = query.trim();
+    if (text) void navigate(`/?q=${encodeURIComponent(text)}`);
+  };
+
+  return (
+    <form onSubmit={submit} role="search" className="flex gap-2 md:hidden">
+      <label htmlFor="home-search" className="sr-only">
+        Search make or model
+      </label>
+      <Input
+        id="home-search"
+        type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        placeholder="Search make or model"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+        }}
+        className="h-12 min-w-0 flex-1 bg-card text-base"
+      />
+      <Button type="submit" className="h-12">
+        <Search aria-hidden="true" />
+        Search
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * The AgriBid home page, "machine first": the most engaged lot's photo with
+ * what AgriBid is, how many lots are open and how to start; search and
+ * category chips; a few lots open for bids; up to three sales; one line for
+ * sellers; and "Before you bid". With `?q=` or `?lots=all` it shows the lot
+ * results instead. Every count, price and date comes from data.
  *
  * @returns The JSX element for the Home page
  */
 export default function Home() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
-  const rawQuery = searchParams.get("q");
-  const searchQuery =
-    rawQuery === null || rawQuery === "" ? undefined : rawQuery;
-  const searching = searchQuery !== undefined;
+  const allLots = searchParams.get("lots") === "all";
+  const query = searchParams.get("q");
+  const results = allLots || Boolean(query);
 
-  const [filters, setFilters] = useState<{
-    saleKey: string;
-    category: string | null;
-    make: string | null;
-    price: PriceFilter;
-  }>({ saleKey: "", category: null, make: null, price: {} });
-  const [feesOpen, setFeesOpen] = useState(false);
+  // Switching between home and results starts at the top, on the new heading.
+  // Back and forward keep the browser's own place.
+  const navigationType = useNavigationType();
+  const viewRef = useRef<HTMLDivElement>(null);
+  const previousResults = useRef(results);
+  useEffect(() => {
+    if (previousResults.current === results) return;
+    previousResults.current = results;
+    if (navigationType === NavigationType.Pop) return;
+    window.scrollTo(0, 0);
+    viewRef.current?.querySelector("h1")?.focus({ preventScroll: true });
+  }, [results, navigationType]);
+
+  const [howOpen, setHowOpen] = useState(false);
+  const [failedPhotos, setFailedPhotos] = useState<readonly string[]>([]);
   const transport = useTransportQuote();
-  const [ctaRef, ctaGone] = useScrolledPast();
 
   const active = usePaginatedQuery(
     api.auctions.getPublishedAuctions,
-    searching ? "skip" : { status: "active" },
+    results ? "skip" : { status: "active" },
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
   );
-  const sales = useMemo(
-    () => pickHomeSales(active.results, now),
+  // A sale with no lots left to bid on is neither shown nor counted here.
+  const found = useMemo(
+    () =>
+      pickHomeSales(active.results, now).flatMap((sale) => {
+        const count = sale.openLotCount ?? sale.lotCount;
+        if (count === 0) return [];
+        // In overtime only extended lots are still open, and the sale does not
+        // say how many: claim one.
+        const overtime = sale.bucket === "live" && sale.endTime <= now;
+        return [
+          {
+            ...sale,
+            lotCount: overtime ? 1 : count,
+            lotCountCapped:
+              overtime || (sale.openLotCountCapped ?? sale.lotCountCapped),
+          },
+        ];
+      }),
     [active.results, now]
   );
-  const { hero, open, mode } = sales;
-  // The filtered grid belongs to the single-sale state only: with two or more
-  // sales the lots are grouped per sale and have no filters (home-r8).
-  const gridSaleIds = useMemo(
-    () => (mode === "single" && hero ? [hero._id] : []),
-    [mode, hero]
-  );
-  const liveSales = useMemo(
-    () =>
-      open.filter((sale) => sale.bucket === "live").slice(0, MAX_OPEN_SALES),
-    [open]
-  );
 
-  // Filters belong to the set of sales they were picked in: when a sale opens
-  // or closes the chips change, so a stale pick is dropped instead of hiding
-  // lots behind a chip that no longer exists.
-  const saleKey = gridSaleIds.join(",");
-  const current =
-    filters.saleKey === saleKey
-      ? filters
-      : { saleKey, category: null, make: null, price: {} as PriceFilter };
-  const { category, make, price } = current;
+  // Sales come newest first, so a live one may be on a later page. Read on
+  // before saying anything about what is or is not open.
+  const searching =
+    !results &&
+    !found.some((sale) => sale.bucket === "live") &&
+    (active.status === "CanLoadMore" || active.status === "LoadingMore") &&
+    active.results.length < MAX_SALES_READ;
+  const { status: salesStatus, loadMore } = active;
+  useEffect(() => {
+    if (searching && salesStatus === "CanLoadMore") loadMore(SALE_PAGE);
+  }, [searching, salesStatus, loadMore]);
+
+  const loading = salesStatus === "LoadingFirstPage" || searching;
+  const open = loading ? [] : found;
+  const live = open.filter((sale) => sale.bucket === "live");
+  const anyLive = live.length > 0;
+  // Lots come from the live sales; before any opens, from the upcoming ones.
+  const lotSaleIds = (anyLive ? live : open)
+    .slice(0, MAX_LOT_SALES)
+    .map((sale) => sale._id);
 
   const settings = useQuery(
     api.admin.platformSettings.getPlatformSettings,
-    searching ? "skip" : {}
+    results ? "skip" : {}
   );
-  const featuredRows = useQuery(
-    api.engagement.getMostEngagedLots,
-    hero && mode === "single" ? { auctionId: hero._id, limit: 1 } : "skip"
-  );
-  const featuredAcross = useQuery(
+  const featured = useQuery(
     api.engagement.getMostEngagedLotAcrossSales,
-    mode === "multi" && liveSales.length > 0
-      ? { auctionIds: liveSales.map((sale) => sale._id) }
-      : "skip"
+    lotSaleIds.length > 0 ? { auctionIds: lotSaleIds } : "skip"
   );
   const home = useQuery(
     api.auctions.getHomeLots,
-    gridSaleIds.length > 0
+    lotSaleIds.length > 0
       ? {
-          auctionIds: gridSaleIds,
-          categoryId: (category ?? undefined) as
-            Id<"equipmentCategories"> | undefined,
-          make: make ?? undefined,
-          minPrice: price.min,
-          maxPrice: price.max,
+          auctionIds: lotSaleIds,
           limit: GRID_SIZE,
         }
       : "skip"
   );
-
-  // The chips' data is its own query so picking a chip re-runs only the grid.
+  // Its categories feed the chips, which lead to open lots only.
   const facets = useQuery(
     api.auctions.getHomeFacets,
-    gridSaleIds.length > 0 ? { auctionIds: gridSaleIds } : "skip"
+    anyLive ? { auctionIds: lotSaleIds } : "skip"
   );
-
-  const pageTitle = buildTitle("Agricultural Equipment Auctions");
-  const canonical = buildCanonical("/");
-
-  const businessInfo = branding?.businessInfo;
-  const waHref = whatsappLink(businessInfo?.whatsapp);
-  const premiumPct = settings?.buyerPremiumPct ?? 0;
-
-  const featuredRow = mode === "multi" ? featuredAcross : featuredRows?.[0];
-  const featured = featuredRow
-    ? {
-        _id: featuredRow.lot._id,
-        title: lotTitleWithYear(featuredRow.lot),
-        town: featuredRow.lot.location,
-        price:
-          featuredRow.bids > 0
-            ? featuredRow.lot.currentPrice
-            : featuredRow.lot.startingPrice,
-        hasBids: featuredRow.bids > 0,
-        imageUrl: leadPhoto(featuredRow.lot.images),
-      }
-    : null;
 
   // A cached result cannot track time, so lots that have closed since the
   // query ran are dropped here.
-  const gridLots = (home?.lots ?? []).filter(
-    (lot) => lot.effectiveEndTime > now
-  );
-  const firstLot = gridLots[0];
-  const example = featured
-    ? { title: featured.title, bid: featured.price }
-    : firstLot
-      ? {
-          title: lotTitle(firstLot),
-          bid: firstLot.currentPrice,
-        }
+  const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
+
+  // Counts are lower bounds when a sale was capped or not all are loaded.
+  const allLoaded = salesStatus === "Exhausted";
+  const counted = anyLive ? live : open;
+  const lotTotal = counted.reduce((sum, sale) => sum + sale.lotCount, 0);
+  const lotTotalCapped =
+    !allLoaded || counted.some((sale) => sale.lotCountCapped);
+  const lotsText = formatLotCount(lotTotal, lotTotalCapped);
+  let line = "";
+  if (anyLive) {
+    line = `${lotsText} open now, across South Africa.`;
+  } else if (allLoaded) {
+    line =
+      open.length > 0
+        ? `${lotsText}, bidding opens ${formatSastDate(open[0].startTime)}.`
+        : "No sales are open right now.";
+  }
+
+  // The most engaged lot still open, else the first pictured lot of the grid.
+  // Nothing is shown until the ranking is in, so a tap cannot open a lot that
+  // is about to be swapped out.
+  const ranked =
+    featured &&
+    (featured.lot.extendedEndTime ??
+      featured.lot.auctionEndTime ??
+      Number.POSITIVE_INFINITY) > now
+      ? featured
       : null;
+  const awaitingRank = lotSaleIds.length > 0 && featured === undefined;
+  const candidates: (HeroPhoto | null)[] = [
+    ranked
+      ? {
+          href: `/auction/${ranked.lot._id}`,
+          title: lotTitleWithYear(ranked.lot),
+          price: priceText(
+            ranked.bids,
+            ranked.lot.currentPrice,
+            ranked.lot.startingPrice
+          ),
+          imageUrl: leadPhoto(ranked.lot.images) ?? "",
+        }
+      : null,
+    ...lots.map((lot) => ({
+      href: `/auction/${lot._id}`,
+      title: lotTitleWithYear(lot),
+      price: priceText(lot.bids, lot.currentPrice, lot.startingPrice),
+      imageUrl: lot.leadImageUrl ?? "",
+    })),
+  ];
+  const picked = awaitingRank
+    ? undefined
+    : candidates.find(
+        (photo): photo is HeroPhoto =>
+          photo !== null &&
+          photo.imageUrl !== "" &&
+          !failedPhotos.includes(photo.imageUrl)
+      );
+  const photoLoading =
+    loading || awaitingRank || (lotSaleIds.length > 0 && home === undefined);
 
-  const lotsHref =
-    mode === "single" && hero ? `/auctions/${hero._id}` : "/auctions";
-  // The sale's own lot count is exact (a per-sale counter); the facets only
-  // describe the open lots that were read.
-  const totalLots = hero?.lotCount ?? facets?.total ?? 0;
-  const totalCapped = hero ? hero.lotCountCapped : (facets?.capped ?? false);
+  const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
+  // "Other" tells a visitor nothing.
+  const categories = (facets?.categories ?? [])
+    .filter((category) => category.name.trim().toLowerCase() !== "other")
+    .slice(0, MAX_CATEGORIES);
+  const salesTotal = `${String(open.length)}${allLoaded ? "" : "+"}`;
 
-  const categories = (facets?.categories ?? []).map((c) => ({
-    key: c.categoryId,
-    label: c.name,
-    count: c.count,
-  }));
-  const makes = (facets?.makes ?? []).map((m) => ({
-    key: m.make,
-    label: m.make,
-    count: m.count,
-  }));
-
-  const showSticky = ctaGone && hero !== null;
-  const stickyRemaining =
-    hero?.bucket === "live" ? hero.effectiveEndTime - now : Infinity;
-  const stickyTitle =
-    hero?.bucket === "live"
-      ? formatClosesIn(hero.effectiveEndTime - now)
-      : hero
-        ? `Opens ${formatSastDate(hero.startTime)}`
-        : "";
-  const loading = active.status === "LoadingFirstPage";
+  // The title follows the results heading: a search wins over the all-lots view.
+  const pageTitle = buildTitle(
+    query
+      ? `Results for "${query}"`
+      : allLots
+        ? "All lots"
+        : "Agricultural Equipment Auctions"
+  );
+  const canonical = buildCanonical(allLots && !query ? "/?lots=all" : "/");
 
   return (
-    <>
+    <div ref={viewRef}>
       <Helmet>
         <title>{pageTitle}</title>
         <meta name="description" content={DEFAULT_DESCRIPTION} />
@@ -254,55 +353,24 @@ export default function Home() {
         <meta name="twitter:image" content={DEFAULT_OG_IMAGE} />
         <meta name="twitter:url" content={canonical} />
       </Helmet>
-      {searching ? (
+      {results ? (
         <div className="container mx-auto px-4 py-4 md:px-8 md:py-8">
           <LotBrowser />
         </div>
       ) : (
         <>
-          {settings && (mode === "single" || mode === "multi") ? (
-            <HomeHero
-              sales={
-                mode === "multi"
-                  ? open.map((sale) => ({
-                      _id: sale._id,
-                      title: sale.title,
-                      startTime: sale.startTime,
-                      effectiveEndTime: sale.effectiveEndTime,
-                      lotCount: sale.lotCount,
-                      lotCountCapped: sale.lotCountCapped,
-                      bucket: sale.bucket,
-                    }))
-                  : undefined
-              }
-              sale={
-                mode === "single" && hero
-                  ? {
-                      _id: hero._id,
-                      title: hero.title,
-                      startTime: hero.startTime,
-                      endTime: hero.endTime,
-                      effectiveEndTime: hero.effectiveEndTime,
-                      lotCount: hero.lotCount,
-                      bucket: hero.bucket,
-                    }
-                  : null
-              }
-              featured={featured}
-              example={example}
-              premiumPct={premiumPct}
-              deposit={settings.deposit}
-              signedIn={isAuthenticated}
-              now={now}
-              ctaRef={ctaRef}
-              lotsHref={lotsHref}
-              totalLots={totalLots}
-              totalCapped={totalCapped}
-              onFeesClick={() => {
-                setFeesOpen(true);
-              }}
-            />
-          ) : null}
+          <HomeHero
+            photo={picked ?? (photoLoading ? "loading" : null)}
+            onPhotoError={(url) => {
+              setFailedPhotos((failed) => [...failed, url]);
+            }}
+            line={line}
+            signedIn={authLoading ? undefined : isAuthenticated}
+            deposit={settings?.deposit}
+            onHowItWorks={() => {
+              setHowOpen(true);
+            }}
+          />
 
           {loading ? (
             <p
@@ -313,126 +381,98 @@ export default function Home() {
             </p>
           ) : null}
 
-          {mode === "none" && !loading ? (
-            <section className="container mx-auto max-w-page px-4 py-10">
-              <h1 className="font-display text-title font-semibold">
-                No sales are open right now
-              </h1>
-              <Button asChild variant="outline" className="mt-4">
-                <Link to="/auctions">See past sales</Link>
-              </Button>
-            </section>
+          {anyLive ? (
+            <div className={`${CONTAINER} space-y-3 pt-4`}>
+              <HomeSearch />
+              {categories.length > 0 ? (
+                <ul aria-label="Categories" className="flex flex-wrap gap-2">
+                  {categories.map((category) => (
+                    <li key={category.categoryId}>
+                      <Link
+                        to={`/?lots=all&category=${category.categoryId}`}
+                        className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-sm hover:bg-accent"
+                      >
+                        {category.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
 
-          {mode === "multi" ? (
+          {lotSaleIds.length > 0 && (home === undefined || lots.length > 0) ? (
             <section
-              aria-label="Lots by sale"
-              className="container mx-auto max-w-page px-4 py-5 md:py-8"
+              aria-labelledby="home-lots"
+              className={`${CONTAINER} pt-6 md:pt-8`}
             >
-              {liveSales.map((sale) => (
-                <SaleLotGroup
-                  key={sale._id}
-                  sale={sale}
-                  now={now}
-                  watchedIds={watch.watchedIds}
-                  onToggleWatch={(id) => {
-                    void watch.toggleWatch(id);
-                  }}
-                />
-              ))}
-            </section>
-          ) : null}
-
-          {gridSaleIds.length > 0 && home && facets ? (
-            <section
-              aria-label="Lots"
-              className="container mx-auto max-w-page px-4 py-5 md:py-8"
-            >
-              {/* Names the grid for screen readers: the cards are h3. */}
-              <h2 className="sr-only">Lots</h2>
-              <HomeFilters
-                total={totalLots}
-                totalCapped={totalCapped}
-                categories={categories}
-                makes={makes}
-                priceRange={facets.priceRange}
-                category={category}
-                make={make}
-                price={price}
-                onCategory={(key) => {
-                  setFilters({ ...current, category: key });
-                }}
-                onMake={(key) => {
-                  setFilters({ ...current, make: key });
-                }}
-                onPrice={(next) => {
-                  setFilters({ ...current, price: next });
-                }}
-                onSearch={(query) => {
-                  void navigate(`/?q=${encodeURIComponent(query)}`);
-                }}
-                className="mb-5"
-              />
-              {gridLots.length > 0 ? (
-                <HomeLotGrid
-                  lots={gridLots}
-                  watchedIds={watch.watchedIds}
-                  onToggleWatch={(id) => {
-                    void watch.toggleWatch(id);
-                  }}
-                  showCloses={mode === "multi"}
-                  now={now}
-                />
+              <h2 id="home-lots" className={`${HEADING} mb-3`}>
+                {anyLive ? "Open for bids" : "Opening soon"}
+              </h2>
+              {home === undefined ? (
+                <Skeleton className="h-72 w-full rounded-md" />
               ) : (
-                <div className="py-8">
-                  <p className="text-muted-foreground">
-                    No lots match these filters.
-                  </p>
-                  {category !== null ||
-                  make !== null ||
-                  price.min !== undefined ||
-                  price.max !== undefined ? (
-                    <Button
-                      variant="outline"
-                      className="mt-3"
-                      onClick={() => {
-                        setFilters({
-                          saleKey,
-                          category: null,
-                          make: null,
-                          price: {},
-                        });
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  ) : null}
-                </div>
+                <HomeLotGrid
+                  lots={lots}
+                  watchedIds={watch.watchedIds}
+                  onToggleWatch={(id) => {
+                    void watch.toggleWatch(id);
+                  }}
+                  showCloses={false}
+                  now={now}
+                  className="max-md:[&>*:nth-child(n+3)]:hidden md:grid-cols-4"
+                />
               )}
-              <Button
-                asChild
-                variant="outline"
-                className="mt-6 w-full md:w-auto"
+              {anyLive ? (
+                <Button
+                  asChild
+                  variant="outline"
+                  className="mt-4 h-12 w-full md:w-auto md:px-10"
+                >
+                  <Link to="/?lots=all">See all {lotsText}</Link>
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
+
+          {open.length > 0 ? (
+            <section
+              aria-labelledby="home-sales"
+              className={`${CONTAINER} pt-6 md:pt-8`}
+            >
+              <h2 id="home-sales" className={`${HEADING} mb-3`}>
+                Sales
+              </h2>
+              <SaleList sales={open.slice(0, LISTED_SALES)} now={now} />
+              <Link
+                to="/auctions"
+                className="inline-flex min-h-11 items-center rounded-sm font-semibold text-primary underline underline-offset-2"
               >
-                <Link to={lotsHref}>
-                  View all {formatLotCount(totalLots, totalCapped)}
-                  <ArrowRight aria-hidden="true" />
+                {open.length === 1 && allLoaded
+                  ? "See all sales"
+                  : `See all ${salesTotal} sales`}
+              </Link>
+            </section>
+          ) : loading ? null : (
+            <div className={`${CONTAINER} pt-6`}>
+              <Button asChild variant="outline" className="h-12">
+                <Link to="/auctions">
+                  {allLoaded ? "See past sales" : "See all sales"}
                 </Link>
               </Button>
-            </section>
-          ) : null}
+            </div>
+          )}
 
-          {settings && waHref ? (
-            <SellerStrip
-              href={waHref}
-              commissionPct={settings.sellerCosts.commissionPct}
-              className="container mx-auto max-w-page border"
+          <div className={`${CONTAINER} pt-4`}>
+            <SellerLine
+              whatsappHref={waHref}
+              className="border-t border-border pt-2"
             />
-          ) : null}
+          </div>
 
           {settings ? (
             <BeforeYouBid
-              className="mt-8"
+              className="mt-6"
               onTransportClick={() => {
                 transport.setOpen(true);
               }}
@@ -441,35 +481,15 @@ export default function Home() {
             />
           ) : null}
 
-          {showSticky && settings ? (
-            <div className="h-[68px] md:hidden" />
-          ) : null}
-          {settings && hero ? (
-            <FeesRulesSheet
-              open={feesOpen}
-              onOpenChange={setFeesOpen}
-              premiumPct={premiumPct}
-              deposit={settings.deposit}
-            />
-          ) : null}
+          <HowItWorksSheet
+            open={howOpen}
+            onOpenChange={setHowOpen}
+            deposit={settings?.deposit}
+          />
           <TransportQuoteSheet {...transport.sheetProps} />
-          {hero ? (
-            <StickyBar
-              hidden={!showSticky}
-              title={stickyTitle}
-              sub={mode === "multi" ? hero.title : undefined}
-              urgent={stickyRemaining < URGENT_MS}
-              whatsappHref={waHref}
-              cta={isAuthenticated ? "My bids" : "Register to bid"}
-              onCta={() => {
-                void navigate(isAuthenticated ? "/dashboard/bids" : "/sign-up");
-              }}
-              label={isAuthenticated ? "My bids" : "Register to bid"}
-            />
-          ) : null}
         </>
       )}
       <PermissionPrompt {...watch.promptProps} />
-    </>
+    </div>
   );
 }

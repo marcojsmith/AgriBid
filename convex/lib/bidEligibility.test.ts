@@ -72,7 +72,18 @@ describe("computeBidEligibility", () => {
     ).toEqual({ kind: "deposit_due", amount: 5000 });
   });
 
-  it.each(["awaiting", "paid_claimed", "refunded"] as const)(
+  it("flags a claimed deposit, which still has to be received", () => {
+    expect(
+      computeBidEligibility({
+        profile: { isVerified: true },
+        documents: [],
+        deposit: { status: "paid_claimed", amount: 5000 },
+        depositSetting: DEPOSIT_ON,
+      })
+    ).toEqual({ kind: "deposit_due", amount: 5000, claimed: true });
+  });
+
+  it.each(["awaiting", "refunded"] as const)(
     "needs the deposit when verified and it is %s",
     (status) => {
       expect(

@@ -9,7 +9,11 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getDepositSetting, isDepositEnabled } from "../admin/platformSettings";
 import { requireProfile } from "./auth";
-import { computeBidEligibility, type BidEligibility } from "./bidEligibility";
+import {
+  computeBidEligibility,
+  type BidEligibility,
+  depositDue,
+} from "./bidEligibility";
 import { isSuspended, SUSPENDED_BID_MESSAGE } from "./suspension";
 
 /** Registration documents read per user (there are four kinds). */
@@ -39,7 +43,7 @@ export async function getBidEligibility(
       return { kind: "refund_requested" };
     }
     const amount = deposit?.amount ?? (await getDepositSetting(ctx)).amount;
-    return { kind: "deposit_due", amount };
+    return depositDue(deposit, amount);
   }
 
   const [documents, deposit, depositSetting] = await Promise.all([

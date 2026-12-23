@@ -35,12 +35,10 @@ interface HomeFiltersProps {
   onCategory: (key: string | null) => void;
   onMake: (key: string | null) => void;
   onPrice: (price: PriceFilter) => void;
-  /** Submits the search box (Home navigates to the lot results). Unused when `onSearchChange` is given. */
-  onSearch?: (query: string) => void;
-  /** The search text, when the page owns it (the event page filters its own lots live). */
+  /** The search text; the event page owns it and filters its own lots live. */
   searchValue?: string;
-  /** Called on every keystroke; makes the search box live and controlled by `searchValue`. */
-  onSearchChange?: (query: string) => void;
+  /** Called on every keystroke. */
+  onSearchChange: (query: string) => void;
   className?: string;
 }
 
@@ -90,7 +88,7 @@ function Chip({
 }
 
 /**
- * Home's search box and filters: search, category chips with counts, a Price
+ * The sale page's search box and filters: search, category chips with counts, a Price
  * chip that opens a bottom sheet, and a makes row. Filters with no options are
  * hidden (no categories, no makes, or a single price). Counts come from the
  * data and stay put while a filter is on.
@@ -107,9 +105,8 @@ function Chip({
  * @param props.onCategory - Called with a key, or null for "All"
  * @param props.onMake - Called with a key, or null to clear
  * @param props.onPrice - Called with the new range
- * @param props.onSearch - Called with the search text on submit
- * @param props.searchValue - The search text, when the page owns it
- * @param props.onSearchChange - Called on every keystroke for a live search
+ * @param props.searchValue - The search text
+ * @param props.onSearchChange - Called on every keystroke
  * @param props.className - Extra classes merged onto the root element
  * @returns The filter block
  */
@@ -125,15 +122,10 @@ export function HomeFilters({
   onCategory,
   onMake,
   onPrice,
-  onSearch,
   searchValue,
   onSearchChange,
   className,
 }: HomeFiltersProps) {
-  const [localQuery, setLocalQuery] = useState("");
-  const live = onSearchChange !== undefined;
-  const query = live ? (searchValue ?? "") : localQuery;
-  const setQuery = live ? onSearchChange : setLocalQuery;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [minText, setMinText] = useState("");
   const [maxText, setMaxText] = useState("");
@@ -143,10 +135,9 @@ export function HomeFilters({
   const showPrice =
     priceRange !== null && (priceRange.min < priceRange.max || priceOn);
 
+  // The box filters as you type, so Enter only has to not reload the page.
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    const text = query.trim();
-    if (!live && text) onSearch?.(text);
   };
 
   const parse = (text: string): number | undefined => {
@@ -183,9 +174,9 @@ export function HomeFilters({
           enterKeyHint="search"
           autoComplete="off"
           placeholder="Search make or model"
-          value={query}
+          value={searchValue ?? ""}
           onChange={(event) => {
-            setQuery(event.target.value);
+            onSearchChange(event.target.value);
           }}
           className="h-12 bg-card pl-10 text-base"
         />

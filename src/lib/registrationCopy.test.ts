@@ -295,6 +295,39 @@ describe("buildStatusRows", () => {
     expect(rows[3]).not.toHaveProperty("action");
   });
 
+  it("says how long confirming a claimed deposit takes, not to pay it again", () => {
+    const registration = makeRegistration({
+      eligibility: { kind: "deposit_due", amount: 5000 },
+      deposit: {
+        reference: "AB-7K3F2",
+        status: "paid_claimed",
+        amount: 5000,
+      },
+    });
+    expect(buildStatusBanners(registration)).toEqual([
+      {
+        kind: "info",
+        text: "We're checking your deposit payment. We confirm deposits within 1 business day and notify you.",
+      },
+    ]);
+  });
+
+  it("adds the wait to the banner while documents are checked too", () => {
+    const banners = buildStatusBanners(
+      makeRegistration({
+        eligibility: { kind: "under_review", depositReceived: false },
+        deposit: {
+          reference: "AB-7K3F2",
+          status: "paid_claimed",
+          amount: 5000,
+        },
+      })
+    );
+    expect(banners.map((banner) => banner.text)).toContain(
+      "We're checking your deposit payment. We confirm deposits within 1 business day and notify you."
+    );
+  });
+
   it("has no deposit row when the deposit is off", () => {
     const rows = buildStatusRows(
       makeRegistration({

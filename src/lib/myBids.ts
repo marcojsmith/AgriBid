@@ -6,6 +6,7 @@ import { formatSastWeekday } from "@/lib/dates";
 import { groupDigits } from "@/lib/lotPage";
 
 import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
+import { DEPOSIT_CHECKING_TEXT } from "./registrationCopy";
 import { isPayByOverdue } from "../../convex/lib/sastDay";
 
 /** The four tabs of My bids, in display order. */
@@ -136,6 +137,15 @@ export function registrationBanner(
         variant: "default",
       };
     case "deposit_due":
+      if (eligibility.claimed) {
+        return {
+          kind: "info",
+          text: DEPOSIT_CHECKING_TEXT,
+          label: "See my registration",
+          to: "/register/status",
+          variant: "outline",
+        };
+      }
       return {
         kind: "warn",
         text: `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,

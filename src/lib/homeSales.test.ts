@@ -26,23 +26,17 @@ const sale = (
 });
 
 describe("pickHomeSales", () => {
-  it("returns none when nothing is open", () => {
-    const result = pickHomeSales(
-      [sale("a", { endTime: NOW - 1, effectiveEndTime: NOW - 1 })],
-      NOW
-    );
-    expect(result).toEqual({ hero: null, open: [], mode: "none" });
+  it("returns nothing when nothing is open", () => {
+    expect(
+      pickHomeSales(
+        [sale("a", { endTime: NOW - 1, effectiveEndTime: NOW - 1 })],
+        NOW
+      )
+    ).toEqual([]);
   });
 
-  it("is single mode with one live sale as the hero", () => {
-    const result = pickHomeSales([sale("a")], NOW);
-    expect(result.mode).toBe("single");
-    expect(result.hero?.id).toBe("a");
-    expect(result.hero?.bucket).toBe("live");
-  });
-
-  it("is multi mode, live sales first by close, then upcoming by opening", () => {
-    const result = pickHomeSales(
+  it("puts live sales first by close, then upcoming by opening", () => {
+    const open = pickHomeSales(
       [
         sale("later-upcoming", {
           startTime: NOW + 500,
@@ -61,28 +55,12 @@ describe("pickHomeSales", () => {
       ],
       NOW
     );
-    expect(result.mode).toBe("multi");
-    expect(result.open.map((s) => s.id)).toEqual([
-      "live-soon",
-      "live-late",
-      "soon-upcoming",
-      "later-upcoming",
+    expect(open.map((s) => [s.id, s.bucket])).toEqual([
+      ["live-soon", "live"],
+      ["live-late", "live"],
+      ["soon-upcoming", "upcoming"],
+      ["later-upcoming", "upcoming"],
     ]);
-    expect(result.hero?.id).toBe("live-soon");
-  });
-
-  it("uses the next upcoming sale as the hero when none is live", () => {
-    const result = pickHomeSales(
-      [
-        sale("up", {
-          startTime: NOW + 10,
-          endTime: NOW + 90,
-          effectiveEndTime: NOW + 90,
-        }),
-      ],
-      NOW
-    );
-    expect(result.hero?.bucket).toBe("upcoming");
   });
 });
 

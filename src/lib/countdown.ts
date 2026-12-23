@@ -1,7 +1,10 @@
 import { URGENT_MS } from "./auction-badges";
+import { formatSastDay } from "./dates";
 
 const HOUR_MS = 60 * 60 * 1000;
 const TEN_MIN_MS = URGENT_MS;
+/** Further away than this, a closing time reads better as a date. */
+const DATE_BEYOND_MS = 7 * 24 * HOUR_MS;
 
 /** Visual tone of a countdown. */
 export type CountdownTone = "neutral" | "warn" | "urgent";
@@ -50,4 +53,21 @@ export function formatRemaining(remainingMs: number): string {
 export function formatClosesIn(remainingMs: number): string {
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) return "Closed";
   return `Closes in ${formatRemaining(remainingMs)}`;
+}
+
+/**
+ * When something closes, as Home says it: more than 7 days away as its South
+ * African date ("Closes 28 Mar", with the year when it is not this one),
+ * nearer than that as the countdown.
+ *
+ * @param endTime - When it closes (ms)
+ * @param now - Current time (ms)
+ * @returns The line
+ */
+export function formatClosing(endTime: number, now: number): string {
+  const remaining = endTime - now;
+  if (!(remaining > DATE_BEYOND_MS)) return formatClosesIn(remaining);
+  const day = formatSastDay(endTime);
+  const year = ` ${formatSastDay(now).slice(-4)}`;
+  return `Closes ${day.endsWith(year) ? day.slice(0, -year.length) : day}`;
 }

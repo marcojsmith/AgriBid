@@ -13,16 +13,6 @@ export type HomeSale<T extends HomeSaleWindow> = T & {
   bucket: Exclude<EventBucket, "closed">;
 };
 
-/** What Home shows at the top. */
-export interface HomeSales<T extends HomeSaleWindow> {
-  /** The sale the hero describes: the live sale that closes first, else the next to open. */
-  hero: HomeSale<T> | null;
-  /** Every live then upcoming sale, soonest first (live by close, upcoming by opening). */
-  open: HomeSale<T>[];
-  /** `multi` when two or more sales are live or upcoming. */
-  mode: "none" | "single" | "multi";
-}
-
 /**
  * Picks the sales Home shows. Time-dependent, so it runs on the client with
  * `now` (a cached query cannot track time). Closed sales drop out; live sales
@@ -30,17 +20,18 @@ export interface HomeSales<T extends HomeSaleWindow> {
  *
  * @param events - Published sales from `getPublishedAuctions`
  * @param now - Current time (ms)
- * @returns The hero sale, the open sales in order and the layout mode
+ * @returns Every live then upcoming sale, soonest first (live by close,
+ * upcoming by opening)
  */
 export function pickHomeSales<T extends HomeSaleWindow>(
   events: readonly T[],
   now: number
-): HomeSales<T> {
+): HomeSale<T>[] {
   const open = events.flatMap((event): HomeSale<T>[] => {
     const bucket = getEventBucket(event, now);
     return bucket === "closed" ? [] : [{ ...event, bucket }];
   });
-  open.sort((a, b) =>
+  return open.sort((a, b) =>
     a.bucket === b.bucket
       ? a.bucket === "live"
         ? a.effectiveEndTime - b.effectiveEndTime
@@ -49,11 +40,6 @@ export function pickHomeSales<T extends HomeSaleWindow>(
         ? -1
         : 1
   );
-  return {
-    hero: open[0] ?? null,
-    open,
-    mode: open.length === 0 ? "none" : open.length === 1 ? "single" : "multi",
-  };
 }
 
 /**

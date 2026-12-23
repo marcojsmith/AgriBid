@@ -229,6 +229,19 @@ describe("accountBanner", () => {
     ).toBe("/register/deposit?callbackUrl=%2Faccount");
   });
 
+  it("does not ask for a deposit the buyer says they paid", () => {
+    expect(
+      accountBanner({
+        summary: undefined,
+        registration: reg({
+          eligibility: { kind: "deposit_due", amount: 5000 },
+          deposit: { ...received, status: "paid_claimed" },
+        }),
+        now: NOW,
+      })
+    ).toBeNull();
+  });
+
   it("is empty when all is well or nothing has loaded", () => {
     expect(
       accountBanner({ summary: undefined, registration: reg(), now: NOW })
@@ -328,5 +341,17 @@ describe("notifications", () => {
     expect(notificationsSummary("unsupported", null)).toContain(
       "Not available"
     );
+  });
+});
+
+describe("registrationSummary for a claimed deposit", () => {
+  it("says it is being checked, not to pay it", () => {
+    expect(
+      registrationSummary({
+        kind: "deposit_due",
+        amount: 5000,
+        claimed: true,
+      })
+    ).toBe("We're checking your deposit");
   });
 });

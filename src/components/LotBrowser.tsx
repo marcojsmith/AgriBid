@@ -9,10 +9,13 @@ import { useSession } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
 import { HomeLotGrid } from "@/components/home/HomeLotGrid";
+import { SellerLine } from "@/components/home/SellerLine";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
 import { useNow } from "@/hooks/useNow";
 import { formatCurrency } from "@/lib/currency";
+import { whatsappLink } from "@/lib/homeSales";
 import { FilterSidebar } from "@/components/FilterSidebar";
 import { searchGridLot } from "@/lib/searchLots";
 import { cn, signInHref } from "@/lib/utils";
@@ -31,10 +34,6 @@ type StatusFilterValue = "active" | "closed" | "all";
 export interface LotBrowserProps {
   /** Overrides the default `<h1>` heading. */
   heading?: string;
-  /**
-   * Whether to render the Sell button in the toolbar. Defaults to true.
-   */
-  showSellButton?: boolean;
 }
 
 const isValidStatus = (value: string | null): value is StatusFilterValue => {
@@ -42,24 +41,21 @@ const isValidStatus = (value: string | null): value is StatusFilterValue => {
 };
 
 /**
- * Reusable lot browser: paginated lot grid with URL-driven filters, desktop
+ * Reusable lot browser (search results and, with `?lots=all`, every open lot): paginated lot grid with URL-driven filters, desktop
  * sidebar and mobile filter overlay, removable filter chips, watch hearts and
  * load-more pagination. Results use the home page's lot card; bidding happens
- * on the lot page.
+ * on the lot page. A small selling line follows the results.
  *
  * @param props - Component props.
  * @param props.heading - Optional heading override for the `<h1>`.
- * @param props.showSellButton - Whether to show the Sell button.
  * @returns The JSX element for the lot browser.
  */
-export const LotBrowser = ({
-  heading,
-  showSellButton = true,
-}: LotBrowserProps) => {
+export const LotBrowser = ({ heading }: LotBrowserProps) => {
   const { data: session, isPending } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname, search } = useLocation();
   const watch = useCardWatch(signInHref(`${pathname}${search}`));
+  const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
 
@@ -93,12 +89,26 @@ export const LotBrowser = ({
   // Convert empty strings to undefined to avoid active filters
   searchQuery = searchQuery === "" ? undefined : searchQuery;
   make = make === "" ? undefined : make;
+  const categoryParam = searchParams.get("category") ?? "";
+  // An empty value is no filter.
+  const categoryId = categoryParam === "" ? undefined : categoryParam;
+  // The all-lots view (from Home) rather than a search.
+  const allLots = searchParams.get("lots") === "all";
+  const resultsHome = allLots ? "/?lots=all" : "/";
+  // Only needed to name the category chip.
+  const categories = useQuery(
+    api.auctions.getCategories,
+    categoryId ? {} : "skip"
+  );
 
   const rawStatus = searchParams.get("status");
-  // The URL wins, then saved preferences.
+  // The URL wins. The all-lots and category views promise open lots, so saved
+  // preferences apply only elsewhere.
+  const savedStatus =
+    allLots || categoryId ? undefined : preferences?.defaultStatusFilter;
   const statusFilter = isValidStatus(rawStatus)
     ? rawStatus
-    : (preferences?.defaultStatusFilter ?? "active");
+    : (savedStatus ?? "active");
 
   const parseFiniteInt = (key: string) => {
     const val = searchParams.get(key);
@@ -122,6 +132,7 @@ export const LotBrowser = ({
     {
       search: searchQuery,
       make,
+      categoryId,
       minYear,
       maxYear,
       minPrice,
@@ -177,6 +188,14 @@ export const LotBrowser = ({
   };
 
   const activeFilterChips: FilterChip[] = [];
+  if (categoryId !== undefined) {
+    const name = categories?.find((c) => c._id === categoryId)?.name;
+    activeFilterChips.push({
+      key: "category",
+      label: name ? `Category: ${name}` : "Category",
+      paramKeys: ["category"],
+    });
+  }
   if (make !== undefined) {
     activeFilterChips.push({
       key: "make",
@@ -268,7 +287,9 @@ export const LotBrowser = ({
   const defaultHeading = searchQuery
     ? `Results for "${searchQuery}"`
     : statusFilter === "active"
-      ? "Active lots"
+      ? allLots
+        ? "All open lots"
+        : "Active lots"
       : statusFilter === "closed"
         ? "Closed lots"
         : "All lots";
@@ -316,7 +337,10 @@ export const LotBrowser = ({
       <div className="flex-1 space-y-6 md:space-y-8">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-primary">
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold tracking-tight text-primary outline-none"
+            >
               {heading ?? defaultHeading}
             </h1>
             <div className="flex flex-wrap gap-2 mt-2">
@@ -357,15 +381,6 @@ export const LotBrowser = ({
             >
               <SlidersHorizontal className="h-4 w-4" />
             </Button>
-
-            {showSellButton && (
-              <Button
-                className="flex-1 md:flex-none font-semibold h-10 px-6 rounded-md shadow-lg shadow-primary/20"
-                asChild
-              >
-                <Link to="/sell">Sell</Link>
-              </Button>
-            )}
           </div>
         </div>
 
@@ -396,7 +411,7 @@ export const LotBrowser = ({
               variant="outline"
               className="rounded-md font-medium px-8 border"
             >
-              <Link to="/">Clear All Filters</Link>
+              <Link to={resultsHome}>Clear All Filters</Link>
             </Button>
           </div>
         ) : (
@@ -437,6 +452,11 @@ export const LotBrowser = ({
               </div>
             )}
           </div>
+        )}
+        {auctionsStatus === "LoadingFirstPage" ? null : (
+          <SellerLine
+            whatsappHref={whatsappLink(branding?.businessInfo?.whatsapp)}
+          />
         )}
       </div>
       <PermissionPrompt {...watch.promptProps} />

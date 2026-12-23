@@ -392,3 +392,66 @@ describe("pickLeadImageRef", () => {
     expect(pickLeadImageRef(["", "x"])).toBe("x");
   });
 });
+
+describe("getPublishedAuctions open lot count", () => {
+  let t: TestContext;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    t = convexTest(schema, modules);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const mixedSale = async () => {
+    const auctionId = await insertAuction(t);
+    await insertLot(t, auctionId);
+    await insertLot(t, auctionId);
+    await insertLot(t, auctionId, { hiddenByFlags: true });
+    await insertLot(t, auctionId, { status: "sold" });
+    await insertLot(t, auctionId, { status: "unsold" });
+    await insertLot(t, auctionId, { status: "under_consideration" });
+    return auctionId;
+  };
+
+  it("counts only lots still open, without hidden ones", async () => {
+    await mixedSale();
+    expect(await firstEvent(t)).toMatchObject({
+      lotCount: 5,
+      openLotCount: 2,
+      openLotCountCapped: false,
+    });
+  });
+
+  it("is exact for a large sale: the counter minus the settled lots", async () => {
+    const auctionId = await mixedSale();
+    await t.run((ctx) =>
+      ctx.db.insert("counters", {
+        name: `lots:${auctionId}`,
+        total: 100,
+        updatedAt: NOW,
+      })
+    );
+    for (let i = 0; i < AUCTION_SUMMARY_LOT_CAP; i++) {
+      await insertLot(t, auctionId);
+    }
+    expect(await firstEvent(t)).toMatchObject({
+      openLotCount: 97,
+      openLotCountCapped: false,
+    });
+  });
+
+  it("is a lower bound when neither way can be exact", async () => {
+    const auctionId = await insertAuction(t);
+    for (let i = 0; i <= AUCTION_SUMMARY_LOT_CAP; i++) {
+      await insertLot(t, auctionId);
+    }
+    expect(await firstEvent(t)).toMatchObject({
+      openLotCount: AUCTION_SUMMARY_LOT_CAP,
+      openLotCountCapped: true,
+    });
+  });
+});

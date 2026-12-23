@@ -89,7 +89,9 @@ export function registrationSummary(eligibility: BidEligibility): string {
         ? "One document needs replacing"
         : `${String(eligibility.count)} documents need replacing`;
     case "deposit_due":
-      return `Pay your ${formatRand(eligibility.amount)} deposit`;
+      return eligibility.claimed
+        ? "We're checking your deposit"
+        : `Pay your ${formatRand(eligibility.amount)} deposit`;
     case "refund_requested":
       return "Deposit refund requested";
     case "suspended":
@@ -280,6 +282,8 @@ export function accountBanner(input: {
         to: registerPath("", { callbackUrl: ACCOUNT_PATH }),
       };
     case "deposit_due":
+      // Paid and waiting for us: the Deposit row says so; do not ask again.
+      if (registration.deposit?.status === "paid_claimed") return null;
       return {
         kind: "warn",
         text: `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,

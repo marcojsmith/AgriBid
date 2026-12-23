@@ -8,6 +8,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "convex/_generated/api";
 
+import { DEPOSIT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
 import type { RegDocKind } from "../../convex/lib/registration";
 import { formatRand } from "./currency";
 import { formatSastDate } from "./dates";
@@ -19,6 +20,9 @@ export type Registration = NonNullable<
 
 /** How long the document check takes, as promised to buyers. */
 export const REVIEW_TIME_TEXT = "2 business days";
+
+/** Shown to a buyer who says they paid the deposit and is waiting for us. */
+export const DEPOSIT_CHECKING_TEXT = `We're checking your deposit payment. ${DEPOSIT_CONFIRMATION_WAIT_TEXT}`;
 
 /** For a need list with no deposit line, such as a seller's. */
 export const NO_DEPOSIT = { enabled: false, amount: 0 };
@@ -428,13 +432,15 @@ export function isApproved(eligibility: Registration["eligibility"]): boolean {
  *
  * @param registration - The buyer's registration
  * @param selling - Whether they are on their way to sell
- * @returns Zero or one banner
+ * @returns The banners; a claimed deposit adds how long confirming it takes
  */
 export function buildStatusBanners(
   registration: Registration,
   selling = false
 ): StatusBanner[] {
-  const { eligibility, submittedAt } = registration;
+  const { eligibility, submittedAt, deposit, depositSettings } = registration;
+  const depositClaimed =
+    deposit?.status === "paid_claimed" && depositSettings.enabled;
   // Selling needs approved documents from registration, never a deposit.
   if (selling && isApproved(eligibility)) {
     return [
@@ -459,6 +465,9 @@ export function buildStatusBanners(
       ];
     case "under_review":
       return [
+        ...(depositClaimed
+          ? [{ kind: "info" as const, text: DEPOSIT_CHECKING_TEXT }]
+          : []),
         eligibility.depositReceived
           ? { kind: "ok", text: "Deposit received" }
           : {
@@ -473,7 +482,9 @@ export function buildStatusBanners(
       return [
         {
           kind: "info",
-          text: `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,
+          text: depositClaimed
+            ? DEPOSIT_CHECKING_TEXT
+            : `Pay your ${formatRand(eligibility.amount)} deposit to bid.`,
         },
       ];
     case "refund_requested":

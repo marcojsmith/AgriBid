@@ -312,6 +312,21 @@ describe("FilterSidebar", () => {
     expect(calledWith.has("make")).toBe(false);
   });
 
+  it("resetFilters stays on the all-lots view and drops its category", () => {
+    mockSearchParams.set("lots", "all");
+    mockSearchParams.set("category", "c1");
+    mockSearchParams.set("make", "JD");
+    renderSidebar();
+
+    fireEvent.click(screen.getByLabelText(/Reset filters/i));
+
+    const calledWith = mockSetSearchParams.mock
+      .calls[0]?.[0] as URLSearchParams;
+    expect(calledWith.toString()).toBe("lots=all");
+    mockSearchParams.delete("lots");
+    mockSearchParams.delete("category");
+  });
+
   it("disables reset button when no filters are active", () => {
     renderSidebar();
     const resetButton = screen.getByRole("button", { name: /reset/i });

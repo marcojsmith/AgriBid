@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../convex/constants";
+import {
+  CONFIRMATION_BUSINESS_DAYS,
+  DEPOSIT_CONFIRMATION_WAIT_TEXT,
+  PAYMENT_CONFIRMATION_WAIT_TEXT,
+} from "../../convex/constants";
 import {
   MY_BIDS_TABS,
   bidRowBadge,
@@ -139,6 +143,18 @@ describe("registrationBanner", () => {
     expect(
       plain(registrationBanner({ kind: "deposit_due", amount: 5000 })?.text)
     ).toBe("Pay your R 5 000 deposit to bid.");
+  });
+
+  it("does not ask for a claimed deposit again", () => {
+    expect(
+      registrationBanner({ kind: "deposit_due", amount: 5000, claimed: true })
+    ).toEqual({
+      kind: "info",
+      text: "We're checking your deposit payment. We confirm deposits within 1 business day and notify you.",
+      label: "See my registration",
+      to: "/register/status",
+      variant: "outline",
+    });
   });
 
   it("handles a requested refund", () => {
@@ -403,5 +419,17 @@ describe("sortLiveRows", () => {
       "leading",
       "closed-outbid",
     ]);
+  });
+});
+
+describe("confirmation wait copy", () => {
+  it("promises payments and deposits from one number of business days", () => {
+    expect(CONFIRMATION_BUSINESS_DAYS).toBe(1);
+    expect(PAYMENT_CONFIRMATION_WAIT_TEXT).toBe(
+      "We confirm payments within 1 business day and notify you."
+    );
+    expect(DEPOSIT_CONFIRMATION_WAIT_TEXT).toBe(
+      "We confirm deposits within 1 business day and notify you."
+    );
   });
 });

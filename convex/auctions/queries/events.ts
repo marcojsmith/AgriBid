@@ -161,14 +161,29 @@ async function toAdminAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
  * `status`/`startTime`/`effectiveEndTime` (a cached query cannot track time).
  * `lotCount` is exact (read from the per-sale `lots:<auctionId>` counter) and
  * `lotCountCapped` false, except for a sale the backfill has not reached.
+ *
+ * `openLotCount` counts the lots still `assigned` (not sold, unsold or under
+ * consideration, and not hidden); `openLotCountCapped` marks it as a lower
+ * bound. It cannot see the clock: in overtime the client lowers its claim.
  */
 export const PublishedAuctionValidator = PublicAuctionValidator.extend({
   lotCountCapped: v.boolean(),
+  // Optional so a client can meet a server from before these fields.
+  openLotCount: v.optional(v.number()),
+  openLotCountCapped: v.optional(v.boolean()),
   fromPrice: v.union(v.number(), v.null()),
   leadImageUrls: v.array(v.string()),
   location: v.union(v.string(), v.null()),
   effectiveEndTime: v.number(),
 });
+
+/**
+ * The open lot count as clients see it: absent from a server that predates it.
+ */
+interface OpenLotSummary {
+  openLotCount?: number;
+  openLotCountCapped?: boolean;
+}
 
 /** Lot statuses buyers can see (shared with the per-sale counter). */
 const PUBLIC_LOT_STATUSES = SALE_VISIBLE_STATUSES;
@@ -215,6 +230,43 @@ export function compareLotsInSale(a: Doc<"lots">, b: Doc<"lots">): number {
 }
 
 /**
+ * Counts a sale's open lots from the rows `summarizeAuction` already read. With
+ * every `assigned` lot read the count is exact. Otherwise it is the per-sale
+ * counter less the settled lots, exact when all of those were read; failing
+ * that, the open lots seen are only a lower bound.
+ *
+ * @param perStatus - Rows read per {@link SALE_VISIBLE_STATUSES} entry, each up
+ * to the cap plus one.
+ * @param exactCount - The per-sale counter, or null when not backfilled.
+ * @returns The count and whether it is only a lower bound.
+ */
+function countOpenLots(
+  perStatus: readonly Doc<"lots">[][],
+  exactCount: number | null
+) {
+  const overCap = (rows: Doc<"lots">[]) =>
+    rows.length > AUCTION_SUMMARY_LOT_CAP;
+  const visible = (rows: Doc<"lots">[]) =>
+    rows
+      .slice(0, AUCTION_SUMMARY_LOT_CAP)
+      .filter((lot) => lot.hiddenByFlags !== true).length;
+  const isOpen = (status: Doc<"lots">["status"]) => status === "assigned";
+
+  const openRows = perStatus.filter((_, i) => isOpen(PUBLIC_LOT_STATUSES[i]));
+  const settledRows = perStatus.filter(
+    (_, i) => !isOpen(PUBLIC_LOT_STATUSES[i])
+  );
+  const openRead = openRows.reduce((sum, rows) => sum + visible(rows), 0);
+
+  if (!openRows.some(overCap)) return { count: openRead, capped: false };
+  if (exactCount !== null && !settledRows.some(overCap)) {
+    const settled = settledRows.reduce((sum, rows) => sum + visible(rows), 0);
+    return { count: Math.max(0, exactCount - settled), capped: false };
+  }
+  return { count: openRead, capped: true };
+}
+
+/**
  * Builds the public event summary for one auction: buyer-visible lot count,
  * lowest current price, up to {@link AUCTION_SUMMARY_IMAGE_COUNT} lead photos
  * (one per lot, first lots in the sale), the first lot's location and the
@@ -244,6 +296,9 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
   const lotCountCapped = perStatus.some(
     (rows) => rows.length > AUCTION_SUMMARY_LOT_CAP
   );
+  // Read before the slice below, so the open count shares these reads.
+  const exactCount = await getAuctionLotCount(ctx, auction._id);
+  const open = countOpenLots(perStatus, exactCount);
   const lots = perStatus
     .flatMap((rows) => rows.slice(0, AUCTION_SUMMARY_LOT_CAP))
     .filter((lot) => lot.hiddenByFlags !== true)
@@ -274,9 +329,13 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
 
   // The per-sale counter is exact; the capped read is only the fallback for a
   // sale whose counter the backfill has not created yet.
-  const exactCount = await getAuctionLotCount(ctx, auction._id);
+  const openSummary: OpenLotSummary = {
+    openLotCount: open.count,
+    openLotCountCapped: open.capped,
+  };
 
   return {
+    ...openSummary,
     lotCount: exactCount ?? lots.length,
     lotCountCapped: exactCount === null && lotCountCapped,
     fromPrice: pricedLots.length

@@ -24,6 +24,8 @@ import { registerPath } from "@/lib/registrationCopy";
 import { buildTitle } from "@/lib/seo";
 import { getErrorMessage } from "@/lib/utils";
 
+import { DEPOSIT_CONFIRMATION_WAIT_TEXT } from "../../../convex/constants";
+
 /**
  * The state pill at the top of the deposit page.
  *
@@ -130,7 +132,7 @@ export default function DepositPage() {
         <>
           <p className="text-base">
             {view.kind === "checking"
-              ? `We're checking your ${formatRand(view.amount)} payment.`
+              ? `We're checking your ${formatRand(view.amount)} payment. ${DEPOSIT_CONFIRMATION_WAIT_TEXT}`
               : `Pay ${formatRand(view.amount)} to bid. ${refundWithin(refundDays)}`}
           </p>
           <Button asChild className="w-full">

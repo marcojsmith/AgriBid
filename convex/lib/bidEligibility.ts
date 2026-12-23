@@ -38,7 +38,8 @@ export type BidEligibility =
   | { kind: "incomplete"; step: 1 | 2 | 3; totalSteps: 3 | 4 }
   | { kind: "under_review"; depositReceived: boolean }
   | { kind: "needs_replacing"; count: number }
-  | { kind: "deposit_due"; amount: number }
+  /** `claimed`: the buyer says they paid; bidding stays shut until received. */
+  | { kind: "deposit_due"; amount: number; claimed?: boolean }
   | { kind: "refund_requested" }
   | { kind: "suspended" };
 
@@ -52,7 +53,11 @@ export const bidEligibilityValidator = v.union(
   }),
   v.object({ kind: v.literal("under_review"), depositReceived: v.boolean() }),
   v.object({ kind: v.literal("needs_replacing"), count: v.number() }),
-  v.object({ kind: v.literal("deposit_due"), amount: v.number() }),
+  v.object({
+    kind: v.literal("deposit_due"),
+    amount: v.number(),
+    claimed: v.optional(v.boolean()),
+  }),
   v.object({ kind: v.literal("refund_requested") }),
   v.object({ kind: v.literal("suspended") })
 );
@@ -78,6 +83,23 @@ export function hasAllDetails(profile: EligibilityProfile): boolean {
   return profile.idType === "sa_id"
     ? Boolean(profile.idNumber)
     : Boolean(profile.passportNumber) && Boolean(profile.countryOfIssue);
+}
+
+/**
+ * The `deposit_due` state for a deposit row: the row's own amount when there is
+ * one, flagged when the buyer says they paid it.
+ *
+ * @param deposit - The user's deposit row, or null
+ * @param amount - The amount due
+ * @returns The state
+ */
+export function depositDue(
+  deposit: Pick<Doc<"registrationDeposits">, "status"> | null,
+  amount: number
+): BidEligibility {
+  return deposit?.status === "paid_claimed"
+    ? { kind: "deposit_due", amount, claimed: true }
+    : { kind: "deposit_due", amount };
 }
 
 /**
@@ -114,10 +136,7 @@ export function computeBidEligibility(input: {
     if (deposit?.status === "refund_requested") {
       return { kind: "refund_requested" };
     }
-    return {
-      kind: "deposit_due",
-      amount: deposit?.amount ?? depositSetting.amount,
-    };
+    return depositDue(deposit, deposit?.amount ?? depositSetting.amount);
   }
 
   const rejected = documents.filter((doc) => doc.status === "rejected").length;

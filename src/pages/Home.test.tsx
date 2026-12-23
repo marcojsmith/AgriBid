@@ -1,4 +1,10 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
@@ -14,15 +20,18 @@ interface MockData {
   sales: unknown[];
   salesStatus: string;
   settings: unknown;
-  featured: unknown[];
   featuredAcross: unknown;
   home: unknown;
   facets: unknown;
   watched: string[];
   signedIn: boolean;
+  authLoading: boolean;
+  loadMore: Mock;
   businessInfo: unknown;
-  ctaGone: boolean;
+  navigationType: string;
   toggle: Mock;
+  featuredArgs: Mock;
+  homeArgs: Mock;
   navigate: Mock;
 }
 
@@ -30,15 +39,18 @@ const data = vi.hoisted<MockData>(() => ({
   sales: [],
   salesStatus: "Exhausted",
   settings: undefined,
-  featured: [],
   featuredAcross: null,
   home: undefined,
   facets: undefined,
   watched: [],
   signedIn: false,
+  authLoading: false,
+  loadMore: vi.fn(),
   businessInfo: undefined,
-  ctaGone: false,
+  navigationType: "PUSH",
   toggle: vi.fn(),
+  featuredArgs: vi.fn(),
+  homeArgs: vi.fn(),
   navigate: vi.fn(),
 }));
 
@@ -46,20 +58,28 @@ vi.mock("convex/react", () => ({
   usePaginatedQuery: (_ref: unknown, args: unknown) => ({
     results: args === "skip" ? [] : data.sales,
     status: data.salesStatus,
-    loadMore: vi.fn(),
+    loadMore: data.loadMore,
   }),
   useQuery: (ref: string, args: unknown) => {
     if (args === "skip") return undefined;
     if (ref === "settings") return data.settings;
-    if (ref === "featured") return data.featured;
-    if (ref === "featuredAcross") return data.featuredAcross;
-    if (ref === "homeLots") return data.home;
+    if (ref === "featuredAcross") {
+      data.featuredArgs(args);
+      return data.featuredAcross;
+    }
+    if (ref === "homeLots") {
+      data.homeArgs(args);
+      return data.home;
+    }
     if (ref === "facets") return data.facets;
     if (ref === "watched") return data.watched;
     return undefined;
   },
   useMutation: () => data.toggle,
-  useConvexAuth: () => ({ isAuthenticated: data.signedIn, isLoading: false }),
+  useConvexAuth: () => ({
+    isAuthenticated: data.signedIn,
+    isLoading: data.authLoading,
+  }),
 }));
 
 vi.mock("convex/_generated/api", () => ({
@@ -70,10 +90,7 @@ vi.mock("convex/_generated/api", () => ({
       getHomeFacets: "facets",
     },
     admin: { platformSettings: { getPlatformSettings: "settings" } },
-    engagement: {
-      getMostEngagedLots: "featured",
-      getMostEngagedLotAcrossSales: "featuredAcross",
-    },
+    engagement: { getMostEngagedLotAcrossSales: "featuredAcross" },
     watchlist: { getWatchedLotIds: "watched", toggleWatchlist: "toggle" },
     transport: { requestQuote: "requestQuote" },
     users: { getMyKYCDetails: "kyc" },
@@ -86,6 +103,7 @@ vi.mock("react-router-dom", async () => {
     ...actual,
     useSearchParams: vi.fn(() => [new URLSearchParams(), vi.fn()]),
     useNavigate: () => data.navigate,
+    useNavigationType: () => data.navigationType,
   };
 });
 
@@ -93,12 +111,12 @@ vi.mock("@/hooks/useBranding", () => ({
   useBranding: () => ({ appName: "AgriBid", businessInfo: data.businessInfo }),
 }));
 
-vi.mock("@/hooks/useScrolledPast", () => ({
-  useScrolledPast: () => [() => undefined, data.ctaGone],
-}));
-
 vi.mock("@/components/LotBrowser", () => ({
-  LotBrowser: () => <div data-testid="lot-browser">Lot Browser</div>,
+  LotBrowser: () => (
+    <div data-testid="lot-browser">
+      <h1 tabIndex={-1}>Results</h1>
+    </div>
+  ),
 }));
 
 vi.mock("@/components/ds/showToast", () => ({ showToast: vi.fn() }));
@@ -127,6 +145,7 @@ vi.mock("sonner", () => ({
 
 const NOW = Date.now();
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 // 51.5 h: the countdown reads "2d 3h" even a little after NOW was taken.
 const CLOSE = NOW + 51.5 * HOUR;
 
@@ -145,9 +164,27 @@ const sale = (id: string, over: Record<string, unknown> = {}) => ({
   endTime: CLOSE,
   effectiveEndTime: CLOSE,
   lotCount: 85,
+  lotCountCapped: false,
+  openLotCount: (over.lotCount as number | undefined) ?? 85,
+  openLotCountCapped: (over.lotCountCapped as boolean | undefined) ?? false,
   leadImageUrls: ["https://img/sale.jpg"],
   ...over,
 });
+
+/**
+ * A sale that has not opened yet.
+ *
+ * @param id - Sale id
+ * @param over - Fields to override
+ * @returns The sale
+ */
+const upcoming = (id: string, over: Record<string, unknown> = {}) =>
+  sale(id, {
+    startTime: NOW + DAY,
+    endTime: NOW + 2 * DAY,
+    effectiveEndTime: NOW + 2 * DAY,
+    ...over,
+  });
 
 const lot = (id: string, over: Record<string, unknown> = {}) => ({
   _id: id,
@@ -164,8 +201,24 @@ const lot = (id: string, over: Record<string, unknown> = {}) => ({
   watchers: 8,
   bids: 0,
   effectiveEndTime: NOW + 51 * HOUR,
+  leadImageUrl: "https://img/nh.jpg",
   ...over,
 });
+
+const featured = {
+  bids: 3,
+  lot: {
+    _id: "l9",
+    title: "x",
+    year: 2016,
+    make: "John Deere",
+    model: "8370RT",
+    location: "Wolmaranstad",
+    startingPrice: 2000000,
+    currentPrice: 2100000,
+    images: { front: "https://img/jd.jpg", additional: [] },
+  },
+};
 
 const settings = {
   buyerPremiumPct: 12,
@@ -176,237 +229,264 @@ const settings = {
   minPhotosPerLot: 8,
 };
 
-const home = { matched: 85, lots: [lot("l1")] };
-
 const facets = {
   total: 85,
   capped: false,
-  categories: [{ categoryId: "c1", name: "Tractors", count: 48 }],
+  categories: [
+    { categoryId: "c1", name: "Tractors", count: 48 },
+    { categoryId: "c2", name: "Ploughs", count: 3 },
+  ],
   makes: [{ make: "Ford", count: 8 }],
   priceRange: { min: 1000, max: 900000 },
 };
 
-const renderHome = () =>
-  render(
-    <HelmetProvider>
-      <MemoryRouter>
-        <Home />
-      </MemoryRouter>
-    </HelmetProvider>
-  );
+const tree = () => (
+  <HelmetProvider>
+    <MemoryRouter>
+      <Home />
+    </MemoryRouter>
+  </HelmetProvider>
+);
+const renderHome = () => render(tree());
 
-describe("Home page", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    data.sales = [sale("a")];
-    data.salesStatus = "Exhausted";
-    data.settings = settings;
-    data.featured = [
-      {
-        bids: 0,
-        lot: {
-          _id: "l9",
-          title: "x",
-          year: 2016,
-          make: "John Deere",
-          model: "8370RT",
-          location: "Wolmaranstad",
-          startingPrice: 2000000,
-          currentPrice: 2000000,
-          images: { front: "https://img/jd.jpg", additional: [] },
-        },
-      },
-    ];
-    data.home = home;
-    data.facets = facets;
-    data.watched = [];
-    data.signedIn = false;
-    data.businessInfo = { whatsapp: "+27 82 555 0100" };
-    data.ctaGone = false;
-    (useSearchParams as Mock).mockReturnValue([new URLSearchParams(), vi.fn()]);
-  });
+const h1 = () => screen.getByRole("heading", { level: 1 });
+const search = (query: string) => {
+  (useSearchParams as Mock).mockReturnValue([
+    new URLSearchParams(query),
+    vi.fn(),
+  ]);
+};
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  data.sales = [sale("a")];
+  data.salesStatus = "Exhausted";
+  data.settings = settings;
+  data.featuredAcross = featured;
+  data.home = { matched: 85, lots: [lot("l1")] };
+  data.facets = facets;
+  data.watched = [];
+  data.signedIn = false;
+  data.authLoading = false;
+  data.businessInfo = { whatsapp: "+27 82 555 0100" };
+  data.navigationType = "PUSH";
+  wa.message = "Watching. Find this lot in your watchlist.";
+  wa.open = false;
+  search("");
+});
+
+describe("Home for a visitor", () => {
   it("has no accessibility violations", async () => {
     renderHome();
     await expectNoA11yViolations({ page: true });
   });
 
-  it("shows the sale hero, the featured lot and the grid for one live sale", () => {
-    renderHome();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Sale a" })
-    ).toBeVisible();
-    expect(screen.getByText("Closes in 2d 3h")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: /2016 John Deere 8370RT/ })
-    ).toBeVisible();
-    expect(screen.getByText(/Bid R 2 000 000 → pay/)).toBeVisible();
-    expect(screen.getByText("New Holland T6070")).toBeVisible();
-    expect(screen.getByRole("button", { name: "All 85" })).toBeVisible();
-    expect(
-      screen.getAllByRole("link", { name: "View all 85 lots" })[0]
-    ).toHaveAttribute("href", "/auctions/a");
-    expect(screen.getByText("Before you bid")).toBeVisible();
-    expect(screen.getByText("Selling a machine?")).toBeVisible();
-    expect(screen.queryByText(/Most watched/)).toBeNull();
-  });
-
-  it("uses the first grid lot for the cost example without a featured lot", () => {
-    data.featured = [];
-    renderHome();
-    expect(screen.getByText(/Bid R 400 000 → pay/)).toBeVisible();
-  });
-
-  it("hides the cost box when there is no lot at all", () => {
-    data.featured = [];
-    data.home = { matched: 0, lots: [] };
-    data.facets = { ...facets, total: 0 };
-    renderHome();
-    expect(screen.queryByText(/→ pay/)).toBeNull();
-    expect(screen.getByText("No lots match these filters.")).toBeVisible();
-  });
-
-  it("offers Clear filters when the picked filters match nothing", () => {
-    renderHome();
-    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-    data.home = { matched: 0, lots: [] };
-    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
-    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-  });
-
-  it("uses the multi-sale list when two sales are open", () => {
+  it("says what AgriBid is, how many lots are open and how to start", () => {
     data.sales = [
-      sale("a"),
-      sale("b", {
-        startTime: NOW + HOUR,
-        endTime: NOW + 9 * HOUR,
-        effectiveEndTime: NOW + 9 * HOUR,
-        lotCount: 4,
-      }),
+      sale("a", { lotCount: 500 }),
+      sale("b", { lotCount: 97 }),
+      upcoming("c", { lotCount: 12 }),
     ];
-    data.featuredAcross = {
-      bids: 3,
-      lot: {
-        _id: "l9",
-        title: "x",
-        year: 2016,
-        make: "John Deere",
-        model: "8370RT",
-        location: "Wolmaranstad",
-        startingPrice: 2000000,
-        currentPrice: 2100000,
-        images: { front: "https://img/jd.jpg", additional: [] },
-      },
+    renderHome();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(h1()).toHaveTextContent("Buy farm machinery by online auction");
+    expect(
+      screen.getByText("597 lots open now, across South Africa.")
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Register to bid" })
+    ).toHaveAttribute("href", "/sign-up");
+    for (const step of ["Register", "Bid", "Pay, collect"]) {
+      expect(
+        within(screen.getByRole("list", { name: "Three steps" })).getByText(
+          step
+        )
+      ).toBeVisible();
+    }
+    // The cost example lives on the lot page only.
+    expect(screen.queryByText(/→ pay/)).toBeNull();
+  });
+
+  it.each([
+    ["a sale's count is capped", { lotCountCapped: true }, "Exhausted"],
+    ["not every sale is loaded", {}, "CanLoadMore"],
+    ["more sales are loading", {}, "LoadingMore"],
+  ])("marks the counts as lower bounds when %s", (_name, over, status) => {
+    data.sales = [sale("a", { lotCount: 20, ...over })];
+    data.salesStatus = status;
+    renderHome();
+    expect(
+      screen.getByText("20+ lots open now, across South Africa.")
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "See all 20+ lots" })
+    ).toBeVisible();
+  });
+
+  it("says 1 lot for a single lot", () => {
+    data.sales = [sale("a", { lotCount: 1 })];
+    renderHome();
+    expect(
+      screen.getByText("1 lot open now, across South Africa.")
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "See all 1 lot" })).toBeVisible();
+  });
+
+  it("shows the most engaged lot as the photo, linked, with its price", () => {
+    renderHome();
+    const photo = screen.getByRole("link", {
+      name: /2016 John Deere 8370RT/,
+    });
+    expect(photo).toHaveAttribute("href", "/auction/l9");
+    expect(photo).toHaveTextContent("Current bid R 2 100 000");
+    expect(photo.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://img/jd.jpg"
+    );
+    expect(data.featuredArgs).toHaveBeenLastCalledWith({ auctionIds: ["a"] });
+  });
+
+  it("uses the first pictured grid lot when nothing is ranked yet", () => {
+    data.featuredAcross = null;
+    const { container } = renderHome();
+    const photo = container.querySelector('a[data-slot="hero-photo"]');
+    expect(photo).toHaveAttribute("href", "/auction/l1");
+    expect(photo).toHaveTextContent("New Holland T6070");
+    expect(photo).toHaveTextContent("Opening bid R 400 000");
+  });
+
+  it("falls back to the plain band when the photos fail or are missing", () => {
+    data.home = { matched: 1, lots: [lot("l1", { leadImageUrl: undefined })] };
+    const { container } = renderHome();
+    const image = container.querySelector('[data-slot="hero-photo"] img');
+    if (!image) throw new Error("no hero image");
+    fireEvent.error(image);
+    // The band keeps its height, so nothing below it jumps.
+    const band = container.querySelector('[data-slot="hero-photo"]');
+    expect(band?.tagName).toBe("DIV");
+    expect(band?.querySelector("img")).toBeNull();
+    expect(h1()).toBeVisible();
+  });
+
+  it("shows the deposit by the button and in How it works when it is on", () => {
+    renderHome();
+    expect(screen.getByText(/R 5 000 deposit\./)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    const sheet = screen.getByRole("dialog", { name: "How it works" });
+    expect(sheet).toHaveTextContent(
+      "Add your ID and address. We check them within 2 business days."
+    );
+    expect(sheet).toHaveTextContent(
+      "To bid you also pay a R 5 000 deposit. It counts towards payment if you win."
+    );
+    expect(sheet).toHaveTextContent(
+      "You see the full cost before you confirm."
+    );
+    expect(sheet).toHaveTextContent(
+      "Pay by EFT within 2 business days. Collect within 7 days of confirmed payment."
+    );
+  });
+
+  it("mentions no deposit when it is off", () => {
+    data.settings = {
+      ...settings,
+      deposit: { ...settings.deposit, enabled: false },
     };
     renderHome();
-    expect(screen.getByRole("list", { name: "Sales" })).toBeVisible();
+    expect(screen.queryByText(/deposit/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: /sales/i })
-    ).toBeVisible();
-    expect(screen.getByText(/^1 live · 1 opens /)).toBeVisible();
-    // The featured lot is the most engaged across the live sales.
-    expect(
-      screen.getByRole("link", { name: /2016 John Deere 8370RT/ })
-    ).toHaveTextContent("Current bid R 2 100 000");
-    // Lots are grouped per live sale, with its own "View all" and no filters.
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Sale a" })
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute(
-      "href",
-      "/auctions/a"
-    );
-    expect(screen.queryByRole("button", { name: "All 85" })).toBeNull();
-    expect(
-      screen.queryByRole("link", { name: /^View all \d+ lots/ })
-    ).toBeNull();
+      screen.getByRole("dialog", { name: "How it works" })
+    ).not.toHaveTextContent(/deposit/i);
   });
 
-  it("shows an empty state when no sale is open", () => {
-    data.sales = [];
-    data.home = undefined;
+  it("searches from the box", () => {
+    renderHome();
+    const box = screen.getByRole("searchbox", { name: "Search make or model" });
+    fireEvent.change(box, { target: { value: " ford " } });
+    fireEvent.submit(box);
+    expect(data.navigate).toHaveBeenCalledWith("/?q=ford");
+  });
+
+  it("links each category with open lots to its results", () => {
+    renderHome();
+    const chips = screen.getByRole("list", { name: "Categories" });
+    expect(
+      within(chips).getByRole("link", { name: "Tractors" })
+    ).toHaveAttribute("href", "/?lots=all&category=c1");
+    expect(within(chips).getByRole("link", { name: "Ploughs" })).toBeVisible();
+  });
+
+  it("shows lots open for bids and leads to all of them", () => {
     renderHome();
     expect(
-      screen.getByRole("heading", { name: "No sales are open right now" })
+      screen.getByRole("heading", { level: 2, name: "Open for bids" })
     ).toBeVisible();
+    expect(screen.getByText("New Holland T6070")).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "See past sales" })
+      screen.getByRole("link", { name: "See all 85 lots" })
+    ).toHaveAttribute("href", "/?lots=all");
+    expect(data.homeArgs).toHaveBeenLastCalledWith({
+      auctionIds: ["a"],
+      limit: 4,
+    });
+  });
+
+  it("drops lots that have closed since the query ran", () => {
+    data.home = {
+      matched: 2,
+      lots: [lot("l1"), lot("l2", { make: "Old", effectiveEndTime: NOW - 1 })],
+    };
+    renderHome();
+    expect(screen.queryByText("Old T6070")).toBeNull();
+  });
+
+  it("lists at most three sales, soonest first, then all of them", () => {
+    data.sales = [
+      sale("later", { effectiveEndTime: NOW + 90 * DAY }),
+      upcoming("next"),
+      sale("first", { lotCount: 22 }),
+      sale("second", { effectiveEndTime: NOW + 4 * DAY }),
+      sale("empty", { lotCount: 0, effectiveEndTime: NOW + HOUR }),
+    ];
+    renderHome();
+    const rows = within(
+      screen.getByRole("list", { name: "Sales" })
+    ).getAllByRole("link");
+    expect(rows.map((row) => row.getAttribute("href"))).toEqual([
+      "/auctions/first",
+      "/auctions/second",
+      "/auctions/later",
+    ]);
+    expect(rows[0]).toHaveTextContent("Closes in 2d 3h · 22 lots");
+    expect(rows[2]).toHaveTextContent(/Closes \d+ \w{3}( \d{4})? · 85 lots/);
+    // The empty sale is neither shown nor counted.
+    expect(
+      screen.getByRole("link", { name: "See all 4 sales" })
     ).toHaveAttribute("href", "/auctions");
   });
 
-  it("shows a loading line while the first page loads", () => {
-    data.sales = [];
-    data.salesStatus = "LoadingFirstPage";
+  it("offers one selling line, on WhatsApp", () => {
     renderHome();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
-    expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
+    expect(screen.getByText("Selling a machine?")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Get a free valuation" })
+    ).toHaveAttribute("href", "https://wa.me/27825550100");
   });
 
-  it("shows the lot browser for a search query", () => {
-    (useSearchParams as Mock).mockReturnValue([
-      new URLSearchParams("q=tractor"),
-      vi.fn(),
-    ]);
-    renderHome();
-    expect(screen.getByTestId("lot-browser")).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-  });
-
-  it("signed in: My bids replaces Register to bid", () => {
-    data.signedIn = true;
-    renderHome();
-    expect(screen.getByRole("link", { name: "My bids" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
-  });
-
-  it("shows the sticky bar with the countdown once the CTA scrolls out", () => {
-    data.ctaGone = true;
-    renderHome();
-    const bar = screen.getByRole("region", { name: "Register to bid" });
-    expect(bar).toHaveTextContent("Closes in 2d 3h");
-    expect(screen.getByRole("link", { name: "WhatsApp us" })).toHaveAttribute(
-      "href",
-      "https://wa.me/27825550100"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Register to bid" }));
-    expect(data.navigate).toHaveBeenCalledWith("/sign-up");
-  });
-
-  it("sticky bar says when an upcoming sale opens and routes signed-in users to My bids", () => {
-    data.ctaGone = true;
-    data.signedIn = true;
-    data.sales = [
-      sale("a", {
-        startTime: NOW + HOUR,
-        endTime: NOW + 9 * HOUR,
-        effectiveEndTime: NOW + 9 * HOUR,
-      }),
-    ];
-    renderHome();
-    expect(screen.getByRole("region", { name: "My bids" })).toHaveTextContent(
-      /Opens \w{3} \d+ \w{3}, \d{2}:\d{2}/
-    );
-    fireEvent.click(screen.getByRole("button", { name: "My bids" }));
-    expect(data.navigate).toHaveBeenCalledWith("/dashboard/bids");
-  });
-
-  it("leaves out the WhatsApp strip and logo when no number is set", () => {
+  it("sends a seller to /sell when no WhatsApp number is set", () => {
     data.businessInfo = undefined;
-    data.ctaGone = true;
     renderHome();
-    expect(screen.queryByText("Selling a machine?")).toBeNull();
-    expect(screen.queryByRole("link", { name: "WhatsApp us" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Sell equipment" })
+    ).toHaveAttribute("href", "/sell");
   });
 
-  it("opens Fees & rules from the cost box", () => {
-    renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "Fees & rules" }));
-    expect(screen.getByRole("dialog", { name: "Fees & rules" })).toBeVisible();
+  it("has no sticky bar", () => {
+    const { container } = renderHome();
+    expect(
+      container.querySelector('[data-slot="sticky-action-bar"]')
+    ).toBeNull();
   });
 
   it("opens the transport quote sheet from Before you bid", () => {
@@ -414,16 +494,103 @@ describe("Home page", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Request a transport quote/ })
     );
-    const sheet = screen.getByRole("dialog", {
-      name: "Request a transport quote",
-    });
-    expect(sheet).toBeVisible();
-    expect(screen.getByLabelText("Collect from")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Request a transport quote" })
+    ).toBeVisible();
   });
+});
+
+describe("Home without open lots", () => {
+  it("never says lots are open when only upcoming sales exist", () => {
+    data.sales = [upcoming("a", { lotCount: 4 })];
+    renderHome();
+    expect(screen.getByText(/^4 lots, bidding opens \w{3} \d+/)).toBeVisible();
+    expect(screen.queryByText(/open now|Open for bids/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /See all \d+ lot/ })).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Opening soon" })
+    ).toBeVisible();
+    expect(screen.getByRole("list", { name: "Sales" })).toHaveTextContent(
+      /Opens \w{3} \d+ \w{3}, \d{2}:\d{2} · 4 lots/
+    );
+    expect(data.featuredArgs).toHaveBeenLastCalledWith({ auctionIds: ["a"] });
+  });
+
+  it.each([
+    ["no sale", []],
+    ["only empty sales", [sale("a", { lotCount: 0 })]],
+  ])("says so when there is %s", (_name, sales) => {
+    data.sales = sales;
+    data.featuredAcross = undefined;
+    data.home = undefined;
+    renderHome();
+    expect(h1()).toHaveTextContent("Buy farm machinery by online auction");
+    expect(screen.getByText("No sales are open right now.")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Sales" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "See past sales" })
+    ).toHaveAttribute("href", "/auctions");
+    expect(screen.getByRole("link", { name: "Register to bid" })).toBeVisible();
+  });
+
+  it("keeps the heading and button in place while loading", () => {
+    data.sales = [];
+    data.salesStatus = "LoadingFirstPage";
+    const { container } = renderHome();
+    expect(h1()).toBeVisible();
+    expect(screen.getByRole("link", { name: "Register to bid" })).toBeVisible();
+    expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveClass("min-h-dvh");
+    expect(screen.queryByText("No sales are open right now.")).toBeNull();
+  });
+});
+
+describe("Home signed in", () => {
+  it("leads with My bids, without the register button or steps", () => {
+    data.signedIn = true;
+    renderHome();
+    expect(screen.getByRole("link", { name: "My bids" })).toHaveAttribute(
+      "href",
+      "/dashboard/bids"
+    );
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "How it works" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Three steps" })).toBeNull();
+    expect(screen.queryByText(/deposit\./)).toBeNull();
+    expect(screen.getByText("Open for bids")).toBeVisible();
+  });
+});
+
+describe("Home results views", () => {
+  it.each(["q=tractor", "lots=all", "lots=all&category=c1"])(
+    "shows the lot browser for ?%s",
+    (query) => {
+      search(query);
+      renderHome();
+      expect(screen.getByTestId("lot-browser")).toBeVisible();
+      expect(screen.queryByText(/Buy farm machinery/)).toBeNull();
+    }
+  );
+
+  it("titles the all-lots view and gives it its own canonical URL", async () => {
+    search("lots=all");
+    renderHome();
+    await waitFor(() => {
+      expect(document.title).toMatch(/^All lots/);
+    });
+    expect(
+      document.querySelector('link[rel="canonical"]')?.getAttribute("href")
+    ).toMatch(/\/\?lots=all$/);
+  });
+});
+
+describe("watching from Home", () => {
+  const heart = () => screen.getByRole("button", { name: /Watch lot 3/ });
 
   it("sends a guest to sign in when they tap the heart", () => {
     renderHome();
-    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
+    fireEvent.click(heart());
     expect(toast.info).toHaveBeenCalled();
     expect(data.navigate).toHaveBeenCalledWith("/login?callbackUrl=%2F");
     expect(data.toggle).not.toHaveBeenCalled();
@@ -433,13 +600,13 @@ describe("Home page", () => {
     data.signedIn = true;
     data.toggle.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     renderHome();
-    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
+    fireEvent.click(heart());
     await waitFor(() => {
       expect(showToast).toHaveBeenCalledWith(
         "Watching. Find this lot in your watchlist."
       );
     });
-    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
+    fireEvent.click(heart());
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Removed from watchlist");
     });
@@ -449,138 +616,198 @@ describe("Home page", () => {
     data.signedIn = true;
     data.toggle.mockRejectedValueOnce(new Error("x"));
     renderHome();
-    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
+    fireEvent.click(heart());
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to update watchlist");
-    });
-  });
-
-  it("drops a picked filter when the set of open sales changes", () => {
-    const { rerender } = renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
-    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    data.sales = [sale("z")];
-    rerender(
-      <HelmetProvider>
-        <MemoryRouter>
-          <Home />
-        </MemoryRouter>
-      </HelmetProvider>
-    );
-    expect(screen.getByRole("button", { name: "Ford 8" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
-  });
-
-  it("turns the sticky countdown urgent in the last 10 minutes", () => {
-    data.ctaGone = true;
-    data.sales = [
-      sale("a", {
-        endTime: NOW + 5 * 60_000,
-        effectiveEndTime: NOW + 5 * 60_000,
-      }),
-    ];
-    renderHome();
-    expect(
-      screen.getByRole("region", { name: "Register to bid" }).querySelector("b")
-    ).toHaveClass("text-urgent-fg");
-  });
-
-  it("names the sale in the sticky bar when several sales are open", () => {
-    data.ctaGone = true;
-    data.sales = [
-      sale("a"),
-      sale("b", {
-        startTime: NOW + HOUR,
-        endTime: NOW + 9 * HOUR,
-        effectiveEndTime: NOW + 9 * HOUR,
-      }),
-    ];
-    renderHome();
-    expect(
-      document.querySelector('[data-slot="sticky-action-bar"]')
-    ).toHaveTextContent("Sale a");
-  });
-
-  it("shows a lower-bound count when the sales were capped", () => {
-    data.sales = [sale("a", { lotCount: 20, lotCountCapped: true })];
-    renderHome();
-    expect(screen.getByRole("button", { name: "All 20+" })).toBeVisible();
-    expect(
-      screen.getAllByRole("link", { name: "View all 20+ lots" })[0]
-    ).toBeVisible();
-  });
-
-  it("shows the sale's exact lot count, not the facets total", () => {
-    data.sales = [sale("a", { lotCount: 82 })];
-    data.facets = { ...facets, total: 20, capped: true };
-    renderHome();
-    expect(screen.getByRole("button", { name: "All 82" })).toBeVisible();
-    expect(
-      screen.getAllByRole("link", { name: "View all 82 lots" })[0]
-    ).toBeVisible();
-    expect(screen.queryByText(/20\+/)).toBeNull();
-  });
-
-  it("drops lots that have closed since the query ran", () => {
-    data.home = {
-      matched: 2,
-      lots: [lot("l1"), lot("l2", { make: "Old", effectiveEndTime: NOW - 1 })],
-    };
-    renderHome();
-    expect(screen.getByText("New Holland T6070")).toBeVisible();
-    expect(screen.queryByText("Old T6070")).toBeNull();
-  });
-
-  it("filters the grid by category, make and price and submits a search", () => {
-    renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "Tractors 48" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ford 8" }));
-    expect(screen.getByRole("button", { name: "Tractors 48" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Price/ }));
-    fireEvent.change(screen.getByLabelText("From (R)"), {
-      target: { value: "5000" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Show lots" }));
-    const box = screen.getByRole("searchbox", { name: "Search make or model" });
-    fireEvent.change(box, { target: { value: "ford" } });
-    fireEvent.submit(box);
-    expect(data.navigate).toHaveBeenCalledWith("/?q=ford");
-  });
-});
-
-describe("watched-lot alerts", () => {
-  beforeEach(() => {
-    wa.message = "Watching. Find this lot in your watchlist.";
-    wa.open = false;
-  });
-
-  it("promises alerts in the toast only when the hook says they will arrive", async () => {
-    wa.message =
-      "Watching. We'll notify you 1 hour before close and if you're outbid.";
-    data.signedIn = true;
-    data.toggle.mockResolvedValueOnce(true);
-    renderHome();
-    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
-    await waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith(wa.message);
     });
   });
 
   it("shows the alerts permission prompt and allows from it", () => {
     wa.open = true;
     renderHome();
-    expect(
-      screen.getByText("Get an alert 1 hour before close and if you're outbid?")
-    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow alerts" }));
     expect(wa.onAllow).toHaveBeenCalled();
+  });
+});
+
+describe("Home open lot counts", () => {
+  it("counts lots still open, and leaves out a sale with none left", () => {
+    data.sales = [
+      sale("a", { lotCount: 80, openLotCount: 75 }),
+      sale("done", { lotCount: 9, openLotCount: 0 }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("75 lots open now, across South Africa.")
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "See all 75 lots" })).toBeVisible();
+    const rows = within(
+      screen.getByRole("list", { name: "Sales" })
+    ).getAllByRole("link");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("75 lots");
+    expect(data.homeArgs).toHaveBeenLastCalledWith({
+      auctionIds: ["a"],
+      limit: 4,
+    });
+  });
+
+  it("claims only one lot of a sale running in overtime", () => {
+    data.sales = [
+      sale("a", { openLotCount: 10 }),
+      sale("over", {
+        openLotCount: 40,
+        endTime: NOW - 1000,
+        effectiveEndTime: NOW + HOUR,
+      }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("11+ lots open now, across South Africa.")
+    ).toBeVisible();
+  });
+});
+
+describe("Home with a server from before the open count", () => {
+  it("falls back to the sale's lot count", () => {
+    data.sales = [
+      sale("a", {
+        lotCount: 7,
+        openLotCount: undefined,
+        openLotCountCapped: undefined,
+      }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("7 lots open now, across South Africa.")
+    ).toBeVisible();
+  });
+});
+
+describe("Home while it loads", () => {
+  it("shows neither hero action until it knows who is looking", () => {
+    data.authLoading = true;
+    renderHome();
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
+    // The space is held, hidden.
+    expect(screen.getByText("Register to bid").closest(".invisible")).not.toBe(
+      null
+    );
+  });
+
+  it("holds the deposit lines' place until the setting is known", () => {
+    data.settings = undefined;
+    const { container } = renderHome();
+    expect(
+      container
+        .querySelector('[data-slot="deposit-lines"]')
+        ?.closest(".invisible")
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "How it works" })).toBeNull();
+  });
+
+  it("waits for the ranked lot instead of showing another first", () => {
+    data.featuredAcross = undefined;
+    const { container } = renderHome();
+    expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
+    expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
+  });
+
+  it("drops a ranked lot that has since closed", () => {
+    data.featuredAcross = {
+      ...featured,
+      lot: { ...featured.lot, extendedEndTime: NOW - 1 },
+    };
+    const { container } = renderHome();
+    expect(
+      container.querySelector('a[data-slot="hero-photo"]')
+    ).toHaveAttribute("href", "/auction/l1");
+  });
+
+  it.each([
+    ["only upcoming sales so far", [upcoming("a")]],
+    ["no open sale so far", []],
+  ])("loads on with %s, and claims nothing yet", (_name, sales) => {
+    data.sales = sales;
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).toHaveBeenCalledWith(12);
+    expect(screen.queryByText(/No sales are open|bidding opens/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "See past sales" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading sales");
+  });
+
+  it("stops loading once a live sale is found", () => {
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).not.toHaveBeenCalled();
+  });
+
+  it("stops at a bound, still without saying there are none", () => {
+    data.sales = Array.from({ length: 60 }, (_, i) =>
+      sale(String(i), { status: "closed" })
+    );
+    data.salesStatus = "CanLoadMore";
+    renderHome();
+    expect(data.loadMore).not.toHaveBeenCalled();
+    expect(screen.queryByText("No sales are open right now.")).toBeNull();
+  });
+});
+
+describe("Home category chips", () => {
+  it("leaves out Other and fills its place", () => {
+    data.facets = {
+      ...facets,
+      categories: ["Other", "A", "B", "C", "D", "E", "F", "G"].map((name) => ({
+        categoryId: name,
+        name,
+        count: 1,
+      })),
+    };
+    renderHome();
+    expect(
+      within(screen.getByRole("list", { name: "Categories" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(["A", "B", "C", "D", "E", "F"]);
+  });
+});
+
+describe("Home and results switching", () => {
+  it("leaves the place alone on Back", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      // jsdom does not scroll.
+    });
+    const { rerender } = renderHome();
+    data.navigationType = "POP";
+    search("q=ford");
+    rerender(tree());
+    expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
+  });
+
+  it("scrolls up and focuses the results heading", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      // jsdom does not scroll.
+    });
+    const { rerender } = renderHome();
+    expect(scrollTo).not.toHaveBeenCalled();
+    search("q=ford");
+    rerender(tree());
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(screen.getByRole("heading", { name: "Results" })).toHaveFocus();
+    scrollTo.mockRestore();
+  });
+
+  it("titles a search as its heading does, also on the all-lots view", async () => {
+    search("lots=all&q=ford");
+    renderHome();
+    await waitFor(() => {
+      expect(document.title).toMatch(/^Results for "ford"/);
+    });
+    expect(
+      document.querySelector('link[rel="canonical"]')?.getAttribute("href")
+    ).not.toMatch(/lots=all/);
   });
 });

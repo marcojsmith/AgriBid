@@ -21,8 +21,15 @@ A first-time buyer with nobody to ask can work out what AgriBid is, register, bi
 - Late payment: an admin can override the deadline so the buyer may pay late.
 - The registration deposit must be on.
 
+## Owner decisions (2026-12-23)
+
+- Home: option 2 of the mockups, "machine first".
+- "Sell" may be less prominent on the home and search pages.
+- Documents are checked within 2 business days.
+- Payments and deposits are confirmed within 1 business day.
+
 ## Out of scope
 
 - Selling and admin screens, except the late-payment override.
-- A new home page layout: mockups for the owner first (WP6).
+- A new home page layout without mockups the owner has seen (WP6 built option 2).
 - Payment provider, escrow, email.
