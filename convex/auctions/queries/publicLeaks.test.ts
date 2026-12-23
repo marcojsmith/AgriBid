@@ -34,6 +34,7 @@ const FORBIDDEN_KEYS = [
   "collectionAddress",
   "rejectionReason",
   "saleAssignedAt",
+  "photoSizes",
 ];
 /** Raw ids that must never appear in a public query result. */
 const FORBIDDEN_VALUES = [

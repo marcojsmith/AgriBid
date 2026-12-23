@@ -165,8 +165,13 @@ export const SOFT_CLOSE_THRESHOLD_MS = 2 * MS_PER_MINUTE;
 export const DRAFT_RETENTION_DAYS = 30;
 export const DRAFT_RETENTION_MS = DRAFT_RETENTION_DAYS * MS_PER_DAY;
 
-// Batch size for background cleanup tasks.
-export const CLEANUP_BATCH_SIZE = 100;
+// Old drafts deleted per cleanup run, all in one transaction, which may read at
+// most 4096 index ranges (each new id looked up or deleted is one). A full
+// draft has 42 files (10 photos, 30 small versions, report, video) at 3 each
+// (registry row, its delete, the file's delete), plus 8 for its watch data and
+// the lot: 134. 20 drafts is about 2,700. Going over rolls back the whole run,
+// which would then fail on the same drafts every day.
+export const CLEANUP_BATCH_SIZE = 20;
 
 // Batch size for settlement cron to process expired lots per run.
 export const SETTLEMENT_BATCH_SIZE = 50;

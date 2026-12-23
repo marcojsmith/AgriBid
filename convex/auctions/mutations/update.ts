@@ -10,6 +10,7 @@ import {
   deleteOwnedLotFile,
   NOT_YOUR_UPLOAD,
 } from "../../lib/uploads";
+import { syncLotPhotoSizes } from "../../lib/photoSizes";
 import { provinceValidator, type Province } from "../../lib/provinces";
 import { logAudit } from "../../admin_utils";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
@@ -185,6 +186,7 @@ export const updateLotHandler = async (
   }
 
   await ctx.db.patch("lots", args.lotId, { ...updates, updatedAt: Date.now() });
+  if (updates.images) await syncLotPhotoSizes(ctx, args.lotId);
 
   await logAudit(ctx, {
     action: "SELLER_UPDATE_AUCTION",
@@ -352,7 +354,10 @@ export const adminUpdateLotHandler = async (
     if (args.updates.coldStartVideo) {
       const row = await getUploadRow(ctx, args.updates.coldStartVideo);
       if (row?.lotId !== lot._id) {
-        if (row?.checkedAs !== "cold_start_video") {
+        if (
+          row?.checkedAs !== "cold_start_video" ||
+          row.versionOf !== undefined
+        ) {
           throw new ConvexError(UPLOAD_NOT_CHECKED);
         }
         if (row.lotId !== undefined) {

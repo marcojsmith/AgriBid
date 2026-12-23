@@ -115,6 +115,7 @@ import type * as lib_pagination from "../lib/pagination.js";
 import type * as lib_depositRefund from "../lib/depositRefund.js";
 import type * as lib_nextMinBid from "../lib/nextMinBid.js";
 import type * as lib_payByReminders from "../lib/payByReminders.js";
+import type * as lib_photoSizes from "../lib/photoSizes.js";
 import type * as lib_pushDelivery from "../lib/pushDelivery.js";
 import type * as lib_pushToUser from "../lib/pushToUser.js";
 import type * as lib_watching from "../lib/watching.js";
@@ -291,6 +292,7 @@ declare const fullApi: ApiFromModules<{
   "lib/depositRefund": typeof lib_depositRefund;
   "lib/nextMinBid": typeof lib_nextMinBid;
   "lib/payByReminders": typeof lib_payByReminders;
+  "lib/photoSizes": typeof lib_photoSizes;
   "lib/pushDelivery": typeof lib_pushDelivery;
   "lib/pushToUser": typeof lib_pushToUser;
   "lib/watching": typeof lib_watching;

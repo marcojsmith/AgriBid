@@ -9,11 +9,13 @@ import {
   resetConvexState,
 } from "@/pages/register/testing";
 
+import { PHOTO_SIZES_TIMEOUT_MS } from "./uploadPhotoSizes";
 import { usePhotoUploads } from "./usePhotoUploads";
 
 const m = vi.hoisted(() => ({
   upload: vi.fn(),
   resize: vi.fn(),
+  sizes: vi.fn(),
   toast: vi.fn(),
   duration: vi.fn(),
 }));
@@ -27,7 +29,10 @@ vi.mock("convex/react", async () => {
   };
 });
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));
-vi.mock("@/lib/image-resize", () => ({ resizeImageFile: m.resize }));
+vi.mock("@/lib/image-resize", () => ({
+  resizeImageFile: m.resize,
+  createPhotoSizes: m.sizes,
+}));
 vi.mock("@/components/ds/showToast", () => ({ showToast: m.toast }));
 vi.mock("@/lib/videoDuration", () => ({ readVideoDuration: m.duration }));
 
@@ -39,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.resize.mockImplementation((file: File) => Promise.resolve(file));
   m.duration.mockResolvedValue(20);
+  m.sizes.mockResolvedValue(null);
   mutationMock(
     api.auctions.mutations.create.generateUploadUrl
   ).mockResolvedValue("https://up");
@@ -284,5 +290,161 @@ describe("usePhotoUploads, PR #453 round 2", () => {
       await result.current.upload("video", video);
     });
     expect(onUploaded).toHaveBeenCalledWith("video", "s_video");
+  });
+});
+
+describe("usePhotoUploads: small versions", () => {
+  const versions = {
+    thumb: new Blob(["t"], { type: "image/webp" }),
+    small: new Blob(["s"], { type: "image/webp" }),
+    large: new Blob(["l"], { type: "image/webp" }),
+  };
+
+  /** Each upload answers with an id naming what was sent. */
+  function answerByBody(): void {
+    m.sizes.mockResolvedValue(versions);
+    m.upload.mockImplementation(
+      (_url: string, body: Blob, onProgress: (n: number) => void) => {
+        const name = Object.entries(versions).find(([, v]) => v === body)?.[0];
+        onProgress(name ? 5 : 100);
+        return Promise.resolve(name ?? "original");
+      }
+    );
+    actionMock(api.uploadChecks.checkUpload).mockResolvedValue(null);
+    mutationMock(api.uploads.recordPhotoSizes).mockResolvedValue(true);
+  }
+
+  it("records checked versions before the photo reaches the form", async () => {
+    answerByBody();
+    const { result, onUploaded } = setup();
+    const record = mutationMock(api.uploads.recordPhotoSizes);
+    record.mockImplementation(() => {
+      expect(onUploaded).not.toHaveBeenCalled();
+      return Promise.resolve(true);
+    });
+
+    await act(async () => {
+      await result.current.upload("front", photo);
+    });
+
+    expect(m.sizes).toHaveBeenCalledWith(photo);
+    for (const storageId of ["original", "thumb", "small", "large"]) {
+      expect(actionMock(api.uploadChecks.checkUpload)).toHaveBeenCalledWith({
+        storageId,
+        kind: "lot_photo",
+      });
+    }
+    expect(record).toHaveBeenCalledWith({
+      storageId: "original",
+      sizes: { thumb: "thumb", small: "small", large: "large" },
+    });
+    expect(onUploaded).toHaveBeenCalledWith("front", "original");
+  });
+
+  it("never moves the progress backwards", async () => {
+    answerByBody();
+    const seen: number[] = [];
+    let release: () => void = () => undefined;
+    mutationMock(api.uploads.recordPhotoSizes).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve(true);
+          };
+        })
+    );
+    const { result } = setup();
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.upload("front", photo);
+    });
+    await vi.waitFor(() => {
+      expect(mutationMock(api.uploads.recordPhotoSizes)).toHaveBeenCalled();
+    });
+    const slot = result.current.uploads.front;
+    if (slot?.status === "uploading") seen.push(slot.progress);
+    expect(seen).toEqual([100]);
+    await act(async () => {
+      release();
+      await done;
+    });
+  });
+
+  it.each([
+    [
+      "can't be made",
+      () => {
+        m.sizes.mockResolvedValue(null);
+      },
+    ],
+    [
+      "fails to upload",
+      () => {
+        m.upload.mockImplementation((_url: string, body: Blob) =>
+          body === versions.small
+            ? Promise.reject(new Error("offline"))
+            : Promise.resolve("original")
+        );
+      },
+    ],
+    [
+      "is refused by the check",
+      () => {
+        actionMock(api.uploadChecks.checkUpload).mockImplementation(
+          ({ storageId }: { storageId: string }) =>
+            Promise.resolve(storageId === "large" ? "Not a photo." : null)
+        );
+      },
+    ],
+    [
+      "can't be recorded",
+      () => {
+        mutationMock(api.uploads.recordPhotoSizes).mockRejectedValue(
+          new Error("limit")
+        );
+      },
+    ],
+  ])("still saves the photo when a version %s", async (_case, spoil) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    answerByBody();
+    spoil();
+    const { result, onUploaded } = setup();
+
+    await act(async () => {
+      await result.current.upload("front", photo);
+    });
+
+    expect(onUploaded).toHaveBeenCalledWith("front", "original");
+    expect(result.current.failedCount).toBe(0);
+    expect(m.toast).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for versions that hang", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    answerByBody();
+    mutationMock(api.uploads.recordPhotoSizes).mockImplementation(
+      () => new Promise(() => undefined)
+    );
+    const { result, onUploaded } = setup();
+
+    await act(async () => {
+      void result.current.upload("front", photo);
+      await vi.advanceTimersByTimeAsync(PHOTO_SIZES_TIMEOUT_MS);
+    });
+
+    expect(onUploaded).toHaveBeenCalledWith("front", "original");
+    vi.useRealTimers();
+  });
+
+  it("makes no versions of a video", async () => {
+    answerByBody();
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.upload("video", video);
+    });
+
+    expect(m.sizes).not.toHaveBeenCalled();
   });
 });

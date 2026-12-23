@@ -18,9 +18,10 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P5  | Smaller first load: stable library chunks, lazy toasts and header menus  | 9           | standard                             | P1             | todo      |      |
 | P6  | Admin fee and error totals come from counters                            | 10          | crucial (money totals, schema)       | #537           | todo      |      |
 | P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo      |      |
-| P8  | Small photo versions on cards and thumbnails                             | 5           | crucial (uploads, schema, live data) | #498           | todo      |      |
+| P8a | Make and keep small versions of new lot photos (nothing shows them yet)  | 5           | crucial (uploads, schema, live data) | #498           | in review |      |
+| P8b | Pages show small versions; the importer and a backfill make them         | 5           | crucial (live data)                  | P8a            | todo      |      |
 | P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
-| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | in review | #543 |
+| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | done      | #543 |
 | P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | todo      |      |
 
 ## Decisions taken (owner, 2026-12-23)
@@ -71,3 +72,4 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 
 - 2026-12-23: review finished and this track written. #537 merged. Sol review added; working order changed to put buyer-facing savings first.
 - 2026-12-23: P1 done (#542, v0.73.3, deployed and verified on production: hashed assets `max-age=31536000, immutable`, missing asset 404 `no-store`, crawler previews unchanged; third-party font origins 2 to 0; font bytes for Home unchanged at 86 kB, all measured). P10 in review.
+- 2026-12-23: P10 done (#543, v0.73.4, deployed; measured: no video request before Play, and 7 searches to 1 for a 7-letter word). P8 split into P8a and P8b.

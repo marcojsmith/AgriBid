@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
   computeTargetDimensions,
+  createPhotoSizes,
   resizeImageFile,
   MAX_UPLOAD_IMAGE_DIMENSION,
   RESIZE_JPEG_QUALITY,
@@ -227,6 +228,129 @@ describe("image-resize", () => {
         800,
         600
       );
+    });
+  });
+
+  describe("createPhotoSizes", () => {
+    const photo = new Blob(["photo"], { type: "image/jpeg" });
+    let close: ReturnType<typeof vi.fn>;
+    let drawn: [number, number][];
+    let encode: (type: string) => Blob | null;
+    let context: object | null;
+
+    /**
+     * Stubs a decoded photo and the canvases drawn from it.
+     *
+     * @param width - Photo width
+     * @param height - Photo height
+     */
+    function stubPhoto(width: number, height: number): void {
+      vi.stubGlobal(
+        "createImageBitmap",
+        vi.fn().mockResolvedValue({ width, height, close })
+      );
+    }
+
+    beforeEach(() => {
+      close = vi.fn();
+      drawn = [];
+      encode = (type) => new Blob(["v"], { type });
+      context = { fillRect: vi.fn(), drawImage: vi.fn() };
+      stubPhoto(1600, 1200);
+      vi.stubGlobal("document", {
+        ...toPlainDocument(),
+        createElement: vi.fn(() => {
+          const canvas = {
+            width: 0,
+            height: 0,
+            getContext: () => context,
+            toBlob: (done: (blob: Blob | null) => void, type: string) => {
+              if (type === "image/webp" || !drawn.length) {
+                drawn.push([canvas.width, canvas.height]);
+              }
+              done(encode(type));
+            },
+          };
+          return canvas;
+        }),
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("makes WebP versions with longest edges of 160, 320 and 640", async () => {
+      const sizes = await createPhotoSizes(photo);
+
+      expect(drawn).toEqual([
+        [160, 120],
+        [320, 240],
+        [640, 480],
+      ]);
+      expect(sizes?.thumb.type).toBe("image/webp");
+      expect(sizes?.small.type).toBe("image/webp");
+      expect(sizes?.large.type).toBe("image/webp");
+      expect(close).toHaveBeenCalled();
+    });
+
+    it("never upscales a small photo", async () => {
+      stubPhoto(200, 300);
+
+      await createPhotoSizes(photo);
+
+      expect(drawn).toEqual([
+        [107, 160],
+        [200, 300],
+        [200, 300],
+      ]);
+    });
+
+    it("uses JPEG where the browser can't encode WebP", async () => {
+      // iOS Safari answers a WebP request with a PNG.
+      encode = (type) =>
+        new Blob(["v"], {
+          type: type === "image/webp" ? "image/png" : type,
+        });
+
+      const sizes = await createPhotoSizes(photo);
+
+      expect(sizes?.thumb.type).toBe("image/jpeg");
+      expect(sizes?.large.type).toBe("image/jpeg");
+    });
+
+    it.each([
+      [
+        "the photo can't be decoded",
+        () => {
+          vi.stubGlobal(
+            "createImageBitmap",
+            vi.fn().mockRejectedValue(new Error("unsupported"))
+          );
+        },
+      ],
+      [
+        "the photo is empty",
+        () => {
+          stubPhoto(0, 0);
+        },
+      ],
+      [
+        "there is no canvas",
+        () => {
+          context = null;
+        },
+      ],
+      [
+        "encoding gives nothing",
+        () => {
+          encode = () => null;
+        },
+      ],
+    ])("gives nothing when %s", async (_case, spoil) => {
+      spoil();
+
+      expect(await createPhotoSizes(photo)).toBeNull();
     });
   });
 });

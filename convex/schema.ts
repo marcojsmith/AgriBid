@@ -24,6 +24,7 @@ import {
   notificationTargetValidator,
 } from "./lib/notificationSpecs";
 import { profileFlagReasonValidator } from "./lib/reportReasons";
+import { photoSizesValidator } from "./lib/uploads";
 import { reserveChoiceValidator } from "./lib/reserve";
 
 export default defineSchema({
@@ -173,6 +174,9 @@ export default defineSchema({
     rearTyrePct: v.optional(v.number()), // tread remaining, 0-100
     serialNumber: v.optional(v.string()),
     coldStartVideo: v.optional(v.id("_storage")),
+    // Small versions of photos, keyed by the photo's ref exactly as `images`
+    // holds it. Internal: no query returns it (`lib/photoSizes`).
+    photoSizes: v.optional(v.record(v.string(), photoSizesValidator)),
     // Fixed-shot-list angle per photo, keyed by the photo's storage id / URL.
     imageAngles: v.optional(imageAnglesValidator),
     description: v.optional(v.string()),
@@ -304,6 +308,11 @@ export default defineSchema({
         v.literal("sale_banner")
       )
     ),
+    // On an original photo's row: the small versions made from it.
+    photoSizes: v.optional(photoSizesValidator),
+    // On a small version's row: the original's row. A version is never
+    // attached as a photo, video or report in its own right.
+    versionOf: v.optional(v.id("uploads")),
     createdAt: v.number(),
   })
     .index("by_storageId", ["storageId"])
