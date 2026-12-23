@@ -5,21 +5,23 @@ Spec: [spec.md](./spec.md)
 Models (owner, 2026-12-23): coordinator and workers Sonnet 5.6, Opus 5.6 reviews every diff.
 One worker at a time, shared with the other AgriBid coordinators. Each row is one PR.
 
-**Working order:** P1, P8, P3, P4, P7, P5, P9, P2, P6. Buyer-facing data savings come first (Sol review, 2026-12-23). If P8 or P9 is still waiting on another track, take the next one.
+**Working order:** P1, P10, P8, P11, P3, P4 (with N4), P7, P5, P9, P2, P6. Buyer-facing data savings come first (Sol review, 2026-12-23). If P8 or P9 is still waiting on another track, take the next one. #424's counters were checked on production on 2026-12-23 and match, so P3 is not blocked.
 
 ## Tracker
 
-| WP  | Goal                                                                     | Review item | Tier                                 | Depends        | Status | PR  |
-| --- | ------------------------------------------------------------------------ | ----------- | ------------------------------------ | -------------- | ------ | --- |
-| P1  | Hashed files cached for a year; right preconnect; self-hosted fonts      | 1, 2        | crucial (live routing)               | none           | todo   |     |
-| P2  | Backend tests run in Node instead of jsdom                               | 4           | standard                             | none           | todo   |     |
-| P3  | Lot page stops reading the whole sale for a total and neighbouring lots  | 3           | crucial (public data)                | none           | todo   |     |
-| P4  | Home loads in fewer steps and the hero photo gets priority               | 6           | crucial (public data)                | P3             | todo   |     |
-| P5  | Smaller first load: stable library chunks, lazy toasts and header menus  | 9           | standard                             | P1             | todo   |     |
-| P6  | Admin fee and error totals come from counters                            | 10          | crucial (money totals, schema)       | #537           | todo   |     |
-| P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo   |     |
-| P8  | Small photo versions on cards and thumbnails                             | 5           | crucial (uploads, schema, live data) | #498           | todo   |     |
-| P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo   |     |
+| WP  | Goal                                                                     | Review item | Tier                                 | Depends        | Status    | PR   |
+| --- | ------------------------------------------------------------------------ | ----------- | ------------------------------------ | -------------- | --------- | ---- |
+| P1  | Hashed files cached for a year; right preconnect; self-hosted fonts      | 1, 2        | crucial (live routing)               | none           | in review | #542 |
+| P2  | Backend tests run in Node instead of jsdom                               | 4           | standard                             | none           | todo      |      |
+| P3  | Lot page stops reading the whole sale for a total and neighbouring lots  | 3           | crucial (public data)                | none           | todo      |      |
+| P4  | Home loads in fewer steps and the hero photo gets priority               | 6           | crucial (public data)                | P3             | todo      |      |
+| P5  | Smaller first load: stable library chunks, lazy toasts and header menus  | 9           | standard                             | P1             | todo      |      |
+| P6  | Admin fee and error totals come from counters                            | 10          | crucial (money totals, schema)       | #537           | todo      |      |
+| P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo      |      |
+| P8  | Small photo versions on cards and thumbnails                             | 5           | crucial (uploads, schema, live data) | #498           | todo      |      |
+| P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
+| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | todo      |      |
+| P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | todo      |      |
 
 ## Decisions taken (owner, 2026-12-23)
 
@@ -53,14 +55,12 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - **P8.** Include the lot gallery: the thumbnails (64 px wide) in `LotGallery.tsx` load the full photo. Start with 160 px thumbnails and 320 and 640 px WebP cards, with the full photo on zoom. Test AVIF before adding it.
 - **P9.** Return only the fields the browse card uses. `getBrowseLots` sends the full lot summary.
 
-## Proposed, waiting for the owner
+## Approved additions (owner, 2026-12-23)
 
-New ideas from the same review, outside the ten approved items. **Do not build these until the owner approves them.**
-
-- **N1.** The cold-start video is the first gallery slide and uses `preload="metadata"`. Load it only on Play, with the lead photo as its poster.
-- **N2.** The search box on a sale page starts a new query on every keystroke (`AuctionContainerDetail.tsx`). Wait for a short pause in typing.
-- **N3.** A photo whose check fails after a completed upload is sent again in full on retry (`usePhotoUploads.ts`). Reuse the uploaded file. Confirm first that `checkUpload` can safely run twice.
-- **N4.** Sale and lot pages stay blank until settings and the VAT rate arrive. Show the title and photos first, and keep prices, fees and bidding behind those values.
+- **P10 (N1 and N2, standard).** The cold-start video is the first gallery slide and uses `preload="metadata"`: load it only on Play, with the lead photo as its poster. The search box on a sale page starts a new query on every keystroke (`AuctionContainerDetail.tsx`): wait for a short pause in typing.
+- **P11 (N3, crucial, uploads).** A photo whose check fails after a completed upload is sent again in full on retry (`usePhotoUploads.ts`). Reuse the uploaded file. Confirm that `checkUpload` can safely run twice, and that a refused or swept file falls back to a fresh upload.
+- **N4, goes with P4** (its own PR if large). Sale and lot pages stay blank until settings and the VAT rate arrive: show the title and photos first. Prices, fees, deposit and bidding stay hidden until their values load. Check for layout shift.
+- **P9** is one brief and two PRs, owned by this track, and covers platform-improvements WP5 and WP6.
 
 ## Follow-ups
 
