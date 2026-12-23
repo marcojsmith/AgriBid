@@ -1,7 +1,20 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelmetProvider } from "react-helmet-async";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 
 import { expectNoA11yViolations } from "@/test/axe";
 
@@ -194,10 +207,11 @@ function setup(over: Record<string, unknown> = {}) {
   };
 }
 
-function pageTree(path = "/auctions/a1") {
+function pageTree(path = "/auctions/a1", extra: ReactNode = null) {
   return (
     <HelmetProvider>
       <MemoryRouter initialEntries={[path]}>
+        {extra}
         <Routes>
           <Route path="/auctions/:id" element={<AuctionContainerDetail />} />
           <Route path="/login" element={<LoginEcho />} />
@@ -247,7 +261,37 @@ const lastLotsArgs = () =>
     unknown
   >;
 
+const searchBox = () =>
+  screen.getByRole("searchbox", { name: "Search make or model" });
+
+const typeSearch = (value: string) => {
+  fireEvent.change(searchBox(), { target: { value } });
+};
+
+const pause = (ms = 300) => {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+};
+
+/**
+ * The distinct searches sent to `getEventLots`, in order.
+ *
+ * @returns Each search value once
+ */
+const sentSearches = () => [
+  ...new Set(
+    h.calls
+      .filter((c) => c.name === "getEventLots")
+      .map((c) => (c.args as { search?: string }).search)
+  ),
+];
+
 describe("AuctionContainerDetail", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     h.calls = [];
@@ -355,6 +399,7 @@ describe("AuctionContainerDetail", () => {
   });
 
   it("filters by category, make, price and search and sorts", () => {
+    vi.useFakeTimers();
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Tractors 48" }));
     expect(lastLotsArgs()).toMatchObject({ categoryId: "c1" });
@@ -366,20 +411,15 @@ describe("AuctionContainerDetail", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Show lots" }));
     expect(lastLotsArgs()).toMatchObject({ minPrice: 5000 });
-    fireEvent.change(
-      screen.getByRole("searchbox", { name: "Search make or model" }),
-      { target: { value: " jx45 " } }
-    );
+    typeSearch(" jx45 ");
+    pause();
     expect(lastLotsArgs()).toMatchObject({ search: "jx45" });
     fireEvent.click(screen.getByRole("button", { name: /Sort: Lot number/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Price low–high" }));
     expect(lastLotsArgs()).toMatchObject({ sort: "price_asc" });
     // The count line follows the filters.
     expect(screen.getByText("85 lots")).toBeVisible();
-    fireEvent.change(
-      screen.getByRole("searchbox", { name: "Search make or model" }),
-      { target: { value: "" } }
-    );
+    typeSearch("");
     expect(lastLotsArgs().search).toBeUndefined();
   });
 
@@ -467,12 +507,44 @@ describe("AuctionContainerDetail", () => {
     ).toHaveValue("");
   });
 
-  it("types into the search box without waiting for the URL", () => {
+  it("shows typed text at once and searches once typing pauses", () => {
+    vi.useFakeTimers();
     renderPage();
-    const box = screen.getByRole("searchbox", { name: "Search make or model" });
-    fireEvent.change(box, { target: { value: "fo" } });
-    expect(box).toHaveValue("fo");
-    expect(lastLotsArgs()).toMatchObject({ search: "fo" });
+    for (const value of ["t", "tr", "tra", "trac", "tract", "tracto"]) {
+      typeSearch(value);
+      pause(100);
+    }
+    typeSearch("tractor");
+    expect(searchBox()).toHaveValue("tractor");
+    pause(299);
+    expect(sentSearches()).toEqual([undefined]);
+    pause(1);
+    expect(sentSearches()).toEqual([undefined, "tractor"]);
+  });
+
+  it("applies a ?q= search arriving while the page is open at once", () => {
+    vi.useFakeTimers();
+    render(
+      pageTree("/auctions/a1", <Link to="/auctions/a1?q=case">header</Link>)
+    );
+    typeSearch("fo");
+    fireEvent.click(screen.getByRole("link", { name: "header" }));
+    expect(lastLotsArgs()).toMatchObject({ search: "case" });
+    expect(searchBox()).toHaveValue("case");
+    pause();
+    expect(lastLotsArgs()).toMatchObject({ search: "case" });
+  });
+
+  it("keeps the empty state matching the list until the search is sent", () => {
+    vi.useFakeTimers();
+    setup({ getEventLots: { matched: 0, lots: [] } });
+    renderPage();
+    typeSearch("zzz");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    pause();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(lastLotsArgs().search).toBeUndefined();
+    expect(searchBox()).toHaveValue("");
   });
 
   it("drops category, make and price filters when the sale closes while open", () => {

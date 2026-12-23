@@ -11,7 +11,7 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 
 | WP  | Goal                                                                     | Review item | Tier                                 | Depends        | Status    | PR   |
 | --- | ------------------------------------------------------------------------ | ----------- | ------------------------------------ | -------------- | --------- | ---- |
-| P1  | Hashed files cached for a year; right preconnect; self-hosted fonts      | 1, 2        | crucial (live routing)               | none           | in review | #542 |
+| P1  | Hashed files cached for a year; right preconnect; self-hosted fonts      | 1, 2        | crucial (live routing)               | none           | done      | #542 |
 | P2  | Backend tests run in Node instead of jsdom                               | 4           | standard                             | none           | todo      |      |
 | P3  | Lot page stops reading the whole sale for a total and neighbouring lots  | 3           | crucial (public data)                | none           | todo      |      |
 | P4  | Home loads in fewer steps and the hero photo gets priority               | 6           | crucial (public data)                | P3             | todo      |      |
@@ -20,7 +20,7 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo      |      |
 | P8  | Small photo versions on cards and thumbnails                             | 5           | crucial (uploads, schema, live data) | #498           | todo      |      |
 | P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
-| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | todo      |      |
+| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | in review |      |
 | P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | todo      |      |
 
 ## Decisions taken (owner, 2026-12-23)
@@ -70,3 +70,4 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 ## Run log
 
 - 2026-12-23: review finished and this track written. #537 merged. Sol review added; working order changed to put buyer-facing savings first.
+- 2026-12-23: P1 done (#542, v0.73.3, deployed and verified on production: hashed assets `max-age=31536000, immutable`, missing asset 404 `no-store`, crawler previews unchanged; third-party font origins 2 to 0; font bytes for Home unchanged at 86 kB, all measured). P10 in review.
