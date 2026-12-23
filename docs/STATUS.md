@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## How to keep this file useful
 
@@ -63,6 +63,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-24 · Hotfix: the notification inbox query no longer throws for anyone with a notification, which broke every signed-in page (v0.73.6).
 - 2026-12-23 · Agent instructions audited: `AGENTS.md` and `.claude/rules/` match the repo again, the delegation rule says when to delegate, and the generic Convex chat-app example is gone.
 - 2026-12-23 · The two older delete paths check references before deleting a file, and two flaky tests are steadier (v0.73.2, #498, #514).
 - 2026-12-23 · A lot that fails to settle no longer stops the others, and setting-based seller commission is in the fee ledger (v0.73.1, #491, #501).
