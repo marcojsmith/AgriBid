@@ -254,16 +254,23 @@ export const setAllCronJobsEnabled = internalMutation({
  */
 export const settleExpiredAuctions = internalMutation({
   args: {},
-  returns: v.object({ settled: v.number(), hasMore: v.boolean() }),
-  handler: async (ctx): Promise<{ settled: number; hasMore: boolean }> => {
+  returns: v.object({
+    settled: v.number(),
+    failed: v.number(),
+    hasMore: v.boolean(),
+  }),
+  handler: async (
+    ctx
+  ): Promise<{ settled: number; failed: number; hasMore: boolean }> => {
+    const nothing = { settled: 0, failed: 0, hasMore: false };
     if (!(await isCronJobEnabled(ctx, "settle_expired_auctions"))) {
-      return { settled: 0, hasMore: false };
+      return nothing;
     }
     return await runTracked(
       ctx,
       "settle_expired_auctions",
       () => ctx.runMutation(internal.cronWork.settle, {}),
-      { settled: 0, hasMore: false }
+      nothing
     );
   },
 });

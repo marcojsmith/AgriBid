@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { settleExpiredLotsHandler, cleanupDraftsHandler } from "./internal";
+import {
+  settleDueLotHandler,
+  settleExpiredLotsHandler,
+  cleanupDraftsHandler,
+} from "./internal";
 
 // Every lot file counts as this lot's own upload here; the ownership rules
 // themselves are covered in uploads.test.ts and sell.integration.test.ts.
@@ -166,12 +170,23 @@ describe("Internal Mutations Branch Coverage", () => {
     scheduler: {
       runAfter: ReturnType<typeof vi.fn>;
     };
+    runMutation: ReturnType<typeof vi.fn>;
   };
 
   const setupTableQuery = (
     lots: Record<string, unknown>[] = [],
     bids: Record<string, unknown>[] = []
   ) => {
+    // The nested per-lot mutation re-reads the lot it settles.
+    const getOther = mockCtx.db.get as (
+      table: string,
+      id: string
+    ) => Promise<unknown>;
+    mockCtx.db.get = vi.fn((table: string, id: string) =>
+      table === "lots"
+        ? Promise.resolve(lots.find((lot) => lot._id === id) ?? null)
+        : getOther(table, id)
+    );
     mockCtx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "lots") {
         const q = mockQuery();
@@ -225,6 +240,10 @@ describe("Internal Mutations Branch Coverage", () => {
       scheduler: {
         runAfter: vi.fn(),
       },
+      runMutation: vi.fn(
+        (_ref: unknown, args: { lotId: Id<"lots">; now: number }) =>
+          settleDueLotHandler(mockCtx as unknown as MutationCtx, args)
+      ),
     };
   });
 

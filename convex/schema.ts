@@ -1074,7 +1074,8 @@ export default defineSchema({
   // `source` says where a row came from: "fee_row" (an active `platformFees`
   // row; `feeId` set), "auction" (the lot's auction snapshot premium or
   // commission) or "platform" (the platform default premium read at
-  // settlement). Auction/platform rows have no `feeId`. Rows written before
+  // settlement, or on the seller's side the commission setting, written when
+  // the seller payout is created). Auction/platform rows have no `feeId`. Rows written before
   // `source` existed have it undefined and are always fee rows.
   lotFees: defineTable({
     lotId: v.id("lots"),

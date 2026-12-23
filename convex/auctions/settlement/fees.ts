@@ -32,6 +32,11 @@ export const AUCTION_BUYER_FEE_NAME = "Auction Buyer Premium";
 export const AUCTION_SELLER_FEE_NAME = "Auction Seller Commission";
 /** Ledger/display name of the platform default buyer premium. */
 export const PLATFORM_BUYER_FEE_NAME = "Buyer Premium";
+/**
+ * Ledger/display name of the commission taken from the admin commission
+ * setting. Its row is written with the seller payout, not at settlement.
+ */
+export const PLATFORM_SELLER_FEE_NAME = "Seller Commission";
 
 /**
  * Compute the buyer/seller fee line items implied by a lot's snapshotted
@@ -107,6 +112,10 @@ export function computeResolvedDefaultFees(
  * rows, `buyer_premium_pct` or auction defaults never alter them. Re-running
  * is idempotent (existing ledger rows are never re-inserted or re-counted).
  *
+ * A lot whose commission came from the admin setting gets its seller row when
+ * the payout is created (`lib/sellerPayouts`, ADR 0021). The payout is then
+ * fixed, so a re-run charges that seller nothing more.
+ *
  * Updates aggregate fee counters (buyerTotal, sellerTotal) for efficient
  * dashboard statistics without full-table scans.
  *
@@ -138,7 +147,8 @@ export async function calculateAndRecordFees(
   // seller % fee rows. Seller % rows are skipped when the snapshot applies.
   const sellerCommission = resolveSellerCommission(lot);
   const chargeSellerSide = (fee: Doc<"platformFees">): boolean =>
-    sellerCommission.source === "feeRows" || !isSellerPercentageFee(fee);
+    !paidFromSetting &&
+    (sellerCommission.source === "feeRows" || !isSellerPercentageFee(fee));
 
   if (activeFees.length === 0 && defaultFees.length === 0) {
     return;
@@ -153,6 +163,10 @@ export async function calculateAndRecordFees(
     .query("lotFees")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .collect();
+  // Only the commission setting writes a "platform" row on the seller's side.
+  const paidFromSetting = existingRows.some(
+    (row) => row.appliedTo === "seller" && row.source === "platform"
+  );
 
   for (const fee of activeFees) {
     const rawAmount =

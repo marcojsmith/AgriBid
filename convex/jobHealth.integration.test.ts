@@ -145,7 +145,7 @@ describe("job run records", () => {
     expect((await statusRows(t))[0]?.lastRunAt).toBe(START);
   });
 
-  it("rolls back a settle batch that throws part-way", async () => {
+  it("settles the rest of a batch when one lot throws", async () => {
     const t = await setup();
     await toggle(t, "settle_expired_auctions", true);
     await insertSale(t, START - 10 * MINUTE, [{}, {}]);
@@ -173,14 +173,15 @@ describe("job run records", () => {
 
     expect(
       await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
-    ).toEqual({ settled: 0, hasMore: false });
+    ).toEqual({ settled: 1, failed: 1, hasMore: false });
 
     const lots = await t.run((ctx) => ctx.db.query("lots").collect());
-    expect(lots.map((lot) => lot.status)).toEqual(["assigned", "assigned"]);
+    expect(lots.map((lot) => lot.status)).toEqual(["unsold", "assigned"]);
+    // The run itself succeeded: the failed lot shows as overdue instead.
     expect(await jobHealth(t, "settle_expired_auctions")).toMatchObject({
-      state: "failing",
+      state: "ok",
     });
-    expect((await health(t)).overdue.count).toBe(2);
+    expect((await health(t)).overdue.count).toBe(1);
   });
 
   it("keeps the failure of a mutation job and rolls back its work", async () => {

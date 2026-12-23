@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
+  settleDueLotHandler,
   settleExpiredLotsHandler,
   findWinningBid,
   isReserveMet,
@@ -17,6 +18,7 @@ vi.mock("../_generated/api", () => ({
       settleExpiredLots: "mock-settle-expired-lots",
       internal: {
         notifyLotOutcome: "mock-notify-lot-outcome",
+        settleDueLot: "mock-settle-due-lot",
       },
     },
   },
@@ -38,7 +40,7 @@ interface MockCtxType {
   scheduler: {
     runAfter: ReturnType<typeof vi.fn>;
   };
-  runMutation: unknown;
+  runMutation: ReturnType<typeof vi.fn>;
   runQuery: unknown;
   runAction: unknown;
 }
@@ -111,12 +113,18 @@ describe("settleExpiredLots mutation", () => {
       runAfter: vi.fn().mockResolvedValue(undefined),
     };
 
-    return {
+    const mockCtx = {
       db: {
         // eslint-disable-next-line security/detect-object-injection -- table comes from a fixed set of test-mock table names, not user input
         query: vi.fn((table: string) => makeQuery(tableResults[table] ?? [])),
         patch: vi.fn(),
-        get: vi.fn().mockResolvedValue(parentAuction),
+        get: vi.fn((table: string, id: string) =>
+          Promise.resolve(
+            table === "lots"
+              ? (assignedLots.find((lot) => lot._id === id) ?? null)
+              : parentAuction
+          )
+        ),
         insert: vi.fn(),
         replace: vi.fn(),
         delete: vi.fn(),
@@ -126,10 +134,14 @@ describe("settleExpiredLots mutation", () => {
       auth: {},
       storage: {},
       scheduler: mockScheduler,
-      runMutation: {},
+      runMutation: vi.fn(
+        (_ref: unknown, args: { lotId: Id<"lots">; now: number }) =>
+          settleDueLotHandler(mockCtx as unknown as MutationCtx, args)
+      ),
       runQuery: {},
       runAction: {},
-    } as unknown as MockCtxType;
+    };
+    return mockCtx as unknown as MockCtxType;
   };
 
   it("should settle a lot as sold if reserve is met", async () => {
