@@ -48,7 +48,6 @@ Follow-ups not in the plan's work packages:
 - Splitting Moderation into Lot reports, Seller reports and Verify buyers (#474).
 - Live search in `AdminLots` is not deferred and some listeners are always on (left from #303, closed).
 - Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
-- `AGENTS.md` says not to run `bun run test` but the README uses it. Both run once (`vitest run`), so tidy the wording.
 - No browser E2E tests yet; they need a Clerk test user and a live Convex deployment (#299, closed).
 
 ## Owner decisions (2026-12-22)
@@ -64,6 +63,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-23 · Agent instructions audited: `AGENTS.md` and `.claude/rules/` match the repo again, the delegation rule says when to delegate, and the generic Convex chat-app example is gone.
 - 2026-12-23 · The two older delete paths check references before deleting a file, and two flaky tests are steadier (v0.73.2, #498, #514).
 - 2026-12-23 · A lot that fails to settle no longer stops the others, and setting-based seller commission is in the fee ledger (v0.73.1, #491, #501).
 - 2026-12-23 · Buying made simple for first-time buyers: track `buyer-simplicity`, WP1 to WP6 (v0.65.1 to v0.73.0, #507, #510, #511, #515, #517, #520, #524, #527).
@@ -73,7 +73,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-22 · Proclaimed one-off holidays (v0.62.14, #496, #458).
 - 2026-12-22 · Sell and admin lot gaps (v0.62.13, #495, #414).
 - 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
-- 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
