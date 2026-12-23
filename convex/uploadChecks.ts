@@ -11,6 +11,7 @@ import { ConvexError, v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
+import { UPLOAD_CANT_BE_USED } from "./constants";
 import { contentRefusal, metadataRefusal, SNIFF_BYTES } from "./lib/mediaSniff";
 import { uploadKindValidator } from "./lib/uploads";
 
@@ -34,9 +35,7 @@ export const checkUpload = action({
 
     const blob = await ctx.storage.get(args.storageId);
     if (blob === null) {
-      throw new ConvexError(
-        "This upload can't be used. Upload the file again."
-      );
+      throw new ConvexError(UPLOAD_CANT_BE_USED);
     }
     const head = new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer());
     const refusal = contentRefusal(args.kind, head);

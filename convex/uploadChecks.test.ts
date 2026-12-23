@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { MAX_LOT_IMAGE_BYTES } from "./constants";
+import { MAX_LOT_IMAGE_BYTES, UPLOAD_CANT_BE_USED } from "./constants";
 import { contentRefusal, metadataRefusal } from "./lib/mediaSniff";
 import { UPLOAD_NOT_CHECKED } from "./lib/uploads";
 import schema from "./schema";
@@ -146,6 +146,33 @@ describe("checkUpload", () => {
     expect(await rowOf(t, id)).toMatchObject({
       userId: SELLER,
       checkedAs: "lot_photo",
+    });
+  });
+
+  // The Sell wizard's "Try again" checks the same stored file again.
+  it("checks a file again after a call that claimed it but never marked it", async () => {
+    const t = makeTest();
+    const id = await store(t, MP4, "video/mp4");
+    await as(t, SELLER).mutation(api.uploads.registerUpload, {
+      storageId: id,
+      kind: "cold_start_video",
+    });
+
+    expect(await check(t, id, "cold_start_video")).toBeNull();
+    expect(await check(t, id, "cold_start_video")).toBeNull();
+  });
+
+  it("says a stored file that was removed can't be used", async () => {
+    const t = makeTest();
+    const id = await store(t, JPEG, "image/jpeg");
+    await check(t, id, "lot_photo");
+    await t.run(async (ctx) => {
+      await ctx.storage.delete(id);
+    });
+
+    // The client matches this data to upload the file afresh.
+    await expect(check(t, id, "lot_photo")).rejects.toMatchObject({
+      data: UPLOAD_CANT_BE_USED,
     });
   });
 

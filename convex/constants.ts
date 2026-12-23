@@ -428,3 +428,10 @@ export const REGISTRATION_TRACKING_SINCE_KEY = "registration_tracking_since";
 
 /** `code` of the ConvexError a per-user write limit throws (lib/rateLimit). */
 export const RATE_LIMITED_CODE = "RATE_LIMITED";
+
+/**
+ * Sent when a stored file can't be claimed or read. The Sell wizard matches it
+ * to upload the file afresh.
+ */
+export const UPLOAD_CANT_BE_USED =
+  "This upload can't be used. Upload the file again.";
