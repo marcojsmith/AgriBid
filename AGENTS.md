@@ -25,10 +25,6 @@ When you start, finish or change the scope of work, update `docs/STATUS.md` in t
 
 # Quick reference
 
-| DO NOT RUN     | DO RUN               |
-| -------------- | -------------------- |
-| `bun run test` | `bun run test --run` |
-
 | Command                                        | Description                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------- |
 | `bun run dev`                                  | Start development server                                                    |
@@ -61,25 +57,25 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 - There are many tests: run tests ONLY for specific files (e.g. `bun run test --run path/to/file.ts`) where possible instead of the whole suite.
 - Boy scout motto = "Leave it better than how you found it". Correct lint errors, type-safety issues and structural inefficiencies you come across.
 - If you spot something important — an incorrect import, a structural issue, a potential improvement — raise it, even if unrelated to the current task.
-- Never make assumptions. Review code and ask for clarification when unsure.
+- Check the code and docs before assuming. For technical choices they don't settle, pick a sensible default and state it. Ask when it is a product decision, or when different readings would lead to materially different work.
 - Read entire files for full context before editing, and make related edits to a file in one pass. If the harness says a file changed since you last read it, re-read it and retry.
 - Ship cohesive changes together: frontend, backend, schema, seed data, tests and docs. Data-related changes need thorough testing.
 
 ## Testing and coverage
 
 - Every module needs tests; cover success and failure paths; mock external dependencies.
-- Global coverage thresholds (enforced in `vitest.config.ts`, currently 90% for statements, branches, functions and lines) must pass before you commit.
+- The coverage thresholds in `vitest.config.ts` (global and per-file) must pass before you commit.
 - The latest coverage report is `test-coverage/latest-coverage-output.txt`; run `bun run test:coverage` to refresh it.
 
 ## Type safety and style
 
 - **NO `any` types.** Use specific types, interfaces, type guards and assertions.
-- **No `eslint-disable`.** Refactor to comply instead. Remove stale or unused directives.
+- **Avoid `eslint-disable`.** Refactor to comply instead. Use it only when there is no reasonable way to comply: disable the one rule, in the narrowest scope, with a `-- reason`. Remove stale or unused directives.
 - **JSDoc** all exported functions, components and types.
 - Use meaningful names, modular reusable code, functional components, hooks and composition. Comment complex logic.
 - Formatting and generic style are enforced by ESLint and Prettier; do not restate them by hand.
 
-## Naming conventions (enforced via linting)
+## Naming conventions
 
 | Element               | Convention  | Example                    |
 | --------------------- | ----------- | -------------------------- |
@@ -94,12 +90,12 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 # 2. UI design rules
 
 1. **Clarity** — Clear labels, tooltips, prominent key information (highest bid, time remaining).
-2. **Consistency** — Uniform styles per [`docs/product/vision.md`](docs/product/vision.md) and [`docs/architecture/ui-design/`](docs/architecture/ui-design/). Use theme tokens, never hardcoded colours/fonts.
+2. **Consistency** — Follow [`design-system.md`](docs/architecture/ui-design/design-system.md), the single reference for styling and components. Use theme tokens, never hardcoded colours/fonts.
 3. **Accessibility** — ARIA roles, keyboard navigation, semantic HTML.
 4. **Mobile-first** — Design for 375×812 first, then scale up to tablet (768×1024) and desktop (1440×900). Use Tailwind's unprefixed classes for mobile, then `sm:`, `md:`, `lg:` to progressively enhance.
 5. **Feedback** — Loading indicators, success/error messages for all user actions.
 6. **Simplicity** — No clutter. Every element must earn its place.
-7. **Components** — Use shadcn/ui. Install from the library first, customise as needed.
+7. **Components** — Reuse `src/components/ds/` (domain components) and `src/components/ui/` (shadcn primitives) first. If neither fits, start from shadcn/ui and customise as needed.
 8. **Verify with MCP** — Test UI changes across breakpoints before committing.
 9. **Restraint** — Prefer flat sections with dividers over wrapping every block in a `<Card>`. Avoid card-in-card patterns.
 10. **Sharpness** — Use `rounded` (4px) or `rounded-md` (6px) for UI elements. Reserve `rounded-lg` (8px) for images and avatars. Avoid `rounded-xl`/`rounded-2xl` on layout containers and buttons.
@@ -114,7 +110,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 2. **Test** — Write or update tests _before_ building; they should fail first.
 3. **Build** — Implement (schema → backend → frontend).
 4. **Verify** — `bun run lint` → `bun run test --run` → `bun run type-check` → `bun run build`. All must pass. For UI changes, also check in the browser (Chrome DevTools MCP) across breakpoints.
-5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: Sonnet for standard changes, Opus for crucial ones (auth or client scope, schema, money, save/merge, state machines, validators and mutations, shared helpers, other people's data). Fix real findings.
+5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: Sonnet for standard changes, Opus for crucial ones (auth or client scope, schema, money, save/merge, state machines, validators and mutations, shared helpers, other people's data), unless the owner confirmed other review models for the work. Fix real findings.
 6. **Push** — Branch, commit, push, open a PR, and update `docs/STATUS.md` in that PR.
 
 ## Branching and commits
@@ -123,7 +119,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 - Branch names: `feature/description` or `bugfix/description` (`chore/`, `docs/`, `fix/` are fine for non-feature work).
 - Commit format: `<type>(<scope>): <description>` with types `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`. Example: `feat(auth): add remember-me option`.
 - Group related changes per commit. No unrelated changes in one commit.
-- Before committing, `bun run lint` → `bun run test --run` → `bun run build` must pass (the husky pre-commit hook also runs them).
+- Before committing, `bun run lint` → `bun run test --run` → `bun run build` must pass. The husky pre-commit hook lints staged files only, then runs the build and the full test suite.
 
 ## Semantic versioning
 
@@ -169,12 +165,11 @@ Code quality, readability, type safety; adherence to standards and naming; test 
 For automated UI testing, accessibility audits and debugging.
 
 - **One action per tool call.** Snapshots go stale after any page change — wait for the new snapshot before proceeding.
-- Key actions: `list_pages`, `take_snapshot`, `navigate_page`, `new_page`, `click`, `fill`.
 
 ## Vercel CLI
 
 - Run `bunx vercel` from the **project root**; confirm deployments with `bunx vercel list`.
-- Dashboard settings: Root = `.`, Build = `bunx convex deploy --cmd 'bun run build'`, Install = `bun install` (override ON), Output = `dist`.
+- Build settings live in `vercel.json`: production builds run `bunx convex deploy --cmd 'bun run build'`, previews run `bun run build` only. Install = `bun install`, Output = `dist`.
 
 ## GitHub CLI
 
