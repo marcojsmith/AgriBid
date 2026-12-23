@@ -4,7 +4,8 @@ import path from "node:path";
 
 const BACKEND = "http://127.0.0.1:3240";
 const PROXY = "http://127.0.0.1:3242";
-const PRODUCTION = ["agribid-convex.duckdns.org", "127.0.0.1:3230"];
+const SITE = "http://127.0.0.1:3241";
+const PRODUCTION = /duckdns\.org|(127\.0\.0\.1|localhost):323[01]/;
 
 /** Throws unless the Convex CLI env file names the test backend and nothing else. */
 export function assertPerfEnv(home) {
@@ -23,15 +24,15 @@ export function assertPerfEnv(home) {
     );
 }
 
-/** Throws unless the built app talks to the delaying proxy and no production backend. */
+/** Throws unless the built app talks only to the test backend: live data and HTTP actions. */
 export function assertPerfBuild(dist) {
   const code = fs
     .readdirSync(dist, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && /\.(html|js)$/.test(e.name))
     .map((e) => fs.readFileSync(path.join(e.parentPath, e.name), "utf8"));
   const has = (text) => code.some((c) => c.includes(text));
-  if (!has(PROXY) || PRODUCTION.some(has))
+  if (!has(PROXY) || !has(SITE) || code.some((c) => PRODUCTION.test(c)))
     throw new Error(
-      `Refusing to run: build the app with VITE_CONVEX_URL=${PROXY}`
+      `Refusing to run: build the app with VITE_CONVEX_URL=${PROXY} and VITE_CONVEX_SITE_URL=${SITE}`
     );
 }

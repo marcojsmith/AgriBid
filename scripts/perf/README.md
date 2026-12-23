@@ -4,7 +4,7 @@ Lab measurements of every screen and the main taps. Results: [`mobile-audit-2026
 
 **Never run this against production.** The backend is the `agribid-perf` container. The admin key, `convex.env`, data backup, build, saved sign-ins and results stay in `~/docker/agribid-perf` (`PERF_HOME` overrides it), never in this repository.
 
-`guard.mjs` stops `fixtures.mjs` unless `convex.env` names `http://127.0.0.1:3240`, and stops the scripts that serve the app unless it was built for `http://127.0.0.1:3242`. `auth.mjs` also needs a Clerk test key.
+`guard.mjs` stops `fixtures.mjs` unless `convex.env` names `http://127.0.0.1:3240`, and stops the scripts that serve the app unless it was built with both `http://127.0.0.1:3242` and `http://127.0.0.1:3241` and names no production backend (ports 3230 and 3231, or a `duckdns.org` host). `auth.mjs` also needs a Clerk test key.
 
 ## Before you start
 
