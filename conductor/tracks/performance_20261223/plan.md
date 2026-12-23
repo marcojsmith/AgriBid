@@ -20,7 +20,7 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo      |      |
 | P8  | Small photo versions on cards and thumbnails                             | 5           | crucial (uploads, schema, live data) | #498           | todo      |      |
 | P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
-| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | in review |      |
+| P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | in review | #543 |
 | P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | todo      |      |
 
 ## Decisions taken (owner, 2026-12-23)
