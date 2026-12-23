@@ -10,7 +10,10 @@ import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { cleanupDraftsHandler } from "./auctions/settlement/draftCleanup";
 import {
+  CLEANUP_BATCH_SIZE,
+  MAX_ADDITIONAL_IMAGES,
   STORAGE_SWEEP_MIN_CANDIDATE_GAP_MS,
   UPLOAD_EXPIRY_MS,
 } from "./constants";
@@ -687,6 +690,126 @@ describe("versions are deleted with their photo", () => {
     });
 
     expect(await existing([photo.sizes.small])).toEqual([true]);
+  });
+});
+
+/**
+ * Counts the calls to some of an object's methods.
+ *
+ * @param target - The object
+ * @param methods - The methods to count
+ * @param count - Where to add them up
+ * @param count.reads - The total so far
+ * @returns The object, counting
+ */
+function counting<T extends object>(
+  target: T,
+  methods: readonly string[],
+  count: { reads: number }
+): T {
+  return new Proxy(target, {
+    get(object, key) {
+      const value: unknown = Reflect.get(object, key);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]): unknown => {
+        if (typeof key === "string" && methods.includes(key)) count.reads++;
+        return Reflect.apply(value, object, args) as unknown;
+      };
+    },
+  });
+}
+
+describe("the old-draft cleanup fits in one transaction", () => {
+  /** Convex's limit on index ranges read by one mutation. */
+  const READ_LIMIT = 4096;
+  const LONG_AFTER = 400 * 24 * 60 * 60 * 1000;
+
+  /**
+   * A draft holding all a draft can: every photo with its versions, a
+   * condition report and a video.
+   *
+   * @returns Every file on it
+   */
+  async function fullDraft(): Promise<Id<"_storage">[]> {
+    const photos: Photo[] = [];
+    for (let i = 0; i < 4 + MAX_ADDITIONAL_IMAGES; i++) {
+      photos.push(await recordedPhoto());
+    }
+    const [front, engine, cabin, rear, ...additional] = photos.map(
+      (photo) => photo.original
+    );
+    const lotId = await as(SELLER).mutation(
+      api.auctions.mutations.create.saveDraft,
+      { images: { front, engine, cabin, rear, additional } }
+    );
+    const report = await storeFile();
+    const video = await storeFile();
+    await t.run(async (ctx) => {
+      await markUploadsChecked(ctx, SELLER, [report], "condition_report");
+      await markUploadsChecked(ctx, SELLER, [video], "cold_start_video");
+      await ctx.db.patch("lots", lotId, {
+        conditionReportUrl: report,
+        coldStartVideo: video,
+      });
+    });
+    for (const file of [report, video]) await patchRow(file, { lotId });
+    return [
+      ...photos.flatMap((photo) => [photo.original, ...ids(photo.sizes)]),
+      report,
+      video,
+    ];
+  }
+
+  it("leaves a full batch of full drafts under the read limit", async () => {
+    const files = await fullDraft();
+    tick(LONG_AFTER);
+    const count = { reads: 0 };
+
+    // Each of these adds an index range for a new id (a repeat costs nothing,
+    // so this can only over-count).
+    await t.run((ctx) =>
+      cleanupDraftsHandler({
+        ...ctx,
+        db: counting(ctx.db, ["get", "query", "patch", "delete"], count),
+        storage: counting(ctx.storage, ["delete"], count),
+      })
+    );
+
+    expect(await existing(files)).toEqual(files.map(() => false));
+    // Three for each file: its registry row, that row's delete, the file's.
+    expect(count.reads).toBeGreaterThanOrEqual(3 * files.length);
+    expect(count.reads * CLEANUP_BATCH_SIZE).toBeLessThan(READ_LIMIT);
+  });
+
+  it("takes no more than the batch cap in one run", async () => {
+    await t.run(async (ctx) => {
+      for (let i = 0; i <= CLEANUP_BATCH_SIZE; i++) {
+        await ctx.db.insert("lots", {
+          title: "Old draft",
+          make: "m",
+          model: "x",
+          year: 2020,
+          operatingHours: 1,
+          location: "l",
+          reservePrice: 0,
+          startingPrice: 0,
+          currentPrice: 0,
+          minIncrement: 1,
+          sellerId: SELLER,
+          status: "draft",
+          images: { additional: [] },
+          updatedAt: NOW,
+        });
+      }
+    });
+    tick(LONG_AFTER);
+
+    const result = await t.mutation(internal.cronWork.cleanupDrafts, {});
+
+    expect(result.deleted).toBe(CLEANUP_BATCH_SIZE);
+    expect(
+      await t.run(async (ctx) => (await ctx.db.query("lots").collect()).length)
+    ).toBe(1);
   });
 });
 

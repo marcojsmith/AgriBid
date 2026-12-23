@@ -12,6 +12,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - Convex's 4,096 "index ranges read" limit counts every new range, not only `db.get` and `db.query`: `db.delete` and `storage.delete` add one each, so deleting a lot file with its upload row costs 3. Size batch deletes from that; `convex-test` does not enforce it (P8a).
 - 2026-12-23 - `lots.photoSizes` is keyed by the refs in `images`, and a key counts as a reference to the original: every new write of `lots.images` must be followed by `syncLotPhotoSizes`, and every new lot delete by `deleteLotVersionFiles`, or files are kept for ever (P8a, ADR 0034).
 - 2026-12-23 - `bunx convex codegen` also rewrites `AGENTS.md`, creates `CLAUDE.md` and reorders `_generated/api.d.ts` → discard those and add the new module to `api.d.ts` by hand (P8a).
 - 2026-12-23 - An `uploads` row does not show that nothing uses a file: any signed-in user can claim a fresh unregistered one, such as an imported lot photo → check the referencing tables before deleting, row or not (#498).
