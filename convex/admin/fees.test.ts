@@ -100,6 +100,16 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
     return { db: mockDb } as unknown as QueryCtx;
   };
 
+  const signIn = (userId: string) => {
+    vi.mocked(auth.getAuthUser).mockResolvedValue({
+      _id: userId,
+      userId,
+      email: null,
+      name: null,
+      image: null,
+    });
+  };
+
   it("returns empty fees when caller is unauthenticated", async () => {
     vi.mocked(auth.getAuthUser).mockResolvedValue(null);
     const ctx = setupMockCtx({ _id: lotId, winnerId, sellerId });
@@ -157,6 +167,8 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
     );
 
     const result = await getLotFeesForUserHandler(ctx, { lotId });
+    signIn(sellerId);
+    const asSeller = await getLotFeesForUserHandler(ctx, { lotId });
 
     expect(result).toEqual({
       buyerFees: [
@@ -167,6 +179,10 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
           calculatedAmount: 500,
         },
       ],
+      sellerFees: [],
+    });
+    expect(asSeller).toEqual({
+      buyerFees: [],
       sellerFees: [
         {
           feeName: "Seller Commission",
@@ -197,6 +213,8 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
     });
 
     const result = await getLotFeesForUserHandler(ctx, { lotId });
+    signIn(sellerId);
+    const asSeller = await getLotFeesForUserHandler(ctx, { lotId });
 
     expect(result).toEqual({
       buyerFees: [
@@ -207,6 +225,10 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
           calculatedAmount: 100,
         },
       ],
+      sellerFees: [],
+    });
+    expect(asSeller).toEqual({
+      buyerFees: [],
       sellerFees: [
         {
           feeName: "Auction Seller Commission",
@@ -247,8 +269,12 @@ describe("getLotFeesForUser (IDOR regression, #295)", () => {
     );
 
     const result = await getLotFeesForUserHandler(ctx, { lotId });
+    signIn(winnerId);
+    const asWinner = await getLotFeesForUserHandler(ctx, { lotId });
 
-    expect(result.buyerFees).toEqual([
+    expect(result.buyerFees).toEqual([]);
+    expect(asWinner.sellerFees).toEqual([]);
+    expect(asWinner.buyerFees).toEqual([
       {
         feeName: "Auction Buyer Premium",
         feeType: "percentage",

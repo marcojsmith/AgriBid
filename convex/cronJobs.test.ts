@@ -157,7 +157,7 @@ describe("cronJobs", () => {
     });
     expect(
       await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
-    ).toEqual({ settled: 0, hasMore: false });
+    ).toEqual({ settled: 0, failed: 0, hasMore: false });
     expect(
       await t.mutation(internal.cronJobs.cleanupAbandonedDrafts, {})
     ).toEqual({ deleted: 0, errors: 0 });
@@ -414,7 +414,7 @@ describe("cronJobs", () => {
     });
     expect(
       await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
-    ).toEqual({ settled: 0, hasMore: false });
+    ).toEqual({ settled: 0, failed: 0, hasMore: false });
     expect(
       await t.mutation(internal.cronJobs.cleanupAbandonedDrafts, {})
     ).toEqual({ deleted: 0, errors: 0 });

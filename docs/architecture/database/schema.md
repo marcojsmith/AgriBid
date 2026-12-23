@@ -755,25 +755,27 @@ Platform fee configuration.
 
 ## lotFees
 
-Fee ledger per lot at settlement.
+Fee ledger per lot, written at settlement. The one exception is a seller commission taken from the admin setting, written when the seller payout is created (ADR 0021).
 
 ### Fields
 
-| Field              | Type                 | Required | Description                     |
-| ------------------ | -------------------- | -------- | ------------------------------- |
-| `lotId`            | `id("lots")`         | Yes      | Reference to lot                |
-| `feeId`            | `id("platformFees")` | Yes      | Reference to platform fee       |
-| `feeName`          | `string`             | Yes      | Fee name at time of application |
-| `appliedTo`        | `union`              | Yes      | Applied to: `buyer`, `seller`   |
-| `feeType`          | `union`              | Yes      | Type: `percentage`, `fixed`     |
-| `rate`             | `number`             | Yes      | Fee rate at time of application |
-| `salePrice`        | `number`             | Yes      | Sale price                      |
-| `calculatedAmount` | `number`             | Yes      | Calculated fee amount           |
-| `createdAt`        | `number`             | Yes      | Creation timestamp              |
+| Field              | Type                 | Required | Description                      |
+| ------------------ | -------------------- | -------- | -------------------------------- |
+| `lotId`            | `id("lots")`         | Yes      | Reference to lot                 |
+| `feeId`            | `id("platformFees")` | No       | Set for rows from a fee row      |
+| `source`           | `union`              | No       | `auction`, `fee_row`, `platform` |
+| `feeName`          | `string`             | Yes      | Fee name at time of application  |
+| `appliedTo`        | `union`              | Yes      | Applied to: `buyer`, `seller`    |
+| `feeType`          | `union`              | Yes      | Type: `percentage`, `fixed`      |
+| `rate`             | `number`             | Yes      | Fee rate at time of application  |
+| `salePrice`        | `number`             | Yes      | Sale price                       |
+| `calculatedAmount` | `number`             | Yes      | Calculated fee amount            |
+| `createdAt`        | `number`             | Yes      | Creation timestamp               |
 
 ### Indexes
 
 - `by_lot`: Find fees by lot
+- `by_lot_and_appliedTo`: One side's rows of a lot
 - `by_appliedTo`: Filter by appliedTo
 - `by_feeId`: Find fees by platform fee reference
 - `by_lot_fee_applied`: Composite for lot + fee + appliedTo

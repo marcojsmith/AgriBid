@@ -17,6 +17,7 @@ import {
   livePayoutBreakdown,
   sellerCommissionFor,
 } from "./lib/sellerPayouts";
+import { calculateAndRecordFees } from "./auctions/settlement/fees";
 import { paidAtForDate, sastDateKey } from "./lib/sastDay";
 import schema from "./schema";
 
@@ -154,6 +155,264 @@ function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
   delete copy._creationTime;
   return copy as Omit<T, "_id" | "_creationTime">;
 }
+
+/**
+ * Creates the payout of a seeded sale.
+ *
+ * @param t - Test context
+ * @param paymentId - The lot's payment
+ * @returns The payout row
+ */
+async function confirm(
+  t: Ctx,
+  paymentId: Id<"lotPayments"> | null
+): Promise<Doc<"sellerPayouts"> | null> {
+  return await t.run(async (ctx) => {
+    const payment = paymentId
+      ? await ctx.db.get("lotPayments", paymentId)
+      : null;
+    if (!payment) throw new Error("no payment");
+    return await createSellerPayout(ctx, payment, 1000);
+  });
+}
+
+/**
+ * The fee ledger and its counter.
+ *
+ * @param t - Test context
+ * @returns Every ledger row and the seller total
+ */
+async function ledger(t: Ctx) {
+  return await t.run(async (ctx) => {
+    const counter = await ctx.db
+      .query("counters")
+      .withIndex("by_name", (q) => q.eq("name", "lotFees"))
+      .unique();
+    return {
+      rows: await ctx.db.query("lotFees").collect(),
+      sellerTotal: counter?.sellerTotal ?? 0,
+    };
+  });
+}
+
+/**
+ * Adds an active platform fee charged to sellers.
+ *
+ * @param t - Test context
+ * @param feeType - Percentage (a fraction) or a fixed amount
+ * @param value - Its value
+ */
+async function addSellerFee(
+  t: Ctx,
+  feeType: "percentage" | "fixed",
+  value: number
+): Promise<void> {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("platformFees", {
+      name: `Seller ${feeType} fee`,
+      feeType,
+      value,
+      appliesTo: "seller",
+      isActive: true,
+      visibleToBuyer: false,
+      visibleToSeller: true,
+      sortOrder: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+  });
+}
+
+describe("setting-based seller commission in the fee ledger", () => {
+  it("writes the row and counter once, without changing the payout", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 10);
+    const before = await t.run(
+      async (ctx) => await livePayoutBreakdown(ctx, { _id: lotId }, 52_000)
+    );
+
+    const payout = await confirm(t, paymentId);
+
+    expect(payout).toMatchObject(before);
+    expect(before.commission).toBe(5200);
+    const written = await ledger(t);
+    expect(written.rows).toHaveLength(1);
+    expect(written.rows[0]).toMatchObject({
+      lotId,
+      source: "platform",
+      feeName: "Seller Commission",
+      appliedTo: "seller",
+      feeType: "percentage",
+      rate: 0.1,
+      salePrice: 52_000,
+      calculatedAmount: 5200,
+      createdAt: 1000,
+    });
+    expect(written.rows[0]?.feeId).toBeUndefined();
+    expect(written.sellerTotal).toBe(5200);
+
+    expect((await confirm(t, paymentId))?._id).toBe(payout?._id);
+    expect(await ledger(t)).toEqual(written);
+  });
+
+  it("reads the same commission back from the row, to the cent", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t, { feeRow: false });
+    await t.run(async (ctx) => {
+      if (!paymentId) throw new Error("no payment");
+      await ctx.db.patch("lotPayments", paymentId, { bid: 1001 });
+      await ctx.db.insert("settings", {
+        key: "seller_commission_pct",
+        value: 1.5,
+        updatedAt: 1,
+      });
+    });
+
+    const payout = await confirm(t, paymentId);
+    const after = await t.run(
+      async (ctx) => await sellerCommissionFor(ctx, { _id: lotId }, 1001)
+    );
+
+    expect(payout?.commission).toBe(15.02);
+    expect(after).toEqual({
+      commission: 15.02,
+      commissionRate: 0.015,
+      source: "ledger",
+    });
+    expect((await ledger(t)).sellerTotal).toBe(15.02);
+  });
+
+  it("adds no second seller row when fees are calculated again", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 10);
+    await confirm(t, paymentId);
+    await addSellerFee(t, "percentage", 0.03);
+    await addSellerFee(t, "fixed", 500);
+
+    await t.run(async (ctx) => {
+      const lot = await ctx.db.get("lots", lotId);
+      if (!lot) throw new Error("no lot");
+      await calculateAndRecordFees(ctx, lot, 52_000);
+    });
+
+    const written = await ledger(t);
+    expect(written.rows.filter((row) => row.appliedTo === "seller")).toEqual([
+      expect.objectContaining({ calculatedAmount: 5200 }),
+    ]);
+    expect(written.sellerTotal).toBe(5200);
+  });
+
+  it("writes no extra row for a lot charged by its snapshot", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t, { feeRow: false });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
+    });
+
+    expect((await confirm(t, paymentId))?.commission).toBe(3120);
+    expect(await ledger(t)).toEqual({ rows: [], sellerTotal: 0 });
+  });
+
+  it("writes no extra row when settlement wrote seller fee rows", async () => {
+    const t = makeContext();
+    const { paymentId } = await seedSale(t);
+
+    expect((await confirm(t, paymentId))?.commission).toBe(4160);
+    const written = await ledger(t);
+    expect(written.rows).toHaveLength(1);
+    expect(written.sellerTotal).toBe(0);
+  });
+
+  it("writes no row for a zero commission", async () => {
+    const t = makeContext();
+    const { paymentId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 0);
+
+    expect((await confirm(t, paymentId))?.commission).toBe(0);
+    expect(await ledger(t)).toEqual({ rows: [], sellerTotal: 0 });
+  });
+
+  it("shows the commission once to the seller and in the admin totals", async () => {
+    const t = makeContext();
+    const { lotId, paymentId } = await seedSale(t, { feeRow: false });
+    await setSetting(t, "seller_commission_pct", 10);
+    await confirm(t, paymentId);
+
+    const fees = await as(t, SELLER).query(api.admin.getLotFeesForUser, {
+      lotId,
+    });
+    const stats = await as(t, ADMIN).query(api.admin.getFeeStats, {});
+
+    expect(fees.sellerFees).toEqual([
+      {
+        feeName: "Seller Commission",
+        feeType: "percentage",
+        rate: 0.1,
+        calculatedAmount: 5200,
+      },
+    ]);
+    expect(stats.sellerFeesTotal).toBe(5200);
+    expect(stats.feeBreakdown).toEqual([
+      { feeName: "Seller Commission", totalAmount: 5200, count: 1 },
+    ]);
+  });
+});
+
+describe("fee lines by role", () => {
+  const feesFor = (t: Ctx, userId: string, lotId: Id<"lots">) =>
+    as(t, userId).query(api.admin.getLotFeesForUser, { lotId });
+
+  it("gives each party only its own side of a settled lot", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("lotFees", {
+        lotId,
+        source: "auction",
+        feeName: "Buyer premium",
+        appliedTo: "buyer",
+        feeType: "percentage",
+        rate: 0.12,
+        salePrice: 52_000,
+        calculatedAmount: 6240,
+        createdAt: 1,
+      });
+    });
+
+    const buyer = await feesFor(t, BUYER, lotId);
+    const seller = await feesFor(t, SELLER, lotId);
+
+    expect(buyer.sellerFees).toEqual([]);
+    expect(buyer.buyerFees.map((fee) => fee.calculatedAmount)).toEqual([6240]);
+    expect(seller.buyerFees).toEqual([]);
+    expect(seller.sellerFees.map((fee) => fee.calculatedAmount)).toEqual([
+      4160,
+    ]);
+  });
+
+  it("gives each party only its own side of a live estimate", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        resolvedBuyerPremiumPct: 0.12,
+        resolvedSellerCommissionPct: 0.08,
+      });
+    });
+
+    const buyer = await feesFor(t, BUYER, lotId);
+    const seller = await feesFor(t, SELLER, lotId);
+
+    expect(buyer.sellerFees).toEqual([]);
+    expect(buyer.buyerFees.map((fee) => fee.calculatedAmount)).toEqual([6240]);
+    expect(seller.buyerFees).toEqual([]);
+    expect(seller.sellerFees.map((fee) => fee.calculatedAmount)).toEqual([
+      4160,
+    ]);
+  });
+});
 
 describe("seller sale details and payouts", () => {
   it("shows the live breakdown while the buyer has not paid", async () => {
@@ -393,7 +652,7 @@ describe("seller sale details and payouts", () => {
         breakdown: await livePayoutBreakdown(ctx, { _id: lotId }, 52_000),
       };
     });
-    expect(result.commission).toEqual({ commission: 4660 });
+    expect(result.commission).toEqual({ commission: 4660, source: "ledger" });
     expect(result.breakdown).toEqual({
       salePrice: 52_000,
       commission: 4660,
@@ -411,7 +670,11 @@ describe("seller sale details and payouts", () => {
       await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
       return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
     });
-    expect(result).toEqual({ commission: 3120, commissionRate: 0.06 });
+    expect(result).toEqual({
+      commission: 3120,
+      commissionRate: 0.06,
+      source: "snapshot",
+    });
   });
 
   it("adds the snapshot to fixed seller fees, as the fee breakdown does", async () => {
@@ -432,7 +695,7 @@ describe("seller sale details and payouts", () => {
       });
       return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
     });
-    expect(result).toEqual({ commission: 3620 });
+    expect(result).toEqual({ commission: 3620, source: "snapshot" });
   });
 
   it("finds the seller rows however many buyer rows the lot has", async () => {
@@ -465,7 +728,11 @@ describe("seller sale details and payouts", () => {
       });
       return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
     });
-    expect(result).toEqual({ commission: 3640, commissionRate: 0.07 });
+    expect(result).toEqual({
+      commission: 3640,
+      commissionRate: 0.07,
+      source: "ledger",
+    });
   });
 
   it("prefers the ledger's seller rows over the snapshot and the setting", async () => {
@@ -476,7 +743,11 @@ describe("seller sale details and payouts", () => {
       await ctx.db.patch("lots", lotId, { resolvedSellerCommissionPct: 0.06 });
       return await sellerCommissionFor(ctx, { _id: lotId }, 52_000);
     });
-    expect(result).toEqual({ commission: 4160, commissionRate: 0.08 });
+    expect(result).toEqual({
+      commission: 4160,
+      commissionRate: 0.08,
+      source: "ledger",
+    });
   });
 
   it("falls back to the commission setting with no ledger rows and no snapshot", async () => {
@@ -486,7 +757,11 @@ describe("seller sale details and payouts", () => {
     const result = await t.run(
       async (ctx) => await sellerCommissionFor(ctx, { _id: lotId }, 52_000)
     );
-    expect(result).toEqual({ commission: 5200, commissionRate: 0.1 });
+    expect(result).toEqual({
+      commission: 5200,
+      commissionRate: 0.1,
+      source: "setting",
+    });
   });
 
   it("lets the seller record the collection date only after confirmation", async () => {

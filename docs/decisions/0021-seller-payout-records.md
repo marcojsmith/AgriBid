@@ -1,6 +1,6 @@
 # 0021 - Seller payout records, snapshotted at payment confirmation
 
-Date: 2026-12-01 | Status: Accepted
+Date: 2026-12-01 | Status: Accepted, amended 2026-12-23 (#501)
 
 ## Context
 
@@ -21,7 +21,9 @@ Until now nothing stored what AgriBid owes a seller or whether it had been paid.
 - **Commission source**, in this order:
   1. The lot's seller fee rows in `lotFees` (what settlement charged), read through the index `by_lot_and_appliedTo`, so buyer rows can never crowd them out.
   2. The lot's own commission snapshot `resolvedSellerCommissionPct` (set from the sale at assignment; settlement charges it without a percentage row), added to any fixed seller rows, as `admin/fees.ts` shows it.
-  3. Only when neither exists, the current `seller_commission_pct` setting. This is the one figure the ledger never recorded: it is what the Sell wizard promised, and it applies only to older lots settled without fee rows or a snapshot.
+  3. Only when neither exists, the current `seller_commission_pct` setting: it is what the Sell wizard promised, and it applies to a lot whose sale set no seller commission and that no seller fee applied to.
+
+- **The setting-based commission is recorded with the payout** (2026-12-23, #501). When `createSellerPayout` takes step 3 and the commission is above zero, it writes one `lotFees` row in the same transaction ("Seller Commission", seller side, `source: "platform"`, no `feeId`, the rate, sale price and amount the payout used) and raises the `lotFees.sellerTotal` counter. Later reads take step 1 and give the same figure. A later fee recalculation adds no seller row to such a lot. The rate is still read at confirmation, not at settlement, so what the seller is paid did not change. Until the buyer pays, the ledger and fee totals do not include it. No backfill: production had no ledger or payout rows.
 
   VAT is the VAT setting in force at confirmation.
 

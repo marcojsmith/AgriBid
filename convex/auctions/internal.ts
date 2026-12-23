@@ -12,11 +12,14 @@ import {
   pushLotOutcomeArgs,
   pushLotOutcomeHandler,
 } from "./settlement/outcomeNotices";
-import { settleExpiredLotsHandler } from "./settlement/settle";
+import {
+  settleDueLotHandler,
+  settleExpiredLotsHandler,
+} from "./settlement/settle";
 
 export { formatNotificationRand, notify };
 export { cleanupDraftsHandler, expireConsiderationLotsHandler };
-export { settleExpiredLotsHandler };
+export { settleDueLotHandler, settleExpiredLotsHandler };
 export {
   enterConsideration,
   resolveConsideration,
@@ -76,11 +79,26 @@ export const expireConsiderationLots = internalMutation({
 });
 
 /**
+ * Internal mutation: settle one due lot. The settlement run nests it, so a lot
+ * that throws rolls back alone.
+ */
+export const settleDueLot = internalMutation({
+  args: { lotId: v.id("lots"), now: v.number() },
+  returns: v.boolean(),
+  handler: settleDueLotHandler,
+});
+
+/**
  * Internal mutation to settle auctions that have reached their end time.
  */
 export const settleExpiredLots = internalMutation({
   args: {},
-  returns: v.object({ settled: v.number(), hasMore: v.boolean() }),
+  returns: v.object({
+    settled: v.number(),
+    failed: v.number(),
+    hasMore: v.boolean(),
+    firstError: v.optional(v.string()),
+  }),
   handler: async (ctx) => await settleExpiredLotsHandler(ctx, { manual: true }),
 });
 

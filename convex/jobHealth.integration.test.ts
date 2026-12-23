@@ -145,7 +145,7 @@ describe("job run records", () => {
     expect((await statusRows(t))[0]?.lastRunAt).toBe(START);
   });
 
-  it("rolls back a settle batch that throws part-way", async () => {
+  it("settles the rest of a batch when one lot throws", async () => {
     const t = await setup();
     await toggle(t, "settle_expired_auctions", true);
     await insertSale(t, START - 10 * MINUTE, [{}, {}]);
@@ -173,14 +173,36 @@ describe("job run records", () => {
 
     expect(
       await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
-    ).toEqual({ settled: 0, hasMore: false });
+    ).toEqual({ settled: 1, failed: 1, hasMore: false });
 
     const lots = await t.run((ctx) => ctx.db.query("lots").collect());
-    expect(lots.map((lot) => lot.status)).toEqual(["assigned", "assigned"]);
+    expect(lots.map((lot) => lot.status)).toEqual(["unsold", "assigned"]);
     expect(await jobHealth(t, "settle_expired_auctions")).toMatchObject({
       state: "failing",
+      lastError: expect.stringMatching(
+        /^1 lot\(s\) could not be settled: .*unique/
+      ) as string,
     });
-    expect((await health(t)).overdue.count).toBe(2);
+    expect((await health(t)).overdue.count).toBe(1);
+    await expect(
+      t
+        .withIdentity({ subject: "someone" })
+        .query(api.cronJobs.getJobHealth, {})
+    ).rejects.toThrow();
+
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("settings").collect();
+      const premiums = rows.filter((row) => row.key === "buyer_premium_pct");
+      if (premiums.length !== 2) throw new Error("expected two settings");
+      await ctx.db.delete("settings", premiums[1]._id);
+    });
+    advance(MINUTE);
+    expect(
+      await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
+    ).toEqual({ settled: 1, failed: 0, hasMore: false });
+    expect(await jobHealth(t, "settle_expired_auctions")).toMatchObject({
+      state: "ok",
+    });
   });
 
   it("keeps the failure of a mutation job and rolls back its work", async () => {

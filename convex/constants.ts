@@ -171,6 +171,11 @@ export const CLEANUP_BATCH_SIZE = 100;
 // Batch size for settlement cron to process expired lots per run.
 export const SETTLEMENT_BATCH_SIZE = 50;
 
+// The most lots one settlement run attempts. Above the batch size so lots that
+// fail cannot use up the batch; bounded so one run stays within the
+// transaction limits.
+export const SETTLEMENT_MAX_ATTEMPTS = 75;
+
 /** Places an automatic bid after its manual bid in timestamp order. */
 export const AUTO_BID_TIMESTAMP_OFFSET = 1;
 

@@ -5,8 +5,11 @@ import {
   deleteAuctionEngagementScores,
   syncAuctionLotCount,
 } from "../../lib/lotCounters";
-import { SETTLEMENT_BATCH_SIZE } from "../../constants";
-import type { Doc } from "../../_generated/dataModel";
+import {
+  SETTLEMENT_BATCH_SIZE,
+  SETTLEMENT_MAX_ATTEMPTS,
+} from "../../constants";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enterConsideration } from "./consideration";
 import { calculateAndRecordFees } from "./fees";
@@ -30,7 +33,7 @@ import { isReserveMet, rankForSettlement } from "./ranking";
  * Unsold lots have their `auctionId` cleared so admins can filter
  * `status === "unsold"` and re-approve/reassign them.
  *
- * Shared by the expiry cron (`settleExpiredLotsHandler`) and manual container
+ * Shared by the expiry cron (`settleDueLotHandler`) and manual container
  * closure (`closeAuctionContainerHandler`), so both paths settle identically.
  *
  * @param ctx - The mutation context.
@@ -185,6 +188,26 @@ export async function findDueLots(
 }
 
 /**
+ * Settles one due lot. The expiry run calls this as a nested mutation, so a
+ * throw undoes this lot's writes and leaves the other lots' settled.
+ *
+ * @param ctx - The mutation context.
+ * @param args - The lot and the run's settlement time.
+ * @param args.lotId - The lot to settle.
+ * @param args.now - The settlement timestamp to record.
+ * @returns False when the lot is gone or no longer `assigned`.
+ */
+export async function settleDueLotHandler(
+  ctx: MutationCtx,
+  { lotId, now }: { lotId: Id<"lots">; now: number }
+): Promise<boolean> {
+  const lot = await ctx.db.get("lots", lotId);
+  if (lot?.status !== "assigned") return false;
+  await settleLot(ctx, lot, now);
+  return true;
+}
+
+/**
  * Internal mutation to settle assigned lots whose effective end time has passed.
  * A lot is settled only while its parent auction is `published` and once
  * `extendedEndTime ?? auction.endTime <= now`. Transitions status to 'sold' if
@@ -192,38 +215,70 @@ export async function findDueLots(
  * `auctionId` so admins can filter `status === "unsold"` and re-approve/reassign.
  * Containers past their window with no remaining assigned lots are closed.
  *
- * Processes due lots in bounded batches of SETTLEMENT_BATCH_SIZE. Settling moves
- * a lot out of `assigned`, so each run shrinks the due set. If more due lots
- * remain, the run continues immediately through the gated cron wrapper, so
+ * Each lot settles in its own nested mutation. A lot that throws keeps none of
+ * its writes, stays `assigned` in its sale (so the sale stays open and the
+ * admin overdue warning counts it) and is tried again on the next run.
+ *
+ * A run settles up to SETTLEMENT_BATCH_SIZE lots. Failed lots do not count
+ * towards that, so due lots behind them are still reached, but a run never
+ * attempts more than SETTLEMENT_MAX_ATTEMPTS. If due lots remain and at least
+ * one settled, the run continues immediately through the gated cron wrapper, so
  * switching the job off also stops the backlog. A manual run continues ungated
- * and finishes while the job is off.
+ * and finishes while the job is off. With nothing settled it waits for the next
+ * scheduled run, so failing lots cannot cause a reschedule loop.
  *
  * @param ctx - The mutation context.
  * @param options - How the run was started.
  * @param options.manual - True when an operator ran the mutation directly.
- * @returns Promise<{ settled: number; hasMore: boolean }>
+ * @returns How many lots settled and failed, whether more are due, and the
+ *   first failure's message
  */
 export const settleExpiredLotsHandler = async (
   ctx: MutationCtx,
   { manual = false }: { manual?: boolean } = {}
-) => {
+): Promise<{
+  settled: number;
+  failed: number;
+  hasMore: boolean;
+  firstError?: string;
+}> => {
   const now = Date.now();
   const published = await ctx.db
     .query("auctions")
     .withIndex("by_status_endTime", (q) => q.eq("status", "published"))
     .collect();
-  const due = await findDueLots(ctx, published, now, SETTLEMENT_BATCH_SIZE + 1);
-  const hasMore = due.length > SETTLEMENT_BATCH_SIZE;
+  const due = await findDueLots(
+    ctx,
+    published,
+    now,
+    SETTLEMENT_MAX_ATTEMPTS + 1
+  );
 
+  let attempted = 0;
   let settled = 0;
-  for (const lot of due.slice(0, SETTLEMENT_BATCH_SIZE)) {
-    await settleLot(ctx, lot, now);
-    settled++;
+  let failed = 0;
+  let firstError: string | undefined;
+  for (const lot of due.slice(0, SETTLEMENT_MAX_ATTEMPTS)) {
+    if (settled === SETTLEMENT_BATCH_SIZE) break;
+    attempted++;
+    try {
+      const done = await ctx.runMutation(
+        internal.auctions.internal.settleDueLot,
+        { lotId: lot._id, now }
+      );
+      if (done) settled++;
+    } catch (error) {
+      failed++;
+      const message = error instanceof Error ? error.message : String(error);
+      firstError ??= message;
+      console.error(`Could not settle lot ${lot._id}: ${message}`);
+    }
   }
+  const hasMore = due.length > attempted;
 
   await closeCompletedAuctions(ctx, now);
 
-  if (hasMore) {
+  if (hasMore && settled > 0) {
     await ctx.scheduler.runAfter(
       0,
       manual
@@ -233,5 +288,10 @@ export const settleExpiredLotsHandler = async (
     );
   }
 
-  return { settled, hasMore };
+  return {
+    settled,
+    failed,
+    hasMore,
+    ...(firstError !== undefined && { firstError }),
+  };
 };
