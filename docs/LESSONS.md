@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-23 - An `uploads` row does not show that nothing uses a file: any signed-in user can claim a fresh unregistered one, such as an imported lot photo → check the referencing tables before deleting, row or not (#498).
 - 2026-12-23 - A scan paged from an action spans many transactions, so it cannot be the last word before a delete: finish in one mutation that re-checks the indexed references and the rows created since the scan began, then deletes (`migrations:deleteScannedPlainFile`, #498).
 - 2026-12-23 - Importing a module that registers Convex functions into a mutation module breaks unit tests that mock `_generated/server` ("No internalAction export"). Put shared helpers in `convex/lib/` (#498).
 - 2026-12-23 - `convex-test` never moves `_creationTime` backwards, so `vi.setSystemTime` in the past does not make an older row once a newer one exists: store first, then move the clock forward. Fake timers also fake `hrtime`; time a test with `vi.getRealSystemTime()` (#514).

@@ -8,7 +8,6 @@ import {
   getUploadRow,
   UNREGISTERED_UPLOAD_WINDOW_MS,
 } from "../../lib/uploads";
-import { safeDelete } from "../../lib/storage";
 import { DELETE_UPLOAD_SCAN_CAP } from "../../constants";
 import {
   describeCandidate,
@@ -26,10 +25,29 @@ import type { MutationCtx } from "../../_generated/server";
 import { rateLimited } from "../../lib/rateLimit";
 
 /**
+ * Tables `deleteUpload` looks through for a use of the file, by id or URL.
+ * None has an index on file ids.
+ */
+const USE_TABLES = [
+  "auctions",
+  "pendingPlainDeletes",
+  "lots",
+  "profiles",
+  "legalPages",
+  "faqItems",
+  "settings",
+] as const;
+
+/**
  * Why an upload must stay in storage, or null when it may be deleted. It may
  * only when it is the caller's unattached upload (or a recent file with no
- * registry row) and nothing uses it. A file with no row is also looked for on
- * lots and profiles, because the registry says nothing about those.
+ * registry row) and nothing uses it. A registry row is not proof of that: any
+ * signed-in user can claim a fresh unregistered file, such as an imported lot
+ * photo.
+ *
+ * Each table is read newest first, up to `DELETE_UPLOAD_SCAN_CAP` rows. A table
+ * with more keeps the file, except lots and profiles when the file has a
+ * registry row: otherwise cleanup would stop once there were that many.
  *
  * @param ctx - Mutation context.
  * @param file - The file.
@@ -62,14 +80,15 @@ async function reasonToKeep(
     .first();
   if (document) return "a registration document";
 
-  // No index on file ids, so these are read up to a cap.
-  const tables = row
-    ? (["auctions", "pendingPlainDeletes"] as const)
-    : (["auctions", "pendingPlainDeletes", "lots", "profiles"] as const);
-  for (const table of tables) {
-    const rows = await ctx.db.query(table).take(DELETE_UPLOAD_SCAN_CAP + 1);
+  for (const table of USE_TABLES) {
+    const rows = await ctx.db
+      .query(table)
+      .order("desc")
+      .take(DELETE_UPLOAD_SCAN_CAP + 1);
     if (mentionsFile(rows, file)) return `in use in ${table}`;
-    if (rows.length > DELETE_UPLOAD_SCAN_CAP) {
+    const mayBePartial =
+      row !== null && (table === "lots" || table === "profiles");
+    if (rows.length > DELETE_UPLOAD_SCAN_CAP && !mayBePartial) {
       return `too many rows in ${table} to check`;
     }
   }
@@ -108,7 +127,8 @@ export const deleteUploadHandler = async (
     return null;
   }
 
-  await safeDelete(ctx, args.storageId, "unused upload");
+  // A failure throws, so the registry row stays with the file.
+  await ctx.storage.delete(args.storageId);
   if (row) await ctx.db.delete("uploads", row._id);
   return null;
 };

@@ -444,10 +444,10 @@ export function scanLimits(options: SweepOptions): Required<SweepOptions> {
   const maxPagesPerTable =
     options.maxPagesPerTable ?? STORAGE_SWEEP_MAX_REFERENCE_PAGES;
   if (!Number.isInteger(referencePageSize) || referencePageSize < 1) {
-    throw new Error("Orphan sweep: referencePageSize must be an integer >= 1.");
+    throw new Error("File scan: referencePageSize must be an integer >= 1.");
   }
   if (!Number.isInteger(maxPagesPerTable) || maxPagesPerTable < 1) {
-    throw new Error("Orphan sweep: maxPagesPerTable must be an integer >= 1.");
+    throw new Error("File scan: maxPagesPerTable must be an integer >= 1.");
   }
   return { referencePageSize, maxPagesPerTable };
 }

@@ -240,7 +240,8 @@ export const PUBLISHED_AUCTIONS_MAX_PAGE_SIZE = 12;
 export const AUCTION_SUMMARY_IMAGE_COUNT = 3;
 
 // Most rows `deleteUpload` reads from each table that has no index on file
-// ids; a table with more means the file is kept for the orphan sweep.
+// ids. A table with more means the file is kept for the orphan sweep, except
+// lots and profiles when the file has an upload record.
 export const DELETE_UPLOAD_SCAN_CAP = 1000;
 
 // Maximum files taken per orphaned-upload sweep run, both from the newest

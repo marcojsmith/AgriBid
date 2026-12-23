@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { deleteUploadHandler } from "./auctions/mutations/delete";
 import { DELETE_UPLOAD_SCAN_CAP } from "./constants";
 import { UNREGISTERED_UPLOAD_WINDOW_MS } from "./lib/uploads";
 import schema from "./schema";
@@ -253,6 +254,158 @@ describe("deleteUpload", () => {
     });
 
     await expectKept(file);
+  });
+
+  it("keeps a registered unattached file that a lot uses", async () => {
+    // Any signed-in user can claim a fresh unregistered file, such as an
+    // imported lot photo, so a registry row does not show that nothing uses it.
+    const file = await storeFile();
+    await insert(async (ctx) => {
+      await ctx.db.insert("lots", lotRow([file]));
+    });
+    await register(file);
+
+    await expectKept(file);
+  });
+
+  it("keeps a registered unattached file that a profile lists", async () => {
+    const file = await storeFile();
+    await register(file);
+    await insert(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: "u",
+        role: "buyer",
+        isVerified: false,
+        kycDocuments: [file],
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    });
+
+    await expectKept(file);
+  });
+
+  it.each([
+    [
+      "an FAQ",
+      (ctx: MutationCtx, url: string) =>
+        ctx.db.insert("faqItems", {
+          question: "q",
+          answer: `See ${url}.`,
+          order: 1,
+          isPublished: true,
+        }),
+    ],
+    [
+      "a legal page",
+      (ctx: MutationCtx, url: string) =>
+        ctx.db.insert("legalPages", {
+          slug: "terms",
+          title: "t",
+          body: `![scan](${url})`,
+          isPublished: true,
+          updatedAt: 1,
+          updatedBy: ADMIN,
+        }),
+    ],
+    [
+      "a setting",
+      (ctx: MutationCtx, url: string) =>
+        ctx.db.insert("settings", { key: "logo", value: url, updatedAt: 1 }),
+    ],
+  ])("keeps a file whose URL is in %s", async (_name, write) => {
+    const file = await storeFile();
+    await register(file);
+    await insert(async (ctx) => {
+      await write(ctx, String(await ctx.storage.getUrl(file)));
+    });
+
+    await expectKept(file);
+  });
+
+  it("still cleans up an upload when lots and profiles exceed the cap", async () => {
+    // Real Convex read limits apply to this instance.
+    t = convexTest({ schema, modules, transactionLimits: true });
+    await insert(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: ADMIN,
+        role: "admin",
+        isVerified: true,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    });
+    const file = await storeFile();
+    await register(file);
+    // In batches, to stay inside one transaction's write limits.
+    for (let batch = 0; batch < 3; batch++) {
+      await insert(async (ctx) => {
+        for (let i = 0; i < 400; i++) {
+          await ctx.db.insert("lots", lotRow());
+          await ctx.db.insert("profiles", {
+            userId: `u${batch.toString()}_${i.toString()}`,
+            role: "buyer",
+            isVerified: false,
+            createdAt: 1,
+            updatedAt: 1,
+          });
+        }
+      });
+    }
+
+    await remove(file);
+
+    expect(await exists(file)).toBe(false);
+  }, 60_000);
+
+  it("keeps a registered file that one of too many lots uses", async () => {
+    const file = await storeFile();
+    await register(file);
+    await insert(async (ctx) => {
+      for (let i = 0; i <= DELETE_UPLOAD_SCAN_CAP; i++) {
+        await ctx.db.insert("lots", lotRow());
+      }
+      // The newest rows are read first.
+      await ctx.db.insert("lots", lotRow([file]));
+    });
+
+    await expectKept(file);
+  });
+
+  it("keeps an unregistered file when there are too many lots to check", async () => {
+    const file = await storeFile();
+    await insert(async (ctx) => {
+      for (let i = 0; i <= DELETE_UPLOAD_SCAN_CAP; i++) {
+        await ctx.db.insert("lots", lotRow());
+      }
+    });
+
+    await expectKept(file);
+  });
+
+  it("keeps the registry row when deleting the file fails", async () => {
+    const file = await storeFile();
+    await register(file);
+
+    // Caught inside the transaction, so a row deleted first would stay deleted.
+    await t.withIdentity({ subject: ADMIN }).run(async (ctx) => {
+      const storage = {
+        ...ctx.storage,
+        getUrl(id: Id<"_storage">) {
+          return ctx.storage.getUrl(id);
+        },
+        delete() {
+          return Promise.reject(new Error("storage down"));
+        },
+      };
+      const failing: MutationCtx = { ...ctx, storage };
+      await expect(
+        deleteUploadHandler(failing, { storageId: file })
+      ).rejects.toThrow("storage down");
+    });
+
+    expect(await rows()).toHaveLength(1);
+    expect(await exists(file)).toBe(true);
   });
 
   it("deletes a fresh unregistered file that nothing uses", async () => {

@@ -975,13 +975,13 @@ describe("orphaned-upload sweep", () => {
         { runQuery, runMutation: vi.fn() },
         { referencePageSize: 0 }
       )
-    ).rejects.toThrow(/referencePageSize/);
+    ).rejects.toThrow(/^File scan: referencePageSize/);
     await expect(
       runOrphanSweep(
         { runQuery, runMutation: vi.fn() },
         { maxPagesPerTable: 1.5 }
       )
-    ).rejects.toThrow(/maxPagesPerTable/);
+    ).rejects.toThrow(/^File scan: maxPagesPerTable/);
     expect(runQuery).not.toHaveBeenCalled();
   });
 
