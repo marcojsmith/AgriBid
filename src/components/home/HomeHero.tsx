@@ -38,6 +38,13 @@ const MAIN_ACTION =
 /** The default ring colour is all but invisible on the green band. */
 const FOCUS = "focus-visible:outline-hero-foreground";
 
+/**
+ * The photo covers its link's own outline, so the ring is drawn on top: cream
+ * with green inside, to show on any picture.
+ */
+const PHOTO_RING =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:border-hero-foreground after:outline-hero focus-visible:after:border-4 focus-visible:after:outline-2 focus-visible:after:-outline-offset-[6px]";
+
 const PHOTO_BOX =
   "h-[200px] sm:h-[300px] md:absolute md:inset-y-0 md:right-0 md:left-1/2 md:h-auto";
 
@@ -90,7 +97,7 @@ export function HomeHero({
         <Link
           to={photo.href}
           data-slot="hero-photo"
-          className={`relative block overflow-hidden focus-visible:-outline-offset-4 ${FOCUS} ${PHOTO_BOX}`}
+          className={`relative block overflow-hidden ${PHOTO_RING} ${PHOTO_BOX}`}
         >
           <img
             src={photo.imageUrl}
