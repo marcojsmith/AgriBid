@@ -48,6 +48,7 @@ vi.mock("@/components/ds/showToast", () => ({ showToast: m.toast }));
 vi.mock("@/lib/uploadWithProgress", () => ({ uploadWithProgress: m.upload }));
 vi.mock("@/lib/image-resize", () => ({
   resizeImageFile: (file: File) => Promise.resolve(file),
+  createPhotoSizes: () => Promise.resolve(null),
 }));
 
 const saveDraft = api.auctions.mutations.create.saveDraft;

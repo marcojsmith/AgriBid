@@ -21,7 +21,9 @@ import {
 } from "./lib/lotCounters";
 import { provinceValidator } from "./lib/provinces";
 import { getLotPaymentByLot } from "./lib/lotPayments";
+import { syncLotPhotoSizes } from "./lib/photoSizes";
 import { deleteAuctionImages } from "./lib/storage";
+import { deleteLotVersionFiles } from "./lib/uploads";
 import {
   DEMO_BIDDER_IDS,
   countLotImages,
@@ -413,6 +415,7 @@ export const upsertLots = internalMutation({
             winnerId: existing.winnerId,
             settledAt: existing.settledAt,
           });
+          await syncLotPhotoSizes(ctx, lotId);
           await syncAuctionLotCount(ctx, existing, {
             status: existing.status,
             auctionId: fields.auctionId,
@@ -421,6 +424,7 @@ export const upsertLots = internalMutation({
           continue;
         }
         await ctx.db.patch("lots", existing._id, fields);
+        await syncLotPhotoSizes(ctx, lotId);
         await syncAuctionLotCount(ctx, existing, {
           status: fields.status,
           auctionId: fields.auctionId,
@@ -624,6 +628,7 @@ async function deleteLotAndRelated(
     .take(50);
   for (const flag of flags) await ctx.db.delete("lotFlags", flag._id);
   await removeLotWatchData(ctx, lot._id);
+  await deleteLotVersionFiles(ctx, lot, Object.values(lot.photoSizes ?? {}));
   await deleteAuctionImages(ctx, lot.images);
   await ctx.db.delete("lots", lot._id);
   await syncAuctionLotCount(ctx, lot, null);

@@ -164,7 +164,7 @@ export const getUserProfile = query({
 
 ## Lot files and sale banners
 
-These are public, unencrypted files. Before one can be attached, `uploadChecks.checkUpload` checks its size and leading bytes against the allowed formats for its kind (ADR 0032).
+These are public, unencrypted files. Before one can be attached, `uploadChecks.checkUpload` checks its size and leading bytes against the allowed formats for its kind (ADR 0032). A lot photo's small versions are files of the same kind and are checked the same way (ADR 0034).
 
 ## Uploaded Personal Documents (ID, passport, proof of address)
 

@@ -14,6 +14,7 @@ import {
   COLD_START_VIDEO_MAX_BYTES,
   COLD_START_VIDEO_MAX_SECONDS,
 } from "../../../convex/constants";
+import { addPhotoSizes } from "./uploadPhotoSizes";
 
 /** Phones record "30 seconds" a few frames long. */
 const DURATION_LEEWAY_SECONDS = 0.5;
@@ -58,7 +59,7 @@ interface Options {
  * Uploads lot photos and the cold-start video for the Sell wizard: resizes
  * photos, uploads with progress, then has the server claim the file for the
  * seller and check its contents (`uploadChecks.checkUpload`) before the draft
- * uses it. A failed upload keeps its file so "Try again" needs no new pick.
+ * uses it, along with a photo's small versions ({@link addPhotoSizes}). A failed upload keeps its file so "Try again" needs no new pick.
  *
  * @param options - Hook options
  * @param options.savedPreviews - Preview URLs of photos already on the draft
@@ -73,6 +74,7 @@ export function usePhotoUploads({
     api.auctions.mutations.create.generateUploadUrl
   );
   const checkUpload = useAction(api.uploadChecks.checkUpload);
+  const recordPhotoSizes = useMutation(api.uploads.recordPhotoSizes);
   const [uploads, setUploads] = useState<
     Partial<Record<UploadSlot, SlotUpload>>
   >({});
@@ -148,6 +150,16 @@ export function usePhotoUploads({
           showToast(refusal, "error");
           return;
         }
+        // Before the draft takes the photo, so its first save has them.
+        if (!isVideo) {
+          await addPhotoSizes({
+            storageId: storageId as Id<"_storage">,
+            photo: body,
+            generateUploadUrl,
+            checkUpload,
+            record: recordPhotoSizes,
+          });
+        }
         if (preview) {
           setLocalPreviews((prev) => ({ ...prev, [storageId]: preview }));
         }
@@ -160,7 +172,7 @@ export function usePhotoUploads({
         if (limit) showToast(limit.message, "error");
       }
     },
-    [generateUploadUrl, checkUpload, onUploaded, setSlot]
+    [generateUploadUrl, checkUpload, recordPhotoSizes, onUploaded, setSlot]
   );
 
   // Every upload is tracked until it is registered and on the form, so the

@@ -65,6 +65,8 @@ const { ensureSellerSlug } = vi.hoisted(() => ({
 vi.mock("../../lib/sellerSlugs", () => ({ ensureSellerSlug }));
 
 // Upload ownership is covered against convex-test in sell.integration.test.ts.
+// Covered against a real database in `photoSizes.integration.test.ts`.
+vi.mock("../../lib/photoSizes", () => ({ syncLotPhotoSizes: vi.fn() }));
 vi.mock("../../lib/uploads", () => ({
   bindUploadsToLot: vi.fn().mockResolvedValue(undefined),
   deleteOwnedLotFile: vi.fn().mockResolvedValue(false),

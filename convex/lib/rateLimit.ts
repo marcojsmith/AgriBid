@@ -24,9 +24,12 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 /** Calls allowed per window, and what the refusal says there was too much of. */
 export const RATE_LIMITS = {
   // A dealer's 60 lots at up to 20 photos each, plus video and retakes, is
-  // about 1,300 files, even if all go up within one hour.
-  upload_url: { max: 1500, windowMs: MS_PER_HOUR, what: "uploads" },
-  upload_register: { max: 1500, windowMs: MS_PER_HOUR, what: "uploads" },
+  // about 1,300 uploads, even if all go up within one hour. A photo is four
+  // files: the original and its three small versions.
+  upload_url: { max: 6000, windowMs: MS_PER_HOUR, what: "uploads" },
+  upload_register: { max: 6000, windowMs: MS_PER_HOUR, what: "uploads" },
+  // One per photo, recording its small versions.
+  upload_sizes: { max: 1500, windowMs: MS_PER_HOUR, what: "uploads" },
   // The Sell wizard saves 800 ms after the last change, one save at a time:
   // 75 a minute at the very most.
   lot_edit: { max: 120, windowMs: MS_PER_MINUTE, what: "saves" },

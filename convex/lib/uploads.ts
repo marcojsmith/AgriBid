@@ -21,6 +21,25 @@ export const uploadKindValidator = v.union(
   v.literal("cold_start_video"),
   v.literal("sale_banner")
 );
+/** The three small versions of one lot photo. */
+export const photoSizesValidator = v.object({
+  thumb: v.id("_storage"),
+  small: v.id("_storage"),
+  large: v.id("_storage"),
+});
+/** The three small versions of one lot photo. */
+export type PhotoSizes = typeof photoSizesValidator.type;
+
+/**
+ * The files of one photo's versions.
+ *
+ * @param sizes - The versions.
+ * @returns Their storage ids.
+ */
+export function versionIds(sizes: PhotoSizes): Id<"_storage">[] {
+  return [sizes.thumb, sizes.small, sizes.large];
+}
+
 /** What a lot file is. */
 export type UploadKind = typeof uploadKindValidator.type | "ticket_photo";
 
@@ -112,8 +131,8 @@ export async function registerUploadFor(
  * @param args.existingRefs - The refs the lot already had.
  * @param args.kind - What the files are.
  * @param args.notOwnedMessage - Error shown for a file that isn't the caller's.
- * @throws ConvexError when a new ref is not the caller's upload, is already
- *   on another lot, or was not checked.
+ * @throws ConvexError when a new ref is not the caller's upload, is a small
+ *   version of a photo, is already on another lot, or was not checked.
  */
 export async function bindUploadsToLot(
   ctx: MutationCtx,
@@ -134,7 +153,9 @@ export async function bindUploadsToLot(
       storageId === null
         ? null
         : await registerUploadFor(ctx, args.userId, storageId, args.kind);
-    if (row === null) throw new ConvexError(args.notOwnedMessage);
+    if (row === null || row.versionOf !== undefined) {
+      throw new ConvexError(args.notOwnedMessage);
+    }
     if (row.lotId === args.lotId) {
       // Back on its own lot, but only as what it already is.
       if ((row.checkedAs ?? row.kind) === args.kind) continue;
@@ -157,7 +178,8 @@ export async function bindUploadsToLot(
  * @param lot - The lot the file is on.
  * @param ref - The file ref (a storage id or a URL).
  * @param label - Short description for the warning log on failure.
- * @returns True when the file was deleted.
+ * @returns True when the file was deleted. When the delete fails the registry
+ *   row is kept, so the orphan sweep can try again.
  */
 export async function deleteOwnedLotFile(
   ctx: MutationCtx,
@@ -170,13 +192,34 @@ export async function deleteOwnedLotFile(
   if (storageId === null) return false;
   const row = await getUploadRow(ctx, storageId);
   if (row?.userId !== lot.sellerId || row.lotId !== lot._id) return false;
-  await safeDelete(ctx, storageId, label);
+  if (!(await safeDelete(ctx, storageId, label))) return false;
   await ctx.db.delete("uploads", row._id);
   return true;
 }
 
 /**
- * Deletes every file a lot owns (photos, condition report, cold start video)
+ * Deletes the files of photo versions that are no longer wanted, each by the
+ * same ownership rule as {@link deleteOwnedLotFile}.
+ *
+ * @param ctx - Mutation context.
+ * @param lot - The lot the versions are on.
+ * @param sizes - The versions to delete.
+ * @param keep - Files still in use on the lot, which are never deleted.
+ */
+export async function deleteLotVersionFiles(
+  ctx: MutationCtx,
+  lot: Pick<Doc<"lots">, "_id" | "sellerId">,
+  sizes: readonly PhotoSizes[],
+  keep: ReadonlySet<string> = new Set()
+): Promise<void> {
+  for (const id of new Set(sizes.flatMap(versionIds))) {
+    if (!keep.has(id)) await deleteOwnedLotFile(ctx, lot, id, "photo version");
+  }
+}
+
+/**
+ * Deletes every file a lot owns (photos and their small versions, condition
+ * report, cold start video)
  * when the lot itself is deleted. See {@link deleteOwnedLotFile}.
  *
  * @param ctx - Mutation context.
@@ -186,9 +229,15 @@ export async function deleteOwnedLotFiles(
   ctx: MutationCtx,
   lot: Pick<
     Doc<"lots">,
-    "_id" | "sellerId" | "images" | "conditionReportUrl" | "coldStartVideo"
+    | "_id"
+    | "sellerId"
+    | "images"
+    | "photoSizes"
+    | "conditionReportUrl"
+    | "coldStartVideo"
   >
 ): Promise<void> {
+  await deleteLotVersionFiles(ctx, lot, Object.values(lot.photoSizes ?? {}));
   for (const ref of new Set(extractImageStorageIds(lot.images))) {
     await deleteOwnedLotFile(ctx, lot, ref, "lot photo");
   }

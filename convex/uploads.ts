@@ -8,8 +8,10 @@ import { ConvexError, v } from "convex/values";
 
 import { internalMutation, mutation } from "./_generated/server";
 import { getAuthenticatedUserId } from "./lib/auth";
+import { recordPhotoSizesFor } from "./lib/photoSizes";
 import {
   getUploadRow,
+  photoSizesValidator,
   registerUploadFor,
   uploadKindValidator,
 } from "./lib/uploads";
@@ -33,6 +35,22 @@ export const registerUpload = mutation({
     const row = await registerUploadFor(ctx, userId, args.storageId, args.kind);
     if (row === null) throw new ConvexError(CANT_BE_USED);
     return null;
+  },
+});
+
+/**
+ * Records the small versions the caller made of one of their photos. All four
+ * files must be the caller's own, checked as lot photos.
+ *
+ * @returns False when the versions are refused; the photo is used without them.
+ */
+export const recordPhotoSizes = mutation({
+  args: { storageId: v.id("_storage"), sizes: photoSizesValidator },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    await limitCaller(ctx, "upload_sizes");
+    const userId = await getAuthenticatedUserId(ctx);
+    return await recordPhotoSizesFor(ctx, userId, args.storageId, args.sizes);
   },
 });
 

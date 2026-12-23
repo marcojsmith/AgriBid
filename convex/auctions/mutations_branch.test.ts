@@ -17,6 +17,8 @@ import { logAudit } from "../admin_utils";
 
 // Every lot file counts as this lot's own upload here; the ownership rules
 // themselves are covered in uploads.test.ts and sell.integration.test.ts.
+// Covered against a real database in `photoSizes.integration.test.ts`.
+vi.mock("../lib/photoSizes", () => ({ syncLotPhotoSizes: vi.fn() }));
 vi.mock("../lib/uploads", async () => {
   const storage = await import("../lib/storage");
   type Ctx = Parameters<typeof storage.safeDelete>[0];

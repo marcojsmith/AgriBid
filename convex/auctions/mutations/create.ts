@@ -9,6 +9,7 @@ import {
 import { normalizeImages } from "../../lib/storage";
 import { provinceValidator, type Province } from "../../lib/provinces";
 import { reserveChoiceValidator, type ReserveChoice } from "../../lib/reserve";
+import { syncLotPhotoSizes } from "../../lib/photoSizes";
 import { deleteOwnedLotFile } from "../../lib/uploads";
 import { updateCounter } from "../../admin_utils";
 import {
@@ -321,6 +322,7 @@ export const createLotHandler = async (
     images: normalizedImages,
     coldStartVideo: args.coldStartVideo,
   });
+  await syncLotPhotoSizes(ctx, lotId);
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);
 
@@ -614,6 +616,7 @@ export const saveDraftHandler = async (
     await deleteReplacedColdStartVideo(ctx, existing, restArgs.coldStartVideo);
     if (images !== undefined) {
       await deleteRemovedPhotos(ctx, existing, images);
+      await syncLotPhotoSizes(ctx, validLotId);
     }
 
     return validLotId;
@@ -669,6 +672,7 @@ export const saveDraftHandler = async (
     images: newImages,
     coldStartVideo: specs.coldStartVideo,
   });
+  await syncLotPhotoSizes(ctx, newLotId);
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);
 

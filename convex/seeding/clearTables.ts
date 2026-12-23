@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { deleteAuctionImages, safeDelete } from "../lib/storage";
+import { deleteLotVersionFiles } from "../lib/uploads";
 
 /**
  * Tables the seed operations are allowed to clear.
@@ -148,6 +149,11 @@ export async function clearLotsTableWithStorage(
   while (batch.length > 0) {
     await Promise.all(
       batch.map(async (lot) => {
+        await deleteLotVersionFiles(
+          ctx,
+          lot,
+          Object.values(lot.photoSizes ?? {})
+        );
         await deleteAuctionImages(ctx, lot.images);
         if (lot.conditionReportUrl) {
           await safeDelete(ctx, lot.conditionReportUrl, "condition report");

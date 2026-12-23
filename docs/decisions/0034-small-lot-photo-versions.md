@@ -1,0 +1,31 @@
+# 0034. Small lot photo versions are made in the browser and kept on the lot
+
+- Status: accepted
+- Date: 2026-12-23
+
+## Context
+
+Cards and thumbnails load the full 1600 px photo. The backend is self-hosted
+and may not load native image libraries, and the orphan sweep deletes any file
+no scanned table refers to.
+
+## Decision
+
+- The browser makes three versions (longest edge 160, 320 and 640 px, never
+  upscaled; WebP, else JPEG) after the original passes its content check.
+- They are ordinary `lot_photo` uploads. `uploads.recordPhotoSizes` records them
+  on the original's registry row; the save that puts the original on a lot
+  writes `lots.photoSizes`, keyed by the ref in `images`, and binds their rows.
+- `lots` is already scanned by the sweep, so no new table is needed. A separate
+  table naming the original would keep it for ever.
+- A version is never attachable in its own right (`uploads.versionOf`).
+- After a lot can no longer be edited, versions can't be added to it, so a
+  seller can't change what an approved lot will show.
+
+## Consequences
+
+- A client makes the versions, so they are not proven to match the original.
+  They pass the same content check as any lot photo.
+- A photo can be saved without versions; readers must fall back to the original.
+- Every write of `lots.images` and every lot delete must keep `photoSizes` and
+  its files in step (`convex/lib/photoSizes.ts`, `deleteLotVersionFiles`).

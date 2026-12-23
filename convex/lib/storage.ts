@@ -46,16 +46,19 @@ interface AuctionImages {
  * @param ctx - Mutation context with storage access
  * @param storageId - The storage ID to delete
  * @param label - Short description used in the warning log on failure
+ * @returns False when the delete failed
  */
 export async function safeDelete(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
   label: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     await ctx.storage.delete(storageId);
+    return true;
   } catch (e) {
     console.warn(`Failed to delete ${label}: ${storageId}`, e);
+    return false;
   }
 }
 

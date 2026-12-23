@@ -12,6 +12,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-23 - `lots.photoSizes` is keyed by the refs in `images`, and a key counts as a reference to the original: every new write of `lots.images` must be followed by `syncLotPhotoSizes`, and every new lot delete by `deleteLotVersionFiles`, or files are kept for ever (P8a, ADR 0034).
+- 2026-12-23 - `bunx convex codegen` also rewrites `AGENTS.md`, creates `CLAUDE.md` and reorders `_generated/api.d.ts` → discard those and add the new module to `api.d.ts` by hand (P8a).
 - 2026-12-23 - An `uploads` row does not show that nothing uses a file: any signed-in user can claim a fresh unregistered one, such as an imported lot photo → check the referencing tables before deleting, row or not (#498).
 - 2026-12-23 - A scan paged from an action spans many transactions, so it cannot be the last word before a delete: finish in one mutation that re-checks the indexed references and the rows created since the scan began, then deletes (`migrations:deleteScannedPlainFile`, #498).
 - 2026-12-23 - Importing a module that registers Convex functions into a mutation module breaks unit tests that mock `_generated/server` ("No internalAction export"). Put shared helpers in `convex/lib/` (#498).
