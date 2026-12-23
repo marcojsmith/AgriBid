@@ -22,11 +22,10 @@ Last updated: 2026-12-23
 
 ## Owed ops (unverified)
 
-Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #412 and #421 items are handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
+Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
-- #412: `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`).
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #430: the VAPID keys are set and the pair matches. Push reminders are off, and a real send is untested.
 - #432: "Watched-lot alerts" are off (owner switches them on in Admin settings).
@@ -87,6 +86,7 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 - Showcase reset: `bunx convex run seed:weeklyReset '{}'`. Import and production steps: [`runbooks/import-wbt.md`](./runbooks/import-wbt.md).
 - Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (`agribid-local` Docker on the owner's PC, public at `https://agribid-convex.duckdns.org`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
 - Showcase bootstrap needs `seed:weeklyReset` run once when there are no Clerk sign-ins.
+- 2026-12-23: 134 showcase lots with no bids were reset to their opening price, and the sold, sales volume and active counters were corrected, directly in the database after a full backup (no audit log entry). All 235 remaining bids are from demo bidders (`mock-*`) on 209 lots; clear them before real bidding and before automatic settlement is switched on.
 
 ## Open questions
 
