@@ -1190,6 +1190,13 @@ describe("settled lots read fees from the persisted ledger only", () => {
           calculatedAmount: 1000,
         },
       ],
+      sellerFees: [],
+    });
+    const auctionSellerFees = await t
+      .withIdentity({ subject: SELLER })
+      .query(api.admin.getLotFeesForUser, { lotId: auctionLot });
+    expect(auctionSellerFees).toEqual({
+      buyerFees: [],
       sellerFees: [
         {
           feeName: "Auction Seller Commission",

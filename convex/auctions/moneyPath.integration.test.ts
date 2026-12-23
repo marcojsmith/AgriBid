@@ -790,7 +790,11 @@ describe("soft close (convex-test)", () => {
     });
     await expireAuction(t, world.auctionId);
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 0, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 0,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("assigned");
@@ -808,7 +812,11 @@ describe("settlement (convex-test)", () => {
     await placeTwoBids(t, lotId);
     await expireAuction(t, world.auctionId);
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("sold");
@@ -887,7 +895,11 @@ describe("settlement (convex-test)", () => {
     await placeTwoBids(t, lotId);
     await expireAuction(t, world.auctionId);
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("under_consideration");
@@ -912,7 +924,11 @@ describe("settlement (convex-test)", () => {
     const lotId = await createLot(t, world);
     await expireAuction(t, world.auctionId);
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("unsold");
@@ -942,7 +958,11 @@ describe("settlement (convex-test)", () => {
     await voidBid(t, voidedBidId);
 
     await expireAuction(t, world.auctionId);
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("sold");
@@ -971,7 +991,11 @@ describe("settlement (convex-test)", () => {
 
     await placeBid(t, BIDDER_A, lotId, LOT_PRICE);
     await expireAuction(t, world.auctionId);
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("sold");
@@ -999,12 +1023,20 @@ describe("settlement (convex-test)", () => {
     await placeTwoBids(t, lotId);
     await expireAuction(t, world.auctionId);
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
     const settledAt = (await readLot(t, lotId)).settledAt;
     const firstFees = await readLotFees(t, lotId);
     const firstCounter = await readCounter(t, "lotFees");
 
-    expect(await settleExpiredLots(t)).toEqual({ settled: 0, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 0,
+      failed: 0,
+      hasMore: false,
+    });
 
     const lot = await readLot(t, lotId);
     expect(lot.status).toBe("sold");
@@ -1047,7 +1079,11 @@ describe("early closure by an admin (convex-test)", () => {
     });
 
     await expireAuction(t, world.auctionId);
-    expect(await settleExpiredLots(t)).toEqual({ settled: 1, hasMore: false });
+    expect(await settleExpiredLots(t)).toEqual({
+      settled: 1,
+      failed: 0,
+      hasMore: false,
+    });
 
     const earlyLot = await readLot(t, earlyLotId);
     const cronLot = await readLot(t, cronLotId);

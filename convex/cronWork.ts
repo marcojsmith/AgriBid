@@ -23,7 +23,12 @@ import { sendClosingSoonAlertsHandler } from "./watchAlerts";
 /** Settles due lots. */
 export const settle = internalMutation({
   args: {},
-  returns: v.object({ settled: v.number(), hasMore: v.boolean() }),
+  returns: v.object({
+    settled: v.number(),
+    failed: v.number(),
+    hasMore: v.boolean(),
+    firstError: v.optional(v.string()),
+  }),
   handler: async (ctx) => await settleExpiredLotsHandler(ctx),
 });
 

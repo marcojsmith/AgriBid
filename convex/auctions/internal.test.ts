@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   calculateAndRecordFees,
   cleanupDraftsHandler,
+  settleDueLotHandler,
   settleExpiredLotsHandler,
 } from "./internal";
 import * as adminUtils from "../admin_utils";
@@ -85,6 +86,7 @@ interface MockCtxType {
   scheduler: {
     runAfter: ReturnType<typeof vi.fn>;
   };
+  runMutation: ReturnType<typeof vi.fn>;
 }
 
 function createAsyncIterable<T>(items: T[]): AsyncIterable<T> {
@@ -154,6 +156,16 @@ describe("Internal Logic Coverage", () => {
     fees: Record<string, unknown>[] = [],
     existingFee: Record<string, unknown> | null = null
   ) => {
+    // The nested per-lot mutation re-reads the lot it settles.
+    const getOther = mockCtx.db.get as (
+      table: string,
+      id: string
+    ) => Promise<unknown>;
+    mockCtx.db.get = vi.fn((table: string, id: string) =>
+      table === "lots"
+        ? Promise.resolve(lots.find((lot) => lot._id === id) ?? null)
+        : getOther(table, id)
+    );
     mockCtx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "lots") {
         const q = mockQuery();
@@ -211,6 +223,10 @@ describe("Internal Logic Coverage", () => {
       scheduler: {
         runAfter: vi.fn(),
       },
+      runMutation: vi.fn(
+        (_ref: unknown, args: { lotId: Id<"lots">; now: number }) =>
+          settleDueLotHandler(mockCtx as unknown as MutationCtx, args)
+      ),
     };
   });
 

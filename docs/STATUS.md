@@ -50,7 +50,6 @@ Follow-ups not in the plan's work packages:
 - From [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md) (all packages live): owner answers on overnight outbid alerts, in-app outbid notices while watched-lot alerts are off, and reports on live lots; many imported lots are titled only "Tractor" with no make, model or year.
 - Not tested with real accounts: sign-up to approval, a real push, a won lot's payment screens, "Allow more time", and the registration deposit switched on.
 - Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
-- Settlement writes no ledger row for setting-based seller commission, though the payout deducts it (#501; needs a decision).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).
 - A Help FAQ editor (H2, #454).
@@ -74,6 +73,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-23 · A lot that fails to settle no longer stops the others, and setting-based seller commission is in the fee ledger (v0.73.1, #491, #501).
 - 2026-12-23 · Buying made simple for first-time buyers: track `buyer-simplicity`, WP1 to WP6 (v0.65.1 to v0.73.0, #507, #510, #511, #515, #517, #520, #524, #527).
 - 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
 - 2026-12-22 · Pay-by dates skip public holidays (v0.62.16, #499).
@@ -83,7 +83,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
 - 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
 - 2026-12-22 · Settlement reads only due lots and its continuation obeys the cron switch (v0.62.10, #490, #425).
-- 2026-12-22 · Rich link previews restored (v0.62.9, #489, ADR 0028).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations

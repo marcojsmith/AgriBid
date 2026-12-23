@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-23 - Catching a nested mutation per item keeps the good items, but the run then "succeeds" → report the failures to job health, and record success only when the run reached every due item: a failed item keeps its queue place, so a full batch ahead of it never attempts it (#491).
 - 2026-12-23 - `.dark` tokens exist but nothing in the app sets the class, so emulating `prefers-color-scheme: dark` changes nothing → to check dark, add `class="dark"` to `<html>` in the browser. The dev deployment was paused; a local Vite pointed at the live backend (`VITE_CONVEX_URL`) is enough for signed-out pages, but new query arguments are not there until deploy.
 - 2026-12-22 - When splitting a Convex module, the function paths follow the file that registers them → keep the `internalMutation`s where they are and move only handlers; compare `exportArgs`/`exportReturns` of every registered function before and after. `bunx convex codegen` talks to the configured deployment, so the new module entries in `_generated/api.d.ts` can be added by hand (#302).
 - 2026-12-22 - `setTimeout` fires at once for a delay over 2147483647 ms (24.8 days), so a timer to a far sale opening reported it as open → clamp the delay and re-arm (`src/hooks/useTimeReached.ts`).

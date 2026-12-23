@@ -251,20 +251,45 @@ export const setAllCronJobsEnabled = internalMutation({
 
 /**
  * Cron wrapper: settle expired lots unless the job is disabled.
+ *
+ * A run with failed lots keeps what it settled and is recorded as failing. A
+ * run with none clears that only once it has reached every due lot: failed lots
+ * keep their place in the queue, so a full batch ahead of them can miss them.
  */
 export const settleExpiredAuctions = internalMutation({
   args: {},
-  returns: v.object({ settled: v.number(), hasMore: v.boolean() }),
-  handler: async (ctx): Promise<{ settled: number; hasMore: boolean }> => {
+  returns: v.object({
+    settled: v.number(),
+    failed: v.number(),
+    hasMore: v.boolean(),
+  }),
+  handler: async (
+    ctx
+  ): Promise<{ settled: number; failed: number; hasMore: boolean }> => {
+    const nothing = { settled: 0, failed: 0, hasMore: false };
     if (!(await isCronJobEnabled(ctx, "settle_expired_auctions"))) {
-      return { settled: 0, hasMore: false };
+      return nothing;
     }
-    return await runTracked(
+    const { settled, failed, hasMore } = await runTracked<{
+      settled: number;
+      failed: number;
+      hasMore: boolean;
+      firstError?: string;
+    }>(
       ctx,
       "settle_expired_auctions",
       () => ctx.runMutation(internal.cronWork.settle, {}),
-      { settled: 0, hasMore: false }
+      nothing,
+      (run) => {
+        if (run.failed > 0) {
+          return {
+            error: `${String(run.failed)} lot(s) could not be settled: ${run.firstError ?? ""}`,
+          };
+        }
+        return run.hasMore ? "inconclusive" : {};
+      }
     );
+    return { settled, failed, hasMore };
   },
 });
 
