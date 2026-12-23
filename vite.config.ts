@@ -59,7 +59,7 @@ export default defineConfig(({ mode }) => {
             {
               tag: "link",
               attrs: { rel: "preconnect", href: backendOrigin },
-              injectTo: "head",
+              injectTo: "head-prepend",
             },
           ]
         : [],

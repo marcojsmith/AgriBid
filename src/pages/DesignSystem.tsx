@@ -121,11 +121,11 @@ const TYPE_SCALE = [
   ["14 · secondary", "text-sm"],
   ["15 · body", "text-body"],
   ["17 · lead", "text-lead"],
-  ["20 · sheet title", "text-xl font-display"],
-  ["22 · section heading", "text-section font-display"],
-  ["26 · page h1 (phone)", "text-title font-display"],
-  ["32 · lot title (desktop)", "text-title-xl font-display"],
-  ["38 · page h1 (desktop band)", "text-title-2xl font-display"],
+  ["20 · sheet title", "text-xl font-display font-medium"],
+  ["22 · section heading", "text-section font-display font-medium"],
+  ["26 · page h1 (phone)", "text-title font-display font-medium"],
+  ["32 · lot title (desktop)", "text-title-xl font-display font-medium"],
+  ["38 · page h1 (desktop band)", "text-title-2xl font-display font-medium"],
 ] as const;
 
 const NOW = Date.now();

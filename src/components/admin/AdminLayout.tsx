@@ -158,7 +158,7 @@ function AdminLayoutContent({
                   className={cn(
                     "text-xl font-semibold tracking-tight flex items-center gap-2",
                     compact && "font-sans",
-                    titleDetail !== undefined && "text-section font-[650]"
+                    titleDetail !== undefined && "text-section font-bold"
                   )}
                 >
                   {!compact && (

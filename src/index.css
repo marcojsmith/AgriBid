@@ -272,6 +272,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Preflight's `bolder` would reach 900 inside semibold text with the
+     variable fonts. */
+  b,
+  strong {
+    font-weight: 700;
+  }
   h1,
   h2,
   h3 {

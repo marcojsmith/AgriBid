@@ -28,7 +28,7 @@ function SectionHeading({
 }) {
   return (
     <div className="flex min-h-11 items-center justify-between border-b">
-      <h2 id={id} className="font-sans text-base font-[650]">
+      <h2 id={id} className="font-sans text-base font-bold">
         {title}
       </h2>
       {link && (
