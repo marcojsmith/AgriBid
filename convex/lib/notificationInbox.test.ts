@@ -20,6 +20,13 @@ describe("inbox cursor", () => {
     expect(decodeInboxCursor(encoded)).toEqual(CURSOR);
   });
 
+  it("keeps the format of cursors already sent to clients", () => {
+    const issued =
+      "eyJjcmVhdGVkQXQiOjE3OTU1MDU3MDA3NDQsImlkIjoibWQ3NXJ4ZDd0emZmMW5nNjM0eWt0bmVudDU4anZ4bnAifQ==";
+    expect(encodeInboxCursor(CURSOR)).toBe(issued);
+    expect(decodeInboxCursor(issued)).toEqual(CURSOR);
+  });
+
   it("encodes no position as an empty string", () => {
     expect(encodeInboxCursor(null)).toBe("");
   });
