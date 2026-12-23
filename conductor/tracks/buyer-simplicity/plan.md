@@ -11,7 +11,7 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 | 3b  | Someone registering to sell gets no deposit step, row or reminder; opened from Sell, the status page leads back to selling | standard                           | 3       | done   | #517 |
 | 4   | Outbid shown first, alert prompt after the first bid, real alert status                                                    | standard                           | 3       | done   | #520 |
 | 5   | After winning: wait time, overdue message, help link, admin override of the pay-by date                                    | crucial (payment deadline, schema) | 4       | done   | #524 |
-| 6   | Home page for newcomers: mockups for the owner, then build                                                                 | standard                           | 1       | review | #527 |
+| 6   | Home page for newcomers: mockups for the owner, then build                                                                 | standard                           | 1       | done   | #527 |
 
 ## Notes
 

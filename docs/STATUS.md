@@ -14,7 +14,6 @@ Last updated: 2026-12-23
 
 ## In progress
 
-- Track [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md): WP1 is merged and live (#507). WP2 (one lot card, no bidding from search results, #510) is merged. WP2b (lots of draft sales and lots hidden by reports are no longer readable by id, #511) is merged. WP3 (account creation first, "what you'll need", approval leads back to the lot, #515) is merged. WP3b (sellers skip the deposit step, #517) is merged. WP4 (outbid shown first, alerts offered after a bid, the phone's real alert status, #520) is merged and live. WP5 (after winning: overdue message, help link, admin can move the pay-by date; #524) is merged and live. WP6 (machine-first home page and the 1 business day confirmation promise, v0.73.0, branch `feature/home-newcomers`, #527) is in review.
 - Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is merged. WP17 (split oversized modules, #302, one PR per module; first: `convex/auctions/internal.ts`, #518, is merged; second: `convex/seed.ts`, #519, is merged; third: `convex/admin/settings.ts`, #521, is merged; fifth: `src/pages/admin/AdminLots.tsx`, #522, is merged; fourth: `src/pages/AuctionDetail.tsx`, #525, is merged). WP18 (mobile audit, v0.71.1, #523) is merged; signed-in and admin screens still need a visual mobile check.
 - Track [`improve-screen-mockups`](../conductor/tracks/improve-screen-mockups/plan.md): the build packages are merged; follow-ups are listed in the plan.
 - Held: Dependabot #392 (TypeScript 7) until typescript-eslint supports it.
@@ -46,6 +45,8 @@ No record shows these ran. Nothing was run or checked against production while c
 
 Follow-ups not in the plan's work packages:
 
+- From [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md) (all packages live): owner answers on overnight outbid alerts, in-app outbid notices while watched-lot alerts are off, and reports on live lots; many imported lots are titled only "Tractor" with no make, model or year.
+- Not tested with real accounts: sign-up to approval, a real push, a won lot's payment screens, "Allow more time", and the registration deposit switched on.
 - Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
 - Settlement writes no ledger row for setting-based seller commission, though the payout deducts it (#501; needs a decision).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
@@ -67,9 +68,11 @@ Follow-ups not in the plan's work packages:
 - A buyer's pay-by date skips public holidays (WP19), for new payments only.
 - Uploads not attached to anything expire after 7 days (WP21). The sweep cron was then switched on.
 - Legal pages are not published: the stored rows are still the starter template and the real text has been asked for.
+- Payments and deposits are confirmed within 1 business day, and documents checked within 2 (2026-12-23). Buyers are told so.
 
 ## Done (last 10)
 
+- 2026-12-23 · Buying made simple for first-time buyers: track `buyer-simplicity`, WP1 to WP6 (v0.65.1 to v0.73.0, #507, #510, #511, #515, #517, #520, #524, #527).
 - 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
 - 2026-12-22 · Pay-by dates skip public holidays (v0.62.16, #499).
 - 2026-12-22 · Orphan upload sweep made safe (v0.62.15, #497, #395).
@@ -79,7 +82,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
 - 2026-12-22 · Settlement reads only due lots and its continuation obeys the cron switch (v0.62.10, #490, #425).
 - 2026-12-22 · Rich link previews restored (v0.62.9, #489, ADR 0028).
-- 2026-12-19 · Remaining production security advisories patched (v0.62.8, #483).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
