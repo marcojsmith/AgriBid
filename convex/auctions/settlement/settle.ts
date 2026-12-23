@@ -230,12 +230,18 @@ export async function settleDueLotHandler(
  * @param ctx - The mutation context.
  * @param options - How the run was started.
  * @param options.manual - True when an operator ran the mutation directly.
- * @returns How many lots settled and failed, and whether more are due
+ * @returns How many lots settled and failed, whether more are due, and the
+ *   first failure's message
  */
 export const settleExpiredLotsHandler = async (
   ctx: MutationCtx,
   { manual = false }: { manual?: boolean } = {}
-): Promise<{ settled: number; failed: number; hasMore: boolean }> => {
+): Promise<{
+  settled: number;
+  failed: number;
+  hasMore: boolean;
+  firstError?: string;
+}> => {
   const now = Date.now();
   const published = await ctx.db
     .query("auctions")
@@ -251,6 +257,7 @@ export const settleExpiredLotsHandler = async (
   let attempted = 0;
   let settled = 0;
   let failed = 0;
+  let firstError: string | undefined;
   for (const lot of due.slice(0, SETTLEMENT_MAX_ATTEMPTS)) {
     if (settled === SETTLEMENT_BATCH_SIZE) break;
     attempted++;
@@ -262,9 +269,9 @@ export const settleExpiredLotsHandler = async (
       if (done) settled++;
     } catch (error) {
       failed++;
-      console.error(
-        `Could not settle lot ${lot._id}: ${error instanceof Error ? error.message : String(error)}`
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      firstError ??= message;
+      console.error(`Could not settle lot ${lot._id}: ${message}`);
     }
   }
   const hasMore = due.length > attempted;
@@ -281,5 +288,10 @@ export const settleExpiredLotsHandler = async (
     );
   }
 
-  return { settled, failed, hasMore };
+  return {
+    settled,
+    failed,
+    hasMore,
+    ...(firstError !== undefined && { firstError }),
+  };
 };

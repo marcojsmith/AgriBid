@@ -251,6 +251,10 @@ export const setAllCronJobsEnabled = internalMutation({
 
 /**
  * Cron wrapper: settle expired lots unless the job is disabled.
+ *
+ * A run with failed lots keeps what it settled and is recorded as failing. A
+ * run with none clears that only once it has reached every due lot: failed lots
+ * keep their place in the queue, so a full batch ahead of them can miss them.
  */
 export const settleExpiredAuctions = internalMutation({
   args: {},
@@ -266,12 +270,26 @@ export const settleExpiredAuctions = internalMutation({
     if (!(await isCronJobEnabled(ctx, "settle_expired_auctions"))) {
       return nothing;
     }
-    return await runTracked(
+    const { settled, failed, hasMore } = await runTracked<{
+      settled: number;
+      failed: number;
+      hasMore: boolean;
+      firstError?: string;
+    }>(
       ctx,
       "settle_expired_auctions",
       () => ctx.runMutation(internal.cronWork.settle, {}),
-      nothing
+      nothing,
+      (run) => {
+        if (run.failed > 0) {
+          return {
+            error: `${String(run.failed)} lot(s) could not be settled: ${run.firstError ?? ""}`,
+          };
+        }
+        return run.hasMore ? "inconclusive" : {};
+      }
     );
+    return { settled, failed, hasMore };
   },
 });
 

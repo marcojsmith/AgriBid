@@ -360,6 +360,60 @@ describe("setting-based seller commission in the fee ledger", () => {
   });
 });
 
+describe("fee lines by role", () => {
+  const feesFor = (t: Ctx, userId: string, lotId: Id<"lots">) =>
+    as(t, userId).query(api.admin.getLotFeesForUser, { lotId });
+
+  it("gives each party only its own side of a settled lot", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("lotFees", {
+        lotId,
+        source: "auction",
+        feeName: "Buyer premium",
+        appliedTo: "buyer",
+        feeType: "percentage",
+        rate: 0.12,
+        salePrice: 52_000,
+        calculatedAmount: 6240,
+        createdAt: 1,
+      });
+    });
+
+    const buyer = await feesFor(t, BUYER, lotId);
+    const seller = await feesFor(t, SELLER, lotId);
+
+    expect(buyer.sellerFees).toEqual([]);
+    expect(buyer.buyerFees.map((fee) => fee.calculatedAmount)).toEqual([6240]);
+    expect(seller.buyerFees).toEqual([]);
+    expect(seller.sellerFees.map((fee) => fee.calculatedAmount)).toEqual([
+      4160,
+    ]);
+  });
+
+  it("gives each party only its own side of a live estimate", async () => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { feeRow: false });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, {
+        resolvedBuyerPremiumPct: 0.12,
+        resolvedSellerCommissionPct: 0.08,
+      });
+    });
+
+    const buyer = await feesFor(t, BUYER, lotId);
+    const seller = await feesFor(t, SELLER, lotId);
+
+    expect(buyer.sellerFees).toEqual([]);
+    expect(buyer.buyerFees.map((fee) => fee.calculatedAmount)).toEqual([6240]);
+    expect(seller.buyerFees).toEqual([]);
+    expect(seller.sellerFees.map((fee) => fee.calculatedAmount)).toEqual([
+      4160,
+    ]);
+  });
+});
+
 describe("seller sale details and payouts", () => {
   it("shows the live breakdown while the buyer has not paid", async () => {
     const t = makeContext();

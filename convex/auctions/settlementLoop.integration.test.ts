@@ -34,7 +34,8 @@ const ASSIGNED_AT = 1_000;
 /** One more lot than a single run takes. */
 const OVER_BATCH = SETTLEMENT_BATCH_SIZE + 1;
 
-const createTestContext = () => convexTest(schema, modules);
+const createTestContext = (transactionLimits = false) =>
+  convexTest({ schema, modules, transactionLimits });
 type TestContext = ReturnType<typeof createTestContext>;
 
 async function createSale(
@@ -154,6 +155,77 @@ async function addPremiumFee(t: TestContext) {
   });
 }
 
+/**
+ * A heavy but realistic fee set-up: a percentage and a fixed fee on each side.
+ * Every extra active fee row is another read per sold lot.
+ *
+ * @param t - Test context
+ */
+async function addHeavyFees(t: TestContext) {
+  await t.run(async (ctx) => {
+    for (const appliesTo of ["buyer", "seller"] as const) {
+      for (const [feeType, value] of [
+        ["percentage", 0.05],
+        ["fixed", 100],
+      ] as const) {
+        await ctx.db.insert("platformFees", {
+          name: `${appliesTo} ${feeType}`,
+          feeType,
+          value,
+          appliesTo,
+          isActive: true,
+          visibleToBuyer: true,
+          visibleToSeller: true,
+          sortOrder: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      }
+    }
+  });
+}
+
+/**
+ * Gives every winner their own received deposit that covers the whole payment
+ * (so settlement also confirms it and creates the payout), and everyone a push
+ * subscription.
+ *
+ * @param t - Test context
+ * @param lotIds - The lots whose winners get one
+ */
+async function giveEachWinnerADeposit(t: TestContext, lotIds: Id<"lots">[]) {
+  await t.run(async (ctx) => {
+    const subscribe = (userId: string) =>
+      ctx.db.insert("pushSubscriptions", {
+        userId,
+        endpoint: `https://push.test/${userId}`,
+        p256dh: "key",
+        auth: "auth",
+        createdAt: 1,
+      });
+    await subscribe(SELLER);
+    for (const [index, lotId] of lotIds.entries()) {
+      const winner = `${BIDDER}_${String(index)}`;
+      const bid = await ctx.db
+        .query("bids")
+        .withIndex("by_lot", (q) => q.eq("lotId", lotId))
+        .first();
+      if (!bid) throw new Error("no bid");
+      await ctx.db.patch("bids", bid._id, { bidderId: winner });
+      await ctx.db.insert("registrationDeposits", {
+        userId: winner,
+        reference: `AB-D${String(index)}`,
+        status: "received",
+        amount: 2 * PRICE,
+        receivedAmount: 2 * PRICE,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await subscribe(winner);
+    }
+  });
+}
+
 async function setCron(t: TestContext, value: boolean) {
   await t.run(async (ctx) => {
     const key = cronSettingKey("settle_expired_auctions");
@@ -194,6 +266,14 @@ async function countLots(t: TestContext, status: "assigned" | "unsold") {
   });
 }
 
+const settleStatus = (t: TestContext) =>
+  t.run(async (ctx) =>
+    ctx.db
+      .query("cronStatus")
+      .withIndex("by_key", (q) => q.eq("key", "settle_expired_auctions"))
+      .unique()
+  );
+
 async function continuations(t: TestContext) {
   const jobs = await t.run(async (ctx) =>
     ctx.db.system.query("_scheduled_functions").collect()
@@ -203,9 +283,9 @@ async function continuations(t: TestContext) {
     .filter((name) => name.includes("settleExpired"));
 }
 
-async function setup() {
+async function setup({ transactionLimits = false } = {}) {
   vi.useFakeTimers();
-  const t = createTestContext();
+  const t = createTestContext(transactionLimits);
   await setCron(t, true);
   return t;
 }
@@ -496,6 +576,107 @@ describe("expiry settlement job", () => {
     });
     expect(await continuations(t)).toEqual([]);
   });
+
+  it("stays failing through a batch that never reaches the failed lot", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      // expected: the failing lot is logged
+    });
+    const t = await setup();
+    await breakBidder(t);
+    const later = await createSale(t, -HOUR);
+    const bad = await createLots(t, later, 1, {
+      withBid: true,
+      bidder: BROKEN,
+    });
+    await runCron(t);
+    expect(await settleStatus(t)).toMatchObject({ failing: true });
+
+    // A full batch and more becomes due ahead of it.
+    const earlier = await createSale(t, -2 * HOUR);
+    await createLots(t, earlier, OVER_BATCH);
+
+    expect(await runCron(t)).toEqual({
+      settled: SETTLEMENT_BATCH_SIZE,
+      failed: 0,
+      hasMore: true,
+    });
+    expect(await settleStatus(t)).toMatchObject({ failing: true });
+    await drain(t);
+
+    expect(await statuses(t, bad)).toEqual(["assigned"]);
+    expect(await settleStatus(t)).toMatchObject({ failing: true });
+  });
+
+  it("records a healthy backlog as a successful run once it is drained", async () => {
+    const t = await setup();
+    const ended = await createSale(t, -HOUR);
+    await createLots(t, ended, OVER_BATCH);
+
+    await runCron(t);
+    await drain(t);
+
+    expect(await settleStatus(t)).toMatchObject({
+      failing: false,
+      lastRunAt: expect.any(Number) as number,
+    });
+  });
+
+  it("fits its heaviest run inside the transaction limits", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      // expected: every failing lot is logged
+    });
+    const t = await setup({ transactionLimits: true });
+    await addHeavyFees(t);
+    await breakBidder(t);
+    const failingCount = SETTLEMENT_MAX_ATTEMPTS - SETTLEMENT_BATCH_SIZE;
+    const oldest = await createSale(t, -3 * HOUR);
+    const bad = await createLots(t, oldest, failingCount, {
+      withBid: true,
+      bidder: BROKEN,
+    });
+    const full = await createSale(t, -2 * HOUR);
+    const good = await createLots(t, full, SETTLEMENT_BATCH_SIZE, {
+      withBid: true,
+    });
+    const newest = await createSale(t, -HOUR);
+    const waiting = await createLots(t, newest, 1, { withBid: true });
+    await giveEachWinnerADeposit(t, [...good, ...waiting]);
+
+    const { result, used } = await t.run(async (ctx) => {
+      const run: { settled: number; failed: number; hasMore: boolean } =
+        await ctx.runMutation(internal.cronJobs.settleExpiredAuctions, {});
+      return { result: run, used: await ctx.meta.getTransactionMetrics() };
+    });
+
+    expect(result).toEqual({
+      settled: SETTLEMENT_BATCH_SIZE,
+      failed: failingCount,
+      hasMore: true,
+    });
+    // Headroom, so a few more reads per lot do not stop settlement.
+    for (const metric of Object.values(used)) {
+      expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
+    }
+    expect(await continuations(t)).toEqual(["cronJobs:settleExpiredAuctions"]);
+    const sales = await t.run(async (ctx) =>
+      Promise.all(
+        [oldest, full, newest].map((id) => ctx.db.get("auctions", id))
+      )
+    );
+    expect(sales.map((sale) => sale?.status)).toEqual([
+      "published",
+      "closed",
+      "published",
+    ]);
+    const payouts = await t.run(async (ctx) =>
+      ctx.db.query("sellerPayouts").collect()
+    );
+    expect(payouts).toHaveLength(SETTLEMENT_BATCH_SIZE);
+
+    await drain(t);
+    expect(await statuses(t, [...good, ...waiting])).toEqual(["sold"]);
+    expect(await statuses(t, bad)).toEqual(["assigned"]);
+  }, 60_000);
 
   it("counts a failed lot in the admin overdue warning", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {

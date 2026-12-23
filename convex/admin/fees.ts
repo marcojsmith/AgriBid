@@ -579,12 +579,15 @@ function settledLotFeeLines(
 }
 
 /**
- * Returns lot fees for the authenticated caller (winner or seller).
+ * Returns lot fees for the authenticated caller (winner or seller), each side
+ * only to its own party.
  * @param ctx - Query context
  * @param args - Handler arguments
  * @param args.lotId - ID of the lot
  * @returns Object with buyerFees and sellerFees arrays containing feeName, feeType, rate, calculatedAmount
- * Authorization: returns empty arrays if caller is unauthenticated or is neither lot winner nor seller.
+ * Authorization: `buyerFees` go only to the lot's winner and `sellerFees` only
+ * to its seller; the other side, and both for anyone else or an unauthenticated
+ * caller, are empty.
  * Side effects: read-only query.
  *
  * Settled lots (see `isLotSettled`) are read ONLY from the persisted `lotFees`
@@ -612,9 +615,18 @@ export const getLotFeesForUserHandler = async (
     throw new Error("Lot not found");
   }
 
-  if (lot.winnerId !== callerId && lot.sellerId !== callerId) {
+  const isWinner = lot.winnerId === callerId;
+  const isSeller = lot.sellerId === callerId;
+  if (!isWinner && !isSeller) {
     return { buyerFees: [], sellerFees: [] };
   }
+  const ownSide = (lines: {
+    buyerFees: LotFeeLine[];
+    sellerFees: LotFeeLine[];
+  }) => ({
+    buyerFees: isWinner ? lines.buyerFees : [],
+    sellerFees: isSeller ? lines.sellerFees : [],
+  });
 
   const fees = await ctx.db
     .query("lotFees")
@@ -622,7 +634,7 @@ export const getLotFeesForUserHandler = async (
     .collect();
 
   if (isLotSettled(lot, fees)) {
-    return settledLotFeeLines(lot, fees);
+    return ownSide(settledLotFeeLines(lot, fees));
   }
 
   // Live estimate: the lot has no ledger rows yet, so only the single resolved
@@ -645,7 +657,7 @@ export const getLotFeesForUserHandler = async (
     (fee.appliedTo === "buyer" ? buyerFees : sellerFees).push(line);
   }
 
-  return { buyerFees, sellerFees };
+  return ownSide({ buyerFees, sellerFees });
 };
 
 export const getLotFeesForUser = query({

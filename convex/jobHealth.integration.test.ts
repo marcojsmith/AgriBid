@@ -177,11 +177,32 @@ describe("job run records", () => {
 
     const lots = await t.run((ctx) => ctx.db.query("lots").collect());
     expect(lots.map((lot) => lot.status)).toEqual(["unsold", "assigned"]);
-    // The run itself succeeded: the failed lot shows as overdue instead.
+    expect(await jobHealth(t, "settle_expired_auctions")).toMatchObject({
+      state: "failing",
+      lastError: expect.stringMatching(
+        /^1 lot\(s\) could not be settled: .*unique/
+      ) as string,
+    });
+    expect((await health(t)).overdue.count).toBe(1);
+    await expect(
+      t
+        .withIdentity({ subject: "someone" })
+        .query(api.cronJobs.getJobHealth, {})
+    ).rejects.toThrow();
+
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("settings").collect();
+      const premiums = rows.filter((row) => row.key === "buyer_premium_pct");
+      if (premiums.length !== 2) throw new Error("expected two settings");
+      await ctx.db.delete("settings", premiums[1]._id);
+    });
+    advance(MINUTE);
+    expect(
+      await t.mutation(internal.cronJobs.settleExpiredAuctions, {})
+    ).toEqual({ settled: 1, failed: 0, hasMore: false });
     expect(await jobHealth(t, "settle_expired_auctions")).toMatchObject({
       state: "ok",
     });
-    expect((await health(t)).overdue.count).toBe(1);
   });
 
   it("keeps the failure of a mutation job and rolls back its work", async () => {
