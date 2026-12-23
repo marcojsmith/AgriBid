@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import type * as constants from "./constants";
 import {
   STORAGE_SWEEP_BATCH_SIZE,
   STORAGE_SWEEP_MIN_AGE_MS,
@@ -12,6 +13,7 @@ import {
   UPLOAD_EXPIRY_MS,
 } from "./constants";
 import { assertValidColdStartVideo } from "./lib/lotSpecs";
+import { describeCandidate } from "./lib/storageReferences";
 import { bindUploadsToLot, registerUploadFor } from "./lib/uploads";
 import {
   assertUploadedImageRefs,
@@ -20,11 +22,25 @@ import {
 import schema from "./schema";
 import {
   applySweepResults,
-  describeCandidate,
   REFERENCE_TABLES,
   runOrphanSweep,
   SWEEP_EXCLUDED_TABLES,
 } from "./storageCleanup";
+
+// Lets one test lower the batch size, so it needs a few files rather than
+// hundreds. Every other test, and production, gets the real constant.
+const limits = vi.hoisted(() => ({
+  batchSize: undefined as number | undefined,
+}));
+vi.mock("./constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof constants>();
+  return {
+    ...actual,
+    get STORAGE_SWEEP_BATCH_SIZE() {
+      return limits.batchSize ?? actual.STORAGE_SWEEP_BATCH_SIZE;
+    },
+  };
+});
 
 const modules = import.meta.glob("./**/*.*s");
 const DAY = 24 * 60 * 60 * 1000;
@@ -143,6 +159,7 @@ describe("orphaned-upload sweep", () => {
   });
 
   afterEach(() => {
+    limits.batchSize = undefined;
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -969,22 +986,31 @@ describe("orphaned-upload sweep", () => {
   });
 
   it("caps candidates per run at the batch size", async () => {
-    const ids = await t.run(async (ctx) => {
-      vi.setSystemTime(NOW - 3 * DAY);
-      const out: Id<"_storage">[] = [];
-      for (let i = 0; i < STORAGE_SWEEP_BATCH_SIZE + 5; i++) {
-        out.push(await ctx.storage.store(new Blob([String(i)])));
+    expect(STORAGE_SWEEP_BATCH_SIZE).toBe(500);
+    limits.batchSize = 3;
+    const listed: Id<"_storage">[] = [];
+    for (let i = 0; i < 4; i++) listed.push(await storeFile(t, 30 * DAY));
+    for (let i = 0; i < 4; i++) await storeFile(t, 3 * DAY);
+    await inPast(t, async (ctx) => {
+      for (const [index, storageId] of listed.entries()) {
+        await ctx.db.insert("storageSweepCandidates", {
+          storageId,
+          firstSeenAt: index,
+        });
       }
-      vi.setSystemTime(NOW);
-      return out;
     });
-    expect(ids.length).toBeGreaterThan(STORAGE_SWEEP_BATCH_SIZE);
 
     const { candidates } = await t.query(
       internal.storageCleanup.listSweepCandidates,
       {}
     );
-    expect(candidates).toHaveLength(STORAGE_SWEEP_BATCH_SIZE);
+
+    // Three from the candidate list, longest waiting first, and three of the
+    // files in the lookback window.
+    expect(candidates).toHaveLength(6);
+    const ids = candidates.map((entry) => entry.storageId);
+    expect(ids.slice(0, 3)).toEqual(listed.slice(0, 3));
+    expect(ids).not.toContain(listed[3]);
   });
 });
 

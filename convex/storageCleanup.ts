@@ -18,6 +18,12 @@ import {
   STORAGE_SWEEP_UPLOAD_BATCH_SIZE,
   UPLOAD_EXPIRY_MS,
 } from "./constants";
+import {
+  collectReferences,
+  describeCandidate,
+  keysOf,
+  type SweepCandidate,
+} from "./lib/storageReferences";
 
 /**
  * Tables read in full on every sweep. Every string in a row (and every object
@@ -26,6 +32,7 @@ import {
  *
  * A new table that can point at a stored file must be added here; the guard
  * test in `storageCleanup.test.ts` fails when the schema has one that is not.
+ * The queued plain-file deletion in `migrations.ts` checks the same list.
  */
 export const REFERENCE_TABLES = [
   "lots",
@@ -41,7 +48,8 @@ export const REFERENCE_TABLES = [
   "settings",
 ] as const;
 
-type ReferenceTable = (typeof REFERENCE_TABLES)[number];
+/** One of {@link REFERENCE_TABLES}. */
+export type ReferenceTable = (typeof REFERENCE_TABLES)[number];
 
 /** Tables that hold storage ids but are not scanned, and why. */
 export const SWEEP_EXCLUDED_TABLES = {
@@ -64,39 +72,33 @@ const RECHECK_ROW_CAP = 500;
 /** Files handled per delete transaction, to stay inside Convex's read limits. */
 const APPLY_CHUNK_SIZE = 200;
 
-/** Where Convex serves a stored file; what follows identifies the file. */
-const STORAGE_URL_PATH = "/api/storage/";
-const STORAGE_URL_PATTERN = /\/api\/storage\/([^\s"'()<>[\]?#]+)/g;
-
 /**
- * Finds which of the wanted keys (storage ids and storage URL tails) appear
- * anywhere in a value.
+ * Re-reads, in the caller's transaction, the rows of the given tables created
+ * at or after `since`: what a paged scan that started then may have missed.
  *
- * @param value - A document or any part of one.
+ * @param ctx - Query context.
+ * @param tables - Which reference tables.
  * @param wanted - The keys being looked for.
- * @param found - Collects the keys seen.
+ * @param since - Creation time to read from.
+ * @returns The keys seen, or null when a table has more than
+ *   {@link RECHECK_ROW_CAP} new rows, so the re-check cannot finish.
  */
-function collectReferences(
-  value: unknown,
+export async function findReferencesSince(
+  ctx: QueryCtx,
+  tables: readonly ReferenceTable[],
   wanted: ReadonlySet<string>,
-  found: Set<string>
-): void {
-  if (typeof value === "string") {
-    if (wanted.has(value)) found.add(value);
-    for (const match of value.matchAll(STORAGE_URL_PATTERN)) {
-      // Also without trailing sentence punctuation from prose.
-      for (const key of [match[1], match[1].replace(/[.,;:!*_]+$/, "")]) {
-        if (wanted.has(key)) found.add(key);
-      }
-    }
-  } else if (Array.isArray(value)) {
-    for (const item of value) collectReferences(item, wanted, found);
-  } else if (value !== null && typeof value === "object") {
-    for (const [key, item] of Object.entries(value)) {
-      collectReferences(key, wanted, found);
-      collectReferences(item, wanted, found);
-    }
+  since: number
+): Promise<Set<string> | null> {
+  const found = new Set<string>();
+  for (const table of tables) {
+    const rows = await ctx.db
+      .query(table)
+      .withIndex("by_creation_time", (q) => q.gte("_creationTime", since))
+      .take(RECHECK_ROW_CAP + 1);
+    if (rows.length > RECHECK_ROW_CAP) return null;
+    for (const row of rows) collectReferences(row, wanted, found);
   }
+  return found;
 }
 
 /**
@@ -204,49 +206,10 @@ async function walkExpiredUploads(
   return { rows, next: end === after ? null : { walk, after: end } };
 }
 
-/**
- * Describes a file for the scan: its id and the tail of its public URL.
- *
- * @param ctx - Query context (only its storage is used).
- * @param ctx.storage - File storage reader.
- * @param storageId - The file.
- * @returns The candidate; `urlKey` is null when the file no longer exists.
- * @throws Error when the file's URL has an unknown shape, because references
- *   by URL could then not be recognised.
- */
-export async function describeCandidate(
-  ctx: { storage: Pick<QueryCtx["storage"], "getUrl"> },
-  storageId: Id<"_storage">
-): Promise<SweepCandidate> {
-  const url = await ctx.storage.getUrl(storageId);
-  if (url === null) return { storageId, urlKey: null };
-  const urlKey = url.split(STORAGE_URL_PATH)[1]?.split("?")[0];
-  if (!urlKey) {
-    throw new Error("Orphan sweep aborted: unknown storage URL format.");
-  }
-  return { storageId, urlKey };
-}
-
 const candidateValidator = v.object({
   storageId: v.id("_storage"),
   urlKey: v.union(v.string(), v.null()),
 });
-
-interface SweepCandidate {
-  storageId: Id<"_storage">;
-  urlKey: string | null;
-}
-
-/**
- * The strings that would count as a reference to a candidate.
- *
- * @param candidate - The file.
- * @returns Its id, and its URL tail when it has one.
- */
-function keysOf(candidate: SweepCandidate): string[] {
-  const { storageId, urlKey } = candidate;
-  return urlKey === null ? [storageId] : [storageId, urlKey];
-}
 
 /** Result of one orphan sweep run. */
 export interface SweepResult {
@@ -392,18 +355,13 @@ export const applySweepResults = internalMutation({
   },
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
-    const wanted = new Set<string>(args.orphans.flatMap(keysOf));
-    const fresh = new Set<string>();
-    for (const table of REFERENCE_TABLES) {
-      const rows = await ctx.db
-        .query(table)
-        .withIndex("by_creation_time", (q) =>
-          q.gte("_creationTime", args.scanStartedAt)
-        )
-        .take(RECHECK_ROW_CAP + 1);
-      if (rows.length > RECHECK_ROW_CAP) return null;
-      for (const row of rows) collectReferences(row, wanted, fresh);
-    }
+    const fresh = await findReferencesSince(
+      ctx,
+      REFERENCE_TABLES,
+      new Set<string>(args.orphans.flatMap(keysOf)),
+      args.scanStartedAt
+    );
+    if (fresh === null) return null;
 
     const forget = async (storageId: Id<"_storage">): Promise<void> => {
       const rows = await ctx.db
@@ -474,6 +432,62 @@ export const applySweepResults = internalMutation({
 });
 
 /**
+ * Applies the defaults to a scan's page limits and rejects unusable values.
+ *
+ * @param options - Optional page-size / page-count overrides.
+ * @returns The limits to scan with.
+ * @throws Error when a limit is not a whole number of at least 1.
+ */
+export function scanLimits(options: SweepOptions): Required<SweepOptions> {
+  const referencePageSize =
+    options.referencePageSize ?? STORAGE_SWEEP_REFERENCE_BATCH_SIZE;
+  const maxPagesPerTable =
+    options.maxPagesPerTable ?? STORAGE_SWEEP_MAX_REFERENCE_PAGES;
+  if (!Number.isInteger(referencePageSize) || referencePageSize < 1) {
+    throw new Error("Orphan sweep: referencePageSize must be an integer >= 1.");
+  }
+  if (!Number.isInteger(maxPagesPerTable) || maxPagesPerTable < 1) {
+    throw new Error("Orphan sweep: maxPagesPerTable must be an integer >= 1.");
+  }
+  return { referencePageSize, maxPagesPerTable };
+}
+
+/**
+ * Pages one reference table through {@link findReferencesPage}.
+ *
+ * @param ctx - Any context able to run queries.
+ * @param table - The table.
+ * @param keys - What would count as a reference.
+ * @param limits - Page size and page cap.
+ * @returns The keys seen, and whether the whole table was read within the cap.
+ */
+export async function scanReferenceTable(
+  ctx: Pick<ActionCtx, "runQuery">,
+  table: ReferenceTable,
+  keys: string[],
+  limits: Required<SweepOptions>
+): Promise<{ found: string[]; complete: boolean }> {
+  const found: string[] = [];
+  let cursor: string | null = null;
+  for (let pageCount = 0; pageCount < limits.maxPagesPerTable; pageCount++) {
+    const page: {
+      found: string[];
+      continueCursor: string;
+      isDone: boolean;
+    } = await ctx.runQuery(internal.storageCleanup.findReferencesPage, {
+      table,
+      cursor,
+      numItems: limits.referencePageSize,
+      keys,
+    });
+    found.push(...page.found);
+    if (page.isDone) return { found, complete: true };
+    cursor = page.continueCursor;
+  }
+  return { found, complete: false };
+}
+
+/**
  * Orphaned-upload sweep orchestrator.
  *
  * Invariant: a file is deleted ONLY if two complete scans, at least
@@ -500,16 +514,7 @@ export async function runOrphanSweep(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   options: SweepOptions = {}
 ): Promise<SweepResult> {
-  const numItems =
-    options.referencePageSize ?? STORAGE_SWEEP_REFERENCE_BATCH_SIZE;
-  const maxPages =
-    options.maxPagesPerTable ?? STORAGE_SWEEP_MAX_REFERENCE_PAGES;
-  if (!Number.isInteger(numItems) || numItems < 1) {
-    throw new Error("Orphan sweep: referencePageSize must be an integer >= 1.");
-  }
-  if (!Number.isInteger(maxPages) || maxPages < 1) {
-    throw new Error("Orphan sweep: maxPagesPerTable must be an integer >= 1.");
-  }
+  const limits = scanLimits(options);
   // 60s margin so clock skew between the action and mutation runtimes can
   // never hide a row created at the very start of the scan.
   const scanStartedAt = Date.now() - 60_000;
@@ -523,28 +528,13 @@ export async function runOrphanSweep(
   const found = new Set<string>();
 
   for (const table of keys.length > 0 ? REFERENCE_TABLES : []) {
-    let cursor: string | null = null;
-    let done = false;
-    for (let pageCount = 0; pageCount < maxPages && !done; pageCount++) {
-      const page: {
-        found: string[];
-        continueCursor: string;
-        isDone: boolean;
-      } = await ctx.runQuery(internal.storageCleanup.findReferencesPage, {
-        table,
-        cursor,
-        numItems,
-        keys,
-      });
-      for (const key of page.found) found.add(key);
-      done = page.isDone;
-      cursor = page.continueCursor;
-    }
-    if (!done) {
+    const scan = await scanReferenceTable(ctx, table, keys, limits);
+    if (!scan.complete) {
       throw new Error(
-        `Orphan sweep aborted: could not finish scanning "${table}" within ${maxPages.toString()} pages; nothing deleted.`
+        `Orphan sweep aborted: could not finish scanning "${table}" within ${limits.maxPagesPerTable.toString()} pages; nothing deleted.`
       );
     }
+    for (const key of scan.found) found.add(key);
   }
 
   const orphans: SweepCandidate[] = [];

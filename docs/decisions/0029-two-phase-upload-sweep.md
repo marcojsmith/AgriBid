@@ -23,3 +23,7 @@ The sweep deletes files, and a missed reference is permanent data loss (#395). I
 - A client that saves a deleted id is refused (photos, video, condition report, sale banner). Saved drafts are unaffected: their files are on the lot.
 - A file unused for a day could still be lost if a client saves its id onto an existing row during the second scan, after that table was read.
 - Each run looks only at the newest 500 files between 1 and 8 days old, referenced or not. With more than about 500 uploads in a day, or many referenced files filling those places, older unused files are not found this way. Registered ones are still reached by the walks; unregistered ones are kept for good, which leaks storage and loses nothing.
+
+## Update (2026-12-23, #498)
+
+The queued plain-file deletion (`migrations:deletePlainFileIfUnused`) now pages the same `REFERENCE_TABLES` (without the queue itself), treats any `uploads` row as a use, and re-checks in the mutation that deletes. One scan is enough there because the file is known: the migration has just replaced it. It can still miss an older row edited during the scan to point at the file without an upload record, such as admin-written text.
