@@ -5,6 +5,8 @@ Spec: [spec.md](./spec.md)
 Models (owner, 2026-12-23): coordinator and workers Sonnet 5.6, Opus 5.6 reviews every diff.
 One worker at a time, shared with the other AgriBid coordinators. Each row is one PR.
 
+**Working order:** P1, P8, P3, P4, P7, P5, P9, P2, P6. Buyer-facing data savings come first (Sol review, 2026-12-23). If P8 or P9 is still waiting on another track, take the next one.
+
 ## Tracker
 
 | WP  | Goal                                                                     | Review item | Tier                                 | Depends        | Status | PR  |
@@ -39,6 +41,27 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - **P8.** `convex/storageCleanup.ts` deletes files that no table references, and that cron is on in production. **Small versions must be registered as referenced in the same PR, or the sweep deletes them.** Also cover lot deletion, photo replacement, the upload content check (ADR 0032), the claim and sweep steps (ADR 0029) and `scripts/import-wbt.ts`. `images` is an object or a legacy array of storage ids. Cards fall back to the original when no small version exists. Eight live lead photos averaged 278 kB. Identity and address documents are encrypted and must never go through this path. Settle where resizing runs (browser at upload, or a server action) before briefing: the backend is self-hosted, and native image libraries may not load there.
 - **P9.** `findLots` in `convex/auctions/queries/browse.ts` reads `MAX_RESULTS_CAP + 1` lots for each page, then filters and slices. Agree one brief and one owner with the platform-improvements coordinator. LESSONS 2026-12-22 covers offsets that shift as lots close.
 
+## Independent review (GPT-6.2 Sol, 2026-12-23)
+
+Focused on user benefit and data transfer. Its code claims were checked against the code before being added here; its savings are calculated or estimated, not measured. These refine approved packages:
+
+- **P1.** The 304 responses carry no body, so caching saves about one round trip for each file on a repeat visit, not a re-download. Preload at most one font, chosen by measurement.
+- **P3.** Previous and next lot already use a narrow index; leave them. The broad reads are `getPublishedAuction` (sale header), `getEventFacets` and the "more lots" `getEventLots`. Replace the first two with a small title and count read, and load the recommendations later.
+- **P4.** Show a usable hero without waiting for the engagement ranking.
+- **P5.** Measure total cold bytes and requests per route before splitting. Count Clerk's browser loader separately.
+- **P7.** Split into two PRs. First, a small one: the page shows 3 rows but receives up to 20, so send the short list and fetch the rest on "Show all". Then the stored bidder numbers. `toLotDetail` also returns both `images` and `photos` and is re-sent on every bid; find the users of `images` before removing it, and keep live price, eligibility and extensions intact.
+- **P8.** Include the lot gallery: the thumbnails (64 px wide) in `LotGallery.tsx` load the full photo. Start with 160 px thumbnails and 320 and 640 px WebP cards, with the full photo on zoom. Test AVIF before adding it.
+- **P9.** Return only the fields the browse card uses. `getBrowseLots` sends the full lot summary.
+
+## Proposed, waiting for the owner
+
+New ideas from the same review, outside the ten approved items. **Do not build these until the owner approves them.**
+
+- **N1.** The cold-start video is the first gallery slide and uses `preload="metadata"`. Load it only on Play, with the lead photo as its poster.
+- **N2.** The search box on a sale page starts a new query on every keystroke (`AuctionContainerDetail.tsx`). Wait for a short pause in typing.
+- **N3.** A photo whose check fails after a completed upload is sent again in full on retry (`usePhotoUploads.ts`). Reuse the uploaded file. Confirm first that `checkUpload` can safely run twice.
+- **N4.** Sale and lot pages stay blank until settings and the VAT rate arrive. Show the title and photos first, and keep prices, fees and bidding behind those values.
+
 ## Follow-ups
 
 - `useNow(5000)` re-renders whole pages (`Home`, `AuctionDetail`, `AuctionContainerDetail`, `SellerPage`, `LotBrowser`). Profile before changing it.
@@ -46,4 +69,4 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 
 ## Run log
 
-- 2026-12-23: review finished and this track written.
+- 2026-12-23: review finished and this track written. #537 merged. Sol review added; working order changed to put buyer-facing savings first.
