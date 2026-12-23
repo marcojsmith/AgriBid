@@ -134,14 +134,6 @@ describe("Delete Mutations", () => {
   });
 
   describe("deleteUploadHandler", () => {
-    it("should delete storage item", async () => {
-      vi.mocked(auth.requireAdmin).mockResolvedValue({} as Doc<"profiles">);
-      await deleteUploadHandler(mockCtx as unknown as MutationCtx, {
-        storageId: "s1" as Id<"_storage">,
-      });
-      expect(mockCtx.storage.delete).toHaveBeenCalledWith("s1");
-    });
-
     it("should warn if deleting non-existent storage item", async () => {
       vi.mocked(auth.requireAdmin).mockResolvedValue({} as Doc<"profiles">);
       mockCtx.storage.getUrl.mockResolvedValue(null);

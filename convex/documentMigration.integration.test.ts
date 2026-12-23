@@ -8,6 +8,7 @@ import { decryptBytes } from "./lib/documentCrypto";
 import {
   processPendingPlainDeletes,
   type PendingDeleteCtx,
+  type PlainFileOutcome,
 } from "./migrations";
 import schema from "./schema";
 
@@ -254,23 +255,6 @@ describe("migrations.encryptLegacyKycDocuments", () => {
     expect(await readFile(t, shared)).toBeNull();
   });
 
-  it("reports whether a file is still referenced or free", async () => {
-    const t = makeContext();
-    const photo = await plainFile(t, JPEG);
-    const free = await plainFile(t, PDF);
-    await addProfile(t, "user_a", { kycDocuments: [photo] });
-    expect(
-      await t.query(internal.migrations.isStorageReferencedElsewhere, {
-        storageId: photo,
-      })
-    ).toBe("referenced");
-    expect(
-      await t.query(internal.migrations.isStorageReferencedElsewhere, {
-        storageId: free,
-      })
-    ).toBe("free");
-  });
-
   it("queues the plain originals in the same transaction as the swap", async () => {
     const t = makeContext();
     const oldA = await plainFile(t, JPEG);
@@ -478,12 +462,12 @@ describe("processPendingPlainDeletes", () => {
   /**
    * Builds a fake context over a set of queued files.
    *
-   * @param states - Reference state per storage id
+   * @param outcomes - Outcome per storage id (`deleted` when not listed)
    * @param failing - Storage ids whose delete throws
    * @returns The context and what happened to it
    */
   function fake(
-    states: Record<string, "referenced" | "free" | "unknown">,
+    outcomes: Record<string, PlainFileOutcome>,
     failing: string[] = []
   ) {
     const deleted: string[] = [];
@@ -493,18 +477,15 @@ describe("processPendingPlainDeletes", () => {
         Promise.resolve(
           [1, 2, 3].map((n) => ({ _id: pid(n), storageId: sid(n) }))
         ),
-      checkReference: (id) => Promise.resolve(states[id] ?? "free"),
+      deleteIfUnused: (id) => {
+        if (failing.includes(id)) return Promise.reject(new Error("boom"));
+        const outcome = outcomes[id] ?? "deleted";
+        if (outcome === "deleted") deleted.push(id);
+        return Promise.resolve(outcome);
+      },
       removeEntry: (id) => {
         removed.push(id);
         return Promise.resolve();
-      },
-      storage: {
-        get: (id) => Promise.resolve(id === "s3" ? null : new Blob([])),
-        delete: (id) => {
-          if (failing.includes(id)) return Promise.reject(new Error("boom"));
-          deleted.push(id);
-          return Promise.resolve();
-        },
       },
     };
     return { ctx, deleted, removed };
@@ -512,7 +493,7 @@ describe("processPendingPlainDeletes", () => {
 
   it("one failed delete does not stop the batch and its entry stays queued", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { ctx, deleted, removed } = fake({}, ["s1"]);
+    const { ctx, deleted, removed } = fake({ s3: "missing" }, ["s1"]);
     const count = await processPendingPlainDeletes(ctx);
     warn.mockRestore();
     expect(deleted).toEqual(["s2"]);
@@ -523,7 +504,11 @@ describe("processPendingPlainDeletes", () => {
 
   it("keeps a referenced file (entry dropped) and an unconfirmed one (entry kept)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { ctx, deleted, removed } = fake({ s1: "referenced", s2: "unknown" });
+    const { ctx, deleted, removed } = fake({
+      s1: "referenced",
+      s2: "unknown",
+      s3: "missing",
+    });
     await processPendingPlainDeletes(ctx);
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();

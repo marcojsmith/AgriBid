@@ -18,9 +18,16 @@ import {
 import { encryptBytes } from "./lib/documentCrypto";
 import { assignSellerSlug, hasSubmittedLot } from "./lib/sellerSlugs";
 import { sniffDocumentType } from "./lib/documentSniff";
-import { extractImageStorageIds } from "./lib/storage";
 import { recordRegistrationCleared } from "./lib/registration";
 import { REGISTRATION_TRACKING_SINCE_KEY } from "./constants";
+import {
+  findReferencesSince,
+  REFERENCE_TABLES,
+  scanLimits,
+  scanReferenceTable,
+  type SweepOptions,
+} from "./storageCleanup";
+import { describeCandidate, keysOf } from "./lib/storageReferences";
 import type { Id } from "./_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 
@@ -728,65 +735,107 @@ export const commitEncryptedRegistrationDocument = internalMutation({
   },
 });
 
-/** Most rows read per table when checking whether a file is still in use. */
-export const REFERENCE_SCAN_CAP = 2000;
-
 /** Queue entries handled per run. */
 export const PENDING_DELETE_BATCH = 50;
 
-/** How a stored file is still used: by another row, by none, or not known. */
-const referenceStateValidator = v.union(
+/** What became of a queued plain file. */
+const plainFileOutcomeValidator = v.union(
+  v.literal("deleted"),
+  v.literal("missing"),
   v.literal("referenced"),
-  v.literal("free"),
   v.literal("unknown")
+);
+/** What became of a queued plain file. */
+export type PlainFileOutcome = typeof plainFileOutcomeValidator.type;
+
+/**
+ * The tables that can point at a queued file. The queue itself is left out:
+ * the entry being handled is in it.
+ */
+const QUEUE_CHECK_TABLES = REFERENCE_TABLES.filter(
+  (table) => table !== "pendingPlainDeletes"
 );
 
 /**
- * Whether any row still points at a stored file (a registration document, a
- * profile's KYC list, a lot or a sale). The old `submitKYC` accepted any
- * storage id, so a "KYC file" can really be someone else's document or a
- * public image; the migration must not delete it.
- *
- * Registration documents use the `by_storageId` index. The other tables have
- * no index on file ids, so each is read up to `REFERENCE_SCAN_CAP` rows; a
- * table that fills the cap without a match gives "unknown", and the caller
- * keeps the file rather than risk deleting one that is in use.
+ * Second half of `deletePlainFileIfUnused`: re-checks and deletes in one
+ * transaction. Looks up the upload registry and registration documents by
+ * index, and re-reads the rows created since the scan began.
  */
-export const isStorageReferencedElsewhere = internalQuery({
-  args: { storageId: v.id("_storage") },
-  returns: referenceStateValidator,
+export const deleteScannedPlainFile = internalMutation({
+  args: {
+    storageId: v.id("_storage"),
+    urlKey: v.string(),
+    scanStartedAt: v.number(),
+  },
+  returns: plainFileOutcomeValidator,
   handler: async (ctx, args) => {
-    const doc = await ctx.db
-      .query("registrationDocuments")
-      .withIndex("by_storageId", (q) => q.eq("storageId", args.storageId))
+    const { storageId, urlKey } = args;
+    if ((await ctx.db.system.get("_storage", storageId)) === null) {
+      return "missing";
+    }
+    // Somebody uploaded it as something else.
+    const upload = await ctx.db
+      .query("uploads")
+      .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
       .first();
-    if (doc) return "referenced";
-
-    const profiles = await ctx.db.query("profiles").take(REFERENCE_SCAN_CAP);
-    if (profiles.some((p) => (p.kycDocuments ?? []).includes(args.storageId))) {
-      return "referenced";
-    }
-    const lots = await ctx.db.query("lots").take(REFERENCE_SCAN_CAP);
-    if (
-      lots.some(
-        (lot) =>
-          extractImageStorageIds(lot.images).includes(args.storageId) ||
-          lot.conditionReportUrl === args.storageId ||
-          lot.coldStartVideo === args.storageId
-      )
-    ) {
-      return "referenced";
-    }
-    const auctions = await ctx.db.query("auctions").take(REFERENCE_SCAN_CAP);
-    if (auctions.some((a) => a.bannerImage === args.storageId)) {
-      return "referenced";
-    }
-    const capped = [profiles, lots, auctions].some(
-      (rows) => rows.length >= REFERENCE_SCAN_CAP
+    if (upload) return "referenced";
+    const document = await ctx.db
+      .query("registrationDocuments")
+      .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
+      .first();
+    if (document) return "referenced";
+    const fresh = await findReferencesSince(
+      ctx,
+      QUEUE_CHECK_TABLES,
+      new Set(keysOf({ storageId, urlKey })),
+      args.scanStartedAt
     );
-    return capped ? "unknown" : "free";
+    if (fresh === null) return "unknown";
+    if (fresh.size > 0) return "referenced";
+    await ctx.storage.delete(storageId);
+    return "deleted";
   },
 });
+
+/**
+ * Deletes a queued plain file unless something uses it. The old `submitKYC`
+ * accepted any storage id, so a "KYC file" can really be someone else's
+ * document or a public image, and the migration must not delete it.
+ *
+ * Every table the orphan sweep scans (`REFERENCE_TABLES`, by id and by URL)
+ * is paged, then `deleteScannedPlainFile` re-checks and deletes in one
+ * transaction. What that cannot see is an older row edited during the scan to
+ * point at the file without an upload registry row, e.g. admin-written text.
+ *
+ * @param ctx - Action context (queries, the delete mutation and file URLs).
+ * @param storageId - The plain file.
+ * @param options - Optional page-size / page-count overrides.
+ * @returns "unknown" when a table is too big to finish, so the file is kept.
+ */
+export async function deletePlainFileIfUnused(
+  ctx: Pick<ActionCtx, "runQuery" | "runMutation"> & {
+    storage: Pick<ActionCtx["storage"], "getUrl">;
+  },
+  storageId: Id<"_storage">,
+  options: SweepOptions = {}
+): Promise<PlainFileOutcome> {
+  const limits = scanLimits(options);
+  // The same margin for clock skew as the orphan sweep.
+  const scanStartedAt = Date.now() - 60_000;
+  const file = await describeCandidate(ctx, storageId);
+  if (file.urlKey === null) return "missing";
+  const keys = keysOf(file);
+  for (const table of QUEUE_CHECK_TABLES) {
+    const scan = await scanReferenceTable(ctx, table, keys, limits);
+    if (scan.found.length > 0) return "referenced";
+    if (!scan.complete) return "unknown";
+  }
+  return await ctx.runMutation(internal.migrations.deleteScannedPlainFile, {
+    storageId,
+    urlKey: file.urlKey,
+    scanStartedAt,
+  });
+}
 
 /** Oldest queued plain-file deletions, for `processPendingPlainDeletes`. */
 export const listPendingPlainDeletes = internalQuery({
@@ -825,14 +874,8 @@ interface PendingDelete {
 /** The parts of an action context that `processPendingPlainDeletes` uses. */
 export interface PendingDeleteCtx {
   listPending: () => Promise<PendingDelete[]>;
-  checkReference: (
-    storageId: Id<"_storage">
-  ) => Promise<"referenced" | "free" | "unknown">;
+  deleteIfUnused: (storageId: Id<"_storage">) => Promise<PlainFileOutcome>;
   removeEntry: (id: Id<"pendingPlainDeletes">) => Promise<void>;
-  storage: {
-    get: (id: Id<"_storage">) => Promise<Blob | null>;
-    delete: (id: Id<"_storage">) => Promise<void>;
-  };
 }
 
 /**
@@ -842,7 +885,7 @@ export interface PendingDeleteCtx {
  * and retried next run; a missing file just clears the entry. Any failure
  * leaves the entry for the next run and never stops the rest of the batch.
  *
- * @param ctx - Queue listing, reference check, queue removal and storage access
+ * @param ctx - Queue listing, checked deletion and queue removal
  * @returns How many plain files were deleted
  */
 export async function processPendingPlainDeletes(
@@ -852,24 +895,19 @@ export async function processPendingPlainDeletes(
   let deleted = 0;
   for (const entry of entries) {
     try {
-      const state = await ctx.checkReference(entry.storageId);
-      if (state === "unknown") {
+      const outcome = await ctx.deleteIfUnused(entry.storageId);
+      if (outcome === "unknown") {
         console.warn(
           `Kept plain file ${entry.storageId}: could not confirm it is unused`
         );
         continue;
       }
-      if (state === "referenced") {
+      if (outcome === "referenced") {
         console.warn(
           `Kept plain file ${entry.storageId}: referenced elsewhere`
         );
-        await ctx.removeEntry(entry._id);
-        continue;
       }
-      if ((await ctx.storage.get(entry.storageId)) !== null) {
-        await ctx.storage.delete(entry.storageId);
-        deleted++;
-      }
+      if (outcome === "deleted") deleted++;
       await ctx.removeEntry(entry._id);
     } catch (err) {
       console.warn(`Could not delete plain file ${entry.storageId}`, err);
@@ -888,23 +926,12 @@ function pendingDeleteCtx(ctx: ActionCtx): PendingDeleteCtx {
   return {
     listPending: () =>
       ctx.runQuery(internal.migrations.listPendingPlainDeletes, {}),
-    checkReference: async (storageId) => {
-      try {
-        return await ctx.runQuery(
-          internal.migrations.isStorageReferencedElsewhere,
-          { storageId }
-        );
-      } catch {
-        // A scan too large for one query counts as "cannot confirm".
-        return "unknown";
-      }
-    },
+    deleteIfUnused: (storageId) => deletePlainFileIfUnused(ctx, storageId),
     removeEntry: async (id) => {
       await ctx.runMutation(internal.migrations.removePendingPlainDelete, {
         id,
       });
     },
-    storage: ctx.storage,
   };
 }
 

@@ -22,24 +22,15 @@ Last updated: 2026-12-23
 
 ## Owed ops (unverified)
 
-No record shows these ran. Nothing was run or checked against production while compiling the list. Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
+Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
-- WP14 (0.68.0): after it deploys, upload one photo and one video in the Sell wizard, to confirm the Node action can read storage on the self-hosted backend.
-- WP9 (0.63.0): after it deploys, export the data, then run `migrations:backfillRegistrationCleared` once (it pages itself; idempotent). Registrations on Today show from the first month that starts after it finished.
-- #373, issue #305 (0.17.24): `admin_utils:recomputeLotFeeCounters` once.
-- #385: enable the wanted cron jobs on `/admin/performance` (most are off by default). Lots settle only with `settle_expired_auctions` on (#423). The orphan sweep was switched on 2026-12-22 (owner).
-- #412: `migrations:convertPercentageFeesToFractions`, then `migrations:backfillBidCounts` until `isDone` (optional: `engagement:refreshEngagementScores`); set the finance contact in System Settings.
-- #417: set `BIDDER_LABEL_SALT` on the backend.
+- WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
+- #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
-- #424: `migrations:backfillAuctionLotCounts`.
-- #430: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the backend, enable Push reminders, and check the Node action runs on the self-hosted backend. 2026-12-22: the live server returns a push public key; the private key and a real send are still unverified.
-- #432: owner switches "Watched-lot alerts" on in Admin settings.
-- #433, #437, #438: check the registration deposit setting is off (the code default is on, and it was to be switched off before #433 merged); enter the real deposit bank details in Admin; then switch the deposit on with the owner.
-- #436, in order: set `DOCUMENT_ENCRYPTION_KEY`; run `migrations:encryptLegacyKycDocuments`; check `VITE_CONVEX_SITE_URL` on Vercel; check a raw `/api/storage/<id>` fetch of a document returns ciphertext.
-- #442, in order: `wbtImport:ensureSeller`, then `migrations:backfillSellerSlugs`.
-- #452: `wbtImport:markShowcaseSellerDealer` (repeat with the returned `cursor` until `done`).
-- #454: `faq:migrateHelpFaqs`.
-- #456: `sellerPayouts:backfillLegacyPayouts` (repeat with `cursor` until `done`). ADR 0023 records no confirmed payments at #461, so it may find nothing.
+- #430: the VAPID keys are set and the pair matches. Push reminders are off, and a real send is untested.
+- #432: "Watched-lot alerts" are off (owner switches them on in Admin settings).
+- #433: enter the real deposit bank details in Admin before the deposit is switched on (with the owner).
+- #436: `DOCUMENT_ENCRYPTION_KEY` is set and there are no documents yet, so an upload and the check that a raw `/api/storage/<id>` fetch returns ciphertext are untested.
 
 ## Next (prioritised)
 
@@ -73,6 +64,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-23 · The two older delete paths check references before deleting a file, and two flaky tests are steadier (v0.73.2, #498, #514).
 - 2026-12-23 · A lot that fails to settle no longer stops the others, and setting-based seller commission is in the fee ledger (v0.73.1, #491, #501).
 - 2026-12-23 · Buying made simple for first-time buyers: track `buyer-simplicity`, WP1 to WP6 (v0.65.1 to v0.73.0, #507, #510, #511, #515, #517, #520, #524, #527).
 - 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
@@ -82,7 +74,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-22 · Sell and admin lot gaps (v0.62.13, #495, #414).
 - 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
 - 2026-12-22 · Remaining public data exposure removed (v0.62.11, #492, #420).
-- 2026-12-22 · Settlement reads only due lots and its continuation obeys the cron switch (v0.62.10, #490, #425).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
@@ -95,6 +86,7 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 - Showcase reset: `bunx convex run seed:weeklyReset '{}'`. Import and production steps: [`runbooks/import-wbt.md`](./runbooks/import-wbt.md).
 - Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (`agribid-local` Docker on the owner's PC, public at `https://agribid-convex.duckdns.org`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
 - Showcase bootstrap needs `seed:weeklyReset` run once when there are no Clerk sign-ins.
+- 2026-12-23: 134 showcase lots with no bids were reset to their opening price, and the sold, sales volume and active counters were corrected, directly in the database after a full backup (no audit log entry). All 235 remaining bids are from demo bidders (`mock-*`) on 209 lots; clear them before real bidding and before automatic settlement is switched on.
 
 ## Open questions
 
