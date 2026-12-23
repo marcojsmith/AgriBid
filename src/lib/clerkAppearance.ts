@@ -35,7 +35,8 @@ export const appearance: ClerkAppearance = {
     colorInputForeground: "hsl(var(--foreground))",
     colorNeutral: "hsl(var(--foreground))",
     borderRadius: "6px",
-    fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    fontFamily:
+      '"Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif',
   },
   elements: {
     // Style objects throughout, because Clerk's own styles outrank Tailwind

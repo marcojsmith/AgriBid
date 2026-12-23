@@ -10,6 +10,8 @@ import { Analytics } from "@vercel/analytics/react";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { setUnsentWorkCheck } from "./lib/chunkReload";
 import { appearance, localization } from "./lib/clerkAppearance";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/lora/wght.css";
 import "./index.css";
 import App from "./App";
 

@@ -6,6 +6,10 @@ Format: `YYYY-MM-DD - what happened/surprised us → what to do instead (PR/issu
 
 Dates are the notes' section dates (month-only where the source gave only a month).
 
+## Deploys
+
+- 2026-12-23 - In `vercel.json` `routes`, headers for existing files only go after `{ "handle": "hit" }` (with `continue: true`): a route before `filesystem` also matches missing files. A missing asset is not a hit, so its 404 route sets its own `no-store`.
+
 ## Convex
 
 - 2026-12-23 - An `uploads` row does not show that nothing uses a file: any signed-in user can claim a fresh unregistered one, such as an imported lot photo → check the referencing tables before deleting, row or not (#498).

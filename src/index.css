@@ -9,8 +9,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Lora", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lora Variable", "Lora", Georgia, "Times New Roman", serif;
 
   /* Type scale: the named sizes of design-system.md section 2. Font size only
      (no paired line height), so `text-body` renders exactly like the old
@@ -271,6 +271,12 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Preflight's `bolder` would reach 900 inside semibold text with the
+     variable fonts. */
+  b,
+  strong {
+    font-weight: 700;
   }
   h1,
   h2,

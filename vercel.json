@@ -26,7 +26,11 @@
     },
     { "handle": "filesystem" },
     { "src": "^/api(/.*)?$", "status": 404 },
-    { "src": "^/assets/.*", "status": 404 },
+    {
+      "src": "^/assets/.*",
+      "status": 404,
+      "headers": { "Cache-Control": "no-store" }
+    },
     {
       "src": "^/auction/([a-z0-9]{20,40})/?$",
       "has": [
@@ -64,6 +68,12 @@
       "src": "^/(.*)$",
       "dest": "/index.html",
       "headers": { "Vary": "User-Agent" }
+    },
+    { "handle": "hit" },
+    {
+      "src": "^/assets/.*",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
     }
   ],
   "functions": {
