@@ -41,6 +41,30 @@ describe("LotGallery", () => {
     expect(screen.getByRole("button", { name: "heart" })).toBeInTheDocument();
   });
 
+  it("loads the video only on Play, with the lead photo as its poster", () => {
+    const { container } = renderGallery(0);
+    const videos = [
+      container.querySelector("video"),
+      screen.getByRole("dialog").querySelector("video"),
+    ];
+    for (const video of videos) {
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).toHaveAttribute("poster", "a.jpg");
+    }
+  });
+
+  it("gives the video no poster when the lot has no photo", () => {
+    const { container } = render(
+      <LotGallery
+        slides={buildSlides([], "cold.mp4")}
+        title="New Holland T6070"
+        viewerAt={null}
+        onViewerChange={vi.fn()}
+      />
+    );
+    expect(container.querySelector("video")).not.toHaveAttribute("poster");
+  });
+
   it("has a thumbnail per slide, captioned by angle", () => {
     renderGallery();
     const thumbs = screen.getByRole("list", { name: "Photo thumbnails" });

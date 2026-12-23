@@ -38,13 +38,25 @@ function counterText(index: number, slides: readonly GallerySlide[]): string {
 }
 
 /**
+ * The first photo's URL, used as the video's poster.
+ *
+ * @param slides - The slides
+ * @returns The URL, or undefined when there is no photo
+ */
+function leadPhotoUrl(slides: readonly GallerySlide[]): string | undefined {
+  return slides.find((slide) => slide.kind === "photo")?.url;
+}
+
+/**
  * One slide's media: a photo, or the cold-start video with native controls.
+ * The video is not fetched until Play.
  *
  * @param props - Component props
  * @param props.slide - The slide
  * @param props.alt - Alt text for a photo
  * @param props.eager - Load eagerly (the first photo)
  * @param props.contain - Fit the whole photo (the full-screen viewer)
+ * @param props.poster - Picture shown on the video before Play
  * @returns The media element
  */
 function SlideMedia({
@@ -52,11 +64,13 @@ function SlideMedia({
   alt,
   eager,
   contain,
+  poster,
 }: {
   slide: GallerySlide;
   alt: string;
   eager?: boolean;
   contain?: boolean;
+  poster?: string;
 }) {
   if (slide.kind === "video") {
     return (
@@ -64,7 +78,8 @@ function SlideMedia({
         src={slide.url}
         controls
         playsInline
-        preload="metadata"
+        preload="none"
+        poster={poster}
         aria-label={alt}
         className={cn(
           "size-full bg-black",
@@ -131,6 +146,8 @@ export function LotGallery({
     setIndex(next);
   }, []);
 
+  const poster = leadPhotoUrl(slides);
+
   if (slides.length === 0) {
     return (
       <div className={className}>
@@ -172,6 +189,7 @@ export function LotGallery({
                 slide={slide}
                 alt={`${title}, ${slide.caption ?? `photo ${String(i + 1)}`}`}
                 eager={i === 0}
+                poster={poster}
               />
               {slide.kind === "photo" ? (
                 <button
@@ -369,6 +387,7 @@ function GalleryViewer({
                 slide={slide}
                 alt={`${title}, ${slide.caption ?? `photo ${String(current + 1)}`}`}
                 contain
+                poster={leadPhotoUrl(slides)}
               />
             ) : null}
             {current > 0 ? (

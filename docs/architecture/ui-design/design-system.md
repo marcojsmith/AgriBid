@@ -96,7 +96,7 @@ Image filter: photos get `brightness(.92)` in dark mode.
 
 Nothing below 13px except uppercase eyebrows and badge text.
 
-**Admin Today type scale.** Use Inter with `text-section` (22px) for the page heading and `text-base` (16px) for section headings, both at weight 650. Use `text-sm` (14px) for work rows and `text-meta` (13px) for dates, queue details and comparisons.
+**Admin Today type scale.** Use Inter with `text-section` (22px) for the page heading and `text-base` (16px) for section headings, both at `font-bold` (700). Use `text-sm` (14px) for work rows and `text-meta` (13px) for dates, queue details and comparisons.
 
 **One place to change a size.** The named sizes are the `--text-*` entries in the `@theme` block of `src/index.css`; Tailwind's own `text-xs` to `text-xl` cover 12, 14, 16, 18 and 20. They set font size only (no paired line height), so line height stays with the `leading-*` class, exactly as the old arbitrary sizes did. Never write `text-[15px]`: the design guard fails on it. A new name also goes in `THEME_SCALE` in `src/lib/utils.ts` (the guard checks they match), or `cn()` (tailwind-merge) reads it as a text colour and drops the size when a colour class follows it.
 

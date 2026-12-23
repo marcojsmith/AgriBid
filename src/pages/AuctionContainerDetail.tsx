@@ -33,6 +33,7 @@ import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { useVatRate } from "@/hooks/useVatRate";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { useDebouncedText } from "@/hooks/useDebouncedText";
 import { URGENT_MS } from "@/lib/auction-badges";
 import { getEventBucket } from "@/lib/auction-utils";
 import { formatClosesIn, formatRemaining } from "@/lib/countdown";
@@ -51,6 +52,9 @@ import { signInHref, signUpHref } from "@/lib/utils";
 
 /** Lots added by each "Show more" tap. */
 const PAGE_SIZE = 24;
+
+/** Quiet time after typing before the sale search is sent. */
+const SEARCH_DELAY_MS = 300;
 
 /** Closed-sale filter keys (they replace the category chips). */
 type OutcomeKey = "sold" | "not_sold" | "under_consideration";
@@ -107,11 +111,17 @@ function EventPage({ id }: { id: string | undefined }) {
   const urlSearch = searchParams.get("q") ?? "";
   // The box is typed into without waiting for the URL (a slow router update
   // would drop characters); a search sent from the header arrives as `?q=`.
-  const [search, setSearchText] = useState(urlSearch);
+  // Only typing waits for a pause before the lots are searched.
+  const {
+    text: search,
+    settled: settledSearch,
+    type: typeSearch,
+    replace: replaceSearch,
+  } = useDebouncedText(urlSearch, SEARCH_DELAY_MS);
   const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch);
   if (urlSearch !== seenUrlSearch) {
     setSeenUrlSearch(urlSearch);
-    setSearchText(urlSearch);
+    replaceSearch(urlSearch);
   }
 
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -140,7 +150,7 @@ function EventPage({ id }: { id: string | undefined }) {
     auctionId && auction ? { auctionId, limit: 1 } : "skip"
   );
 
-  const searchText = search.trim().slice(0, 60);
+  const searchText = settledSearch.trim().slice(0, 60);
   // A sale that closes while the page is open swaps its category, make and
   // price chips for outcome chips; the hidden filters must stop applying.
   const closedNow =
@@ -270,12 +280,9 @@ function EventPage({ id }: { id: string | undefined }) {
   const update = (next: Partial<Filters>) => {
     setFilters({ ...filters, ...next });
   };
-  const setSearch = (text: string) => {
-    setSearchText(text);
-  };
   const clearFilters = () => {
     setFilters(NO_FILTERS);
-    setSearchText("");
+    replaceSearch("");
     if (urlSearch !== "") {
       setSearchParams(
         (params) => {
@@ -454,7 +461,7 @@ function EventPage({ id }: { id: string | undefined }) {
               update({ price });
             }}
             searchValue={search}
-            onSearchChange={setSearch}
+            onSearchChange={typeSearch}
             className="mb-4"
           />
         ) : null}
