@@ -311,6 +311,51 @@ describe("getLotBidHistory preview", () => {
   });
 });
 
+describe("getLotById listedBidCount", () => {
+  it.each([
+    ["an imported sold lot with its one bid", "wbt:1", "sold", 1, 1],
+    ["an imported unsold lot with no bid row", "wbt:1", "unsold", 0, 0],
+    ["a long history", "wbt:1", "sold", 8, LOT_BID_PREVIEW_LIMIT + 1],
+    ["a live imported lot", "wbt:1", "assigned", 2, undefined],
+    ["a lot sold here", undefined, "sold", 8, undefined],
+  ] as const)(
+    "is right for %s",
+    async (_name, seedId, status, rows, listed) => {
+      const t = createTestContext();
+      const lotId = await insertLot(t);
+      await t.run((ctx) => ctx.db.patch("lots", lotId, { seedId, status }));
+      await insertBids(
+        t,
+        lotId,
+        Array.from({ length: rows }, (_, i) => ({
+          bidderId: BOB,
+          amount: 110 + i,
+        }))
+      );
+
+      const lot = await t.query(api.auctions.getLotById, { lotId });
+
+      expect(lot?.listedBidCount).toBe(listed);
+    }
+  );
+
+  it("leaves voided bids out", async () => {
+    const t = createTestContext();
+    const lotId = await insertLot(t);
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lotId, { seedId: "wbt:1", status: "sold" })
+    );
+    await insertBids(t, lotId, [
+      { bidderId: ALICE, amount: 110 },
+      { bidderId: BOB, amount: 120, voided: true },
+    ]);
+
+    const lot = await t.query(api.auctions.getLotById, { lotId });
+
+    expect(lot?.listedBidCount).toBe(1);
+  });
+});
+
 describe("getMyLotBidState", () => {
   it("is none for a signed-out visitor and for a user who has not bid", async () => {
     const t = createTestContext();

@@ -69,7 +69,18 @@ export function BidHistory({
   onToggle,
   className,
 }: BidHistoryProps) {
-  if (pendingCount) {
+  if (pendingCount === 0) {
+    // As high as "No bids yet.", which is not said until the history arrives.
+    return (
+      <p data-slot="bid-history" className={className}>
+        <span role="status" className="sr-only">
+          Loading bids
+        </span>
+        &nbsp;
+      </p>
+    );
+  }
+  if (pendingCount !== undefined) {
     return (
       <div data-slot="bid-history" className={className}>
         <span role="status" className="sr-only">

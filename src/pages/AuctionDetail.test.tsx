@@ -922,17 +922,29 @@ describe("AuctionDetail (lot page)", () => {
     });
 
     it.each([
-      ["sold", 1],
-      ["unsold", 1],
-      ["assigned", 3],
-    ])("holds %s lot rows for the history that will arrive", (status, held) => {
-      // A closed imported lot counts its source's bids but lists one.
-      setup({ bidCount: 5, status }, { getLotBidHistory: () => undefined });
-      renderPage();
-      expect(
-        screen.getByText("Loading bids").parentElement?.querySelectorAll("li")
-      ).toHaveLength(held);
-    });
+      ["an imported sold lot", { status: "sold", listedBidCount: 1 }, 1, false],
+      ["a lot sold here", { status: "sold" }, 3, true],
+      ["a lot unsold here", { status: "unsold" }, 3, true],
+      ["a live lot", { status: "assigned" }, 3, true],
+      [
+        "an imported unsold lot",
+        { status: "unsold", listedBidCount: 0 },
+        0,
+        false,
+      ],
+    ])(
+      "holds the height of the history that will arrive for %s",
+      (_name, lot, held, button) => {
+        setup({ bidCount: 8, ...lot }, { getLotBidHistory: () => undefined });
+        renderPage();
+        const loading = screen.getByText("Loading bids").parentElement;
+        expect(loading?.querySelectorAll("li")).toHaveLength(held);
+        expect(
+          loading?.querySelector("[data-slot=button-space]") !== null
+        ).toBe(button);
+        expect(screen.queryByText("No bids yet.")).toBeNull();
+      }
+    );
 
     it("has no button when the short list is the whole history", () => {
       setup(

@@ -76,7 +76,7 @@ describe("BidHistory", () => {
     }
   );
 
-  it("says there are no bids at once when the lot has none", () => {
+  it("holds one blank line when no rows are expected", () => {
     render(
       <BidHistory
         rows={[]}
@@ -87,7 +87,8 @@ describe("BidHistory", () => {
         onToggle={vi.fn()}
       />
     );
-    expect(screen.getByText("No bids yet.")).toBeInTheDocument();
+    expect(screen.queryByText("No bids yet.")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading bids");
   });
 
   it("shows the newest three with masked labels, 'You' in bold and relative times", () => {

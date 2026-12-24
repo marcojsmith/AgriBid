@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getBuyerPremiumPct } from "../admin/platformSettings";
+import { LOT_BID_PREVIEW_LIMIT } from "../constants";
 import { resolveUrlCached } from "../image_cache";
 import { getAuthWithProfile } from "../lib/auth";
 import {
@@ -559,6 +560,11 @@ export const LotDetailValidator = v.object({
     v.literal("not_met")
   ),
   bidCount: v.number(),
+  /**
+   * Imported lots that are sold or unsold only: the bids their history can
+   * list, up to one more than the short list. Their `bidCount` is the source's.
+   */
+  listedBidCount: v.optional(v.number()),
   /** Buyer's premium for this lot as a fraction (0.12 = 12%). */
   buyerPremiumFraction: v.number(),
   /** Active fixed buyer fees in rand (charged at settlement, before VAT). */
@@ -635,6 +641,31 @@ export async function activeBuyerFees(
 }
 
 /**
+ * How many bids a closed imported lot's history can list. Its counter is the
+ * source's bid count, but it has one bid row or none, so the page cannot tell
+ * from `bidCount` what height to hold.
+ *
+ * @param ctx - Query context
+ * @param lot - The lot
+ * @returns The count, up to one more than the short list, or undefined when
+ *   `bidCount` already says it
+ */
+async function listedBidCount(
+  ctx: QueryCtx,
+  lot: Doc<"lots">
+): Promise<number | undefined> {
+  if (!lot.seedId || (lot.status !== "sold" && lot.status !== "unsold")) {
+    return undefined;
+  }
+  const rows = await ctx.db
+    .query("bids")
+    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+    .filter((q) => q.neq(q.field("status"), "voided"))
+    .take(LOT_BID_PREVIEW_LIMIT + 1);
+  return rows.length;
+}
+
+/**
  * Create a full lot object with image references resolved to accessible URLs.
  * Seller and winner ids are never returned: the caller gets `isSeller` and
  * `isWinner` booleans, and `reservePrice` only when they are the seller or an
@@ -694,6 +725,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     reservePrice: canSeeReserve ? lot.reservePrice : undefined,
     reserveState: reserveStateOf(lot, bidCount),
     bidCount,
+    listedBidCount: await listedBidCount(ctx, lot),
     buyerPremiumFraction,
     buyerFixedFees: buyerFees.fixedFees,
     isSeller,
