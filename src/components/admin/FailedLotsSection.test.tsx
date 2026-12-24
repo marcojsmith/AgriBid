@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useMutation, useQueries, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,10 +264,14 @@ describe("FailedLotsSection", () => {
 
     expect(
       rowOf("Tractor 14").getByRole("button", { name: /^Retry/ })
-    ).toBeDisabled();
+    ).toHaveAttribute("aria-disabled", "true");
     expect(
       rowOf("Tractor 22").getByRole("button", { name: /^Retry/ })
-    ).toBeEnabled();
+    ).toHaveAttribute("aria-disabled", "false");
+    fireEvent.click(
+      rowOf("Tractor 14").getByRole("button", { name: /^Retry/ })
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("toasts and leaves the row when the retry itself throws", async () => {
@@ -274,13 +285,90 @@ describe("FailedLotsSection", () => {
     expect(row.getByRole("button", { name: /^Retry/ })).toBeEnabled();
   });
 
+  it("sends one retry when confirm is pressed twice", async () => {
+    retry.mockReturnValue(new Promise(() => undefined));
+    render(<FailedLotsSection />);
+    fireEvent.click(
+      rowOf("Tractor 14").getByRole("button", { name: /^Retry/ })
+    );
+    const confirm = screen.getByRole("button", { name: "Settle lot" });
+    // Both before a render, as during the close animation or a held Enter.
+    await act(() => {
+      confirm.click();
+      confirm.click();
+      return Promise.resolve();
+    });
+
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores an earlier result when a later retry throws", async () => {
+    retry.mockResolvedValueOnce({
+      outcome: "failed",
+      error: "No commission rate",
+    });
+    retry.mockRejectedValueOnce(new Error("Offline"));
+    render(<FailedLotsSection />);
+    await settle("Tractor 14");
+    await settle("Tractor 14");
+
+    const row = rowOf("Tractor 14");
+    expect(row.getByText("Failed again")).toBeInTheDocument();
+    expect(row.getByText("No commission rate")).toBeInTheDocument();
+  });
+
+  it("returns focus to the Retry button when the dialog is cancelled", async () => {
+    render(<FailedLotsSection />);
+    const button = rowOf("Tractor 14").getByRole("button", { name: /^Retry/ });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the row title when the Retry button goes", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    retry.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    render(<FailedLotsSection />);
+    await settle("Tractor 14");
+    const button = rowOf("Tractor 14").getByRole("button", { name: /^Retry/ });
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+    await act(() => {
+      answer({ outcome: "settled", status: "sold" });
+      return Promise.resolve();
+    });
+
+    expect(screen.getByText("Tractor 14")).toHaveFocus();
+  });
+
+  it("announces each result in one live region that is always there", async () => {
+    retry.mockResolvedValue({ outcome: "failed", error: "No commission rate" });
+    render(<FailedLotsSection />);
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    await settle("Tractor 14");
+
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Tractor 14: Failed again");
+  });
+
   it("offers the full error only when it is clamped", () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(90);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(54);
     setList([lot(14)]);
     render(<FailedLotsSection />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Show full error" }));
+    const more = screen.getByRole("button", { name: "Show full error" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
     expect(screen.getByText("Error 14")).not.toHaveClass("line-clamp-3");
     expect(
       screen.queryByRole("button", { name: "Show full error" })

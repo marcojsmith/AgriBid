@@ -144,6 +144,22 @@ describe("Admin Today", () => {
     );
   });
 
+  it("reads the failed lots only while a job warning shows", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      health: {
+        jobs: [],
+        overdue: { count: 0, capped: false, settleEnabled: true },
+      },
+    });
+    const { unmount } = showToday();
+    expect(latestRequests()).not.toHaveProperty("failures");
+    unmount();
+
+    vi.mocked(useQueries).mockReturnValue({ health: new Error("limit") });
+    showToday();
+    expect(latestRequests()).toHaveProperty("failures");
+  });
+
   it("holds the work summary until job health is in, so it is not taken back", () => {
     vi.mocked(useQueries).mockReturnValue({
       queues: { allClear: true, queues: [], unavailable: [] },

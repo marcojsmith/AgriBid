@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "convex/_generated/api";
 
 import { useLastResult, type QueryResult } from "@/hooks/useLastResult";
+import { jobWarnings } from "@/lib/jobHealth";
 
 import {
   DAY_MS,
@@ -68,6 +69,8 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   const [businessTick, setBusinessTick] = useState(0);
   const [liveTick, setLiveTick] = useState(0);
   const [salesPollTick, setSalesPollTick] = useState(0);
+  // The failed lots only label the job warning's link, so they wait for one.
+  const [jobWarned, setJobWarned] = useState(false);
   const workRequestTick = Math.max(boundaryTick, workTick);
   const queuesRequestTick = Math.max(workRequestTick, queuesTick);
   const businessRequestTick = Math.max(workRequestTick, businessTick);
@@ -89,7 +92,9 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
         query: api.cronJobs.getJobHealth,
         args: { tick: workRequestTick },
       },
-      failures: { query: api.admin.settlementFailures.list, args: {} },
+      ...(jobWarned && {
+        failures: { query: api.admin.settlementFailures.list, args: {} },
+      }),
       ...(liveActive && {
         sales: {
           query: dashboard.getLiveNow,
@@ -108,6 +113,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
       liveActive,
       salesRequestTick,
       bidsRequestTick,
+      jobWarned,
     ]
   );
   // The keys and validators correspond to TodayReads. Convex reports read
@@ -120,6 +126,10 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
   const liveData = useLastResult(reads.sales);
   const bidData = useLastResult(reads.bids);
   const healthData = useLastResult(reads.health);
+  const warned =
+    jobWarnings(reads.health instanceof Error ? reads.health : healthData)
+      .length > 0;
+  if (warned !== jobWarned) setJobWarned(warned);
   const salesCapped = liveData?.salesCapped === true;
   const nextBoundary = Math.min(
     ...[

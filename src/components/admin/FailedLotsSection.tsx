@@ -83,6 +83,7 @@ function ErrorText({ error }: { error: string }) {
           type="button"
           variant="link"
           className="min-h-11 px-0 text-meta font-semibold underline xl:min-h-9"
+          aria-expanded={expanded}
           onClick={() => {
             setExpanded(true);
           }}
@@ -94,24 +95,22 @@ function ErrorText({ error }: { error: string }) {
   );
 }
 
+function resultLabel(result: RetryResult): string {
+  if (result.outcome === "failed") return "Failed again";
+  if (result.outcome === "not_due") return "Not due or no longer failing";
+  return `Settled: ${SETTLED_LABELS[result.status]}`;
+}
+
 function ResultPill({ result }: { result: RetryResult }) {
-  if (result.outcome === "failed") {
-    return (
-      <SoftPill icon={TriangleAlert} tone="urgent" className="text-meta">
-        Failed again
-      </SoftPill>
-    );
-  }
-  if (result.outcome === "not_due") {
-    return (
-      <SoftPill icon={Info} tone="outline" className="text-meta">
-        Not due or no longer failing
-      </SoftPill>
-    );
-  }
+  const [icon, tone] =
+    result.outcome === "failed"
+      ? ([TriangleAlert, "urgent"] as const)
+      : result.outcome === "not_due"
+        ? ([Info, "outline"] as const)
+        : ([Check, "ok"] as const);
   return (
-    <SoftPill icon={Check} tone="ok" className="text-meta">
-      Settled: {SETTLED_LABELS[result.status]}
+    <SoftPill icon={icon} tone={tone} className="text-meta">
+      {resultLabel(result)}
     </SoftPill>
   );
 }
@@ -134,12 +133,20 @@ function FailureRow({
     result?.outcome === "settled" || (result?.outcome === "not_due" && !listed);
   const failedAgain = result?.outcome === "failed";
   const error = failedAgain ? result.error : failure.error;
+  const titleRef = useRef<HTMLParagraphElement>(null);
+
+  // A result that removes the focused Retry button would drop focus to the body.
+  useLayoutEffect(() => {
+    if (done && document.activeElement === document.body) {
+      titleRef.current?.focus();
+    }
+  }, [done]);
 
   return (
     <li className={cn("border-b py-4 xl:py-3.5", COLUMNS)}>
       <div className="min-w-0">
         {failedAgain && (
-          <div role="status" className="mb-2">
+          <div className="mb-2">
             <ResultPill result={result} />
           </div>
         )}
@@ -148,7 +155,12 @@ function FailureRow({
             <LotChip number={failure.lotNumber} className="shrink-0" />
           )}
           <div className="min-w-0 break-words">
-            <p className="text-base leading-snug font-semibold">
+            <p
+              ref={titleRef}
+              tabIndex={-1}
+              data-title={failure.lotId}
+              className="rounded-sm text-base leading-snug font-semibold"
+            >
               {failure.title}
             </p>
             {failure.saleTitle !== null && (
@@ -159,7 +171,7 @@ function FailureRow({
           </div>
         </div>
         {result && !failedAgain && (
-          <div role="status" className="mt-2.5">
+          <div className="mt-2.5">
             <ResultPill result={result} />
           </div>
         )}
@@ -183,11 +195,13 @@ function FailureRow({
             <Button
               type="button"
               variant="outline"
-              className="h-11 min-w-22 xl:h-9 xl:justify-self-end"
-              disabled={busy}
+              className="h-11 min-w-22 aria-disabled:opacity-50 xl:h-9 xl:justify-self-end"
+              data-retry={failure.lotId}
+              // Not `disabled`: focus returns here while the lot is settling.
+              aria-disabled={busy}
               aria-busy={busy}
               aria-label={`Retry ${failure.title}`}
-              onClick={onRetry}
+              onClick={busy ? undefined : onRetry}
             >
               {busy && (
                 <Loader2
@@ -229,6 +243,10 @@ export function FailedLotsSection() {
   >({});
   const [confirming, setConfirming] = useState<Failure | null>(null);
   const [open, setOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const sectionRef = useRef<HTMLElement>(null);
+  // A ref, so a second press before the next render still sees the first.
+  const inFlight = useRef(new Set<Failure["lotId"]>());
 
   const data = list instanceof Error ? undefined : list;
   const listed = new Map(data?.failures.map((entry) => [entry.lotId, entry]));
@@ -250,18 +268,43 @@ export function FailedLotsSection() {
 
   const settle = async (failure: Failure) => {
     const { lotId } = failure;
+    if (inFlight.current.has(lotId)) return;
+    inFlight.current.add(lotId);
+    const previous = attempts[lotId];
+    setAnnouncement("");
     setAttempts((all) => ({ ...all, [lotId]: { failure } }));
     try {
       const result = await retry({ lotId });
       setAttempts((all) => ({ ...all, [lotId]: { failure, result } }));
+      setAnnouncement(`${failure.title}: ${resultLabel(result)}`);
     } catch (err) {
-      setAttempts((all) => ({ ...all, [lotId]: undefined }));
+      setAttempts((all) => ({ ...all, [lotId]: previous }));
       toast.error(getErrorMessage(err, "Failed to retry settlement"));
+    } finally {
+      inFlight.current.delete(lotId);
     }
   };
 
+  // The dialog has no Trigger, so Radix would drop focus to the body.
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    if (!confirming) return;
+    const find = (name: string) =>
+      sectionRef.current?.querySelector<HTMLElement>(
+        `[data-${name}="${confirming.lotId}"]`
+      );
+    (find("retry") ?? find("title"))?.focus();
+  };
+
   return (
-    <section aria-labelledby="failed-lots" className="min-w-0 lg:col-span-3">
+    <section
+      ref={sectionRef}
+      aria-labelledby="failed-lots"
+      className="min-w-0 lg:col-span-3"
+    >
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <div className="flex items-baseline gap-2.5">
         <h2
           id="failed-lots"
@@ -329,7 +372,7 @@ export function FailedLotsSection() {
         </p>
       )}
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={returnFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {confirming?.lotNumber == null
