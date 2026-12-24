@@ -291,6 +291,7 @@ Immutable record of all bids placed.
 | `amount`    | `number`           | Yes      | Bid amount                              |
 | `timestamp` | `number`           | Yes      | Bid timestamp (Unix ms)                 |
 | `status`    | `union` (optional) | No       | Bid integrity status: `valid`, `voided` |
+| `winsTie`   | `boolean`          | No       | Automatic bid that leads a tied amount  |
 
 ### Indexes
 

@@ -342,7 +342,7 @@ describe("proxy bids with a table", () => {
     expect(await leader(t, lotId)).toEqual({ price: 6000, winner: ALICE });
   });
 
-  it("does not raise a maximum that cannot reach the next increment", async () => {
+  it("raises a maximum that cannot reach the next increment", async () => {
     const t = makeContext();
     const { lotId } = await world(t, TABLE);
     await bid(t, ALICE, lotId, 500, 1200);
@@ -350,7 +350,7 @@ describe("proxy bids with a table", () => {
     // The next bid after R1 000 is R1 250, above Alice's maximum.
     await bid(t, BOB, lotId, 1000);
 
-    expect(await leader(t, lotId)).toEqual({ price: 1000, winner: BOB });
+    expect(await leader(t, lotId)).toEqual({ price: 1200, winner: ALICE });
   });
 
   it("stops the winner at their maximum when it is short of a full step", async () => {

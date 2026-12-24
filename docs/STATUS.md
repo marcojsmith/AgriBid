@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Proxy maximum can lose to a lower bid (v0.79.1, `bugfix/proxy-max-short-of-step`, #574): the maximum is bid in full and ties go to the earlier bidder (ADR 0042 amendment); in review.
 - Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
 - Browse paging from an index (v0.80.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047); in review.
 - Search beyond the title (v0.78.0, #576, performance P9 first of two): merged, deployed and backfilled (597 lots, 0 stale).
