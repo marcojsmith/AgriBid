@@ -243,6 +243,28 @@ describe("DepositPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers report-only recovery for an awaiting deposit when deposits are off", () => {
+    renderPage({ ...received, status: "awaiting" }, 0, false);
+    expect(
+      screen.getByRole("link", { name: "Report a payment" })
+    ).toHaveAttribute("href", "/register/deposit?callbackUrl=%2Faccount");
+    expect(screen.queryByRole("link", { name: "Pay deposit" })).toBeNull();
+    expect(
+      screen.getByText(/A deposit is no longer required to bid/)
+    ).toBeInTheDocument();
+  });
+
+  it("shows a refunded deposit without asking the buyer to pay when deposits are off", () => {
+    renderPage(
+      { ...received, status: "refunded", refundedAt: Date.now() },
+      0,
+      false
+    );
+    expect(screen.getByText("Refunded")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Pay deposit" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Report a payment" })).toBeNull();
+  });
+
   it("says no deposit is needed when the platform takes none", () => {
     renderPage(null, 0, false);
     expect(

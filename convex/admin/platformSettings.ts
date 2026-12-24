@@ -7,6 +7,12 @@ import { logAudit } from "../admin_utils";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import * as constants from "../constants";
 import { isCalendarDate } from "../lib/businessDays";
+import {
+  DEPOSIT_ACCOUNT_NUMBER_PATTERN,
+  DEPOSIT_BRANCH_CODE_PATTERN,
+  usableDepositBankDetails,
+  type DepositBankDetails,
+} from "../lib/depositBankDetails";
 import { assertRatePrecision } from "../lib/ratePrecision";
 
 /** `settings` table keys owned by this module. */
@@ -32,8 +38,6 @@ const KEYS = {
 } as const;
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,24}$/;
-const ACCOUNT_NUMBER_PATTERN = /^\d{6,16}$/;
-const BRANCH_CODE_PATTERN = /^\d{6}$/;
 
 const SuccessValidator = v.object({ success: v.boolean() });
 
@@ -260,7 +264,7 @@ export async function getBuyerPremiumPct(ctx: QueryCtx): Promise<number> {
  * Whether the registration deposit is required (one setting read).
  *
  * @param ctx - Query or mutation context
- * @returns True when a deposit is required (default on)
+ * @returns True when a deposit is required (legacy default on)
  */
 export async function isDepositEnabled(ctx: QueryCtx): Promise<boolean> {
   return await readBoolean(
@@ -522,6 +526,14 @@ export const updateRegistrationDeposit = mutation({
       constants.MAX_DEPOSIT_REFUND_DAYS,
       true
     );
+    if (
+      args.enabled &&
+      !usableDepositBankDetails(await readDepositBankDetails(ctx))
+    ) {
+      throw new ConvexError(
+        "Save complete deposit bank details before enabling registration deposits."
+      );
+    }
     const depositWasOn = await isDepositEnabled(ctx);
     await saveSettings(
       ctx,
@@ -661,6 +673,24 @@ const DepositBankDetailsValidator = v.object({
 });
 
 /**
+ * Reads the four stored EFT settings in the caller's transaction.
+ *
+ * @param ctx - Query or mutation context
+ * @returns The bank details, including any unset fields
+ */
+async function readDepositBankDetails(
+  ctx: QueryCtx
+): Promise<DepositBankDetails> {
+  const [bank, accountName, accountNumber, branchCode] = await Promise.all([
+    readText(ctx, KEYS.depositBankName),
+    readText(ctx, KEYS.depositAccountName),
+    readText(ctx, KEYS.depositAccountNumber),
+    readText(ctx, KEYS.depositBranchCode),
+  ]);
+  return { bank, accountName, accountNumber, branchCode };
+}
+
+/**
  * Signed-in users only: the bank account to pay the registration deposit into.
  * Deliberately not part of the public `getPlatformSettings`.
  */
@@ -669,18 +699,12 @@ export const getDepositBankDetails = query({
   returns: DepositBankDetailsValidator,
   handler: async (ctx) => {
     await requireAuth(ctx);
-    const [bank, accountName, accountNumber, branchCode] = await Promise.all([
-      readText(ctx, KEYS.depositBankName),
-      readText(ctx, KEYS.depositAccountName),
-      readText(ctx, KEYS.depositAccountNumber),
-      readText(ctx, KEYS.depositBranchCode),
-    ]);
-    return { bank, accountName, accountNumber, branchCode };
+    return await readDepositBankDetails(ctx);
   },
 });
 
 /**
- * Admin-only: set the deposit bank details. An empty string clears a value.
+ * Admin-only: set the deposit bank details. Fields can be cleared while deposits are off.
  */
 export const updateDepositBankDetails = mutation({
   args: {
@@ -696,11 +720,27 @@ export const updateDepositBankDetails = mutation({
     const accountName = cleanContactText("Account name", args.accountName);
     const accountNumber = args.accountNumber.trim();
     const branchCode = args.branchCode.trim();
-    if (accountNumber !== "" && !ACCOUNT_NUMBER_PATTERN.test(accountNumber)) {
+    if (
+      accountNumber !== "" &&
+      !DEPOSIT_ACCOUNT_NUMBER_PATTERN.test(accountNumber)
+    ) {
       throw new ConvexError("Account number must be 6 to 16 digits");
     }
-    if (branchCode !== "" && !BRANCH_CODE_PATTERN.test(branchCode)) {
+    if (branchCode !== "" && !DEPOSIT_BRANCH_CODE_PATTERN.test(branchCode)) {
       throw new ConvexError("Branch code must be 6 digits");
+    }
+    if (
+      !usableDepositBankDetails({
+        bank,
+        accountName,
+        accountNumber,
+        branchCode,
+      }) &&
+      (await isDepositEnabled(ctx))
+    ) {
+      throw new ConvexError(
+        "Save all four bank details, or disable registration deposits to save them in stages."
+      );
     }
     await saveSettings(
       ctx,

@@ -294,7 +294,7 @@ function DepositForm({ settings }: { settings: PlatformSettings }) {
     <SettingsSection
       id="deposit"
       title="Registration deposit"
-      description="Refundable deposit a buyer pays before bidding."
+      description="Refundable deposit a buyer pays before bidding. Save all four fields under Deposit bank details before turning on the deposit requirement."
       error={error}
       unchanged={
         enabled === settings.deposit.enabled &&

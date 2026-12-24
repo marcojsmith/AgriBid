@@ -122,6 +122,7 @@ export type DepositView =
   | { kind: "off" }
   | { kind: "not_started"; amount: number }
   | { kind: "awaiting"; amount: number }
+  | { kind: "report_only" }
   | { kind: "checking"; amount: number }
   | {
       kind: "received";
@@ -151,7 +152,9 @@ export function depositView(
   }
   switch (deposit.status) {
     case "awaiting":
-      return { kind: "awaiting", amount: deposit.amount };
+      return depositSettings.enabled
+        ? { kind: "awaiting", amount: deposit.amount }
+        : { kind: "report_only" };
     case "paid_claimed":
       return { kind: "checking", amount: deposit.amount };
     case "received":
@@ -186,6 +189,8 @@ export function depositSummary(view: DepositView): string | null {
   switch (view.kind) {
     case "off":
       return null;
+    case "report_only":
+      return "No deposit required";
     case "not_started":
       return `${formatRand(view.amount)} · Not paid yet`;
     case "awaiting":

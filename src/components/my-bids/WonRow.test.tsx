@@ -98,6 +98,7 @@ describe("WonRow", () => {
   });
 
   it("opens the EFT sheet with the bank rows and the lot's own reference", () => {
+    branding.value = { businessInfo: { whatsapp: "083 700 0000" } };
     renderRow(makeWonRow(NOW));
     fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
     expect(screen.getByText(/^Pay R.99.696$/)).toBeVisible();
@@ -117,19 +118,61 @@ describe("WonRow", () => {
     );
   });
 
-  it("says so when the bank details are not set up", () => {
+  it("offers bank-details help on WhatsApp when EFT details are unavailable", () => {
     setQuery(api.admin.platformSettings.getDepositBankDetails, {
       ...BANK,
       accountNumber: null,
     });
     renderRow(makeWonRow(NOW));
     fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("alert")).toHaveTextContent(/Bank details/);
     expect(
-      screen.getByText(
-        "Bank details aren't set up yet. WhatsApp us and we'll send them."
-      )
-    ).toBeVisible();
+      dialog.getByRole("link", { name: "Ask for bank details on WhatsApp" })
+    ).toHaveAttribute(
+      "href",
+      `https://wa.me/27837000000?text=${encodeURIComponent("Please confirm the bank details for my payment, reference AB-1042")}`
+    );
+    expect(
+      dialog.queryByRole("link", { name: /Send proof of payment/ })
+    ).toBeNull();
     expect(screen.getByText("AB-1042")).toBeVisible();
+  });
+
+  it("offers a usable business phone in the sheet if EFT details are missing", () => {
+    branding.value = {
+      businessInfo: { whatsapp: "abc", telephone: "021 555 0100" },
+    };
+    setQuery(api.admin.platformSettings.getDepositBankDetails, {
+      ...BANK,
+      branchCode: " ",
+    });
+    renderRow(makeWonRow(NOW));
+    fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByRole("link", { name: "Call us for bank details" })
+    ).toHaveAttribute("href", "tel:+27215550100");
+    expect(dialog.queryByText(BANK.accountNumber)).toBeNull();
+  });
+
+  it("offers Help and still lets the buyer report a won-lot payment without EFT details", async () => {
+    branding.value = { businessInfo: {} };
+    setQuery(api.admin.platformSettings.getDepositBankDetails, {
+      ...BANK,
+      accountNumber: null,
+    });
+    const claim = mutationMock(api.lotPayments.claimLotPaid);
+    renderRow(makeWonRow(NOW));
+    fireEvent.click(screen.getByRole("button", { name: "Pay by EFT" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByRole("link", { name: "Get payment help" })
+    ).toHaveAttribute("href", "/support");
+    fireEvent.click(dialog.getByRole("button", { name: "I've paid" }));
+    await waitFor(() => {
+      expect(claim).toHaveBeenCalledWith({ lotId: fixtureLotId("jcb3cx") });
+    });
   });
 
   it("shows a skeleton while the bank details load and no WhatsApp link without a number", () => {

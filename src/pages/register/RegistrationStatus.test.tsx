@@ -60,6 +60,26 @@ describe("RegistrationStatus", () => {
     });
   });
 
+  it("links to report an existing awaiting deposit when deposits are off", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: { kind: "ok" },
+        deposit: { reference: "AB-7K3F2", status: "awaiting", amount: 5000 },
+        depositSettings: { enabled: false, amount: 5000, refundDays: 3 },
+      })
+    );
+    renderStatus(LOT_ENTRY);
+    expect(screen.getByText("You can bid")).toBeInTheDocument();
+    expect(
+      within(row("Deposit")).getByRole("link", { name: "Report a payment" })
+    ).toHaveAttribute(
+      "href",
+      `/register/deposit?callbackUrl=${encodeURIComponent(`/auction/${LOT_ID}`)}`
+    );
+    expect(screen.queryByRole("link", { name: "Pay now" })).toBeNull();
+  });
+
   it("pending: info banner, rows, Pay now, footnote and Back to Lot 3", () => {
     setQuery(
       api.registration.getMyRegistration,

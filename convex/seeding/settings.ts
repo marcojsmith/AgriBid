@@ -1,7 +1,6 @@
 import {
   DEFAULT_BUYER_PREMIUM_PCT,
   DEFAULT_DEPOSIT_AMOUNT,
-  DEFAULT_DEPOSIT_ENABLED,
   DEFAULT_DEPOSIT_REFUND_DAYS,
   DEFAULT_MIN_PHOTOS_PER_LOT,
   DEFAULT_SELLER_COMMISSION_PCT,
@@ -76,6 +75,7 @@ async function insertSettingIfAbsent(
  * their built-in defaults, so the admin screen shows real rows. These equal
  * the values the app already falls back to, so seeding them changes no
  * behaviour. Insert-if-absent only: admin-set values are never overwritten.
+ * Leave the deposit toggle to Admin, where enabling checks the bank details.
  *
  * @param ctx - Mutation context.
  * @param now - Timestamp for `updatedAt`.
@@ -89,11 +89,6 @@ export async function seedPlatformSettingDefaults(
       "buyer_premium_pct",
       DEFAULT_BUYER_PREMIUM_PCT,
       "Default buyer's premium (percent, 0-100) for auctions without their own",
-    ],
-    [
-      "deposit_enabled",
-      DEFAULT_DEPOSIT_ENABLED,
-      "Whether a registration deposit is required",
     ],
     [
       "deposit_amount",

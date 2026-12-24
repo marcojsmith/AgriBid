@@ -39,10 +39,18 @@ function makeContext() {
  * Seeds the admin and buyer profiles.
  *
  * @param t - Test context
+ * @param depositEnabled - Explicit policy when the test requires one
  */
-async function seed(t: TestContext): Promise<void> {
+async function seed(t: TestContext, depositEnabled?: boolean): Promise<void> {
   await t.run(async (ctx) => {
     const now = Date.now();
+    if (depositEnabled !== undefined) {
+      await ctx.db.insert("settings", {
+        key: "deposit_enabled",
+        value: depositEnabled,
+        updatedAt: now,
+      });
+    }
     for (const [userId, role] of [
       [ADMIN, "admin"],
       [BUYER, "buyer"],
@@ -540,6 +548,160 @@ describe("deposit bank details", () => {
     accountNumber: "62812345678",
     branchCode: "250655",
   };
+  const rules = { enabled: true, amount: 5000, refundDays: 3 };
+
+  it.each([
+    { label: "no settings", entries: [] },
+    { label: "partial details", entries: [["deposit_bank_name", "FNB"]] },
+    {
+      label: "whitespace",
+      entries: [
+        ["deposit_bank_name", "FNB"],
+        ["deposit_account_name", "  \t  "],
+        ["deposit_account_number", "62812345678"],
+        ["deposit_branch_code", "250655"],
+      ],
+    },
+    {
+      label: "invalid account number",
+      entries: [
+        ["deposit_bank_name", "FNB"],
+        ["deposit_account_name", "AgriBid"],
+        ["deposit_account_number", "000"],
+        ["deposit_branch_code", "250655"],
+      ],
+    },
+  ] as const)("rejects activation with $label", async ({ entries }) => {
+    const t = makeContext();
+    await seed(t, false);
+    await t.run(async (ctx) => {
+      for (const [key, value] of entries) {
+        await ctx.db.insert("settings", { key, value, updatedAt: 1 });
+      }
+    });
+    await expect(
+      asAdmin(t).mutation(
+        api.admin.platformSettings.updateRegistrationDeposit,
+        rules
+      )
+    ).rejects.toThrow("Save complete deposit bank details");
+    expect(
+      (await t.query(api.admin.platformSettings.getPlatformSettings)).deposit
+        .enabled
+    ).toBe(false);
+    expect(await audits(t, "registration-deposit")).toBe(0);
+  });
+
+  it("accepts partial setup while off, enables with complete details and protects them while on", async () => {
+    const t = makeContext();
+    await seed(t, false);
+    const admin = asAdmin(t);
+    const {
+      updateRegistrationDeposit,
+      updateDepositBankDetails,
+      getDepositBankDetails,
+    } = api.admin.platformSettings;
+    const partial = { ...details, branchCode: "" };
+    await admin.mutation(updateDepositBankDetails, partial);
+    await admin.mutation(updateDepositBankDetails, {
+      ...details,
+      bank: " FNB ",
+      branchCode: " 250655 ",
+    });
+    await admin.mutation(updateRegistrationDeposit, rules);
+    await admin.mutation(updateRegistrationDeposit, { ...rules, amount: 4500 });
+    await admin.mutation(updateDepositBankDetails, {
+      ...details,
+      bank: "Standard Bank",
+    });
+    await expect(
+      admin.mutation(updateDepositBankDetails, partial)
+    ).rejects.toThrow(
+      "Save all four bank details, or disable registration deposits to save them in stages."
+    );
+    expect(await admin.query(getDepositBankDetails)).toEqual({
+      ...details,
+      bank: "Standard Bank",
+    });
+    expect(await audits(t, "deposit-bank-details")).toBe(3);
+    await admin.mutation(updateRegistrationDeposit, {
+      ...rules,
+      enabled: false,
+    });
+    await admin.mutation(updateDepositBankDetails, partial);
+    expect((await admin.query(getDepositBankDetails)).branchCode).toBeNull();
+    await t.finishAllScheduledFunctions(() => undefined);
+  });
+
+  it("allows a legacy enabled configuration to be disabled or repaired", async () => {
+    const t = makeContext();
+    await seed(t, true);
+    const admin = asAdmin(t);
+    const {
+      getPlatformSettings,
+      updateRegistrationDeposit,
+      updateDepositBankDetails,
+    } = api.admin.platformSettings;
+    expect((await t.query(getPlatformSettings)).deposit.enabled).toBe(true);
+    await expect(
+      admin.mutation(updateRegistrationDeposit, rules)
+    ).rejects.toThrow("Save complete deposit bank details");
+    await expect(
+      admin.mutation(updateDepositBankDetails, { ...details, bank: "" })
+    ).rejects.toThrow("Save all four bank details");
+    await admin.mutation(updateDepositBankDetails, details);
+    await admin.mutation(updateRegistrationDeposit, rules);
+    await admin.mutation(updateRegistrationDeposit, {
+      ...rules,
+      enabled: false,
+    });
+    await t.finishAllScheduledFunctions(() => undefined);
+    expect((await t.query(getPlatformSettings)).deposit.enabled).toBe(false);
+    await admin.mutation(updateDepositBankDetails, details);
+    await admin.mutation(updateRegistrationDeposit, rules);
+    expect((await t.query(getPlatformSettings)).deposit.enabled).toBe(true);
+  });
+
+  it("cannot enable and clear the details concurrently", async () => {
+    const t = makeContext();
+    await seed(t, false);
+    const admin = asAdmin(t);
+    const {
+      getPlatformSettings,
+      getDepositBankDetails,
+      updateRegistrationDeposit,
+      updateDepositBankDetails,
+    } = api.admin.platformSettings;
+    await admin.mutation(updateDepositBankDetails, details);
+
+    const outcomes = await Promise.allSettled([
+      admin.mutation(updateRegistrationDeposit, rules),
+      admin.mutation(updateDepositBankDetails, { ...details, bank: " " }),
+    ]);
+    expect(
+      outcomes.filter((outcome) => outcome.status === "fulfilled")
+    ).toHaveLength(1);
+    const settings = await t.query(getPlatformSettings);
+    const bank = await admin.query(getDepositBankDetails);
+    expect(bank.bank).toBe(settings.deposit.enabled ? details.bank : null);
+  });
+
+  it.each([
+    "deposit_enabled",
+    "deposit_bank_name",
+    "deposit_account_name",
+    "deposit_account_number",
+    "deposit_branch_code",
+  ])("keeps %s out of generic system writes", async (key) => {
+    const t = makeContext();
+    await seed(t);
+    await expect(
+      asAdmin(t).mutation(api.admin.settings.updateSystemConfig, {
+        key,
+        value: true,
+      })
+    ).rejects.toThrow("Invalid setting key");
+  });
 
   it("lets an admin set them, audits it and shows them to signed-in users", async () => {
     const t = makeContext();
@@ -578,7 +740,7 @@ describe("deposit bank details", () => {
 
   it("clears a value with an empty string", async () => {
     const t = makeContext();
-    await seed(t);
+    await seed(t, false);
     await asAdmin(t).mutation(
       api.admin.platformSettings.updateDepositBankDetails,
       details

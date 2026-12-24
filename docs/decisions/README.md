@@ -34,6 +34,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0029 | [Two-phase orphaned-upload sweep](0029-two-phase-upload-sweep.md)                      | 2026-12-22 |
 | 0033 | [Each due lot settles in its own nested mutation](0033-settle-each-lot-alone.md)       | 2026-12-23 |
 | 0035 | [The server guesses Home's sales and the page checks](0035-home-sales-guess.md)        | 2026-12-24 |
+| 0036 | [Registration deposit activation guard](0036-deposit-activation-guard.md)              | 2026-12-24 |
 
 ## Template
 

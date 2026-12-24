@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { Banner } from "@/components/ds/Banner";
 import { CopyRow } from "@/components/ds/CopyRow";
+import { EftBankDetails } from "@/components/ds/EftBankDetails";
 import { showToast } from "@/components/ds/showToast";
 import { WhatsAppGlyph } from "@/components/ds/WhatsAppButton";
 import { LoadingPage } from "@/components/LoadingIndicator";
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useBranding } from "@/hooks/useBranding";
 import { useRegisterParams } from "@/hooks/useRegisterParams";
 import { formatRand } from "@/lib/currency";
-import { whatsappLink } from "@/lib/homeSales";
+import { paymentWhatsAppLink } from "@/lib/paymentContact";
 import {
   DEPOSIT_CHECKING_TEXT,
   entryStep,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/registrationCopy";
 import { getErrorMessage } from "@/lib/utils";
 
+import { usableDepositBankDetails } from "../../../convex/lib/depositBankDetails";
 import { RegisterLayout } from "./RegisterLayout";
 
 /**
@@ -35,7 +37,11 @@ import { RegisterLayout } from "./RegisterLayout";
  */
 export default function DepositStep() {
   const data = useQuery(api.registration.getMyRegistration);
-  const bank = useQuery(api.admin.platformSettings.getDepositBankDetails);
+  const reportOnly = data?.depositSettings.enabled === false;
+  const bank = useQuery(
+    api.admin.platformSettings.getDepositBankDetails,
+    reportOnly ? "skip" : {}
+  );
   const startDeposit = useMutation(api.registration.startMyDeposit);
   const claimPaid = useMutation(api.registration.claimMyDepositPaid);
   const branding = useBranding();
@@ -73,36 +79,34 @@ export default function DepositStep() {
     createReference();
   }, [canStart, createReference]);
 
-  if (!registration || bank === undefined) {
+  if (!registration || (!reportOnly && bank === undefined)) {
     return <LoadingPage message="Loading deposit..." />;
   }
   const { eligibility, depositSettings, deposit } = registration;
   if (eligibility.kind === "incomplete") {
     return <Navigate to={path(entryStep(registration))} replace />;
   }
+  const claimed = deposit?.status === "paid_claimed";
+  const canAccessPriorPayment =
+    reportOnly && (deposit?.status === "awaiting" || claimed);
   if (
-    !depositSettings.enabled ||
+    (!depositSettings.enabled && !canAccessPriorPayment) ||
     deposit?.status === "received" ||
     deposit?.status === "refund_requested"
   ) {
     return <Navigate to={path("status")} replace />;
   }
 
-  const claimed = deposit?.status === "paid_claimed";
   const reference = deposit?.reference ?? startedReference;
   const amount = formatRand(deposit?.amount ?? depositSettings.amount);
-  const bankRows = [
-    { label: "Bank", value: bank.bank },
-    { label: "Account name", value: bank.accountName },
-    { label: "Account number", value: bank.accountNumber },
-    { label: "Branch code", value: bank.branchCode },
-  ];
-  const bankReady = bankRows.every((row) => row.value !== null);
-  const waBase = whatsappLink(branding?.businessInfo?.whatsapp);
-  const waHref =
-    waBase && reference
-      ? `${waBase}?text=${encodeURIComponent(`Proof of payment ${reference}`)}`
-      : waBase;
+  const bankDetails = bank ? usableDepositBankDetails(bank) : null;
+  const waHref = paymentWhatsAppLink(
+    branding?.businessInfo?.whatsapp,
+    reference ? `Proof of payment ${reference}` : undefined
+  );
+  const intro = reportOnly
+    ? `A deposit is no longer required to bid.${claimed ? "" : " If you already paid, you can report the payment here."}`
+    : `You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`;
 
   const onPaid = async () => {
     setClaiming(true);
@@ -119,10 +123,16 @@ export default function DepositStep() {
   return (
     <RegisterLayout
       callbackUrl={callbackUrl}
-      title={claimed ? "Your deposit" : `Pay your ${amount} deposit`}
-      intro={`You only need it to bid. If you win, it counts towards payment. To get it back, ask for a refund under Account, Deposit. We refund within ${String(depositSettings.refundDays)} working days of your request.`}
-      progress={stepProgress("deposit", registration)}
-      deposit={depositSettings}
+      title={
+        claimed || reportOnly
+          ? "Your deposit"
+          : bankDetails
+            ? `Pay your ${amount} deposit`
+            : `Your ${amount} deposit`
+      }
+      intro={intro}
+      progress={reportOnly ? undefined : stepProgress("deposit", registration)}
+      deposit={reportOnly ? undefined : depositSettings}
     >
       {claimed ? (
         <Banner kind="info" className="mb-4">
@@ -134,24 +144,23 @@ export default function DepositStep() {
         className="mb-4 rounded-md border border-border bg-card px-3.5 pt-3.5 pb-3.5"
       >
         <h2 id="reg-eft-heading" className="mb-2 text-lg font-semibold">
-          {claimed ? "Payment details" : "Pay by EFT"}
+          {claimed || reportOnly || !bankDetails
+            ? "Payment details"
+            : "Pay by EFT"}
         </h2>
-        {bankReady ? (
-          bankRows.map((row) => (
-            <CopyRow
-              key={row.label}
-              label={row.label}
-              value={row.value ?? ""}
-            />
-          ))
-        ) : (
-          <Banner kind="warn" className="mb-2">
-            Bank details aren&apos;t set up yet. WhatsApp us and we&apos;ll send
-            them.
-          </Banner>
+        {reportOnly ? null : (
+          <EftBankDetails
+            details={bankDetails}
+            reference={reference}
+            claimed={claimed}
+          />
         )}
         {reference ? (
-          <CopyRow label="Reference. Use exactly" value={reference} highlight />
+          <CopyRow
+            label={reportOnly ? "Payment reference" : "Reference. Use exactly"}
+            value={reference}
+            highlight
+          />
         ) : failed ? (
           <div role="alert" className="py-2.5">
             <p className="mb-2 text-base">
@@ -171,7 +180,7 @@ export default function DepositStep() {
         </p>
       </section>
 
-      {waHref ? (
+      {!reportOnly && bankDetails && waHref ? (
         <Button asChild variant="outline" className="mb-3 w-full">
           <a href={waHref} target="_blank" rel="noopener noreferrer">
             <WhatsAppGlyph className="size-5" />
@@ -196,7 +205,7 @@ export default function DepositStep() {
           to={path("status")}
           className="inline-flex min-h-11 items-center text-body font-semibold text-primary underline"
         >
-          {claimed ? "See my registration" : "I'll pay later"}
+          {claimed || reportOnly ? "See my registration" : "I'll pay later"}
         </Link>
       </p>
     </RegisterLayout>
