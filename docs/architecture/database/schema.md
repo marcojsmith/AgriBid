@@ -822,6 +822,7 @@ Fee ledger per lot, written at settlement. The one exception is a seller commiss
 - `by_appliedTo`: Filter by appliedTo
 - `by_feeId`: Find fees by platform fee reference
 - `by_lot_fee_applied`: Composite for lot + fee + appliedTo
+- `by_createdAt`: Accounting export by the date written (ADR 0046)
 
 ---
 

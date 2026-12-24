@@ -4,7 +4,8 @@
  * (the date input, the overdue pill) read days the same way (ADR 0023).
  */
 
-const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
+/** South African time is this far ahead of UTC. */
+export const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
 /** One day in ms. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
 

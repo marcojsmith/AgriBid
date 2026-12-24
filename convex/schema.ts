@@ -641,6 +641,8 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_reference", ["reference"])
     .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    /** Accounting export: deposits by the date they were raised (ADR 0046). */
+    .index("by_createdAt", ["createdAt"])
     // Admin Today: the oldest claims and refund requests, by the time shown as
     // their age (`updatedAt` moves for unrelated reasons).
     .index("by_status_and_paidClaimedAt", ["status", "paidClaimedAt"])
@@ -686,6 +688,8 @@ export default defineSchema({
     .index("by_buyerId_and_status", ["buyerId", "status"])
     .index("by_buyerId_and_createdAt", ["buyerId", "createdAt"])
     .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    /** Accounting export: payments by the date they were raised (ADR 0046). */
+    .index("by_createdAt", ["createdAt"])
     .index("by_status_and_reminderSentAt_and_payBy", [
       "status",
       "reminderSentAt",
@@ -729,6 +733,8 @@ export default defineSchema({
   })
     .index("by_lotId", ["lotId"])
     .index("by_status_and_dueAt", ["status", "dueAt"])
+    /** Accounting export: payouts by buyer payment confirmation (ADR 0046). */
+    .index("by_createdAt", ["createdAt"])
     /** Paid history, newest transfer first (ADR 0023). */
     .index("by_status_and_paidAt", ["status", "paidAt"])
     .index("by_sellerId_and_status", ["sellerId", "status"]),
@@ -1145,7 +1151,9 @@ export default defineSchema({
     .index("by_lot_and_appliedTo", ["lotId", "appliedTo"])
     .index("by_appliedTo", ["appliedTo"])
     .index("by_feeId", ["feeId"])
-    .index("by_lot_fee_applied", ["lotId", "feeId", "appliedTo"]),
+    .index("by_lot_fee_applied", ["lotId", "feeId", "appliedTo"])
+    /** Accounting export: ledger rows by the date written (ADR 0046). */
+    .index("by_createdAt", ["createdAt"]),
 
   // Error Reports Queue (captured errors sent to GitHub)
   errorReports: defineTable({
