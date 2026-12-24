@@ -9,6 +9,7 @@ import {
   resetConvexState,
 } from "@/pages/register/testing";
 
+import { UPLOAD_CANT_BE_USED } from "../../../convex/constants";
 import { PHOTO_SIZES_TIMEOUT_MS } from "./uploadPhotoSizes";
 import { usePhotoUploads } from "./usePhotoUploads";
 
@@ -446,5 +447,242 @@ describe("usePhotoUploads: small versions", () => {
     });
 
     expect(m.sizes).not.toHaveBeenCalled();
+  });
+});
+
+describe("usePhotoUploads: retry after the file is in storage", () => {
+  const generateUrl = () =>
+    mutationMock(api.auctions.mutations.create.generateUploadUrl);
+  const check = () => actionMock(api.uploadChecks.checkUpload);
+  const limited = () =>
+    new ConvexError({
+      code: "RATE_LIMITED",
+      message: "Too many uploads. Try again in 2 minutes.",
+      retryAfterMs: 120_000,
+    });
+  const unusable = () => new ConvexError(UPLOAD_CANT_BE_USED);
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    m.upload.mockResolvedValue("s1");
+    check().mockResolvedValue(null);
+  });
+
+  /**
+   * Retries a failed slot and waits for it.
+   *
+   * @param hook - The rendered hook
+   * @param slot - The slot
+   */
+  async function retryAndSettle(
+    hook: ReturnType<typeof setup>,
+    slot: "front" | "video"
+  ): Promise<void> {
+    await act(async () => {
+      hook.result.current.retry(slot);
+      await hook.result.current.settle();
+    });
+  }
+
+  /**
+   * Picks a file for a slot.
+   *
+   * @param hook - The rendered hook
+   * @param slot - The slot
+   * @param file - The file
+   */
+  async function pick(
+    hook: ReturnType<typeof setup>,
+    slot: "front" | "video",
+    file: File
+  ): Promise<void> {
+    await act(async () => {
+      await hook.result.current.upload(slot, file);
+    });
+  }
+
+  it("checks the stored photo again without re-uploading, and records its sizes", async () => {
+    const body = new Blob(["resized"], { type: "image/jpeg" });
+    m.resize.mockResolvedValue(body);
+    const blobs = {
+      thumb: new Blob(["t"]),
+      small: new Blob(["s"]),
+      large: new Blob(["l"]),
+    };
+    m.sizes.mockResolvedValue(blobs);
+    m.upload.mockImplementation((_url: string, sent: Blob) =>
+      Promise.resolve(
+        Object.entries(blobs).find(([, v]) => v === sent)?.[0] ?? "s1"
+      )
+    );
+    mutationMock(api.uploads.recordPhotoSizes).mockResolvedValue(true);
+    check().mockRejectedValueOnce(new Error("offline"));
+    const hook = setup();
+    await pick(hook, "front", photo);
+    expect(hook.result.current.uploads.front?.status).toBe("failed");
+    generateUrl().mockClear();
+    m.upload.mockClear();
+
+    await retryAndSettle(hook, "front");
+
+    // Only the three versions are sent.
+    expect(generateUrl()).toHaveBeenCalledTimes(3);
+    expect(m.upload.mock.calls.map((call) => call[1] as Blob)).toEqual(
+      Object.values(blobs)
+    );
+    expect(m.resize).toHaveBeenCalledTimes(1);
+    expect(m.sizes).toHaveBeenCalledWith(body);
+    expect(mutationMock(api.uploads.recordPhotoSizes)).toHaveBeenCalledWith({
+      storageId: "s1",
+      sizes: { thumb: "thumb", small: "small", large: "large" },
+    });
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s1");
+    expect(hook.result.current.previews.s1).toBe("blob:front");
+    expect(hook.result.current.uploads.front).toBeUndefined();
+  });
+
+  it("does the same for the video", async () => {
+    check().mockRejectedValueOnce(new Error("offline"));
+    const hook = setup();
+    await pick(hook, "video", video);
+
+    await retryAndSettle(hook, "video");
+
+    expect(generateUrl()).toHaveBeenCalledTimes(1);
+    expect(m.upload).toHaveBeenCalledTimes(1);
+    expect(m.duration).toHaveBeenCalledTimes(1);
+    expect(check()).toHaveBeenLastCalledWith({
+      storageId: "s1",
+      kind: "cold_start_video",
+    });
+    expect(hook.onUploaded).toHaveBeenCalledWith("video", "s1");
+  });
+
+  it("uploads afresh in the same retry when the stored file can't be used", async () => {
+    check()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(unusable())
+      .mockResolvedValueOnce(null);
+    m.upload.mockResolvedValueOnce("s1").mockResolvedValueOnce("s2");
+    const hook = setup();
+    await pick(hook, "front", photo);
+
+    await retryAndSettle(hook, "front");
+
+    expect(m.upload).toHaveBeenCalledTimes(2);
+    expect(m.resize).toHaveBeenCalledTimes(1);
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s2");
+  });
+
+  it("uploads afresh only once, and forgets a file that still can't be used", async () => {
+    check()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValue(unusable());
+    const hook = setup();
+    await pick(hook, "front", photo);
+
+    await retryAndSettle(hook, "front");
+
+    expect(m.upload).toHaveBeenCalledTimes(2);
+    expect(check()).toHaveBeenCalledTimes(3);
+    expect(hook.result.current.uploads.front?.status).toBe("failed");
+
+    check().mockResolvedValue(null);
+    await retryAndSettle(hook, "front");
+
+    expect(m.upload).toHaveBeenCalledTimes(3);
+    expect(check()).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ["a rate limit", limited()],
+    ["a network error", new Error("offline")],
+    ["another server error", new ConvexError("Something else.")],
+  ])("keeps the stored file through %s", async (_case, error) => {
+    check().mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+    const hook = setup();
+    await pick(hook, "front", photo);
+    await retryAndSettle(hook, "front");
+    expect(hook.result.current.uploads.front?.status).toBe("failed");
+
+    await retryAndSettle(hook, "front");
+
+    expect(m.upload).toHaveBeenCalledTimes(1);
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s1");
+  });
+
+  it("uploads again when the upload itself failed", async () => {
+    m.upload.mockRejectedValueOnce(new Error("offline"));
+    const hook = setup();
+    await pick(hook, "front", photo);
+
+    await retryAndSettle(hook, "front");
+
+    expect(generateUrl()).toHaveBeenCalledTimes(2);
+    expect(m.upload).toHaveBeenCalledTimes(2);
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s1");
+  });
+
+  it("uploads a newly picked file, not the stored one", async () => {
+    check().mockRejectedValueOnce(new Error("offline"));
+    m.upload.mockResolvedValueOnce("s1").mockResolvedValueOnce("s2");
+    const hook = setup();
+    await pick(hook, "front", photo);
+
+    await pick(hook, "front", photo);
+
+    expect(m.upload).toHaveBeenCalledTimes(2);
+    expect(check()).toHaveBeenLastCalledWith({
+      storageId: "s2",
+      kind: "lot_photo",
+    });
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s2");
+  });
+
+  it("clears the slot when the stored file is refused on retry", async () => {
+    check()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce("Not a photo.");
+    const hook = setup();
+    await pick(hook, "front", photo);
+
+    await retryAndSettle(hook, "front");
+
+    expect(m.toast).toHaveBeenCalledWith("Not a photo.", "error");
+    expect(hook.result.current.uploads.front).toBeUndefined();
+    expect(hook.onUploaded).not.toHaveBeenCalled();
+  });
+
+  it("settles only once a retry is done", async () => {
+    let finish: (refusal: null) => void = () => undefined;
+    check()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<null>((resolve) => {
+            finish = resolve;
+          })
+      );
+    const hook = setup();
+    await pick(hook, "front", photo);
+    act(() => {
+      hook.result.current.retry("front");
+    });
+    let settled = false;
+    const settling = hook.result.current.settle().then(() => {
+      settled = true;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(settled).toBe(false);
+    expect(hook.result.current.pendingCount).toBe(1);
+
+    await act(async () => {
+      finish(null);
+      await settling;
+    });
+
+    expect(hook.onUploaded).toHaveBeenCalledWith("front", "s1");
   });
 });

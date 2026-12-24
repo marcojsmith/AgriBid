@@ -7,6 +7,7 @@
 import { ConvexError, v } from "convex/values";
 
 import { internalMutation, mutation } from "./_generated/server";
+import { UPLOAD_CANT_BE_USED } from "./constants";
 import { getAuthenticatedUserId } from "./lib/auth";
 import { recordPhotoSizesFor } from "./lib/photoSizes";
 import {
@@ -16,8 +17,6 @@ import {
   uploadKindValidator,
 } from "./lib/uploads";
 import { limitCaller } from "./lib/rateLimit";
-
-const CANT_BE_USED = "This upload can't be used. Upload the file again.";
 
 /**
  * Registers a file the caller just uploaded. Idempotent for the uploader;
@@ -33,7 +32,7 @@ export const registerUpload = mutation({
     await limitCaller(ctx, "upload_register");
     const userId = await getAuthenticatedUserId(ctx);
     const row = await registerUploadFor(ctx, userId, args.storageId, args.kind);
-    if (row === null) throw new ConvexError(CANT_BE_USED);
+    if (row === null) throw new ConvexError(UPLOAD_CANT_BE_USED);
     return null;
   },
 });
@@ -70,7 +69,8 @@ export const claimForCheck = internalMutation({
     const userId = await getAuthenticatedUserId(ctx);
     const row = await registerUploadFor(ctx, userId, args.storageId, args.kind);
     const file = await ctx.db.system.get("_storage", args.storageId);
-    if (row === null || file === null) throw new ConvexError(CANT_BE_USED);
+    if (row === null || file === null)
+      throw new ConvexError(UPLOAD_CANT_BE_USED);
     return {
       checked: row.checkedAs === args.kind,
       size: file.size,
@@ -86,7 +86,7 @@ export const markChecked = internalMutation({
   handler: async (ctx, args) => {
     const userId = await getAuthenticatedUserId(ctx);
     const row = await getUploadRow(ctx, args.storageId);
-    if (row?.userId !== userId) throw new ConvexError(CANT_BE_USED);
+    if (row?.userId !== userId) throw new ConvexError(UPLOAD_CANT_BE_USED);
     await ctx.db.patch("uploads", row._id, { checkedAs: args.kind });
     return null;
   },
