@@ -43,6 +43,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { scheduleLotOutcome } from "../internal";
 import { rateLimited } from "../../lib/rateLimit";
+import { syncLotSearchText } from "../../lib/lotSearchText";
 
 /** Shown when an admin tries to set a lot to sold by hand. */
 export const SOLD_ONLY_BY_SALE_MESSAGE =
@@ -187,6 +188,7 @@ export const updateLotHandler = async (
 
   await ctx.db.patch("lots", args.lotId, { ...updates, updatedAt: Date.now() });
   if (updates.images) await syncLotPhotoSizes(ctx, args.lotId);
+  await syncLotSearchText(ctx, args.lotId);
 
   await logAudit(ctx, {
     action: "SELLER_UPDATE_AUCTION",
@@ -468,6 +470,7 @@ export const adminUpdateLotHandler = async (
   }
 
   await ctx.db.patch("lots", args.lotId, patchData);
+  await syncLotSearchText(ctx, args.lotId);
   await deleteReplacedColdStartVideo(ctx, lot, coldStartVideo);
 
   if (newStatus && oldStatus !== newStatus) {

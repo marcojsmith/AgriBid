@@ -1,0 +1,12 @@
+diff --git a/dist/index.js b/dist/index.js
+index d73d7382d4ec08d1fc378cd565f4f266c5bcf684..c36435c0494376a572cbfba02025f1a53f18672b 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -726,6 +726,7 @@ function evaluateSearchFilter(document, filter) {
+                 .toLowerCase()
+                 .split(/\s+/)
+                 .filter((term) => term.length > 0);
++            if (typeof result !== "string") return false; // as Convex: a missing field is not indexed
+             const documentWords = result
+                 .split(/\s+/)
+                 .map((word) => word.toLowerCase());

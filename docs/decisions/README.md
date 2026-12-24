@@ -43,6 +43,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0042 | [Optional bid increment table per sale](0042-per-sale-increment-tables.md)                                    | 2026-12-24 |
 | 0043 | [What the first download is split into](0043-first-load-split.md)                                             | 2026-12-24 |
 | 0044 | [A staggered lot's close is derived from its lot number](0044-staggered-lot-closing.md)                       | 2026-12-24 |
+| 0045 | [What public lot search matches](0045-lot-search-text.md)                                                     | 2026-12-24 |
 
 ## Template
 
