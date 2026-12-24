@@ -1138,3 +1138,135 @@ describe("reporting a seller", () => {
     ]);
   });
 });
+
+describe("sold lots hidden by reports (#570)", () => {
+  /**
+   * Inserts `count` lots for the seller in one transaction.
+   *
+   * @param t - Test context
+   * @param count - How many lots
+   * @param extra - Lot fields to set
+   */
+  async function addMany(
+    t: Ctx,
+    count: number,
+    extra: Partial<Doc<"lots">>
+  ): Promise<void> {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < count; i++) {
+        await ctx.db.insert("lots", {
+          title: `Many ${String(i)}`,
+          make: "John Deere",
+          model: "8R",
+          year: 2020,
+          operatingHours: 100,
+          location: "Free State",
+          reservePrice: 1000,
+          startingPrice: 500,
+          currentPrice: 800,
+          minIncrement: 10,
+          sellerId: SELLER,
+          images: { additional: [] },
+          status: "sold",
+          ...extra,
+        });
+      }
+    });
+  }
+
+  it("cannot make a seller page, slug lookup or seller link exist", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t, { publicName: "Nkosi Boerdery" });
+    const lotId = await addLot(t, { status: "sold", hiddenByFlags: true });
+
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toEqual({
+      kind: "not_found",
+    });
+    expect(
+      await t.query(api.sellers.getSellerSlugByUserId, { userId: SELLER })
+    ).toBeNull();
+    expect(
+      await t.query(api.sellers.getSellerPageLots, { slug })
+    ).toMatchObject({ sold: [], soldTotal: 0, soldTotalCapped: false });
+    // The seller still sees their own lot, without a link to a missing page.
+    const detail = await t
+      .withIdentity({ subject: SELLER })
+      .query(api.auctions.getLotById, { lotId });
+    expect(detail).not.toBeNull();
+    expect(detail?.sellerSlug).toBeUndefined();
+  });
+
+  it("leaves them out of the sold list, the counts and the province", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    await addLot(t, { status: "sold", title: "Shown", province: "gauteng" });
+    await addLot(t, {
+      status: "sold",
+      title: "Restored",
+      province: "gauteng",
+      hiddenByFlags: false,
+    });
+    await addLot(t, {
+      status: "sold",
+      title: "Hidden",
+      province: "limpopo",
+      hiddenByFlags: true,
+    });
+
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots.sold.map((lot) => lot.title).sort()).toEqual([
+      "Restored",
+      "Shown",
+    ]);
+    expect(lots.soldTotal).toBe(2);
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { soldCount: 2, province: "gauteng" },
+    });
+  });
+
+  it("fills the list and keeps the count exact when the newest lots are hidden", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    await addMany(t, 30, {});
+    await addMany(t, 30, { hiddenByFlags: false });
+    await addMany(t, 60, { hiddenByFlags: true });
+
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots.sold).toHaveLength(50);
+    expect(lots).toMatchObject({ soldTotal: 60, soldTotalCapped: false });
+  });
+
+  it.each([
+    { extra: 0, capped: false },
+    { extra: 1, capped: true },
+  ])(
+    "counts only shown lots at the cap ($extra over)",
+    async ({ extra, capped }) => {
+      const t = makeContext();
+      const slug = await addSeller(t);
+      await addMany(t, SOLD_COUNT_CAP - 5, {});
+      await addMany(t, 20, { hiddenByFlags: true });
+      await addMany(t, 5 + extra, { hiddenByFlags: false });
+
+      expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+        seller: { soldCount: SOLD_COUNT_CAP, soldCountCapped: capped },
+      });
+    }
+  );
+
+  it("does not let hidden assigned lots use up the read of current lots", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const auctionId = await addSale(t);
+    await addMany(t, 100, {
+      status: "assigned",
+      auctionId,
+      hiddenByFlags: true,
+    });
+    await addLot(t, { auctionId, title: "Visible" });
+
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots.current.map((lot) => lot.title)).toEqual(["Visible"]);
+    expect(lots.currentSales).toMatchObject([{ lotCount: 1, capped: false }]);
+  });
+});

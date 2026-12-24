@@ -229,6 +229,12 @@ describe("sitemap sellers", () => {
       auctionId: published,
       hiddenByFlags: true,
     });
+    await makeSeller(t, "with-hidden-sold", "hidden-sold-seller");
+    await makeLot(t, {
+      sellerId: "with-hidden-sold",
+      status: "sold",
+      hiddenByFlags: true,
+    });
     await makeSeller(t, "with-unsold", "unsold-seller");
     await makeLot(t, { sellerId: "with-unsold", status: "unsold" });
     await makeSeller(t, "with-none", "empty-seller");

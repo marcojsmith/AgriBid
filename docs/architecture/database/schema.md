@@ -181,6 +181,7 @@ string[]  // array of storageIds
 - `by_status`: Filter by status
 - `by_seller`: Find lots by seller
 - `by_seller_status`: Composite index for seller + status
+- `by_sellerId_and_status_and_hiddenByFlags`: Public seller reads that leave out lots hidden by reports
 - `by_category`: Filter by category
 - `by_seedId`: Find seed data lots
 - `by_status_make`: Composite for status + make filtering

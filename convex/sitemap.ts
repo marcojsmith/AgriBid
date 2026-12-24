@@ -103,7 +103,7 @@ async function sellersPage(
     if (!seller) continue;
     let newest = 0;
     for (const lot of seller.publicLots) {
-      // The seller rule also reads lots hidden by reports: they date nothing.
+      // A sold lot of a withheld sale is in the sample but dates nothing.
       if (!(await isPublic(lot))) continue;
       newest = Math.max(newest, lot.updatedAt ?? 0, lot.settledAt ?? 0);
     }

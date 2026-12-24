@@ -28,6 +28,7 @@ import {
   resolvePublicSeller,
   resolveSlug,
   recentPublicLots,
+  unhiddenSellerLots,
 } from "./lib/sellerLookup";
 import { getViewer } from "./lib/viewer";
 import type { Doc } from "./_generated/dataModel";
@@ -55,8 +56,8 @@ function nonEmpty(value: string | undefined): string | null {
 }
 
 /**
- * How many lots the seller has sold, reading at most {@link SOLD_COUNT_CAP}
- * plus one through `by_seller_status`.
+ * How many sold lots the page can show (lots hidden by reports are left out),
+ * reading at most {@link SOLD_COUNT_CAP} plus one.
  *
  * @param ctx - Query context
  * @param sellerId - The seller's user id
@@ -66,8 +67,12 @@ async function countSold(ctx: QueryCtx, sellerId: string) {
   return await countUpTo(
     ctx.db
       .query("lots")
-      .withIndex("by_seller_status", (q) =>
-        q.eq("sellerId", sellerId).eq("status", "sold")
+      // Unset and false both sort before true.
+      .withIndex("by_sellerId_and_status_and_hiddenByFlags", (q) =>
+        q
+          .eq("sellerId", sellerId)
+          .eq("status", "sold")
+          .lt("hiddenByFlags", true)
       ),
     SOLD_COUNT_CAP
   );
@@ -213,13 +218,7 @@ export const getSellerPageLots = query({
 
     const [{ lots, sales }, soldLots, soldCount] = await Promise.all([
       currentLots(ctx, sellerId),
-      ctx.db
-        .query("lots")
-        .withIndex("by_seller_status", (q) =>
-          q.eq("sellerId", sellerId).eq("status", "sold")
-        )
-        .order("desc")
-        .take(SOLD_LIST_CAP),
+      unhiddenSellerLots(ctx, sellerId, "sold", "desc", SOLD_LIST_CAP),
       countSold(ctx, sellerId),
     ]);
 
