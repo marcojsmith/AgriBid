@@ -520,7 +520,7 @@ export const listInboxHandler = async (
             )
             .unique()) !== null
         : row.isRead;
-    const { hideLink, ...resolved } = await resolveInboxRow(ctx, row, {
+    const { hideLink, link, ...resolved } = await resolveInboxRow(ctx, row, {
       userId,
       isAdmin,
     });
@@ -532,7 +532,7 @@ export const listInboxHandler = async (
       type: withdrawn ? ("info" as const) : row.type,
       title: withdrawn ? "Notice unavailable" : row.title,
       message: withdrawn ? "This notice is no longer available." : row.message,
-      link: withdrawn || hideLink ? undefined : row.link,
+      link: withdrawn || hideLink ? undefined : (link ?? row.link),
       isRead,
       createdAt: row.createdAt,
       kind: withdrawn ? undefined : row.kind,

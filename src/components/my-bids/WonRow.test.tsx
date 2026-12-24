@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { api } from "convex/_generated/api";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -181,8 +187,17 @@ describe("WonRow", () => {
         paidClaimedAt: Date.UTC(2026, 10, 24, 13, 10),
       })
     );
+    expect(screen.getByText("Awaiting confirmation")).toBeVisible();
+    expect(screen.queryByText("To pay")).toBeNull();
+    expect(
+      screen.getByText("Amount reported").parentElement?.textContent
+    ).toMatch(/R.99.696/);
     expect(screen.queryByRole("button", { name: "Pay by EFT" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Payment details" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(
+      "Awaiting confirmation"
+    );
+    expect(screen.queryByText(/^Pay R/)).toBeNull();
     expect(screen.getByText("AB-1042")).toBeVisible();
     expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, {
@@ -259,6 +274,49 @@ describe("WonRow", () => {
       </MemoryRouter>
     );
     expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
+  });
+
+  it("keeps a claimed payment read-only while its sheet closes on confirmation", () => {
+    const computeStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element, pseudo) => {
+        const style = computeStyle(element, pseudo);
+        if (element.getAttribute("data-slot") === "bottom-sheet") {
+          // Radix reads live computed styles to keep the exiting sheet mounted.
+          Object.defineProperty(style, "animationName", {
+            get: () =>
+              element.getAttribute("data-state") === "closed" ? "exit" : "none",
+          });
+        }
+        return style;
+      });
+    try {
+      const row = makeWonRow(NOW, {
+        status: "paid_claimed",
+        paidClaimedAt: NOW,
+      });
+      const view = render(
+        <MemoryRouter>
+          <WonRow row={row} />
+        </MemoryRouter>
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Payment details" }));
+      const dialog = screen.getByRole("dialog");
+      view.rerender(
+        <MemoryRouter>
+          <WonRow row={{ ...row, status: "confirmed", confirmedAt: NOW }} />
+        </MemoryRouter>
+      );
+      expect(dialog).toBeInTheDocument();
+      expect(dialog).toHaveAttribute("data-state", "closed");
+      expect(dialog).toHaveAccessibleName("Awaiting confirmation");
+      expect(
+        within(dialog).queryByRole("button", { name: "I've paid" })
+      ).toBeNull();
+    } finally {
+      styleSpy.mockRestore();
+    }
   });
 
   it("is not late on the pay-by day, even after the time of day", () => {

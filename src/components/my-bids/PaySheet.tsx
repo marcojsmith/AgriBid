@@ -39,9 +39,16 @@ interface PaySheetProps {
  *
  * @param props - Component props
  * @param props.reference - The payment's reference (not the deposit's)
+ * @param props.claimed - Whether the buyer has already reported payment
  * @returns The rows, a skeleton while loading
  */
-function PayDetails({ reference }: { reference: string }) {
+function PayDetails({
+  reference,
+  claimed,
+}: {
+  reference: string;
+  claimed: boolean;
+}) {
   const bank = useQuery(api.admin.platformSettings.getDepositBankDetails);
   const branding = useBranding();
   if (bank === undefined) {
@@ -75,7 +82,11 @@ function PayDetails({ reference }: { reference: string }) {
             them.
           </Banner>
         )}
-        <CopyRow label="Reference. Use exactly" value={reference} highlight />
+        <CopyRow
+          label={claimed ? "Payment reference" : "Reference. Use exactly"}
+          value={reference}
+          highlight
+        />
       </div>
       {waHref ? (
         <Button asChild variant="outline" className="mt-4 w-full">
@@ -129,7 +140,9 @@ export function PaySheet({
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`Pay ${formatRand(row.amountDue)}`}
+      title={
+        claimed ? "Awaiting confirmation" : `Pay ${formatRand(row.amountDue)}`
+      }
       actions={
         claimed ? undefined : (
           <Button
@@ -158,7 +171,7 @@ export function PaySheet({
       {overdue && !claimed ? (
         <WonHelp reference={row.reference} purpose="moreTime" />
       ) : null}
-      <PayDetails reference={row.reference} />
+      <PayDetails reference={row.reference} claimed={claimed} />
     </BottomSheet>
   );
 }

@@ -13,9 +13,11 @@ import type { QueryCtx } from "../_generated/server";
 import { getBiddingState } from "./bidGuard";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
-import type {
-  NotificationCategory,
-  NotificationTarget,
+import {
+  buyerPaymentLink,
+  isBuyerPaymentKind,
+  type NotificationCategory,
+  type NotificationTarget,
 } from "./notificationSpecs";
 import { DEPOSIT_RECEIVED_KEY, DOCS_APPROVED_KEY } from "./registrationNotices";
 import { getReturnLot } from "./returnLot";
@@ -329,12 +331,26 @@ export interface ResolvedInboxRow {
   pinnedUntilPaid?: boolean;
   /** The row stays readable but its stored link must not be sent. */
   hideLink?: boolean;
+  /** Replaces a stale stored destination. */
+  link?: string;
 }
 
 /** A payment is pinned when its pay-by time is within this window (D-2). */
 const PIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const BROWSE: InboxAction = { label: "Browse sales", href: "/auctions" };
+const VIEW_WON: InboxAction = {
+  label: "View won lots",
+  href: buyerPaymentLink(),
+};
+
+// These notices predate typed targets. Match their original titles and link
+// so a generic My Bids notice still opens its original destination.
+const LEGACY_PAYMENT_TITLES = new Set([
+  "You won this lot",
+  "Payment received",
+  "Payment due tomorrow",
+]);
 
 /**
  * The first image of a lot as a public URL, when it is a stored upload.
@@ -494,12 +510,26 @@ export async function resolveInboxRow(
   viewer: InboxViewer
 ): Promise<ResolvedInboxRow> {
   const target: NotificationTarget | undefined = row.target;
-  if (target === undefined) return { resolution: "none" };
+  const isPersonalPayment =
+    row.recipientId === viewer.userId &&
+    (isBuyerPaymentKind(row.kind) ||
+      (row.kind === undefined &&
+        row.link === "/dashboard/bids" &&
+        LEGACY_PAYMENT_TITLES.has(row.title)));
+  if (target === undefined) {
+    return {
+      resolution: "none",
+      link: isPersonalPayment ? VIEW_WON.href : undefined,
+    };
+  }
   const snapshotTitle = row.snapshot?.lotTitle;
-  const removed = (title: string | undefined): ResolvedInboxRow => ({
+  const removed = (
+    title: string | undefined,
+    action: InboxAction = BROWSE
+  ): ResolvedInboxRow => ({
     resolution: "removed",
     card: title === undefined ? undefined : { title },
-    action: BROWSE,
+    action,
   });
   const withdrawn: ResolvedInboxRow = { resolution: "withdrawn" };
 
@@ -528,7 +558,11 @@ export async function resolveInboxRow(
     }
     case "payment": {
       const payment = await ctx.db.get("lotPayments", target.paymentId);
-      if (!payment) return removed(snapshotTitle);
+      if (!payment) {
+        return isPersonalPayment
+          ? { ...removed(snapshotTitle, VIEW_WON), link: VIEW_WON.href }
+          : removed(snapshotTitle);
+      }
       const allowed =
         viewer.isAdmin ||
         payment.buyerId === viewer.userId ||
@@ -540,6 +574,9 @@ export async function resolveInboxRow(
         : { title: snapshotTitle };
       const isSeller = !viewer.isAdmin && payment.sellerId === viewer.userId;
       const isBuyer = !viewer.isAdmin && payment.buyerId === viewer.userId;
+      if (isBuyer && !isSeller && !lot) {
+        return { ...removed(snapshotTitle, VIEW_WON), link: VIEW_WON.href };
+      }
       const pinnedUntilPaid =
         isBuyer &&
         payment.status !== "confirmed" &&
@@ -551,12 +588,22 @@ export async function resolveInboxRow(
               label: "View sale",
               href: `/dashboard/listings/${String(payment.lotId)}/sale`,
             }
-          : payment.status === "confirmed"
-            ? { label: "Collection details", href: "/dashboard/bids" }
-            : payment.status === "paid_claimed"
-              ? { label: "Payment status", href: "/dashboard/bids" }
-              : { label: "Pay now", href: "/dashboard/bids" };
-      return { resolution: "current", card, action, pinnedUntilPaid };
+          : {
+              label:
+                payment.status === "confirmed"
+                  ? "Collection details"
+                  : payment.status === "paid_claimed"
+                    ? "Payment status"
+                    : "Pay now",
+              href: buyerPaymentLink(payment.lotId),
+            };
+      return {
+        resolution: "current",
+        card,
+        action,
+        link: isBuyer && !isSeller ? action.href : undefined,
+        pinnedUntilPaid,
+      };
     }
     case "deposit": {
       const deposit = await ctx.db.get(

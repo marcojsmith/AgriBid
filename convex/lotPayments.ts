@@ -25,7 +25,7 @@ import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
 import { decryptPII, encryptPII } from "./lib/encryption";
 import { resolveCollectionAddress } from "./lib/lotAddress";
 import { loadUnpaidPayments } from "./lib/depositRefund";
-import { collectByFrom } from "./lib/lotPayments";
+import { collectByFrom, getLotPaymentByLot } from "./lib/lotPayments";
 import { notify, notifyAdmins } from "./lib/notify";
 import { publicNameForProfile } from "./lib/sellerSlugs";
 import { limitCaller } from "./lib/rateLimit";
@@ -107,6 +107,66 @@ export async function sellerDisplayName(
 }
 
 /**
+ * Builds the won row from a payment already scoped to the buyer.
+ *
+ * @param ctx - The query context
+ * @param payment - The buyer's payment
+ * @returns The buyer-visible row, or null if the lot is gone
+ */
+async function wonLotRow(ctx: QueryCtx, payment: Doc<"lotPayments">) {
+  const lot = await ctx.db.get("lots", payment.lotId);
+  if (!lot) return null;
+  const [auction, images] = await Promise.all([
+    lot.auctionId
+      ? ctx.db.get("auctions", lot.auctionId)
+      : Promise.resolve(null),
+    resolveImageUrls(ctx.storage, lot.images, { limit: 0 }),
+  ]);
+  return {
+    lotId: lot._id,
+    title: lot.title,
+    year: lot.year,
+    location: lot.location,
+    province: lot.province,
+    lotNumber: lot.lotNumber,
+    imageUrl: images.front,
+    auctionTitle: auction?.title,
+    closedAt: lot.settledAt,
+    paymentId: payment._id,
+    reference: payment.reference,
+    bid: payment.bid,
+    premium: payment.premium,
+    vat: payment.vat,
+    total: payment.total,
+    depositCredit: payment.depositCredit,
+    amountDue: payment.amountDue,
+    status: payment.status,
+    payBy: payment.payBy,
+    paidClaimedAt: payment.paidClaimedAt,
+    confirmedAt: payment.confirmedAt,
+    collectBy:
+      payment.confirmedAt === undefined
+        ? undefined
+        : collectByFrom(payment.confirmedAt),
+    createdAt: payment.createdAt,
+  };
+}
+
+/** A linked won lot, with the same visibility and fields as the Won list. */
+export const getMyWonLot = query({
+  args: { lotId: v.string() },
+  returns: v.union(WonLotValidator, v.null()),
+  handler: async (ctx, args) => {
+    const userId = await callerId(ctx);
+    // URL input may be malformed or a valid ID for a different table.
+    const lotId = ctx.db.normalizeId("lots", args.lotId);
+    if (!lotId) return null;
+    const payment = await getLotPaymentByLot(ctx, lotId);
+    return payment?.buyerId === userId ? wonLotRow(ctx, payment) : null;
+  },
+});
+
+/**
  * Buyer: the lots the caller won, newest first, each with its payment.
  */
 export const getMyWonLots = query({
@@ -121,44 +181,7 @@ export const getMyWonLots = query({
       .paginate(args.paginationOpts);
 
     const rows = await Promise.all(
-      result.page.map(async (payment) => {
-        const lot = await ctx.db.get("lots", payment.lotId);
-        if (!lot) return null;
-        const [auction, images] = await Promise.all([
-          lot.auctionId
-            ? ctx.db.get("auctions", lot.auctionId)
-            : Promise.resolve(null),
-          resolveImageUrls(ctx.storage, lot.images, { limit: 0 }),
-        ]);
-        return {
-          lotId: lot._id,
-          title: lot.title,
-          year: lot.year,
-          location: lot.location,
-          province: lot.province,
-          lotNumber: lot.lotNumber,
-          imageUrl: images.front,
-          auctionTitle: auction?.title,
-          closedAt: lot.settledAt,
-          paymentId: payment._id,
-          reference: payment.reference,
-          bid: payment.bid,
-          premium: payment.premium,
-          vat: payment.vat,
-          total: payment.total,
-          depositCredit: payment.depositCredit,
-          amountDue: payment.amountDue,
-          status: payment.status,
-          payBy: payment.payBy,
-          paidClaimedAt: payment.paidClaimedAt,
-          confirmedAt: payment.confirmedAt,
-          collectBy:
-            payment.confirmedAt === undefined
-              ? undefined
-              : collectByFrom(payment.confirmedAt),
-          createdAt: payment.createdAt,
-        };
-      })
+      result.page.map((payment) => wonLotRow(ctx, payment))
     );
     return {
       ...result,

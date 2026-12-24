@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, ChevronRight, Truck } from "lucide-react";
+import { Check, ChevronRight, Clock, Truck } from "lucide-react";
 
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
+import { SoftPill } from "@/components/ds/SoftPill";
 import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
@@ -42,11 +43,13 @@ function PaySteps({ row, overdue }: { row: WonLotRow; overdue: boolean }) {
     {
       title: "Pay",
       sub:
-        row.status === "awaiting" || paidAt === undefined
+        row.status === "awaiting"
           ? overdue
             ? `Overdue. Was due ${due}`
             : `by ${due}`
-          : formatSastDate(paidAt),
+          : paidAt === undefined
+            ? "Reported paid"
+            : formatSastDate(paidAt),
       state: row.status === "awaiting" ? "current" : "done",
     },
     {
@@ -156,7 +159,9 @@ function PaySummary({
         </div>
       ))}
       <div className="flex items-baseline justify-between py-2.5">
-        <dt className="font-bold">To pay</dt>
+        <dt className="font-bold">
+          {row.status === "paid_claimed" ? "Amount reported" : "To pay"}
+        </dt>
         <dd className="num text-xl font-bold">{formatRand(row.amountDue)}</dd>
       </div>
     </dl>
@@ -178,6 +183,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
   const transport = useTransportQuote(row.lotId);
   const vatRatePct = useVatRate();
   const paid = row.status === "confirmed";
+  const claimed = row.status === "paid_claimed";
   const now = useNow();
   const overdue = row.status === "awaiting" && isPayByOverdue(row.payBy, now);
   const help = <WonHelp reference={row.reference} />;
@@ -206,7 +212,17 @@ export function WonRow({ row }: { row: WonLotRow }) {
       </Link>
       <div className="min-w-0 md:col-start-2 md:row-start-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <RowBadge kind="won">{paid ? "Paid" : "Won"}</RowBadge>
+          {claimed ? (
+            <SoftPill
+              tone="outline"
+              icon={Clock}
+              className="whitespace-normal [&>svg]:shrink-0"
+            >
+              Awaiting confirmation
+            </SoftPill>
+          ) : (
+            <RowBadge kind="won">{paid ? "Paid" : "Won"}</RowBadge>
+          )}
           {row.lotNumber === undefined ? null : (
             <span className="num text-sm text-muted-foreground">
               Lot {row.lotNumber}
@@ -231,6 +247,21 @@ export function WonRow({ row }: { row: WonLotRow }) {
         ) : null}
       </div>
 
+      {!paid ? (
+        <div className="col-span-2 md:col-span-1 md:col-start-3 md:row-start-1 md:self-end">
+          <Button
+            type="button"
+            variant={claimed ? "outline" : "default"}
+            className="w-full"
+            onClick={() => {
+              setPayOpen(true);
+            }}
+          >
+            {claimed ? "Payment details" : "Pay by EFT"}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="col-span-2 space-y-4 md:col-span-1 md:col-start-2 md:row-start-2">
         {paid ? (
           <>
@@ -250,21 +281,6 @@ export function WonRow({ row }: { row: WonLotRow }) {
         <PaySteps row={row} overdue={overdue} />
         {paid ? <CollectionCard lotId={row.lotId} help={help} /> : help}
       </div>
-
-      {row.status !== "confirmed" ? (
-        <div className="col-span-2 md:col-span-1 md:col-start-3 md:row-start-1 md:self-end">
-          <Button
-            type="button"
-            variant={row.status === "awaiting" ? "default" : "outline"}
-            className="w-full"
-            onClick={() => {
-              setPayOpen(true);
-            }}
-          >
-            {row.status === "awaiting" ? "Pay by EFT" : "Payment details"}
-          </Button>
-        </div>
-      ) : null}
 
       <div className="col-span-2 md:col-span-1 md:col-start-3 md:row-start-2 md:self-end">
         <button

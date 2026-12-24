@@ -228,27 +228,34 @@ function BiddingPanel({
  * @param props.rows - The won rows loaded so far
  * @param props.status - Pagination status
  * @param props.loadMore - Loads the next page
+ * @param props.unavailable - The linked payment could not be shown
  * @returns The panel contents
  */
 function WonPanel({
   rows,
   status,
   loadMore,
+  unavailable,
 }: {
   rows: readonly WonLotRow[];
   status: PaginationStatus;
   loadMore: (n: number) => void;
+  unavailable: boolean;
 }) {
   if (status === "LoadingFirstPage") return <RowSkeletons />;
-  if (rows.length === 0) {
-    return <TabEmpty title="No won lots yet" text="Lots you win show here." />;
-  }
+  const more = status === "CanLoadMore" || status === "LoadingMore";
   return (
     <>
+      {unavailable ? (
+        <Banner kind="info">This payment is unavailable.</Banner>
+      ) : null}
+      {rows.length === 0 && !more ? (
+        <TabEmpty title="No won lots yet" text="Lots you win show here." />
+      ) : null}
       {rows.map((row) => (
         <WonRow key={row.paymentId} row={row} />
       ))}
-      {status === "CanLoadMore" || status === "LoadingMore" ? (
+      {more ? (
         <div className="mt-4 flex justify-center">
           <Button
             type="button"
@@ -307,12 +314,18 @@ export default function MyBids() {
     tab === "won" ? {} : "skip",
     { initialNumItems: WON_PAGE_SIZE }
   );
+  const linkedLotId = tab === "won" ? params.get("lot") : null;
+  const linkedLot = useQuery(
+    api.lotPayments.getMyWonLot,
+    linkedLotId === null ? "skip" : { lotId: linkedLotId }
+  );
 
   const selectTab = useCallback(
     (next: MyBidsTab) => {
       setParams(
         (current) => {
           const copy = new URLSearchParams(current);
+          if (next !== "won") copy.delete("lot");
           copy.set("tab", next);
           return copy;
         },
@@ -352,9 +365,15 @@ export default function MyBids() {
   const brandNew =
     counts.bidding + counts.won + counts.lost + counts.watching === 0;
   const canBid = eligibility?.kind === "ok";
-  // Never from the loaded rows alone: they may not be every payment.
+  // The linked row describes its own payment. Keep the aggregate banner if
+  // other payments need attention, including payments outside the loaded page.
   const banner =
-    tab === "won" && summary !== undefined
+    tab === "won" &&
+    summary !== undefined &&
+    (linkedLotId === null ||
+      linkedLot === null ||
+      (linkedLot &&
+        summary.awaitingCount > (linkedLot.status === "awaiting" ? 1 : 0)))
       ? paymentBanner(won.results, now, summary)
       : null;
 
@@ -371,11 +390,22 @@ export default function MyBids() {
       />
     );
   } else if (tab === "won") {
+    const rows = linkedLot
+      ? [
+          linkedLot,
+          ...won.results.filter((row) => row.paymentId !== linkedLot.paymentId),
+        ]
+      : won.results;
     panel = (
       <WonPanel
-        rows={won.results}
-        status={won.status}
+        rows={rows}
+        status={
+          linkedLotId !== null && linkedLot === undefined
+            ? "LoadingFirstPage"
+            : won.status
+        }
         loadMore={won.loadMore}
+        unavailable={linkedLotId !== null && linkedLot === null}
       />
     );
   } else if (tab === "lost") {
@@ -413,7 +443,7 @@ export default function MyBids() {
             <RegistrationBanner eligibility={eligibility} />
           ) : null}
           {banner ? <Banner kind={banner.kind}>{banner.text}</Banner> : null}
-          {brandNew ? (
+          {brandNew && explicit !== "won" ? (
             <TabEmpty
               title="No bids yet"
               text={

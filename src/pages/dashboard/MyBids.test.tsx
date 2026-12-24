@@ -74,14 +74,19 @@ function Where() {
  * Renders the page at a URL.
  *
  * @param entry - The URL
+ * @returns Renders the current fixture again without resetting its URL
  */
 function renderPage(entry = "/dashboard/bids") {
-  render(
+  const tree = () => (
     <MemoryRouter initialEntries={[entry]}>
       <MyBids />
       <Where />
     </MemoryRouter>
   );
+  const view = render(tree());
+  return () => {
+    view.rerender(tree());
+  };
 }
 
 /**
@@ -222,6 +227,84 @@ describe("MyBids", () => {
       "aria-selected",
       "true"
     );
+  });
+
+  it("opens Won from a payment notice while bidding is live and puts the linked lot first", () => {
+    seed();
+    const recent = makeWonRow(NOW);
+    const linked = makeWonRow(NOW, {
+      lotId: fixtureLotId("older"),
+      title: "Older win",
+      paymentId: `${recent.paymentId}_older` as typeof recent.paymentId,
+    });
+    const key = getFunctionName(api.lotPayments.getMyWonLots);
+    pages.value = { [key]: { results: [recent], status: "CanLoadMore" } };
+    setQuery(api.lotPayments.getMyWonLot, linked);
+    const refresh = renderPage(`/dashboard/bids?tab=won&lot=${linked.lotId}`);
+
+    expect(screen.getByRole("tab", { name: /^Won/ })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.queryByRole("heading", { name: "Live" })).toBeNull();
+    expect(screen.getAllByRole("article")[0]).toHaveAccessibleName("Older win");
+    pages.value = { [key]: { results: [recent, linked], status: "Exhausted" } };
+    refresh();
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.getAllByRole("article")[0]).toHaveAccessibleName("Older win");
+    fireEvent.click(screen.getByRole("tab", { name: /^Bidding/ }));
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      /^\/dashboard\/bids\?tab=bidding$/
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /^Won/ }));
+    expect(screen.getAllByRole("article")[0]).toHaveAccessibleName(
+      recent.title
+    );
+  });
+
+  it("keeps the rest of Won available when the linked payment cannot be loaded", () => {
+    seed();
+    pages.value[getFunctionName(api.lotPayments.getMyWonLots)] = {
+      results: [makeWonRow(NOW)],
+      status: "Exhausted",
+    };
+    setQuery(api.lotPayments.getMyWonLot, null);
+    renderPage("/dashboard/bids?tab=won&lot=invalid");
+
+    expect(screen.getByText("This payment is unavailable.")).toBeVisible();
+    expect(screen.getByRole("article")).toHaveAccessibleName("JCB 3CX 4x4 TLB");
+  });
+
+  it("still flags another overdue payment when a confirmed win is linked", () => {
+    seed();
+    const linked = makeWonRow(NOW, { status: "confirmed", confirmedAt: NOW });
+    const payBy = NOW - 2 * 24 * 3_600_000;
+    const amountDue = 20_000;
+    setQuery(api.lotPayments.getMyWonLot, linked);
+    setQuery(api.lotPayments.getMyPaymentSummary, {
+      unpaidCount: 1,
+      awaitingCount: 1,
+      claimedCount: 0,
+      nextPayBy: payBy,
+      nextAmountDue: amountDue,
+      awaiting: [{ payBy, amountDue }],
+      nextLotId: fixtureLotId("overdue"),
+    });
+    renderPage(`/dashboard/bids?tab=won&lot=${linked.lotId}`);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Payment overdue\. Pay R.20.000 now/
+    );
+    expect(screen.getByRole("article")).toHaveAccessibleName(linked.title);
+  });
+
+  it("honors a legacy Won link when the buyer has no bids or payments", () => {
+    seed({ counts: { bidding: 0, won: 0, lost: 0, watching: 0 } });
+    renderPage("/dashboard/bids?tab=won");
+    expect(screen.getByRole("tab", { name: /^Won/ })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.getByText("No won lots yet")).toBeVisible();
   });
 
   it("shows the Watching tab", () => {

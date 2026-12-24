@@ -97,6 +97,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-24 - Faking only `Date` in a Convex test leaves scheduled push delivery on real timers. A delivery log can reach Vitest after worker teardown. Fake the scheduler timers when the test only inspects the queued push.
 - 2026-12-22 - axe in jsdom sees no CSS: a sidebar hidden by a breakpoint class still counts, and colour contrast cannot be computed. Hide what CSS would hide in the test, and check contrast from the tokens. `vitest-axe` is unmaintained; `src/test/axe.ts` calls `axe-core` directly.
 - 2026-12-18 - jsdom 31.3.0 loads on newer Node releases, but its Undici dependency stops Vitest before DOM tests run on Node 22.14.0. Check the Node engine intersection across lint, test and build dependencies, and pin CI to the exact oldest version the project declares. [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
 - 2026-09 - Vitest 4 asymmetric matchers (`expect.any`, `stringContaining`, `arrayContaining`, `objectContaining`) return `any`; as object-literal properties they trip `no-unsafe-assignment` → cast the property value (`as unknown` / `as Record<string, unknown>`).
@@ -112,6 +113,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-24 - Radix keeps a closing sheet mounted during its exit animation, so a live payment update can still change visible controls. Keep the payment sheet read-only for both reported and confirmed payments (#549).
+- 2026-12-23 - A link to My Bids can open Bidding while a buyer has a live bid. Use `tab=won` for payment notices and look up the linked lot through the buyer's own payment, since the lot can be outside the first page of wins.
 - 2026-12-22 - A deploy replaces the hashed `/assets/*` chunks, so an open tab fails on the next lazy route, and "Try again" cannot fix it because `React.lazy` keeps the rejected import → reload on that error, at most once in ten minutes (`src/lib/chunkReload.ts`). Never reload from `componentDidCatch` itself: unmount effects, where a form saves what is left, have not run yet.
 - 2026-12-22 - Clerk's injected styles outrank Tailwind utilities here despite `cssLayerName` (seen in dev: `max-w-full` and the 52px input height in `appearance` had no effect) → use style objects in `appearance.elements` when a rule must win, and check it in the browser.
 - 2026-12-10 - A literal replacement character (U+FFFD) sat in an inline label template in `AuctionDetail.tsx`, so the transport sheet read "Title � Lot 3" while the confirm sheet, built from the same parts, was right. Build a display name once (`lotLabel`), and grep `src/` for U+FFFD when reviewing copy.
