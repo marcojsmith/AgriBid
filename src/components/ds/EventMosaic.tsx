@@ -1,4 +1,4 @@
-import { cardSrcSet, type CardPhoto } from "@/lib/cardPhoto";
+import { cardSrcSet, heroSrcSet, type CardPhoto } from "@/lib/cardPhoto";
 import { cn } from "@/lib/utils";
 
 import { PhotoFrame } from "./PhotoFrame";
@@ -86,10 +86,11 @@ export function EventMosaic({
     return <PhotoFrame alt={emptyAlt} ratio="16:9" className={className} />;
   }
   if (!second) {
+    // Alone it fills the card, more than a copy covers on a dense phone.
     return (
       <PhotoFrame
         src={first.src}
-        srcSet={cardSrcSet(first.card)}
+        srcSet={heroSrcSet(first.card, first.src)}
         sizes={cellSizes(1, featured)}
         alt={first.alt}
         ratio="16:9"

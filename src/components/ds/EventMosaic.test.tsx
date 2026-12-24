@@ -24,6 +24,17 @@ describe("EventMosaic", () => {
     expect(container.querySelector("[data-slot=event-mosaic]")).toBeNull();
   });
 
+  it("offers a single photo's original too, for dense screens", () => {
+    const card = { small: "/s.webp", large: "/l.webp" };
+    render(<EventMosaic photos={[{ ...photo(1), card }]} emptyAlt="x" />);
+    const img = screen.getByAltText("Photo 1");
+    expect(img).toHaveAttribute("srcset", "/l.webp 640w, /p1.jpg 1600w");
+    expect(img).toHaveAttribute(
+      "sizes",
+      "(min-width: 1024px) 384px, (min-width: 640px) 50vw, 100vw"
+    );
+  });
+
   it("renders two photos side by side", () => {
     const { container } = render(
       <EventMosaic photos={[photo(1), photo(2)]} emptyAlt="x" />

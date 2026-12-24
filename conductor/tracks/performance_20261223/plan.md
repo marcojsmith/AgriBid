@@ -76,6 +76,7 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - Page the orphan sweep: it checks only the newest 500 files aged 1 to 8 days that have no upload record, so a large import or backfill can push older abandoned uploads out of that window. Its walk over all upload records is also slower since the backfill added about 6,600 rows (from P8b1; crucial, file deletion).
 - The seeding clear functions delete every lot in one transaction. With the backfilled photo versions that now exceeds the read limit, so they fail without deleting. Batch them before they are next needed (from P8b1).
 - Small versions are sized by their longest edge, so a tall photo's copy is narrower than a card on a 3x phone: 82 of 593 lead photos on the test data are upscaled by more than 1.2x. Sizing by width would need an ADR 0034 change and new copies (from P8b2; owner's call).
+- Card copies stop at 640 px, so two-up grids at 768 to 1023 px on 2x screens and wide desktop cards are up to about 1.5x stretched; accepted to keep the byte savings (from P8b2 review).
 
 ## Run log
 
