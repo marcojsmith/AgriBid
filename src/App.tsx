@@ -94,7 +94,8 @@ const DesignSystem = import.meta.env.DEV
  * @returns A loading spinner centered in the viewport
  */
 const PageLoader = () => (
-  <div className="flex h-[60vh] items-center justify-center bg-background">
+  // A screen high, so the footer is not seen and then pushed away.
+  <div className="flex min-h-dvh items-center justify-center bg-background">
     <LoadingIndicator />
   </div>
 );

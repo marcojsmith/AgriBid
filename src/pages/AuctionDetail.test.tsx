@@ -23,6 +23,8 @@ interface Mock {
   results: Record<string, unknown>;
   authed: boolean;
   pastCta: boolean;
+  /** The VAT rate; undefined while it loads. */
+  vat: number | undefined;
   mutations: Record<string, ReturnType<typeof vi.fn>>;
   calls: { name: string; args: unknown }[];
 }
@@ -32,6 +34,7 @@ const h = vi.hoisted(() => {
     results: {},
     authed: false,
     pastCta: false,
+    vat: 15,
     mutations: {},
     calls: [],
   };
@@ -72,7 +75,7 @@ vi.mock("@/hooks/useBranding", () => ({
     businessInfo: { telephone: "083 7 000 000", whatsapp: "+27 83 700 0000" },
   }),
 }));
-vi.mock("@/hooks/useVatRate", () => ({ useVatRate: () => 15 }));
+vi.mock("@/hooks/useVatRate", () => ({ useVatRate: () => h.vat }));
 const toast = vi.hoisted(() => ({
   info: vi.fn(),
   success: vi.fn(),
@@ -271,6 +274,7 @@ describe("AuctionDetail (lot page)", () => {
     h.calls = [];
     h.authed = false;
     h.pastCta = false;
+    h.vat = 15;
     setup();
   });
 
@@ -300,7 +304,8 @@ describe("AuctionDetail (lot page)", () => {
   it("shows loading, then not found for a missing lot", () => {
     h.results = { getLotById: undefined };
     const { unmount } = renderPage();
-    expect(screen.getByText(/Loading lot/i)).toBeInTheDocument();
+    // A screen high at every width, so the footer is not seen and then moved.
+    expect(screen.getByText(/Loading lot/i)).toHaveClass("min-h-dvh");
     unmount();
     h.results = { getLotById: null, getPlatformSettings: settings };
     renderPage();
@@ -1250,5 +1255,101 @@ describe("watched-lot alerts", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow alerts" }));
     expect(wa.onAllow).toHaveBeenCalled();
+  });
+});
+
+/** A rand amount anywhere in a text. */
+const RAND = /R[\s\u00a0\u202f]?\d/;
+
+describe.each([
+  [
+    "platform settings",
+    () => {
+      h.results.getPlatformSettings = undefined;
+    },
+  ],
+  [
+    "the VAT rate",
+    () => {
+      h.vat = undefined;
+    },
+  ],
+])("lot page before %s arrive", (_name, withhold) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.mutations = {};
+    h.calls = [];
+    h.authed = true;
+    h.pastCta = true;
+    h.vat = 15;
+    setup();
+    withhold();
+  });
+
+  it("shows the title and photos", () => {
+    const { container } = renderPage();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /New Holland T6070/ })
+    ).toBeVisible();
+    expect(container.querySelector("img")).not.toBeNull();
+    expect(screen.queryByText(/Loading lot/)).toBeNull();
+  });
+
+  it("shows no price, fee or deposit, and no way to bid", () => {
+    const { container } = renderPage();
+    expect(container.textContent).not.toMatch(RAND);
+    expect(container.textContent).not.toMatch(/VAT|premium|deposit/i);
+    expect(screen.queryByRole("button", { name: /bid/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /bid|register/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /bid/i })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("holds the screen below the title, so nothing there can jump", () => {
+    renderPage();
+    expect(screen.getByText("Loading price and bidding")).toHaveClass(
+      "min-h-dvh"
+    );
+    expect(screen.queryByText("Bid history")).toBeNull();
+    expect(screen.queryByText("If you win")).toBeNull();
+    expect(screen.queryByText("More in this sale")).toBeNull();
+  });
+
+  it("opens a Bid again link only once they have arrived", async () => {
+    const view = renderPage("/auction/l1?bid=next");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("?bid=next");
+
+    h.results.getPlatformSettings = settings;
+    h.vat = 15;
+    view.rerender(pageTree("/auction/l1?bid=next"));
+    expect(
+      await screen.findByRole("dialog", { name: "Confirm your bid" })
+    ).toBeVisible();
+  });
+});
+
+describe("lot page while its parts load", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.mutations = {};
+    h.calls = [];
+    h.authed = false;
+    h.pastCta = false;
+    h.vat = 15;
+  });
+
+  it("holds the place of the previous and next lot links", () => {
+    setup({}, { getLotNeighbours: undefined });
+    const { container } = renderPage();
+    expect(container.querySelector('[data-slot="lot-nav-space"]')).toHaveClass(
+      "min-h-11"
+    );
+  });
+
+  it("holds no place for them on a lot outside a sale", () => {
+    setup({ auctionId: undefined }, { getLotNeighbours: undefined });
+    const { container } = renderPage();
+    expect(container.querySelector('[data-slot="lot-nav-space"]')).toBeNull();
   });
 });

@@ -45,3 +45,28 @@ export function DepositLines({
     </p>
   );
 }
+
+/**
+ * Keeps the deposit lines' place until the deposit setting is known. Invisible,
+ * and it holds no figure.
+ *
+ * @param props - Component props
+ * @param props.className - Extra classes merged onto the root element
+ * @returns The empty space
+ */
+export function DepositLinesSpace({ className }: { className?: string }) {
+  // Figure spaces: as wide as the digits they stand for, and none of them.
+  const digit = "\u2007";
+  return (
+    <p
+      data-slot="deposit-lines-space"
+      aria-hidden="true"
+      className={cn("invisible text-sm leading-[1.45]", className)}
+    >
+      R {digit.repeat(5)} deposit. Ask for it back and it&apos;s refunded within{" "}
+      {digit} working days
+      <br />
+      Have ready: ID + proof of address
+    </p>
+  );
+}

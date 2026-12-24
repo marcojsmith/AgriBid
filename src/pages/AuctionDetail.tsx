@@ -138,8 +138,16 @@ function LotPage({ id }: { id: string | undefined }) {
     },
   });
 
+  // Fees, the deposit and bidding wait for both of these: nothing about them is
+  // shown from a default or a guess.
+  const terms =
+    settings !== undefined && vatRatePct !== undefined
+      ? { settings, vatRatePct }
+      : undefined;
+
   useBidFromLink({
-    lot,
+    // Not decided until the sheet it opens can be shown.
+    lot: terms ? lot : undefined,
     isAuthenticated,
     bidEligibility,
     leadState: myBidState?.state,
@@ -156,8 +164,8 @@ function LotPage({ id }: { id: string | undefined }) {
   if (!lotId) {
     return <LotNotFound />;
   }
-  if (lot === undefined || settings === undefined || vatRatePct === undefined) {
-    return <LoadingPage message="Loading lot..." />;
+  if (lot === undefined) {
+    return <LoadingPage message="Loading lot..." className="min-h-dvh" />;
   }
   if (lot === null) {
     return <LotNotFound />;
@@ -193,8 +201,6 @@ function LotPage({ id }: { id: string | undefined }) {
   const telHref = telLink(telephone);
   const phone = telHref ? { text: telephone, tel: telHref } : undefined;
   const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
-  const finance = settings.financeContact;
-  const financeTel = telLink(finance.phone);
 
   const canonical = buildCanonical(`/auction/${lot._id}`);
 
@@ -220,17 +226,17 @@ function LotPage({ id }: { id: string | undefined }) {
       : (bidEligibility ?? {
           kind: "incomplete",
           step: 1,
-          totalSteps: settings.deposit.enabled ? 4 : 3,
+          totalSteps: terms?.settings.deposit.enabled ? 4 : 3,
         });
   const registration: RegistrationBlock | undefined =
     eligibility.kind === "ok" || eligibility.kind === "loading"
       ? undefined
       : eligibility;
   const reserve = reserveOf(lot.reserveState);
-  const deposit = settings.deposit.enabled
+  const deposit = terms?.settings.deposit.enabled
     ? {
-        amount: settings.deposit.amount,
-        refundDays: settings.deposit.refundDays,
+        amount: terms.settings.deposit.amount,
+        refundDays: terms.settings.deposit.refundDays,
       }
     : undefined;
   const hasBids = lot.bidCount > 0;
@@ -291,24 +297,29 @@ function LotPage({ id }: { id: string | undefined }) {
       <div className="container mx-auto max-w-page pb-24 md:px-4 md:pb-12">
         <div className="flex flex-col pt-1">
           {backLink}
-          <LotNav
-            prev={
-              neighbours?.prev
-                ? {
-                    to: `/auction/${neighbours.prev._id}`,
-                    number: neighbours.prev.lotNumber,
-                  }
-                : null
-            }
-            next={
-              neighbours?.next
-                ? {
-                    to: `/auction/${neighbours.next._id}`,
-                    number: neighbours.next.lotNumber,
-                  }
-                : null
-            }
-          />
+          {neighbours === undefined && lot.auctionId ? (
+            // Holds the links' place so the photos do not drop when they come.
+            <div data-slot="lot-nav-space" className="min-h-11" />
+          ) : (
+            <LotNav
+              prev={
+                neighbours?.prev
+                  ? {
+                      to: `/auction/${neighbours.prev._id}`,
+                      number: neighbours.prev.lotNumber,
+                    }
+                  : null
+              }
+              next={
+                neighbours?.next
+                  ? {
+                      to: `/auction/${neighbours.next._id}`,
+                      number: neighbours.next.lotNumber,
+                    }
+                  : null
+              }
+            />
+          )}
         </div>
 
         <div className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-8">
@@ -344,89 +355,101 @@ function LotPage({ id }: { id: string | undefined }) {
               awaitingResult={awaitingResult}
               isEnded={isEnded}
             />
-            <LotBidSection
-              lot={lot}
-              isLive={isLive}
-              isUpcoming={isUpcoming}
-              isEnded={isEnded}
-              isSold={isSold}
-              isConsidering={isConsidering}
-              awaitingResult={awaitingResult}
-              isAuthenticated={isAuthenticated}
-              hasBids={hasBids}
-              viewer={viewer}
-              opensAt={liveWindow.effectiveStartTime}
-              closesAt={closesAt}
-              extended={extended}
-              positionPending={
-                authLoading || (isAuthenticated && myBidState === undefined)
-              }
-              reserve={reserve}
-              premium={premium}
-              vatRatePct={vatRatePct}
-              onFeesClick={() => {
-                setFeesOpen(true);
-              }}
-              deposit={deposit}
-              minimum={minimum}
-              bid={bid}
-              registerHref={registerHref}
-              registrationHref={registrationHref}
-              registrationStatusHref={registrationStatusHref}
-              eligibility={eligibility}
-              installHint={watchAlerts.installHint}
-              ctaRef={ctaRef}
-            />
-            {showViewCollect ? (
-              <div className="hidden lg:block">
-                <ViewCollect
-                  heading={false}
-                  place={place}
-                  onTransportClick={openTransport}
-                  phone={phone}
-                  finance={{
-                    name: finance.name,
-                    company: finance.company,
-                    phone: finance.phone,
-                    tel: financeTel,
+            {terms ? (
+              <>
+                <LotBidSection
+                  lot={lot}
+                  isLive={isLive}
+                  isUpcoming={isUpcoming}
+                  isEnded={isEnded}
+                  isSold={isSold}
+                  isConsidering={isConsidering}
+                  awaitingResult={awaitingResult}
+                  isAuthenticated={isAuthenticated}
+                  hasBids={hasBids}
+                  viewer={viewer}
+                  opensAt={liveWindow.effectiveStartTime}
+                  closesAt={closesAt}
+                  extended={extended}
+                  positionPending={
+                    authLoading || (isAuthenticated && myBidState === undefined)
+                  }
+                  reserve={reserve}
+                  premium={premium}
+                  vatRatePct={terms.vatRatePct}
+                  onFeesClick={() => {
+                    setFeesOpen(true);
                   }}
+                  deposit={deposit}
+                  minimum={minimum}
+                  bid={bid}
+                  registerHref={registerHref}
+                  registrationHref={registrationHref}
+                  registrationStatusHref={registrationStatusHref}
+                  eligibility={eligibility}
+                  installHint={watchAlerts.installHint}
+                  ctaRef={ctaRef}
                 />
-              </div>
-            ) : null}
+                {showViewCollect ? (
+                  <div className="hidden lg:block">
+                    <ViewCollect
+                      heading={false}
+                      place={place}
+                      onTransportClick={openTransport}
+                      phone={phone}
+                      finance={{
+                        name: terms.settings.financeContact.name,
+                        company: terms.settings.financeContact.company,
+                        phone: terms.settings.financeContact.phone,
+                        tel: telLink(terms.settings.financeContact.phone),
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              // A screen high, with nothing under it, so nothing can jump when
+              // the real section takes its place.
+              <p role="status" className="min-h-dvh text-muted-foreground">
+                Loading price and bidding
+              </p>
+            )}
           </aside>
 
-          <LotDetailsColumn
-            lot={lot}
-            history={history}
-            now={now}
-            historyOpen={historyOpen}
-            onToggleHistory={() => {
-              setHistoryOpen((open) => !open);
-            }}
-            phone={phone}
-            isEnded={isEnded}
-            isSold={isSold}
-            deposit={deposit}
-            meterAt={meterAt}
-            onSeeMeter={setViewerAt}
-            showViewCollect={showViewCollect}
-            place={place}
-            onTransportClick={openTransport}
-            finance={finance}
-            financeTel={financeTel}
-          />
+          {terms ? (
+            <LotDetailsColumn
+              lot={lot}
+              history={history}
+              now={now}
+              historyOpen={historyOpen}
+              onToggleHistory={() => {
+                setHistoryOpen((open) => !open);
+              }}
+              phone={phone}
+              isEnded={isEnded}
+              isSold={isSold}
+              deposit={deposit}
+              meterAt={meterAt}
+              onSeeMeter={setViewerAt}
+              showViewCollect={showViewCollect}
+              place={place}
+              onTransportClick={openTransport}
+              finance={terms.settings.financeContact}
+              financeTel={telLink(terms.settings.financeContact.phone)}
+            />
+          ) : null}
         </div>
 
-        {isEnded && waHref ? (
+        {terms && isEnded && waHref ? (
           <SellerStrip
             href={waHref}
-            commissionPct={settings.sellerCosts.commissionPct}
+            commissionPct={terms.settings.sellerCosts.commissionPct}
             className="-mx-4 mt-8 w-auto border-t md:mx-0 md:rounded-md"
           />
         ) : null}
         {/* Always there, so the section's approach can be seen. */}
         <div ref={moreRef}>
-          {moreCards.length > 0 ? (
+          {terms && moreCards.length > 0 ? (
             <LotMoreInSale
               lots={moreCards}
               watchedIds={watchedSet}
@@ -438,14 +461,14 @@ function LotPage({ id }: { id: string | undefined }) {
           ) : null}
         </div>
 
-        {isAuthenticated && !lot.isSeller ? (
+        {terms && isAuthenticated && !lot.isSeller ? (
           <div className="mt-8 flex justify-center">
             <FlagLotDialog lotId={lot._id} />
           </div>
         ) : null}
       </div>
 
-      {isLive && stickyAction ? (
+      {terms && isLive && stickyAction ? (
         <LotStickyBar
           price={lot.currentPrice}
           hasBids={hasBids}
@@ -458,20 +481,22 @@ function LotPage({ id }: { id: string | undefined }) {
         />
       ) : null}
 
-      <LotSheets
-        lot={lot}
-        title={title}
-        place={place}
-        bid={bid}
-        transport={transport}
-        feesOpen={feesOpen}
-        onFeesOpenChange={setFeesOpen}
-        premium={premium}
-        vatRatePct={vatRatePct}
-        deposit={settings.deposit}
-        minimum={minimum}
-        promptProps={watchAlerts.promptProps}
-      />
+      {terms ? (
+        <LotSheets
+          lot={lot}
+          title={title}
+          place={place}
+          bid={bid}
+          transport={transport}
+          feesOpen={feesOpen}
+          onFeesOpenChange={setFeesOpen}
+          premium={premium}
+          vatRatePct={terms.vatRatePct}
+          deposit={terms.settings.deposit}
+          minimum={minimum}
+          promptProps={watchAlerts.promptProps}
+        />
+      ) : null}
     </>
   );
 }

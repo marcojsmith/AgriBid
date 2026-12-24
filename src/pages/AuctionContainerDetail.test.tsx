@@ -322,7 +322,8 @@ describe("AuctionContainerDetail", () => {
   it("shows a loading state, then not-found for a missing sale", () => {
     h.results = { getPublishedAuction: undefined };
     const { unmount } = renderPage();
-    expect(screen.getByText(/Loading sale/i)).toBeInTheDocument();
+    // A screen high at every width, so the footer is not seen and then moved.
+    expect(screen.getByText(/Loading sale/i)).toHaveClass("min-h-dvh");
     unmount();
     h.results = {
       getPublishedAuction: null,
@@ -949,5 +950,106 @@ describe("watched-lot alerts", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow alerts" }));
     expect(wa.onAllow).toHaveBeenCalled();
+  });
+});
+
+/** A rand amount anywhere in a text. */
+const RAND = /R[\s\u00a0\u202f]?\d/;
+/** A worked total, with its figure. The empty space has the words only. */
+const PAY = /→ pay R\s*\d/;
+
+describe.each([
+  ["platform settings", { getPlatformSettings: undefined }],
+  ["the VAT rate", { getVatRate: undefined }],
+])("sale page before %s arrive", (_name, missing) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.calls = [];
+    h.authed = false;
+    h.pastCta = true;
+    wa.open = false;
+    setup(missing);
+  });
+
+  it("shows the sale title and its lots", () => {
+    renderPage();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Year End Auction" })
+    ).toBeVisible();
+    expect(screen.getByText("Lot 3")).toBeVisible();
+    expect(screen.queryByText(/Loading sale/)).toBeNull();
+  });
+
+  it("shows no fee or deposit figure, and no way to bid", () => {
+    const { container } = renderPage();
+    const header = container.querySelector('[data-slot="event-header"]');
+    expect(header?.textContent).not.toMatch(RAND);
+    expect(header?.textContent).not.toMatch(/\d+% (premium|VAT)/);
+    expect(screen.queryByText(PAY)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Register to bid/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Register to bid|My bids/ })
+    ).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    for (const button of screen.getAllByRole("button", {
+      name: "Fees & rules",
+    })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  it("offers a signed-in buyer no bid action either", () => {
+    h.authed = true;
+    renderPage();
+    expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "My bids" })).toBeNull();
+  });
+
+  it("holds the cost box's place without any figure in it", () => {
+    const { container } = renderPage();
+    const spaces = container.querySelectorAll('[data-slot="cost-box-space"]');
+    expect(spaces).toHaveLength(2);
+    for (const space of spaces) {
+      expect(space).toHaveAttribute("aria-hidden", "true");
+      expect(space).toHaveClass("invisible");
+      expect(space.textContent).not.toMatch(/\d/);
+    }
+  });
+
+  it("shows the figures once they arrive", () => {
+    const view = renderPage();
+    setup();
+    view.rerender(pageTree());
+    expect(screen.getAllByText(PAY)).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Register to bid" })).toBeVisible();
+    expect(
+      view.container.querySelector('[data-slot="cost-box-space"]')
+    ).toBeNull();
+  });
+});
+
+describe("sale page while its lots load", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.calls = [];
+    h.authed = false;
+    h.pastCta = false;
+    wa.open = false;
+  });
+
+  it("holds the cost box's place until the example lot is known", () => {
+    setup({ getMostEngagedLots: undefined, getEventLots: undefined });
+    const { container } = renderPage();
+    expect(
+      container.querySelectorAll('[data-slot="cost-box-space"]')
+    ).toHaveLength(2);
+    expect(screen.queryByText(PAY)).toBeNull();
+  });
+
+  it("shows the filters with the lots, not before them", () => {
+    setup({ getEventLots: undefined });
+    renderPage();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByText("Loading lots")).toBeVisible();
   });
 });

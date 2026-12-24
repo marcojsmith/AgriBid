@@ -29,6 +29,11 @@ interface CostBoxProps {
 
 const pct = (n: number): string => String(Number(n.toFixed(2)));
 
+const BOX = "flex flex-col gap-px rounded-md border px-3 py-2.5";
+
+/** As wide as a digit, and holds no figure. */
+const DIGIT = "\u2007";
+
 /**
  * The worked total: "Bid R 400 000 → pay R 455 200", then the rule in plain
  * words and a "Fees & rules" link. The figure comes from `calculateBuyerTotal`
@@ -75,7 +80,7 @@ export function CostBox({
     <div
       data-slot="cost-box"
       className={cn(
-        "flex flex-col gap-px rounded-md border px-3 py-2.5",
+        BOX,
         onDark ? "border-hero-muted/40" : "border-border",
         className
       )}
@@ -99,6 +104,34 @@ export function CostBox({
         ) : (
           <span>Fees &amp; rules</span>
         )}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Keeps a cost box's place, at its height, until there is something true to put
+ * in it. Invisible, and it holds no figure.
+ *
+ * @param props - Component props
+ * @param props.className - Extra classes merged onto the root element
+ * @returns The empty space
+ */
+export function CostBoxSpace({ className }: { className?: string }) {
+  const two = DIGIT.repeat(2);
+  const amount = DIGIT.repeat(7);
+  return (
+    <div
+      data-slot="cost-box-space"
+      aria-hidden="true"
+      className={cn(BOX, "invisible", className)}
+    >
+      <span className="text-sm">e.g.</span>
+      <b className="num text-base font-bold">
+        Bid R {amount} → pay R {amount}
+      </b>
+      <span className="text-sm">
+        {two}% premium + {two}% VAT on the premium · Fees &amp; rules
       </span>
     </div>
   );
