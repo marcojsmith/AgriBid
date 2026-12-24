@@ -573,7 +573,7 @@ describe("Proxy Bidding Coverage", () => {
       );
     });
 
-    it("should return null from validateAutoBidAmount if maxBidLimit cannot meet increment", async () => {
+    it("should auto-bid the maximum when it cannot meet a full increment", async () => {
       const now = Date.now();
       const lot = {
         _id: "l1" as Id<"lots">,
@@ -608,8 +608,8 @@ describe("Proxy Bidding Coverage", () => {
         1000
       );
 
-      expect(result.isProxyBid).toBe(false);
-      expect(result.bidAmount).toBe(1000);
+      expect(result.isProxyBid).toBe(true);
+      expect(result.bidAmount).toBe(1050);
     });
   });
 
@@ -898,9 +898,9 @@ describe("Proxy Bidding Coverage", () => {
         1100
       );
 
-      // It should NOT place an auto-bid because it can't meet increment
-      expect(result.isProxyBid).toBe(false);
-      expect(result.bidAmount).toBe(1100);
+      // The maximum is short of a full step, so it is bid as it stands
+      expect(result.isProxyBid).toBe(true);
+      expect(result.bidAmount).toBe(1150);
     });
 
     it("should handle Case A where highestProxy.maxBid is exactly bidAmount + minIncrement", async () => {

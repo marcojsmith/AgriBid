@@ -10,6 +10,7 @@ import {
   type PushPayload,
 } from "./pushToUser";
 import { lotCloseTime } from "./lotClose";
+import { outranksBid } from "./bidRank";
 
 /** A lot's watched-lot pushes are at least this far apart (ADR 0024). */
 export const LOT_PUSH_WINDOW_MS = 30 * 60 * 1000;
@@ -153,8 +154,8 @@ export async function throttledPushMessages(
 }
 
 /**
- * The highest valid bidder on a lot, the earliest bid winning a tie (the same
- * rule as the winning bid). Reads at most {@link LEADER_SCAN_LIMIT} bids.
+ * The highest valid bidder on a lot, ties broken as for the winning bid
+ * ({@link outranksBid}). Reads at most {@link LEADER_SCAN_LIMIT} bids.
  *
  * @param ctx - Mutation context
  * @param lotId - The lot
@@ -171,11 +172,9 @@ async function currentLeaderId(
       .order("desc")
       .take(LEADER_SCAN_LIMIT)
   ).filter((bid) => bid.status !== "voided");
-  const top = bids[0];
-  if (top === undefined) return undefined;
-  const tied = bids.filter((bid) => bid.amount === top.amount);
-  tied.sort((a, b) => a._creationTime - b._creationTime);
-  return tied[0].bidderId;
+  if (bids.length === 0) return undefined;
+  return bids.reduce((best, bid) => (outranksBid(bid, best) ? bid : best))
+    .bidderId;
 }
 
 /**
