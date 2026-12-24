@@ -15,6 +15,7 @@ Last updated: 2026-12-24
 ## In progress
 
 - Stored bidder numbers (v0.73.23, `feature/perf-p7b-bidder-numbers`, performance P7 PR 2): the bid history reads only what it shows and no longer says "No bids yet." while loading; in review.
+- Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.
 - Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off.
 - Buyer payment handoff (v0.73.9, `bugfix/buyer-payment-handoff`): payment notices open the linked lot in Won, with clear confirmation and collection states. Merged (#549).
 - Track [`platform-improvements`](../conductor/tracks/platform-improvements_20261223/plan.md): reliability, fraud controls, auction formats, money trail, discovery and community (#529 to #534, #536). #535 (fork and run, plan in #506) waits for owner approval.

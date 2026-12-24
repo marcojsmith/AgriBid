@@ -109,8 +109,7 @@ export async function submitErrorReportHandler(
 
   const existingReports = await ctx.db
     .query("errorReports")
-    .withIndex("by_fingerprint")
-    .filter((q) => q.eq(q.field("fingerprint"), fingerprint))
+    .withIndex("by_fingerprint", (q) => q.eq("fingerprint", fingerprint))
     .collect();
 
   const existingReport = existingReports.find(
