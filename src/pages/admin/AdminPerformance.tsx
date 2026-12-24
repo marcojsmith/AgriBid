@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { CronJobsCard } from "@/components/admin/CronJobsCard";
+import { FailedLotsSection } from "@/components/admin/FailedLotsSection";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { getErrorMessage } from "@/lib/utils";
 import {
@@ -35,7 +36,8 @@ const HEARTBEAT_INTERVAL_DEFAULT_S = 60;
  * - Presence heartbeat interval: how often signed-in clients ping the server.
  *
  * Scheduled background jobs can be switched on or off individually via
- * {@link CronJobsCard}; their schedules stay fixed in code.
+ * {@link CronJobsCard}; their schedules stay fixed in code. Lots that failed
+ * to settle are listed first, by {@link FailedLotsSection}.
  *
  * @returns The AdminPerformance page component.
  */
@@ -113,7 +115,9 @@ export default function AdminPerformance() {
       subtitle="Background Activity & Resource Usage"
     >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* First, so a job warning is seen without scrolling. */}
+        <FailedLotsSection />
+
+        {/* Above the settings, so a job warning is seen without scrolling. */}
         <CronJobsCard />
 
         <Card className="lg:col-span-3">

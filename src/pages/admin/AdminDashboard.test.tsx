@@ -128,6 +128,38 @@ describe("Admin Today", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["lots are listed", { failures: [{}], capped: false }, "See failed lots"],
+    ["the list is empty", { failures: [], capped: false }, "Background jobs"],
+    ["the list cannot be read", new Error("limit"), "Background jobs"],
+  ])("links the job warning by whether %s", (_, failures, name) => {
+    vi.mocked(useQueries).mockReturnValue({
+      health: new Error("limit"),
+      failures,
+    });
+    showToday();
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      "/admin/performance"
+    );
+  });
+
+  it("reads the failed lots only while a job warning shows", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      health: {
+        jobs: [],
+        overdue: { count: 0, capped: false, settleEnabled: true },
+      },
+    });
+    const { unmount } = showToday();
+    expect(latestRequests()).not.toHaveProperty("failures");
+    unmount();
+
+    vi.mocked(useQueries).mockReturnValue({ health: new Error("limit") });
+    showToday();
+    expect(latestRequests()).toHaveProperty("failures");
+  });
+
   it("holds the work summary until job health is in, so it is not taken back", () => {
     vi.mocked(useQueries).mockReturnValue({
       queues: { allClear: true, queues: [], unavailable: [] },
