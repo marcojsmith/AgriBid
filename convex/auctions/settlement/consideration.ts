@@ -5,6 +5,7 @@ import { updateCounter, logAudit } from "../../admin_utils";
 import { notifyBestEffort, saleScope } from "../../lib/notify";
 import { createLotPayment } from "../../lib/lotPayments";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
+import { lotCloseTime } from "../../lib/lotClose";
 import {
   CONSIDERATION_WINDOW_MS,
   SETTLEMENT_BATCH_SIZE,
@@ -43,13 +44,13 @@ export async function enterConsideration(
   winningBid: Doc<"bids">,
   now: number
 ): Promise<void> {
-  // "48 hours from close": count from when bidding on the lot ended (its
-  // soft-close extension, else the sale's end), not from when settlement ran.
+  // "48 hours from close": count from when bidding on the lot ended, not from
+  // when settlement ran.
   // An admin early close ends it now, so the window starts now.
   const auction = lot.auctionId
     ? await ctx.db.get("auctions", lot.auctionId)
     : null;
-  const closesAt = lot.extendedEndTime ?? auction?.endTime;
+  const closesAt = auction ? lotCloseTime(lot, auction) : lot.extendedEndTime;
   const closedAt = closesAt === undefined ? now : Math.min(closesAt, now);
   const deadline = closedAt + CONSIDERATION_WINDOW_MS;
   await ctx.db.patch("lots", lot._id, {

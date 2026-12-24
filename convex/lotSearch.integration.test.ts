@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 /**
- * Lot search over `lots.searchText` (performance P9, ADR 0044): the text
+ * Lot search over `lots.searchText` (performance P9, ADR 0045): the text
  * builder, the writers that keep it current, the backfill and the two-tier
  * search of `getActiveLots`.
  */

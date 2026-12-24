@@ -65,6 +65,9 @@ export default defineSchema({
     // Bid increments by price band (`lib/increment`, ADR 0042). Unset: every
     // lot uses its own `minIncrement`. Frozen once bidding opens.
     incrementTable: v.optional(incrementTableValidator),
+    // Gap between lot closes, in lot-number order (`lib/lotClose`, ADR 0044).
+    // Unset: every lot closes at `endTime`. Frozen once bidding opens.
+    lotCloseGapSeconds: v.optional(v.number()),
     createdBy: v.string(), // admin userId
     // Stable import key (`wbt:auction:<source id>`) set only by the webuytractors.shop
     // demo import; `seed:weeklyReset` re-times and resets only sales that have one.
@@ -133,7 +136,7 @@ export default defineSchema({
     closingSoonNotifiedAt: v.optional(v.number()),
     // Set while a lot with many watchers is only partly alerted: the `_creationTime` of the last watchlist row done. Cleared on completion.
     closingSoonCursor: v.optional(v.number()),
-    extendedEndTime: v.optional(v.number()), // effectiveLotEndTime = extendedEndTime ?? auction.endTime
+    extendedEndTime: v.optional(v.number()), // Soft-close end; read close times with `lib/lotClose`.
     // Snapshot of the parent auction's fee defaults at assignment time, so later auction edits don't change an already-assigned lot's fees.
     resolvedBuyerPremiumPct: v.optional(v.number()),
     resolvedSellerCommissionPct: v.optional(v.number()),
@@ -185,7 +188,7 @@ export default defineSchema({
     imageAngles: v.optional(imageAnglesValidator),
     description: v.optional(v.string()),
     // What search matches: title, make, model, year, category name and
-    // description, all public (`lib/lotSearchText`, ADR 0044). Unset on rows
+    // description, all public (`lib/lotSearchText`, ADR 0045). Unset on rows
     // from before the backfill.
     searchText: v.optional(v.string()),
     conditionReportUrl: v.optional(v.id("_storage")), // PDF storage ID
@@ -247,11 +250,13 @@ export default defineSchema({
     .index("by_auctionId", ["auctionId"])
     .index("by_auctionId_lotNumber", ["auctionId", "lotNumber"])
     .index("by_status_auctionId", ["status", "auctionId"])
-    // Expiry settlement: the due lots of a sale (no extension sorts first).
-    .index("by_status_and_auctionId_and_extendedEndTime", [
+    // Expiry settlement: the due lots of a sale (no extension sorts first, and
+    // in a staggered sale those are then due in lot-number order).
+    .index("by_status_and_auctionId_and_extendedEndTime_and_lotNumber", [
       "status",
       "auctionId",
       "extendedEndTime",
+      "lotNumber",
     ])
     .index("by_status_considerationDeadline", [
       "status",
@@ -284,7 +289,7 @@ export default defineSchema({
     .searchIndex("search_title_simple", {
       searchField: "title",
     })
-    // Public lot search beyond the title (ADR 0044).
+    // Public lot search beyond the title (ADR 0045).
     .searchIndex("search_text", {
       searchField: "searchText",
       filterFields: ["status", "categoryId", "make", "auctionId"],

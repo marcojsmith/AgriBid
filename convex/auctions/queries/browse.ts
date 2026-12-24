@@ -17,6 +17,7 @@ import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
+import { lotCloseTime } from "../../lib/lotClose";
 
 type StatusFilter = "active" | "closed" | "all";
 
@@ -48,24 +49,13 @@ function statusesForFilter(
 }
 
 /**
- * When a lot of a sale closes. The one place browse reads this from.
- *
- * @param lot - The lot
- * @param auction - Its sale
- * @returns The soft-close extension, else the sale's end
- */
-function lotEndTime(lot: Doc<"lots">, auction: Doc<"auctions">): number {
-  return lot.extendedEndTime ?? auction.endTime;
-}
-
-/**
  * The close time of a lot whose sale has opened: an `assigned` lot of a
  * `published` sale with `startTime <= now`. The set of such lots does not
  * shrink as time passes, so page offsets can index it.
  *
  * @param ctx - Convex Query context used to resolve the parent auction
  * @param lot - The lot document to check
- * @returns `extendedEndTime ?? endTime`, or null when the sale has not opened
+ * @returns The lot's close time, or null when the sale has not opened
  */
 async function openedLotEnd(
   ctx: QueryCtx,
@@ -76,7 +66,7 @@ async function openedLotEnd(
   const auction = await ctx.db.get("auctions", lot.auctionId);
   if (auction?.status !== "published") return null;
   if (auction.startTime > Date.now()) return null;
-  return lotEndTime(lot, auction);
+  return lotCloseTime(lot, auction);
 }
 
 /**
@@ -220,7 +210,7 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     return lotsQuery.order("desc");
   };
 
-  // Matches beyond the title (ADR 0044). Equality filters go into the index so
+  // Matches beyond the title (ADR 0045). Equality filters go into the index so
   // Convex's cap on search hits applies after them.
   const searchTextQuery = (search: string) =>
     ctx.db.query("lots").withSearchIndex("search_text", (q) => {

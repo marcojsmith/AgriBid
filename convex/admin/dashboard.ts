@@ -25,6 +25,7 @@ import { readQueueSafely, sortQueues } from "../lib/dashboardQueues";
 import { collectImageRefs } from "../lib/lotSpecs";
 import { readFees, readRegistrations, readSales } from "./dashboardBusiness";
 import { QUEUE_READERS } from "./dashboardReaders";
+import { lotCloseTime } from "../lib/lotClose";
 
 /** Most already-started sales examined before choosing candidates. */
 const LIVE_STARTED_SCAN = 100;
@@ -113,17 +114,17 @@ export const getTodayQueues = query({
  * Whether a lot is open for bidding now, and when it closes.
  *
  * @param lot - The lot
- * @param saleEnd - Its sale's end time
+ * @param sale - Its sale
  * @param now - The clock (ms)
  * @returns The lot's close time, or null when it is not open
  */
 function openCloseTime(
   lot: Doc<"lots">,
-  saleEnd: number,
+  sale: Doc<"auctions">,
   now: number
 ): number | null {
   if (lot.status !== "assigned") return null;
-  const closesAt = lot.extendedEndTime ?? saleEnd;
+  const closesAt = lotCloseTime(lot, sale);
   return closesAt > now ? closesAt : null;
 }
 
@@ -147,7 +148,7 @@ async function liveSaleSummary(
     )
     .take(LIVE_LOTS_PER_SALE + 1);
   const closes = lots.slice(0, LIVE_LOTS_PER_SALE).flatMap((lot) => {
-    const closesAt = openCloseTime(lot, sale.endTime, now);
+    const closesAt = openCloseTime(lot, sale, now);
     return closesAt === null ? [] : [closesAt];
   });
   const uncertain = lots.length > LIVE_LOTS_PER_SALE;
@@ -274,7 +275,7 @@ export const getBidsToday = query({
       const sale = lot?.auctionId
         ? await ctx.db.get("auctions", lot.auctionId)
         : null;
-      if (!lot || !sale || openCloseTime(lot, sale.endTime, now) === null) {
+      if (!lot || !sale || openCloseTime(lot, sale, now) === null) {
         continue;
       }
       topLots.push({

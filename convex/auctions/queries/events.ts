@@ -31,6 +31,10 @@ import {
   incrementTableValidator,
   type IncrementTable,
 } from "../../lib/increment";
+import {
+  lastScheduledCloseTime,
+  latestOpenCloseTime,
+} from "../../lib/lotClose";
 
 /**
  * Validator for an auction (scheduled sale container) with a resolved banner
@@ -52,6 +56,7 @@ export const AuctionValidator = v.object({
   defaultBuyerPremiumPct: v.optional(v.number()),
   defaultSellerCommissionPct: v.optional(v.number()),
   incrementTable: v.optional(incrementTableValidator),
+  lotCloseGapSeconds: v.optional(v.number()),
   createdBy: v.string(),
   createdAt: v.number(),
   updatedAt: v.number(),
@@ -59,19 +64,21 @@ export const AuctionValidator = v.object({
 });
 
 /**
- * An auction as the public sees it: no creator, seller commission or increment
- * table.
+ * An auction as the public sees it: no creator, seller commission, increment
+ * table or closing gap.
  */
 const PublicAuctionValidator = AuctionValidator.omit(
   "createdBy",
   "defaultSellerCommissionPct",
-  "incrementTable"
+  "incrementTable",
+  "lotCloseGapSeconds"
 );
 
 /**
  * Public header of one sale for the event page: only what buyers see, plus the
- * end including soft-close extensions (the page derives live/upcoming/closed
- * from it, since a cached query cannot track time). No creator or fee fields.
+ * end including staggered closes and soft-close extensions (the page derives
+ * live/upcoming/closed from it, since a cached query cannot track time). No
+ * creator or fee fields.
  */
 export const AuctionDetailValidator = v.object({
   _id: v.id("auctions"),
@@ -106,6 +113,7 @@ interface AuctionContainerDoc {
   defaultBuyerPremiumPct?: number;
   defaultSellerCommissionPct?: number;
   incrementTable?: IncrementTable;
+  lotCloseGapSeconds?: number;
   createdBy: string;
   createdAt: number;
   updatedAt: number;
@@ -169,6 +177,7 @@ async function toAdminAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
     createdBy: auction.createdBy,
     defaultSellerCommissionPct: auction.defaultSellerCommissionPct,
     incrementTable: auction.incrementTable,
+    lotCloseGapSeconds: auction.lotCloseGapSeconds,
   };
 }
 
@@ -197,6 +206,8 @@ export const PublishedAuctionValidator = PublicAuctionValidator.extend({
   leadImageCards: v.optional(v.array(v.union(cardPhotoValidator, v.null()))),
   location: v.union(v.string(), v.null()),
   effectiveEndTime: v.number(),
+  /** A staggered sale's last scheduled lot close; absent without a gap. */
+  lastLotCloseTime: v.optional(v.number()),
 });
 
 /**
@@ -320,10 +331,21 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
     }
   }
 
-  const effectiveEndTime = lots.reduce(
-    (end, lot) => Math.max(end, lot.extendedEndTime ?? 0),
-    auction.endTime
-  );
+  // With a gap the lots read here may not include the last to close, and a
+  // closed sale has no open lot to read it from.
+  const staggered = auction.lotCloseGapSeconds !== undefined;
+  const lastLotCloseTime = staggered
+    ? await lastScheduledCloseTime(ctx, auction)
+    : undefined;
+  const effectiveEndTime =
+    lastLotCloseTime === undefined
+      ? lots.reduce(
+          (end, lot) => Math.max(end, lot.extendedEndTime ?? 0),
+          auction.endTime
+        )
+      : auction.status === "closed"
+        ? lastLotCloseTime
+        : await latestOpenCloseTime(ctx, auction);
 
   // On an open sale, "from" prices only lots still open for bidding; settled
   // lots (sold/unsold) only count when nothing is still assigned. When
@@ -351,6 +373,7 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
     leadImageCards,
     location: firstLot ? firstLot.location : null,
     effectiveEndTime,
+    ...(lastLotCloseTime !== undefined && { lastLotCloseTime }),
   };
 }
 
@@ -501,34 +524,11 @@ export const getPublishedAuctions = query({
 });
 
 /**
- * The latest soft-close end among a sale's visible open lots, however many it
- * has: the index is read from the furthest extension down.
- *
- * @param ctx - Query context.
- * @param auctionId - The sale.
- * @returns That end time, or 0 when none is extended.
- */
-async function latestExtendedEnd(
-  ctx: QueryCtx,
-  auctionId: Id<"auctions">
-): Promise<number> {
-  const furthestFirst = ctx.db
-    .query("lots")
-    .withIndex("by_status_and_auctionId_and_extendedEndTime", (q) =>
-      q.eq("status", "assigned").eq("auctionId", auctionId)
-    )
-    .order("desc");
-  for await (const lot of furthestFirst) {
-    if (lot.hiddenByFlags !== true) return lot.extendedEndTime ?? 0;
-  }
-  return 0;
-}
-
-/**
  * Returns the public header of one published or closed sale for the event
- * page, with `effectiveEndTime` (the latest soft-close extension of its open
- * lots). The lots come from `getEventLots`. Reads only the open lot extended
- * furthest (and any hidden ones above it). Drafts are never exposed.
+ * page, with `effectiveEndTime` (when its last open lot closes). The lots come
+ * from `getEventLots`. Reads only the open lot extended furthest and, with a
+ * gap, the highest-numbered one (and any hidden ones above them). Drafts are
+ * never exposed.
  *
  * @param ctx - Convex Query context.
  * @param args - Handler arguments.
@@ -542,9 +542,11 @@ export const getPublishedAuctionHandler = async (
   const auction = await ctx.db.get("auctions", args.auctionId);
   if (!auction || auction.status === "draft") return null;
 
-  const [bannerImageUrl, extendedEnd] = await Promise.all([
+  const [bannerImageUrl, effectiveEndTime] = await Promise.all([
     resolveUrlCached(ctx.storage, auction.bannerImage),
-    latestExtendedEnd(ctx, auction._id),
+    auction.status === "closed"
+      ? lastScheduledCloseTime(ctx, auction)
+      : latestOpenCloseTime(ctx, auction),
   ]);
 
   return {
@@ -555,7 +557,7 @@ export const getPublishedAuctionHandler = async (
     endTime: auction.endTime,
     status: auction.status,
     defaultBuyerPremiumPct: auction.defaultBuyerPremiumPct,
-    effectiveEndTime: Math.max(auction.endTime, extendedEnd),
+    effectiveEndTime,
   };
 };
 

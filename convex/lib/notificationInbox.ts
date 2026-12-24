@@ -27,6 +27,7 @@ import {
 } from "./notificationSpecs";
 import { DEPOSIT_RECEIVED_KEY, DOCS_APPROVED_KEY } from "./registrationNotices";
 import { getReturnLot } from "./returnLot";
+import { lotCloseTime } from "./lotClose";
 
 /**
  * Most rows one inbox read returns. The inbox loads its list as one growing
@@ -417,8 +418,7 @@ async function canBidNow(
   if (lot.status !== "assigned" || lot.auctionId === undefined) return false;
   const sale = await ctx.db.get("auctions", lot.auctionId);
   if (sale?.status !== "published") return false;
-  const effectiveEnd = lot.extendedEndTime ?? sale.endTime;
-  return sale.startTime <= now && now < effectiveEnd;
+  return sale.startTime <= now && now < lotCloseTime(lot, sale);
 }
 
 /**

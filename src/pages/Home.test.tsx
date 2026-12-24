@@ -670,6 +670,21 @@ describe("Home open lot counts", () => {
       screen.getByText("11+ lots open now, across South Africa.")
     ).toBeVisible();
   });
+
+  it("counts a staggered sale's lots until its last scheduled close", () => {
+    data.sales = [
+      sale("staggered", {
+        openLotCount: 40,
+        endTime: NOW - 1000,
+        effectiveEndTime: NOW + HOUR,
+        lastLotCloseTime: NOW + HOUR,
+      }),
+    ];
+    renderHome();
+    expect(
+      screen.getByText("40 lots open now, across South Africa.")
+    ).toBeVisible();
+  });
 });
 
 describe("Home with a server from before the open count", () => {

@@ -14,6 +14,7 @@ import {
 } from "../lib/buyerPremium";
 import { newestValidBids } from "../lib/bidHistory";
 import { getBidCount, getWatcherCount } from "../lib/lotCounters";
+import { scheduledLotCloseTime } from "../lib/lotClose";
 import { getPublicSellerLink } from "../lib/sellerLookup";
 import { reserveStateOf } from "../lib/reserve";
 import { isReopenableRejectedLot } from "../lots/mutations/helpers";
@@ -224,6 +225,8 @@ export async function resolveLotPhotos(
  * on the parent auction and is surfaced as `auctionStartTime`/`auctionEndTime`
  * (plus `auctionStatus`), with `extendedEndTime` carrying any per-lot soft-close
  * extension so the effective end is `extendedEndTime ?? auctionEndTime`.
+ * `auctionEndTime` is this lot's scheduled close: the sale's end time, later by
+ * its place in a staggered sale (`lib/lotClose`).
  */
 export const LotSummaryValidator = v.object({
   _id: v.id("lots"),
@@ -390,7 +393,7 @@ export async function toLotSummary(
     lotNumber: lot.lotNumber,
     province: lot.province,
     auctionStartTime: auction?.startTime,
-    auctionEndTime: auction?.endTime,
+    auctionEndTime: auction ? scheduledLotCloseTime(lot, auction) : undefined,
     auctionStatus: auction?.status,
     extendedEndTime: lot.extendedEndTime,
     reserveState: reserveStateOf(lot, bidCount),
@@ -736,7 +739,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     province: lot.province,
     watcherCount,
     auctionStartTime: auction?.startTime,
-    auctionEndTime: auction?.endTime,
+    auctionEndTime: auction ? scheduledLotCloseTime(lot, auction) : undefined,
     auctionStatus: auction?.status,
     extendedEndTime: lot.extendedEndTime,
     status: lot.status,

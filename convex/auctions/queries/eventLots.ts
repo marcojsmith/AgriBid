@@ -25,6 +25,7 @@ import {
   EVENT_LOTS_MAX_SEARCH_LENGTH,
 } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
+import { lotCloseTime } from "../../lib/lotClose";
 
 /** Validator for one lot card on the event page: the Home card plus its status. */
 export const EventLotValidator = HomeLotValidator.extend({
@@ -229,7 +230,7 @@ export async function toEventLotCard(
     reserveState: open ? reserveStateOf(lot, bids) : ("none" as const),
     watchers,
     bids,
-    effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+    effectiveEndTime: lotCloseTime(lot, auction),
     opensAt: auction.startTime,
     leadImageUrl: leadImageUrl ?? undefined,
     ...(leadImageCard && { leadImageCard }),

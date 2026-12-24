@@ -1,5 +1,5 @@
 /**
- * The text a lot is searched by (`lots.searchText`, ADR 0044). Every writer of
+ * The text a lot is searched by (`lots.searchText`, ADR 0045). Every writer of
  * a lot's title, make, model, year, category or description must call
  * {@link syncLotSearchText} (or set `searchText` itself with
  * {@link buildLotSearchText}).

@@ -8,6 +8,11 @@ import {
 } from "./constants";
 import { notify, saleScope } from "./lib/notify";
 import type { PushMessage } from "./lib/pushDelivery";
+import {
+  latestOpenCloseTime,
+  lotCloseTime,
+  STAGGER_LOOKBACK_MS,
+} from "./lib/lotClose";
 
 export { formatSastTime } from "./lib/notificationSpecs";
 
@@ -115,7 +120,9 @@ export async function notifyOutbidWatcher(
 
 /**
  * Sends the "closing in 1 hour" alert to every watcher of the open lots of
- * published sales ending within the hour, once per lot (`closingSoonNotifiedAt`).
+ * published sales that close within the hour, once per lot
+ * (`closingSoonNotifiedAt`). A staggered sale's lots are alerted one by one, as
+ * each comes within the hour of its own close.
  * Bounded to {@link CLOSING_SOON_MAX_NOTIFICATIONS} watcher notifications per
  * run. A lot whose watchers do not all fit is left part-done (its
  * `closingSoonCursor` remembers the last watcher alerted, so nobody is alerted
@@ -141,10 +148,19 @@ export async function sendClosingSoonAlertsHandler(
   const sales = ctx.db.query("auctions").withIndex("by_status_endTime", (q) =>
     q
       .eq("status", "published")
-      .gt("endTime", now)
+      .gt("endTime", now - STAGGER_LOOKBACK_MS)
       .lte("endTime", now + CLOSING_SOON_WINDOW_MS)
   );
   sales: for await (const sale of sales) {
+    const staggered = sale.lotCloseGapSeconds !== undefined;
+    // Past its end time, only a staggered sale with a lot still to close has
+    // anything to alert. Checked first so its lots are not re-read every run.
+    if (
+      sale.endTime <= now &&
+      (!staggered || (await latestOpenCloseTime(ctx, sale)) <= now)
+    ) {
+      continue;
+    }
     const lots = ctx.db
       .query("lots")
       .withIndex("by_status_auctionId", (q) =>
@@ -152,6 +168,13 @@ export async function sendClosingSoonAlertsHandler(
       );
     for await (const lot of lots) {
       if (lot.closingSoonNotifiedAt !== undefined) continue;
+      const closesAt = lotCloseTime(lot, sale);
+      if (
+        staggered &&
+        (closesAt <= now || closesAt > now + CLOSING_SOON_WINDOW_MS)
+      ) {
+        continue;
+      }
       const remaining = CLOSING_SOON_MAX_NOTIFICATIONS - notified;
       if (remaining <= 0) {
         hasMore = true;
@@ -168,7 +191,6 @@ export async function sendClosingSoonAlertsHandler(
         .take(remaining + 1);
       const done = page.length <= remaining;
       const watchers = page.slice(0, remaining);
-      const closesAt = lot.extendedEndTime ?? sale.endTime;
       for (const watcher of watchers) {
         if (!(await allowsAlert(ctx, watcher.userId, "closing"))) continue;
         await notify(ctx, {
@@ -178,7 +200,7 @@ export async function sendClosingSoonAlertsHandler(
           snapshot: {
             lotTitle: lot.title,
             lotNumber: lot.lotNumber,
-            closesAt: lot.extendedEndTime ?? sale.endTime,
+            closesAt,
           },
           // The close time keys the event: a lot reassigned into a later
           // sale (or pushed back) is alerted again.

@@ -1,5 +1,5 @@
 /**
- * Internal functions that fill and check `lots.searchText` (ADR 0044). Run the
+ * Internal functions that fill and check `lots.searchText` (ADR 0045). Run the
  * backfill and the check with the deployment's admin key; see
  * docs/runbooks/backfill-search-text.md.
  */

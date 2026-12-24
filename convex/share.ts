@@ -18,6 +18,7 @@ import {
 } from "./lib/lotCounters";
 import { PROVINCE_LABELS } from "./lib/provinces";
 import { lotPlace } from "../src/lib/lotPlace";
+import { lotCloseTime } from "./lib/lotClose";
 
 /** Most photos a sale's share image shows. */
 const SALE_SHARE_IMAGES = 3;
@@ -186,7 +187,7 @@ export const getLotShare = query({
       bidCount,
       place: lotPlace(lot.location, province),
       auctionStartTime: auction.startTime,
-      closeTime: lot.extendedEndTime ?? auction.endTime,
+      closeTime: lotCloseTime(lot, auction),
       imageUrl,
     };
   },

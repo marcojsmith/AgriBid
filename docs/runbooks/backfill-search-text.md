@@ -1,6 +1,6 @@
 # Runbook: fill lot search text
 
-Lots saved before v0.77.0 have no `lots.searchText`, so search finds them by title only (ADR 0044). This fills it in.
+Lots saved before v0.78.0 have no `lots.searchText`, so search finds them by title only (ADR 0045). This fills it in.
 
 ## What it may change
 
