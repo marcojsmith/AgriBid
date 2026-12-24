@@ -35,6 +35,10 @@ function Nav() {
       <Link to="/">home</Link>
       <Link to="/lot">lot</Link>
       <Link to="/faq#fees">answer</Link>
+      <Link to="/faq#gone">missing</Link>
+      <Link to="/lot" state={{ keepScroll: true }}>
+        keep
+      </Link>
       <Link to="/?tab=2">query</Link>
       <Link to="/old">old</Link>
       <button onClick={() => void navigate(-1)}>back</button>
@@ -91,10 +95,26 @@ describe("ScrollToTop", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("does not force an address with a hash to the top", () => {
-    renderAt();
+  it.each(["answer", "missing"])(
+    "starts a new page at the top before it looks for its hash (%s)",
+    (link) => {
+      renderAt();
+      click(link);
+      expect(screen.getByText("faq page")).toBeInTheDocument();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    }
+  );
+
+  it("does not scroll when only the hash changes", () => {
+    renderAt("/faq");
     click("answer");
-    expect(screen.getByText("faq page")).toBeInTheDocument();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("stays put for a link that asks to keep the place", () => {
+    renderAt();
+    click("keep");
+    expect(screen.getByText("lot page")).toBeInTheDocument();
     expect(scrollTo).not.toHaveBeenCalled();
   });
 

@@ -7,8 +7,9 @@ import {
 } from "@testing-library/react";
 import { getFunctionName } from "convex/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ScrollToTop } from "@/components/ScrollToTop";
 import { expectNoA11yViolations } from "@/test/axe";
 
 import MyTickets from "./MyTickets";
@@ -87,6 +88,7 @@ vi.mock("sonner", () => ({
 function show(path = "/support/tickets/ticket") {
   render(
     <MemoryRouter initialEntries={[path]}>
+      <ScrollToTop />
       <Routes>
         <Route path="/support/tickets" element={<MyTickets />} />
         <Route path="/support/tickets/:ticketId" element={<MyTickets />} />
@@ -344,5 +346,42 @@ describe("ticket list", () => {
     show("/support/tickets");
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByText("No tickets yet")).not.toBeInTheDocument();
+  });
+});
+
+describe("scrolling when a ticket is picked", () => {
+  const scrollTo = vi.fn();
+
+  beforeEach(() => {
+    scrollTo.mockReset();
+    vi.stubGlobal("scrollTo", scrollTo);
+    fixture.pages.open = {
+      results: [summary({}), summary({ _id: "other", subject: "Payment" })],
+      status: "Exhausted",
+    };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the list's place when the thread is beside it", () => {
+    fixture.wide = true;
+    show("/support/tickets");
+
+    fireEvent.click(screen.getByRole("link", { name: /Payment/ }));
+
+    expect(
+      screen.getByRole("link", { name: /Payment/, current: "page" })
+    ).toBeInTheDocument();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("starts at the top when the thread replaces the list", () => {
+    show("/support/tickets");
+
+    fireEvent.click(screen.getByRole("link", { name: /Payment/ }));
+
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
   });
 });
