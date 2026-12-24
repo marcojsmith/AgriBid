@@ -15,6 +15,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Frontend
 
+- 2026-12-24 - Grouping the Radix and floating-ui popup code into one file to reduce small files put it back into every guest's download: a `codeSplitting` group is fetched whole by anything that needs one module of it → group only what every page needs, and compare each route's downloads (`scripts/perf/firstload.mjs`), not the entry file.
 - 2026-12-24 - A closing Radix sheet stays mounted and keeps re-rendering while it slides out, so state reset on close shows in it, with its buttons live. Keep what it displays until it reopens and disable its actions when `open` is false. jsdom runs no animations and removes it at once: use `holdClosingSheets` (`src/test/holdClosingSheets.ts`) to test it.
 
 ## Convex

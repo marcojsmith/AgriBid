@@ -8,6 +8,7 @@ import tailwindcss from "@tailwindcss/vite";
 import pkg from "./package.json" with { type: "json" };
 import { clerkPreloadScript, clerkScriptUrl } from "./src/lib/clerkPreload";
 import { convexOrigin } from "./src/lib/convexOrigin";
+import { VENDOR_GROUPS } from "./src/lib/vendorChunks";
 
 export default defineConfig(({ mode }) => {
   // TLS cert issued by `tailscale cert` for this machine's MagicDNS name.
@@ -109,6 +110,10 @@ export default defineConfig(({ mode }) => {
         ),
       },
     },
-    build: {},
+    build: {
+      rolldownOptions: {
+        output: { codeSplitting: { groups: VENDOR_GROUPS } },
+      },
+    },
   };
 });

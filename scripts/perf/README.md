@@ -32,6 +32,7 @@ node scripts/perf/audit.mjs --runs 3 --deposit --out full-deposit   # the two de
 node scripts/perf/deposit.mjs off
 node scripts/perf/actions.mjs                                 # places real bids on the test backend
 node scripts/perf/breakdown.mjs "Home" "Sales list"           # bytes and time for named screens
+node scripts/perf/firstload.mjs                               # first-load files and bytes per route
 node scripts/perf/report.mjs out.md out.html
 node scripts/perf/timeline.mjs /dashboard/bids buyer          # requests and queries in order
 ```
