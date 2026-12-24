@@ -777,8 +777,8 @@ describe("the importer", () => {
       () => undefined
     );
 
-    expect(first).toEqual({ done: 1, failed: 0 });
-    expect(again).toEqual({ done: 0, failed: 0 });
+    expect(first).toEqual({ done: 1, failed: 0, refused: 0 });
+    expect(again).toEqual({ done: 0, failed: 0, refused: 0 });
     expect(Object.keys((await getLot(lotId))?.photoSizes ?? {})).toEqual([
       photo,
     ]);
@@ -799,10 +799,33 @@ describe("the importer", () => {
       log
     );
 
-    expect(result).toEqual({ done: 0, failed: 1 });
+    expect(result).toEqual({ done: 0, failed: 1, refused: 0 });
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("connection lost")
     );
+  });
+
+  it("counts and reports an attach the lot refuses", async () => {
+    const photo = await storeFile();
+    const lotId = await insertLot({ seedId: "wbt:lot:1", images: [photo] });
+    const backend = testBackend();
+    const upload = backend.upload.bind(backend);
+    // The photo leaves the lot after it was listed.
+    backend.upload = async (bytes) => {
+      await t.run((ctx) => ctx.db.patch("lots", lotId, { images: [] }));
+      return await upload(bytes);
+    };
+    const log = vi.fn();
+
+    const result = await attachImportedSizes(
+      backend,
+      ["wbt:lot:1"],
+      new Map([[photo, await fakeSizes()]]),
+      log
+    );
+
+    expect(result).toEqual({ done: 0, failed: 0, refused: 1 });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("refused"));
   });
 
   /** Convex's limit on index ranges read by one mutation. */

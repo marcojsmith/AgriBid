@@ -12,6 +12,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - A new export that a query imports from a module some tests mock whole (`vi.mock` of `lib/photoSizes` with only its write function) fails those suites at load. Keep read helpers in their own module (`lib/photoViews`) (P8b2).
+- 2026-12-24 - `srcset` width descriptors are the file's width, but the photo copies are sized by longest edge, so a 9:16 photo's "640w" copy is 360 px wide and looks soft on a 3x phone card. jsdom cannot show this: compare real files in a browser (P8b2).
+- 2026-12-24 - When comparing image bytes between two builds, load each page in a fresh browser context. A photo already cached from the page before counts as nothing and made a lot page look heavier after the change (P8b2).
 - 2026-12-24 - `scripts/` has no ESLint parser setup, but the `**/*.test.ts` block matches it, so a test there fails lint with a parse error. Put tests of script code in `convex/` (P8b1).
 - 2026-12-24 - Convex's 4,096 "index ranges read" limit counts every new range, not only `db.get` and `db.query`: `db.delete` and `storage.delete` add one each, so deleting a lot file with its upload row costs 3. Size batch deletes from that; `convex-test` does not enforce it (P8a).
 - 2026-12-23 - `lots.photoSizes` is keyed by the refs in `images`, and a key counts as a reference to the original: every new write of `lots.images` must be followed by `syncLotPhotoSizes`, and every new lot delete by `deleteLotVersionFiles`, or files are kept for ever (P8a, ADR 0034).

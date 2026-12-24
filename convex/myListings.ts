@@ -17,7 +17,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { getMinPhotosPerLot } from "./admin/platformSettings";
 import { countUpTo } from "./admin_utils";
-import { resolveImageUrls } from "./auctions/helpers";
+import { resolveFirstPhoto } from "./lib/photoViews";
 import { getAuthWithProfile } from "./lib/auth";
 import { getBidCount, getWatcherCount } from "./lib/lotCounters";
 import { collectImageRefs } from "./lib/lotSpecs";
@@ -75,22 +75,6 @@ export function statusesFor(filter: ListingFilter): readonly LotStatus[] {
     case "all":
       return STATUS_ORDER;
   }
-}
-
-/**
- * A lot's first photo: the front shot, else the first other photo.
- *
- * @param images - Resolved image URLs (`resolveImageUrls`)
- * @param images.front - The front shot, if any
- * @param images.additional - Other photos
- * @returns The URL, or null
- */
-export function firstPhoto(images: {
-  front?: string;
-  additional: string[];
-}): string | null {
-  if (images.front) return images.front;
-  return images.additional.length > 0 ? images.additional[0] : null;
 }
 
 /** Counts stop here per status (a dealer with 1000+ lots sees "1000+"). */
@@ -224,8 +208,8 @@ export async function toMyLotRows(
     lots.map(async (lot): Promise<MyLotRow> => {
       const auction = lot.auctionId ? auctions.get(lot.auctionId) : undefined;
       const inSale = lot.status === "assigned";
-      const [images, bidCount, watcherCount, payment] = await Promise.all([
-        resolveImageUrls(ctx.storage, lot.images, { limit: 1 }),
+      const [photo, bidCount, watcherCount, payment] = await Promise.all([
+        resolveFirstPhoto(ctx.storage, lot, "small"),
         getBidCount(ctx, lot._id),
         inSale ? getWatcherCount(ctx, lot._id) : Promise.resolve(0),
         lot.status === "sold"
@@ -239,7 +223,7 @@ export async function toMyLotRows(
         lotId: lot._id,
         title: lot.title,
         status: lot.status,
-        photo: firstPhoto(images),
+        photo,
         ...(lot.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
         ...(auction && {
           auctionTitle: auction.title,

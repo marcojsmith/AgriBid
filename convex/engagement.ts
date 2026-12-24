@@ -565,7 +565,9 @@ export const getMostEngagedLotAcrossSales = query({
         lot.auctionId === row.auctionId &&
         lot.hiddenByFlags !== true
       ) {
-        const [summary] = await toLotSummaries(ctx, [lot]);
+        const [summary] = await toLotSummaries(ctx, [lot], undefined, {
+          cards: true,
+        });
         return {
           lot: summary,
           watchers: row.watchers,

@@ -168,6 +168,28 @@ export function collectImageRefs(images: LotImageRefs | undefined): string[] {
 }
 
 /**
+ * Picks one image reference (storage id or absolute URL) to represent a lot:
+ * `front`, then `cabin`, `engine`, `rear`, then `additional[0]`. The legacy
+ * array format uses its first entry.
+ *
+ * @param images - The lot's raw `images` value.
+ * @returns The chosen reference, or undefined when the lot has no image.
+ */
+export function pickLeadImageRef(images: Doc<"lots">["images"]) {
+  const isRef = (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0;
+
+  if (Array.isArray(images)) return images.find(isRef);
+  return [
+    images.front,
+    images.cabin,
+    images.engine,
+    images.rear,
+    ...(images.additional?.slice(0, 1) ?? []),
+  ].find(isRef);
+}
+
+/**
  * Ensures every key of an `imageAngles` map is one of the lot's own images.
  *
  * @param imageAngles - Map of image reference to angle caption

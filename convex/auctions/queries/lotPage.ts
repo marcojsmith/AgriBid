@@ -4,8 +4,8 @@ import { query, type QueryCtx } from "./shared";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
 import { getBidCount, SALE_VISIBLE_STATUSES } from "../../lib/lotCounters";
-import { resolveUrlCached } from "../../image_cache";
-import { pickLeadImageRef } from "./events";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
+import { resolveSizedUrl } from "../../lib/photoViews";
 import { canViewLot, visibleLots } from "../../lib/lotVisibility";
 import { isLotStillOn } from "../../lib/returnLot";
 
@@ -283,15 +283,19 @@ export async function getLotHeadlineHandler(
   const auction = await ctx.db.get("auctions", lot.auctionId);
   if (!auction || auction.status === "draft") return null;
 
-  const ref = pickLeadImageRef(lot.images);
-  const photoUrl = ref ? await resolveUrlCached(ctx.storage, ref) : undefined;
+  const photoUrl = await resolveSizedUrl(
+    ctx.storage,
+    lot,
+    pickLeadImageRef(lot.images),
+    "small"
+  );
   return {
     lotNumber: lot.lotNumber,
     title: lot.title,
     closesAt: lot.extendedEndTime ?? auction.endTime,
     open: isLotStillOn(lot, auction, Date.now()),
     started: auction.startTime <= Date.now(),
-    photoUrl: photoUrl ?? undefined,
+    photoUrl,
   };
 }
 

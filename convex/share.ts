@@ -5,11 +5,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   compareLotsInSale,
   getPublishedAuctionHandler,
-  pickLeadImageRef,
 } from "./auctions/queries/events";
 import { EVENT_LOTS_READ_PER_STATUS } from "./constants";
 import { listLiveAuctions, mostEngagedLotDocs } from "./engagement";
 import { resolveUrlCached } from "./image_cache";
+import { pickLeadImageRef } from "./lib/lotSpecs";
 import {
   SALE_VISIBLE_STATUSES,
   getAuctionLotCount,

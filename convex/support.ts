@@ -9,6 +9,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { resolveSizedUrl } from "./lib/photoViews";
 import {
   getAuthenticatedUserId,
   requireAdmin,
@@ -27,7 +28,6 @@ import {
   ticketPhotoTypeValidator,
 } from "./lib/helpTopics";
 import { registerUploadFor } from "./lib/uploads";
-import { resolveUrlCached } from "./image_cache";
 import { notify } from "./lib/notify";
 import type { Doc, Id } from "./_generated/dataModel";
 import { canViewLot, visibleLots } from "./lib/lotVisibility";
@@ -133,9 +133,10 @@ async function describeLot(
   const storageRef = cover
     ? ctx.db.system.normalizeId("_storage", cover)
     : null;
+  // Every view of a ticket's lot draws it 64px wide at most.
   const image =
     includeImage && cover && (storageRef || /^https:\/\//i.test(cover))
-      ? await resolveUrlCached(ctx.storage, cover)
+      ? await resolveSizedUrl(ctx.storage, lot, cover, "thumb")
       : undefined;
   return { id: lot._id, title: lot.title, lotNumber: lot.lotNumber, image };
 }

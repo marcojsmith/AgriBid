@@ -4,6 +4,7 @@ import { Check, ChevronRight, Clock, Truck } from "lucide-react";
 
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
 import { SoftPill } from "@/components/ds/SoftPill";
+import { cardSrcSet } from "@/lib/cardPhoto";
 import { TransportQuoteSheet } from "@/components/ds/TransportQuoteSheet";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
@@ -11,7 +12,7 @@ import { useVatRate } from "@/hooks/useVatRate";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate, formatSastWeekday } from "@/lib/dates";
-import { formatShortDay, lotMeta } from "@/lib/myBids";
+import { formatShortDay, lotMeta, ROW_PHOTO_SIZES } from "@/lib/myBids";
 import { cn } from "@/lib/utils";
 
 import {
@@ -208,7 +209,13 @@ export function WonRow({ row }: { row: WonLotRow }) {
         aria-hidden="true"
         className="block self-start md:row-span-2"
       >
-        <PhotoFrame src={row.imageUrl} alt="" ratio="4:3" />
+        <PhotoFrame
+          src={row.imageUrl}
+          srcSet={cardSrcSet(row.imageCard)}
+          sizes={ROW_PHOTO_SIZES}
+          alt=""
+          ratio="4:3"
+        />
       </Link>
       <div className="min-w-0 md:col-start-2 md:row-start-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

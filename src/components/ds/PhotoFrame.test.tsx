@@ -42,6 +42,34 @@ describe("PhotoFrame", () => {
     expect(screen.getByAltText("Lot")).toHaveAttribute("src", "/other.jpg");
   });
 
+  it("offers copies by width, and keeps the original as the source", () => {
+    render(
+      <PhotoFrame
+        src="/a.jpg"
+        srcSet="/s.webp 320w, /l.webp 640w"
+        sizes="50vw"
+        alt="Lot"
+      />
+    );
+    const img = screen.getByAltText("Lot");
+    expect(img).toHaveAttribute("src", "/a.jpg");
+    expect(img).toHaveAttribute("srcset", "/s.webp 320w, /l.webp 640w");
+    expect(img).toHaveAttribute("sizes", "50vw");
+  });
+
+  it("tries the original alone when a copy fails, then the empty state", () => {
+    render(
+      <PhotoFrame src="/a.jpg" srcSet="/s.webp 320w" sizes="50vw" alt="Lot" />
+    );
+    fireEvent.error(screen.getByAltText("Lot"));
+    const img = screen.getByAltText("Lot");
+    expect(img).toHaveAttribute("src", "/a.jpg");
+    expect(img).not.toHaveAttribute("srcset");
+    expect(img).not.toHaveAttribute("sizes");
+    fireEvent.error(img);
+    expect(screen.getByText("No photo yet")).toBeInTheDocument();
+  });
+
   it("fills its parent when asked", () => {
     render(<PhotoFrame src="/a.jpg" alt="x" fill />);
     expect(screen.getByAltText("x").parentElement).toHaveClass("size-full");

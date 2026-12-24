@@ -11,6 +11,12 @@ import {
 } from "../../lib/lotCounters";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { resolveUrlCached } from "../../image_cache";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
+import {
+  cardPhotoValidator,
+  resolveCardPhoto,
+  type CardPhoto,
+} from "../../lib/photoViews";
 import { countQuery } from "../../admin_utils";
 import {
   ADMIN_COLLECTION_CAP,
@@ -173,6 +179,8 @@ export const PublishedAuctionValidator = PublicAuctionValidator.extend({
   openLotCountCapped: v.optional(v.boolean()),
   fromPrice: v.union(v.number(), v.null()),
   leadImageUrls: v.array(v.string()),
+  /** Card copies of each of `leadImageUrls`, in the same order. */
+  leadImageCards: v.optional(v.array(v.union(cardPhotoValidator, v.null()))),
   location: v.union(v.string(), v.null()),
   effectiveEndTime: v.number(),
 });
@@ -187,28 +195,6 @@ interface OpenLotSummary {
 
 /** Lot statuses buyers can see (shared with the per-sale counter). */
 const PUBLIC_LOT_STATUSES = SALE_VISIBLE_STATUSES;
-
-/**
- * Picks one image reference (storage id or absolute URL) to represent a lot:
- * `front`, then `cabin`, `engine`, `rear`, then `additional[0]`. The legacy
- * array format uses its first entry.
- *
- * @param images - The lot's raw `images` value.
- * @returns The chosen reference, or undefined when the lot has no image.
- */
-export function pickLeadImageRef(images: Doc<"lots">["images"]) {
-  const isRef = (value: unknown): value is string =>
-    typeof value === "string" && value.trim().length > 0;
-
-  if (Array.isArray(images)) return images.find(isRef);
-  return [
-    images.front,
-    images.cabin,
-    images.engine,
-    images.rear,
-    ...(images.additional?.slice(0, 1) ?? []),
-  ].find(isRef);
-}
 
 /**
  * Orders lots within a sale: by `lotNumber` ascending, numbered lots before
@@ -307,11 +293,17 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
   // Resolve while iterating so a deleted storage file is skipped in favour of
   // the next lot's photo (bounded by the lots read above).
   const leadImageUrls: string[] = [];
+  const leadImageCards: (CardPhoto | null)[] = [];
   for (const lot of lots) {
     if (leadImageUrls.length >= AUCTION_SUMMARY_IMAGE_COUNT) break;
     const ref = pickLeadImageRef(lot.images);
     const url = ref ? await resolveUrlCached(ctx.storage, ref) : undefined;
-    if (url) leadImageUrls.push(url);
+    if (url) {
+      leadImageUrls.push(url);
+      leadImageCards.push(
+        (await resolveCardPhoto(ctx.storage, lot, ref)) ?? null
+      );
+    }
   }
 
   const effectiveEndTime = lots.reduce(
@@ -342,6 +334,7 @@ async function summarizeAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
       ? Math.min(...pricedLots.map((lot) => lot.currentPrice))
       : null,
     leadImageUrls,
+    leadImageCards,
     location: firstLot ? firstLot.location : null,
     effectiveEndTime,
   };

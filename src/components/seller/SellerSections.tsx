@@ -4,6 +4,7 @@ import { ChevronRight, Flag, Star } from "lucide-react";
 import type { SellerLabel } from "convex/lib/sellerLabel";
 
 import { LotCard } from "@/components/ds/LotCard";
+import { TWO_UP_GRID_SIZES } from "@/lib/cardPhoto";
 import { SectionHeader } from "@/components/ds/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatClosesIn } from "@/lib/countdown";
@@ -187,6 +188,7 @@ function SaleBlock({
           >
             <LotCard
               {...currentLotCard(lot, now)}
+              imageSizes={TWO_UP_GRID_SIZES}
               className="w-full"
               tightTitle
               watching={watchedIds.has(lot._id)}

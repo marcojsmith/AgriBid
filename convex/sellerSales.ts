@@ -8,11 +8,11 @@ import { ConvexError, v } from "convex/values";
 
 import { mutation, query } from "./_generated/server";
 import { getSellerPayoutDays } from "./admin/platformSettings";
-import { resolveImageUrls } from "./auctions/helpers";
+import { resolveFirstPhoto } from "./lib/photoViews";
 import { getAuthWithProfile } from "./lib/auth";
 import { getLotPaymentByLot } from "./lib/lotPayments";
 import { getSellerPayoutByLot, livePayoutBreakdown } from "./lib/sellerPayouts";
-import { firstPhoto, sellerIdsOf } from "./myListings";
+import { sellerIdsOf } from "./myListings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How far ahead a collection date may be recorded. */
@@ -77,13 +77,13 @@ export const getMySaleDetails = query({
     const lot = await ctx.db.get("lots", args.lotId);
     if (lot?.status !== "sold" || !ids.includes(lot.sellerId)) return null;
 
-    const [payment, payoutRow, auction, images] = await Promise.all([
+    const [payment, payoutRow, auction, photo] = await Promise.all([
       getLotPaymentByLot(ctx, lot._id),
       getSellerPayoutByLot(ctx, lot._id),
       lot.auctionId
         ? ctx.db.get("auctions", lot.auctionId)
         : Promise.resolve(null),
-      resolveImageUrls(ctx.storage, lot.images, { limit: 1 }),
+      resolveFirstPhoto(ctx.storage, lot, "small"),
     ]);
 
     const payout = payoutRow
@@ -134,7 +134,7 @@ export const getMySaleDetails = query({
       title: lot.title,
       ...(lot.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
       ...(auction && { auctionTitle: auction.title }),
-      photo: firstPhoto(images),
+      photo,
       payout,
       payoutStatus,
       buyerPayment: payment

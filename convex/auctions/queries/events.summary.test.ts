@@ -11,7 +11,7 @@ import {
   AUCTION_SUMMARY_LOT_CAP,
   PUBLISHED_AUCTIONS_MAX_PAGE_SIZE,
 } from "../../constants";
-import { pickLeadImageRef } from "./events";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
 
 /** See bids.paging.test.ts: the glob must cover all of `convex/`. */
 const globbedModules = import.meta.glob("../../**/*.*s");

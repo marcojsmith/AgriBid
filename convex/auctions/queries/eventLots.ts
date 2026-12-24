@@ -2,7 +2,9 @@
 import { ConvexError, v, type ObjectType } from "convex/values";
 
 import { query, type QueryCtx } from "./shared";
-import { compareLotsInSale, pickLeadImageRef } from "./events";
+import { compareLotsInSale } from "./events";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
+import { resolveCardPhoto } from "../../lib/photoViews";
 import {
   HomeFacetsResultValidator,
   HomeLotValidator,
@@ -273,8 +275,9 @@ export const getEventLotsHandler = async (
   const page = await Promise.all(
     ordered.slice(0, limit).map(async ({ lot, watchers: known }) => {
       const ref = pickLeadImageRef(lot.images);
-      const [leadImageUrl, watchers, bids] = await Promise.all([
+      const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
         ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+        resolveCardPhoto(ctx.storage, lot, ref),
         known ?? getWatcherCount(ctx, lot._id),
         getBidCount(ctx, lot._id),
       ]);
@@ -298,6 +301,7 @@ export const getEventLotsHandler = async (
         effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
         opensAt: auction.startTime,
         leadImageUrl: leadImageUrl ?? undefined,
+        ...(leadImageCard && { leadImageCard }),
         status: lot.status as
           "assigned" | "under_consideration" | "sold" | "unsold",
       };

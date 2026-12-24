@@ -26,6 +26,7 @@ const baseEvent: AuctionEvent = {
   lotCountCapped: false,
   fromPrice: null,
   leadImageUrls: [],
+  leadImageCards: [],
   location: null,
   effectiveEndTime: NOW + 48 * HOUR,
   defaultBuyerPremiumPct: undefined,
@@ -63,6 +64,21 @@ describe("AuctionEventCard", () => {
     );
     expect(screen.getByText("Tractors and combines")).toHaveClass(
       "line-clamp-1"
+    );
+  });
+
+  it("offers each lead photo's copies to the browser", () => {
+    renderCard({
+      ...baseEvent,
+      leadImageUrls: ["/a.jpg", "/b.jpg"],
+      leadImageCards: [{ small: "/a-s.webp", large: "/a-l.webp" }, null],
+    });
+    expect(screen.getByAltText("Spring Sale, photo 1")).toHaveAttribute(
+      "srcset",
+      "/a-s.webp 320w, /a-l.webp 640w"
+    );
+    expect(screen.getByAltText("Spring Sale, photo 2")).not.toHaveAttribute(
+      "srcset"
     );
   });
 

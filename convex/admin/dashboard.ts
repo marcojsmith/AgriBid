@@ -18,7 +18,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
-import { resolveUrlCached } from "../image_cache";
+import { resolveSizedUrl } from "../lib/photoViews";
 import { requireAdmin } from "../lib/auth";
 import { comparisonPeriods, sastDayStart } from "../lib/dashboardPeriods";
 import { readQueueSafely, sortQueues } from "../lib/dashboardQueues";
@@ -281,9 +281,11 @@ export const getBidsToday = query({
         lotId,
         title: lot.title,
         thumbnail:
-          (await resolveUrlCached(
+          (await resolveSizedUrl(
             ctx.storage,
-            collectImageRefs(lot.images)[0]
+            lot,
+            collectImageRefs(lot.images)[0],
+            "thumb"
           )) ?? null,
         bidsToday,
       });

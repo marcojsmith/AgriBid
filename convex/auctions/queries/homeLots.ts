@@ -2,7 +2,9 @@
 import { ConvexError, v, type ObjectType } from "convex/values";
 
 import { query, type QueryCtx } from "./shared";
-import { compareLotsInSale, pickLeadImageRef } from "./events";
+import { compareLotsInSale } from "./events";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
+import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { isRealMake } from "../../lib/make";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
@@ -51,6 +53,7 @@ export const HomeLotValidator = v.object({
   /** When the sale opens (`auction.startTime`). */
   opensAt: v.number(),
   leadImageUrl: v.optional(v.string()),
+  leadImageCard: v.optional(cardPhotoValidator),
 });
 
 /** Validator for the `getHomeLots` result. */
@@ -279,8 +282,9 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
   const lots = await Promise.all(
     matched.slice(0, limit).map(async ({ lot, effectiveEndTime, opensAt }) => {
       const ref = pickLeadImageRef(lot.images);
-      const [leadImageUrl, watchers, bids] = await Promise.all([
+      const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
         ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+        resolveCardPhoto(ctx.storage, lot, ref),
         getWatcherCount(ctx, lot._id),
         getBidCount(ctx, lot._id),
       ]);
@@ -305,6 +309,7 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
         effectiveEndTime,
         opensAt,
         leadImageUrl: leadImageUrl ?? undefined,
+        ...(leadImageCard && { leadImageCard }),
       };
     })
   );

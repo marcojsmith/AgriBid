@@ -232,3 +232,25 @@ describe("LotCard link", () => {
     expect(screen.getByText("Lot page")).toBeInTheDocument();
   });
 });
+
+describe("LotCard photo copies", () => {
+  const photoCard = { small: "/s.webp", large: "/l.webp" };
+
+  it("lets the browser pick a copy by the card's width", () => {
+    const { container } = render(
+      <LotCard lot={{ ...LOT, photoCard }} state="open" price={1} />
+    );
+    const img = container.querySelector("img");
+    expect(img).toHaveAttribute("src", LOT.photoSrc);
+    expect(img).toHaveAttribute("srcset", "/s.webp 320w, /l.webp 640w");
+    expect(img).toHaveAttribute(
+      "sizes",
+      "(min-width: 1200px) 376px, (min-width: 768px) 33vw, 50vw"
+    );
+  });
+
+  it("uses the original alone when there are no copies", () => {
+    const { container } = render(<LotCard lot={LOT} state="open" price={1} />);
+    expect(container.querySelector("img")).not.toHaveAttribute("srcset");
+  });
+});

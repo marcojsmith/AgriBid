@@ -21,6 +21,7 @@ import {
 import { MAX_COLLECTION_ADDRESS_LENGTH } from "./constants";
 import { logActivity } from "./userActivity";
 import { resolveImageUrls } from "./auctions/helpers";
+import { cardPhotoValidator, resolveCardPhoto } from "./lib/photoViews";
 import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
 import { decryptPII, encryptPII } from "./lib/encryption";
 import { resolveCollectionAddress } from "./lib/lotAddress";
@@ -65,6 +66,8 @@ const WonLotValidator = v.object({
   province: v.optional(v.string()),
   lotNumber: v.optional(v.number()),
   imageUrl: v.optional(v.string()),
+  /** Card copies of `imageUrl`. */
+  imageCard: v.optional(cardPhotoValidator),
   auctionTitle: v.optional(v.string()),
   /** When the lot closed (settled). */
   closedAt: v.optional(v.number()),
@@ -116,11 +119,16 @@ export async function sellerDisplayName(
 async function wonLotRow(ctx: QueryCtx, payment: Doc<"lotPayments">) {
   const lot = await ctx.db.get("lots", payment.lotId);
   if (!lot) return null;
-  const [auction, images] = await Promise.all([
+  const [auction, images, imageCard] = await Promise.all([
     lot.auctionId
       ? ctx.db.get("auctions", lot.auctionId)
       : Promise.resolve(null),
     resolveImageUrls(ctx.storage, lot.images, { limit: 0 }),
+    resolveCardPhoto(
+      ctx.storage,
+      lot,
+      Array.isArray(lot.images) ? undefined : lot.images.front
+    ),
   ]);
   return {
     lotId: lot._id,
@@ -130,6 +138,7 @@ async function wonLotRow(ctx: QueryCtx, payment: Doc<"lotPayments">) {
     province: lot.province,
     lotNumber: lot.lotNumber,
     imageUrl: images.front,
+    ...(imageCard && { imageCard }),
     auctionTitle: auction?.title,
     closedAt: lot.settledAt,
     paymentId: payment._id,

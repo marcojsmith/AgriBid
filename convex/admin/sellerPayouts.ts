@@ -13,7 +13,6 @@ import { paginationOptsValidator } from "convex/server";
 import type { Doc } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
 import { countUpTo, logAudit } from "../admin_utils";
-import { resolveImageUrls } from "../auctions/helpers";
 import {
   MAX_PAYOUT_REFERENCE_LENGTH,
   PAYOUT_ALREADY_PAID_MESSAGE,
@@ -24,7 +23,7 @@ import { checkPaidOn, paidAtForDate } from "../lib/sastDay";
 import { getLotPaymentByLot } from "../lib/lotPayments";
 import { createSellerPayout, getSellerPayoutByLot } from "../lib/sellerPayouts";
 import { resolveDisplayNames } from "../lib/userNames";
-import { firstPhoto } from "../myListings";
+import { resolveFirstPhoto } from "../lib/photoViews";
 import { getSellerPayoutDays } from "./platformSettings";
 
 /** The most rows one page returns ("Show more" asks for the next). */
@@ -82,13 +81,11 @@ async function toPayoutRow(
   names: Map<string, string>
 ) {
   const lot = await ctx.db.get("lots", payout.lotId);
-  const [auction, images] = await Promise.all([
+  const [auction, photo] = await Promise.all([
     lot?.auctionId
       ? ctx.db.get("auctions", lot.auctionId)
       : Promise.resolve(null),
-    lot
-      ? resolveImageUrls(ctx.storage, lot.images, { limit: 1 })
-      : Promise.resolve(null),
+    lot ? resolveFirstPhoto(ctx.storage, lot, "small") : Promise.resolve(null),
   ]);
   return {
     payoutId: payout._id,
@@ -96,7 +93,7 @@ async function toPayoutRow(
     lotTitle: lot?.title ?? "Unknown lot",
     ...(lot?.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
     ...(auction && { auctionTitle: auction.title }),
-    photo: images ? firstPhoto(images) : null,
+    photo,
     sellerName: names.get(payout.sellerId) ?? "Unknown seller",
     salePrice: payout.salePrice,
     commission: payout.commission,

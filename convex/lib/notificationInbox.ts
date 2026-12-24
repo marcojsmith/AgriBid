@@ -10,6 +10,7 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { resolveSizedUrl } from "./photoViews";
 import { getBiddingState } from "./bidGuard";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
@@ -367,7 +368,7 @@ async function thumbnailOf(
   if (!ref) return undefined;
   const stored = ctx.db.system.normalizeId("_storage", ref);
   if (!stored) return undefined;
-  return (await ctx.storage.getUrl(stored)) ?? undefined;
+  return await resolveSizedUrl(ctx.storage, lot, ref, "thumb");
 }
 
 /**

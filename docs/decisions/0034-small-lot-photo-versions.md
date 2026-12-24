@@ -34,3 +34,9 @@ no scanned table refers to.
 - A photo can be saved without versions; readers must fall back to the original.
 - Every write of `lots.images` and every lot delete must keep `photoSizes` and
   its files in step (`convex/lib/photoSizes.ts`, `deleteLotVersionFiles`).
+- Queries hand out copy URLs, never the record or storage ids (`convex/lib/photoViews.ts`).
+  Cards choose between the 320 and 640 px copies with `srcset`; small fixed views get one copy.
+  Main photo, zoom, share previews and edit forms keep the original (P8b2).
+  The Home hero and a sale card with a single photo offer the 640 px copy or the original.
+- The `srcset` widths are the longest edge. A portrait copy is narrower than declared,
+  so tall photos are slightly softer on high-density screens.

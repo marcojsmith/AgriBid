@@ -6,6 +6,10 @@ import { cn } from "@/lib/utils";
 interface PhotoFrameProps {
   /** Image URL; when missing a branded empty state is shown. */
   src?: string | null;
+  /** Smaller copies the browser may fetch instead of `src` (needs `sizes`). */
+  srcSet?: string;
+  /** How wide the photo is drawn, for picking from `srcSet`. */
+  sizes?: string;
   /** Required description (also labels the empty state). */
   alt: string;
   /** Aspect ratio: events use 16:9, lots and galleries 4:3. */
@@ -26,6 +30,8 @@ interface PhotoFrameProps {
  *
  * @param props - Component props
  * @param props.src - Image URL; a branded empty state is shown when missing
+ * @param props.srcSet - Smaller copies; `src` alone is tried if one fails
+ * @param props.sizes - Drawn width, used with `srcSet`
  * @param props.alt - Required alt text (also labels the empty state)
  * @param props.ratio - Aspect ratio, 16:9 or 4:3 (default 4:3)
  * @param props.fill - Fill the parent instead of using an aspect ratio
@@ -35,6 +41,8 @@ interface PhotoFrameProps {
  */
 export function PhotoFrame({
   src,
+  srcSet,
+  sizes,
   alt,
   ratio = "4:3",
   fill = false,
@@ -44,6 +52,9 @@ export function PhotoFrame({
   // A photo whose URL fails to load (deleted file, bad link) falls back to the
   // branded empty state instead of a broken-image icon with alt text.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // A copy that fails to load is given up first: the original may be fine.
+  const [failedSrcSet, setFailedSrcSet] = useState<string | null>(null);
+  const copies = failedSrcSet === srcSet ? undefined : srcSet;
   const frame = cn(
     "relative overflow-hidden rounded-lg bg-muted",
     fill ? "size-full" : ratio === "16:9" ? "aspect-video" : "aspect-[4/3]",
@@ -69,12 +80,15 @@ export function PhotoFrame({
   return (
     <div data-slot="photo-frame" className={frame}>
       <img
+        sizes={copies ? sizes : undefined}
+        srcSet={copies}
         src={src}
         alt={alt}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         onError={() => {
-          setFailedSrc(src);
+          if (copies) setFailedSrcSet(copies);
+          else setFailedSrc(src);
         }}
         className="absolute inset-0 size-full object-cover"
       />

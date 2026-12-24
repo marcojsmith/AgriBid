@@ -1,6 +1,7 @@
 import { Eye } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { cardSrcSet, LOT_GRID_SIZES, type CardPhoto } from "@/lib/cardPhoto";
 import { formatRand } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ export interface LotCardLot {
   href: string;
   /** Photo URL; a branded empty state shows when missing. */
   photoSrc?: string | null;
+  /** Smaller copies of `photoSrc`, when it has them. */
+  photoCard?: CardPhoto | null;
   year?: number | null;
   /** Hour-meter reading. Dropped when missing. */
   hours?: number | null;
@@ -63,6 +66,8 @@ interface LotCardProps {
    * cards in a row need no shared title height).
    */
   tightTitle?: boolean;
+  /** How wide the photo is drawn (`sizes`); the default is the lot grid. */
+  imageSizes?: string;
   className?: string;
 }
 
@@ -107,6 +112,7 @@ function groupDigits(n: number): string {
  * @param props.alwaysShowWatch - Show the heart on closed lots too
  * @param props.onToggleWatch - Toggles the heart
  * @param props.tightTitle - Do not reserve two title lines
+ * @param props.imageSizes - Drawn photo width, for picking a copy
  * @param props.className - Extra classes merged onto the root element
  * @returns The lot card
  */
@@ -122,6 +128,7 @@ export function LotCard({
   alwaysShowWatch = false,
   onToggleWatch,
   tightTitle = false,
+  imageSizes = LOT_GRID_SIZES,
   className,
 }: LotCardProps) {
   const isOpen = state === "open" || state === "current-bid";
@@ -145,7 +152,13 @@ export function LotCard({
       className={cn("relative flex flex-col", className)}
     >
       <div aria-hidden="true">
-        <PhotoFrame src={lot.photoSrc} alt="" ratio="4:3" />
+        <PhotoFrame
+          src={lot.photoSrc}
+          srcSet={cardSrcSet(lot.photoCard)}
+          sizes={imageSizes}
+          alt=""
+          ratio="4:3"
+        />
       </div>
       <LotChip
         number={lot.number}

@@ -166,7 +166,12 @@ export const getWatchedLotsHandler = async (
 
     // Rows of lots the caller may not see are kept (the lot may come back), so
     // a page can hold fewer lots than asked for while `isDone` is false.
-    const page = await toLotSummaries(ctx, await visibleLots(ctx, validLots));
+    const page = await toLotSummaries(
+      ctx,
+      await visibleLots(ctx, validLots),
+      undefined,
+      { cards: true }
+    );
 
     return {
       ...watchlist,

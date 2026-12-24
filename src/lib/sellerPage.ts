@@ -5,6 +5,7 @@ import { formatRand } from "@/lib/currency";
 import { formatSastMonthYear, formatSastWeekday } from "@/lib/dates";
 import { lotTitle } from "@/lib/lotTitle";
 import { PROVINCE_LABELS, type Province } from "@/lib/provinces";
+import type { CardPhoto } from "@/lib/cardPhoto";
 
 /** The lot facts the seller page reads from `getSellerPageLots`. */
 export interface SellerCurrentLot {
@@ -24,6 +25,8 @@ export interface SellerCurrentLot {
   auctionEndTime?: number;
   extendedEndTime?: number;
   images: { front?: string; additional: string[] };
+  /** Card copies of the lead photo, when it has them. */
+  leadImageCard?: CardPhoto;
 }
 
 /** One sale holding some of the seller's current lots. */
@@ -117,6 +120,7 @@ export function currentLotCard(
       title: lotTitle(lot),
       href: `/auction/${lot._id}`,
       photoSrc: lot.images.front,
+      photoCard: lot.leadImageCard,
       year: lot.year,
       hours: lot.operatingHours,
       town: lot.location,

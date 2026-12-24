@@ -3,6 +3,7 @@ import type { ReserveState } from "@/components/ds/ReservePill";
 import { lotTitle } from "@/lib/lotTitle";
 import { formatRemaining } from "@/lib/countdown";
 import { formatSastDate } from "@/lib/dates";
+import type { CardPhoto } from "@/lib/cardPhoto";
 import { cn } from "@/lib/utils";
 
 /** One lot of the grid: a `getHomeLots` row, or a search result mapped to one. */
@@ -25,6 +26,7 @@ export interface HomeGridLot {
   /** When bidding opens, if known. Before it the card says when it opens. */
   opensAt?: number;
   leadImageUrl?: string;
+  leadImageCard?: CardPhoto;
   /**
    * `assigned` (or missing) is open for bidding. `sold`, `unsold` and
    * `under_consideration` are final outcomes, shown with the closed card.
@@ -137,11 +139,17 @@ export function HomeLotGrid({
           >
             <LotCard
               className="w-full"
+              imageSizes={
+                layout === "strip"
+                  ? "(min-width: 1200px) 280px, (min-width: 1024px) 25vw, 46vw"
+                  : undefined
+              }
               lot={{
                 number: lot.lotNumber ?? "–",
                 title: lotTitle(lot),
                 href: `/auction/${lot._id}`,
                 photoSrc: lot.leadImageUrl,
+                photoCard: lot.leadImageCard,
                 year: lot.year,
                 hours: lot.operatingHours,
                 town: lot.location,

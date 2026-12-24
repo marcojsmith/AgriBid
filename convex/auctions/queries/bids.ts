@@ -291,7 +291,7 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
   const lostPage = lostLots.slice(0, OVERVIEW_LOST_CAP);
   const selected = [...live, ...considering, ...lostPage];
   const [summaries, buyerFees, platformPct] = await Promise.all([
-    toLotSummaries(ctx, selected),
+    toLotSummaries(ctx, selected, undefined, { cards: true }),
     activeBuyerFees(ctx),
     getBuyerPremiumPct(ctx),
   ]);
