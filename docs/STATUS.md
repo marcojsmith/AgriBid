@@ -14,11 +14,8 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Saved searches with alerts, backend (v0.85.0, `feature/saved-searches`, platform-improvements WP8, part of #534): save a browse search and get one in-app notice per sale when matching lots become public (ADR 0050); in review. The screens need a mockup first.
 - Backend tests in Node (v0.84.1, `chore/perf-p2-node-tests`, performance P2): jsdom is now only for the tests that are not under `convex/` or `api/`; full test run about a quarter shorter; in review.
-- Sold-price history, backend (v0.84.0, `feature/sold-price-history`, platform-improvements WP7, part of #534): queries by make and model and an admin visibility setting, signed-in only by default (ADR 0049). Merged (#587). The screen needs a mockup first.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
-- Tagged releases with upgrade notes (v0.82.1, `chore/tagged-releases`, part of #536): a workflow tags and releases each new version on `main`. Merged (#585).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
 - Home offers guests "Register to bid" without waiting for sign-in (v0.83.1, `fix/perf-g2-home-banner`, performance G2): a likely signed-in visitor is held, for at most 10 s. Merged (#586).
@@ -34,7 +31,6 @@ Last updated: 2026-12-24
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
-- Deploys: on 2026-12-24 Vercel was rate limited ("retry in 24 hours"), so merges after #582 may not be deployed until a later successful production build.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
@@ -74,6 +70,9 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
+- 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
+- 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
 - 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen needs a mockup first.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
@@ -81,9 +80,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Accounting CSV exports and reconciliation check, backend only (v0.79.0, #577); the screen needs mockups first.
 - 2026-12-24 · Search matches make, model, year, category and description (v0.78.0, #576); its backfill has run on production.
 - 2026-12-24 · A sale can close its lots one by one, backend only and off by default (v0.77.0, #575); the sale builder needs mockups first.
-- 2026-12-24 · Optional per-sale bid increment tables, backend only (v0.76.0, #572); the editor needs mockups first.
-- 2026-12-24 · Generated sitemap for public sales, lots and seller pages (v0.75.0, #569).
-- 2026-12-24 · Contributing guide, security policy and code of conduct (#564); error report lookup uses its index range (v0.73.22, #563).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
