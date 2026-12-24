@@ -1,4 +1,5 @@
 import { updateCounter, logAudit } from "../../admin_utils";
+import { insertLotFee } from "../../lib/adminTotals";
 import { sellerPercentFee } from "../../lib/buyerTotal";
 import {
   isBuyerPercentageFee,
@@ -191,7 +192,7 @@ export async function calculateAndRecordFees(
         .first();
 
       if (!existing) {
-        await ctx.db.insert("lotFees", {
+        await insertLotFee(ctx, {
           lotId: lot._id,
           feeId: fee._id,
           source: "fee_row",
@@ -220,7 +221,7 @@ export async function calculateAndRecordFees(
         .first();
 
       if (!existing) {
-        await ctx.db.insert("lotFees", {
+        await insertLotFee(ctx, {
           lotId: lot._id,
           feeId: fee._id,
           source: "fee_row",
@@ -246,7 +247,7 @@ export async function calculateAndRecordFees(
     );
     if (alreadyRecorded) continue;
 
-    await ctx.db.insert("lotFees", {
+    await insertLotFee(ctx, {
       lotId: lot._id,
       source: fee.source,
       feeName: fee.feeName,

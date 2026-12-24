@@ -802,7 +802,9 @@ describe("Internal Logic Coverage", () => {
         mockLot as never
       );
 
-      expect(mockCtx.db.insert).toHaveBeenCalledTimes(2);
+      expect(
+        mockCtx.db.insert.mock.calls.filter((call) => call[0] === "lotFees")
+      ).toHaveLength(2);
       expect(mockCtx.db.insert).toHaveBeenCalledWith(
         "lotFees",
         expect.objectContaining({
@@ -878,7 +880,9 @@ describe("Internal Logic Coverage", () => {
       );
 
       // The seller fee row and the buyer premium row.
-      expect(mockCtx.db.insert).toHaveBeenCalledTimes(2);
+      expect(
+        mockCtx.db.insert.mock.calls.filter((call) => call[0] === "lotFees")
+      ).toHaveLength(2);
       expect(adminUtils.logAudit).toHaveBeenCalledWith(
         mockCtx,
         expect.objectContaining({

@@ -460,6 +460,8 @@ const makeFeeMutationCtx = (opts: FeeMutationCtxOptions = {}): MutationCtx => {
         withIndex: vi.fn(),
         filter: vi.fn(),
         collect: vi.fn(),
+        // No totals yet (`adminTotals`), so the stats recount the ledger.
+        first: vi.fn().mockResolvedValue(null),
       };
       chain.withIndex.mockReturnValue(chain);
       if (table === "lotFees") {

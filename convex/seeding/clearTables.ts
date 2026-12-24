@@ -2,6 +2,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { deleteAuctionImages, safeDelete } from "../lib/storage";
 import { deleteLotVersionFiles } from "../lib/uploads";
+import { clearTotals } from "../lib/adminTotals";
 
 /**
  * Tables the seed operations are allowed to clear.
@@ -103,6 +104,7 @@ export async function clearTable(
     deletedCount += batch.length;
     batch = await ctx.db.query(tableName).take(BATCH_SIZE);
   }
+  if (tableName === "lotFees") await clearTotals(ctx, "lotFees");
   return deletedCount;
 }
 
