@@ -364,7 +364,7 @@ export const getLotHeadline = query({
 /**
  * Public: the little the lot page says about its sale (the back link): the
  * title and how many lots it has. The total is the per-sale counter, so a bid
- * does not re-run this; a sale without one is counted from the capped read the
+ * does not re-run this; a sale without one is counted from the bounded read the
  * sale page uses.
  *
  * @param ctx - Query context

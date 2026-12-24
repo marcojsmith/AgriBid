@@ -22,7 +22,6 @@ import {
   ADMIN_COLLECTION_CAP,
   AUCTION_SUMMARY_IMAGE_COUNT,
   AUCTION_SUMMARY_LOT_CAP,
-  EVENT_LOTS_READ_PER_STATUS,
   PUBLISHED_AUCTIONS_MAX_PAGE_SIZE,
   PUBLISHED_AUCTIONS_STATUS_CAP,
 } from "../../constants";
@@ -487,10 +486,34 @@ export const getPublishedAuctions = query({
 });
 
 /**
+ * The latest soft-close end among a sale's visible open lots, however many it
+ * has: the index is read from the furthest extension down.
+ *
+ * @param ctx - Query context.
+ * @param auctionId - The sale.
+ * @returns That end time, or 0 when none is extended.
+ */
+async function latestExtendedEnd(
+  ctx: QueryCtx,
+  auctionId: Id<"auctions">
+): Promise<number> {
+  const furthestFirst = ctx.db
+    .query("lots")
+    .withIndex("by_status_and_auctionId_and_extendedEndTime", (q) =>
+      q.eq("status", "assigned").eq("auctionId", auctionId)
+    )
+    .order("desc");
+  for await (const lot of furthestFirst) {
+    if (lot.hiddenByFlags !== true) return lot.extendedEndTime ?? 0;
+  }
+  return 0;
+}
+
+/**
  * Returns the public header of one published or closed sale for the event
  * page, with `effectiveEndTime` (the latest soft-close extension of its open
- * lots). The lots come from `getEventLots`. Reads at most
- * {@link EVENT_LOTS_READ_PER_STATUS} open lots. Drafts are never exposed.
+ * lots). The lots come from `getEventLots`. Reads only the open lot extended
+ * furthest (and any hidden ones above it). Drafts are never exposed.
  *
  * @param ctx - Convex Query context.
  * @param args - Handler arguments.
@@ -504,16 +527,10 @@ export const getPublishedAuctionHandler = async (
   const auction = await ctx.db.get("auctions", args.auctionId);
   if (!auction || auction.status === "draft") return null;
 
-  const [bannerImageUrl, openLots] = await Promise.all([
+  const [bannerImageUrl, extendedEnd] = await Promise.all([
     resolveUrlCached(ctx.storage, auction.bannerImage),
-    ctx.db
-      .query("lots")
-      .withIndex("by_status_auctionId", (q) =>
-        q.eq("status", "assigned").eq("auctionId", auction._id)
-      )
-      .take(EVENT_LOTS_READ_PER_STATUS),
+    latestExtendedEnd(ctx, auction._id),
   ]);
-  const visibleOpenLots = openLots.filter((lot) => lot.hiddenByFlags !== true);
 
   return {
     _id: auction._id,
@@ -524,10 +541,7 @@ export const getPublishedAuctionHandler = async (
     endTime: auction.endTime,
     status: auction.status,
     defaultBuyerPremiumPct: auction.defaultBuyerPremiumPct,
-    effectiveEndTime: visibleOpenLots.reduce(
-      (end, lot) => Math.max(end, lot.extendedEndTime ?? 0),
-      auction.endTime
-    ),
+    effectiveEndTime: Math.max(auction.endTime, extendedEnd),
   };
 };
 

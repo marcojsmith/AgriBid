@@ -259,6 +259,16 @@ describe("getSaleShare", () => {
     expect(share?.imageUrls).toEqual([]);
   });
 
+  it("counts more than 100 lots of a sale that has no counter", async () => {
+    const t = makeContext();
+    const auctionId = await makeAuction(t);
+    for (let lotNumber = 1; lotNumber <= 140; lotNumber++) {
+      await makeLot(t, auctionId, { lotNumber });
+    }
+    const share = await t.query(api.share.getSaleShare, { auctionId });
+    expect(share?.lotCount).toBe(140);
+  });
+
   it("counts sold lots and shows the dearest ones for a closed sale", async () => {
     const t = makeContext();
     const auctionId = await makeAuction(t, {
