@@ -254,6 +254,14 @@ export default defineSchema({
     .index("by_status_make", ["status", "make"])
     .index("by_status_year", ["status", "year"])
     .index("by_status_settledAt", ["status", "settledAt"])
+    // Sold-price history by make and model, newest sale first (ADR 0049).
+    .index("by_status_and_make_and_settledAt", ["status", "make", "settledAt"])
+    .index("by_status_and_make_and_model_and_settledAt", [
+      "status",
+      "make",
+      "model",
+      "settledAt",
+    ])
     .index("by_auctionId", ["auctionId"])
     .index("by_auctionId_lotNumber", ["auctionId", "lotNumber"])
     .index("by_status_auctionId", ["status", "auctionId"])

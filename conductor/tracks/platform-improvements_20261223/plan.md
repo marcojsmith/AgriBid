@@ -16,15 +16,15 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 3c  | Settlement on by default (ask the owner before merging)           | #529  | crucial (settlement)                 | 3a      | held    |      |
 | 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | done    | #569 |
 | 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576 |
-| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | perf P9 |      |
-| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | todo    |      |
+| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | done    | #578 |
+| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | review  |      |
 | 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | todo    |      |
 | 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572 |
 | 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
 | 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
 | 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577 |
 | 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | done    | #584 |
-| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | review  |      |
+| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | done    | #585 |
 | 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | todo    |      |
 | 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |      |
 | 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |      |
@@ -101,6 +101,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24: WP13 backend built (`sellerStatements.getMyPayoutStatement`, ADR 0048, v0.82.0), in review. The #533 item stays unticked until a statement screen exists (mockup first).
 - 2026-12-24: WP13 merged (#584).
 - 2026-12-24: WP14 built (release workflow on push to `main`, upgrade-notes convention, v0.82.1), in review. No history backfill. The #536 item stays unticked until the first release is published.
+- 2026-12-24: WP6 (#578, performance track) and WP14 (#585, v0.82.1) merged. WP7 backend built (`convex/soldPrices.ts`, ADR 0049, v0.84.0), in review. The #534 item stays unticked until a history screen exists (mockup first).
 
 ## Handoff
 
