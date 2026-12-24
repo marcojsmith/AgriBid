@@ -3,6 +3,7 @@ import { usePaginatedQuery, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 
 import { LotCard } from "@/components/ds/LotCard";
+import { TWO_UP_GRID_SIZES } from "@/lib/cardPhoto";
 import type { ReserveState } from "@/components/ds/ReservePill";
 import { showToast } from "@/components/ds/showToast";
 import { Button } from "@/components/ui/button";
@@ -113,11 +114,13 @@ export function WatchingPanel() {
             return (
               <li key={lot._id}>
                 <LotCard
+                  imageSizes={TWO_UP_GRID_SIZES}
                   lot={{
                     number: lot.lotNumber ?? "–",
                     title: lotTitle(lot),
                     href: `/auction/${lot._id}`,
                     photoSrc: lot.images.front,
+                    photoCard: lot.leadImageCard,
                     year: lot.year,
                     hours: lot.operatingHours,
                     town: lot.location,

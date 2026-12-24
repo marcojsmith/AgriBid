@@ -12,7 +12,8 @@ import {
 import { canViewLot } from "../../lib/lotVisibility";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { countUpTo } from "../../admin_utils";
-import { pickLeadImageRef } from "./events";
+import { pickLeadImageRef } from "../../lib/lotSpecs";
+import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
@@ -336,6 +337,7 @@ export const BrowseLotValidator = v.object({
   watchers: v.number(),
   /** The photo the home grid leads with. */
   leadImageUrl: v.optional(v.string()),
+  leadImageCard: v.optional(cardPhotoValidator),
 });
 
 /**
@@ -363,8 +365,9 @@ export const getBrowseLotsHandler = async (
   const page = await Promise.all(
     summaries.map(async (summary, i) => {
       const ref = pickLeadImageRef(lots[i].images);
-      const [leadImageUrl, watchers] = await Promise.all([
+      const [leadImageUrl, leadImageCard, watchers] = await Promise.all([
         ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+        resolveCardPhoto(ctx.storage, lots[i], ref),
         getWatcherCount(ctx, summary._id),
       ]);
       return {
@@ -372,6 +375,7 @@ export const getBrowseLotsHandler = async (
         bids: bidCounts.get(summary._id) ?? 0,
         watchers,
         leadImageUrl: leadImageUrl ?? undefined,
+        ...(leadImageCard && { leadImageCard }),
       };
     })
   );

@@ -76,8 +76,12 @@ export const AuctionEventCard = ({
       : event.bannerImageUrl
         ? [event.bannerImageUrl]
         : [];
+  // In step with `leadImageUrls`, so the banner fallback gets none. Optional so
+  // the page can meet a server from before the field.
+  const { leadImageCards }: Partial<AuctionEvent> = event;
   const photos: MosaicPhoto[] = photoUrls.map((src, index) => ({
     src,
+    card: leadImageCards?.at(index),
     alt: `${event.title}, photo ${String(index + 1)}`,
   }));
 
@@ -98,6 +102,7 @@ export const AuctionEventCard = ({
       <div className="relative">
         <EventMosaic
           photos={photos}
+          featured={featured}
           emptyAlt={`${event.title}: no photos yet`}
           className="rounded-none"
         />

@@ -2,7 +2,8 @@ import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
 
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
-import { lotMeta, type RowLot } from "@/lib/myBids";
+import { cardSrcSet } from "@/lib/cardPhoto";
+import { lotMeta, ROW_PHOTO_SIZES, type RowLot } from "@/lib/myBids";
 
 interface RowLayoutProps {
   lot: RowLot;
@@ -58,7 +59,13 @@ export function RowLayout({
         aria-hidden="true"
         className="block self-start md:row-span-2"
       >
-        <PhotoFrame src={lot.photo} alt="" ratio="4:3" />
+        <PhotoFrame
+          src={lot.photo}
+          srcSet={cardSrcSet(lot.photoCard)}
+          sizes={ROW_PHOTO_SIZES}
+          alt=""
+          ratio="4:3"
+        />
       </Link>
       <div className="min-w-0 md:col-start-2 md:row-start-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

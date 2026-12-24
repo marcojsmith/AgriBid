@@ -20,7 +20,7 @@ export function LostRow({ row }: { row: MyBidRow }) {
   return (
     <RowLayout
       label={row.title}
-      lot={{ ...row, photo: row.images.front }}
+      lot={{ ...row, photo: row.images.front, photoCard: row.leadImageCard }}
       badge={
         sold ? (
           <RowBadge kind="lost">Lost</RowBadge>

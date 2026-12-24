@@ -63,6 +63,8 @@ interface Stats {
   photosSized: number;
   /** Photos imported without small versions: the backfill can add them. */
   sizesFailed: number;
+  /** Versions the lot would not take; the backfill can retry. */
+  sizesRefused: number;
   lotsWithExistingPhotos: number;
 }
 
@@ -168,6 +170,7 @@ async function importSale(
     );
     stats.photosSized += sized.done;
     stats.sizesFailed += sized.failed;
+    stats.sizesRefused += sized.refused;
   }
   console.log(
     `${sale.role} sale "${sale.title}": ${ready.length.toString()} lots`
@@ -219,6 +222,7 @@ async function main(): Promise<void> {
     photosFailed: 0,
     photosSized: 0,
     sizesFailed: 0,
+    sizesRefused: 0,
     lotsWithExistingPhotos: 0,
   };
 

@@ -8,6 +8,7 @@ import { countUpTo } from "../../admin_utils";
 import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
 import { collectImageRefs } from "../../lib/lotSpecs";
+import { resolveSizedUrl } from "../../lib/photoViews";
 import { countLotPhotos } from "../../lots/mutations/helpers";
 import type { QueryCtx } from "../../_generated/server";
 import { checkSaleDetails, checkSaleLot, readSaleLots } from "../saleBuilder";
@@ -51,7 +52,7 @@ async function lotSummary(ctx: QueryCtx, lot: Doc<"lots">) {
   const [ref] = collectImageRefs(lot.images);
   const stored = ref ? ctx.db.system.normalizeId("_storage", ref) : null;
   const image = stored
-    ? await ctx.storage.getUrl(stored)
+    ? ((await resolveSizedUrl(ctx.storage, lot, ref, "thumb")) ?? null)
     : ref?.startsWith("https://")
       ? ref
       : null;

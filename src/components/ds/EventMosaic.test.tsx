@@ -33,6 +33,29 @@ describe("EventMosaic", () => {
     expect(screen.getAllByRole("img")).toHaveLength(2);
   });
 
+  it("sizes each cell's copies by how much of the card it covers", () => {
+    const card = { small: "/s.webp", large: "/l.webp" };
+    render(
+      <EventMosaic
+        photos={[
+          { ...photo(1), card },
+          { ...photo(2), card },
+          { ...photo(3), card: null },
+        ]}
+        emptyAlt="x"
+      />
+    );
+    expect(screen.getByAltText("Photo 1")).toHaveAttribute(
+      "sizes",
+      "(min-width: 1024px) 288px, (min-width: 640px) 38vw, 75vw"
+    );
+    expect(screen.getByAltText("Photo 2")).toHaveAttribute(
+      "sizes",
+      "(min-width: 1024px) 144px, (min-width: 640px) 19vw, 38vw"
+    );
+    expect(screen.getByAltText("Photo 3")).not.toHaveAttribute("srcset");
+  });
+
   it("renders one large and two small photos and ignores extras", () => {
     const { container } = render(
       <EventMosaic

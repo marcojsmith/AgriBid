@@ -22,12 +22,18 @@ import {
 } from "../lib/sellerLabel";
 import {
   collectImageRefs,
+  pickLeadImageRef,
   driveValidator,
   imageAnglesValidator,
   photoAngleValidator,
   PHOTO_ANGLES,
   type PhotoAngle,
 } from "../lib/lotSpecs";
+import {
+  cardPhotoValidator,
+  resolveCardPhoto,
+  resolveSizedUrl,
+} from "../lib/photoViews";
 import { orIfEmpty } from "../lib/text";
 
 /**
@@ -149,6 +155,8 @@ export async function resolveImageUrls(
 export const LotPhotoValidator = v.object({
   url: v.string(),
   angle: v.optional(photoAngleValidator),
+  /** The thumbnail-strip copy, when the photo has one. */
+  thumbUrl: v.optional(v.string()),
 });
 
 /**
@@ -160,12 +168,14 @@ export const LotPhotoValidator = v.object({
  * @param storage - Convex storage context
  * @param images - The lot's stored images (object form or legacy array)
  * @param angles - Map of image reference to angle
+ * @param sizes - The lot's photo copies; pass them to add each thumbnail URL
  * @returns Photos whose URL resolved, in order
  */
 export async function resolveLotPhotos(
   storage: QueryCtx["storage"],
   images: unknown,
-  angles: Record<string, string> | undefined
+  angles: Record<string, string> | undefined,
+  sizes?: Doc<"lots">["photoSizes"]
 ) {
   const refs: string[] = [];
   if (Array.isArray(images)) {
@@ -178,15 +188,27 @@ export async function resolveLotPhotos(
   const valid = refs.filter(
     (r): r is string => typeof r === "string" && r !== ""
   );
-  const urls = await Promise.all(
-    valid.map((r) => resolveUrlCached(storage, r))
-  );
-  const photos: { url: string; angle?: PhotoAngle }[] = [];
+  const [urls, thumbs] = await Promise.all([
+    Promise.all(valid.map((r) => resolveUrlCached(storage, r))),
+    Promise.all(
+      valid.map(async (r) =>
+        sizes?.[r]
+          ? await resolveSizedUrl(storage, { photoSizes: sizes }, r, "thumb")
+          : undefined
+      )
+    ),
+  ]);
+  const photos: { url: string; angle?: PhotoAngle; thumbUrl?: string }[] = [];
   valid.forEach((ref, i) => {
     const url = urls[i];
     if (!url) return;
     const angle = angles?.[ref];
-    photos.push(angle && isPhotoAngle(angle) ? { url, angle } : { url });
+    const thumbUrl = thumbs[i];
+    photos.push({
+      url,
+      ...(angle && isPhotoAngle(angle) && { angle }),
+      ...(thumbUrl && thumbUrl !== url && { thumbUrl }),
+    });
   });
   return photos;
 }
@@ -249,6 +271,11 @@ export const LotSummaryValidator = v.object({
     rear: v.optional(v.string()),
     additional: v.array(v.string()),
   }),
+  /**
+   * Card copies of the lead photo (front, cabin, engine, rear), for views
+   * that ask for them.
+   */
+  leadImageCard: v.optional(cardPhotoValidator),
   conditionChecklist: v.optional(ConditionChecklistValidator),
 });
 
@@ -308,6 +335,7 @@ export const BidValidator = v.object({
  * @param preloaded.auctions - Map of auction id to auction document
  * @param preloaded.bidCounts - Bid counts the caller has already read
  * @param preloaded.viewerIds - The caller's ids (profile and auth user id)
+ * @param preloaded.cards - Add the lead photo's card copies
  * @returns An object with selected lot fields, the parent auction's window, and an `images` object whose entries are resolved URLs for `front`, `engine`, `cabin`, `rear` and an `additional` array of resolved URLs.
  *   The reserve amount, seller id and winner id are never included: callers get
  *   `reserveState`, `isSeller` and `isWinner` instead.
@@ -324,6 +352,8 @@ export async function toLotSummary(
     viewerIds: string[];
     /** Bid counts the caller has already read. */
     bidCounts?: ReadonlyMap<Id<"lots">, number>;
+    /** Add the lead photo's card copies. */
+    cards?: boolean;
   }
 ) {
   const [category, auction, bidCount, viewerIds] = await Promise.all([
@@ -372,7 +402,25 @@ export async function toLotSummary(
     seedId: lot.seedId,
     conditionChecklist: lot.conditionChecklist,
     images: await resolveImageUrls(ctx.storage, lot.images, { limit: 0 }),
+    ...(preloaded?.cards && (await leadCardOf(ctx, lot))),
   };
+}
+
+/**
+ * The `leadImageCard` field of a summary, or nothing when the lead photo has
+ * no card copies.
+ *
+ * @param ctx - Query context
+ * @param lot - The lot
+ * @returns The field to spread into the summary
+ */
+async function leadCardOf(ctx: QueryCtx, lot: Doc<"lots">) {
+  const leadImageCard = await resolveCardPhoto(
+    ctx.storage,
+    lot,
+    pickLeadImageRef(lot.images)
+  );
+  return leadImageCard && { leadImageCard };
 }
 
 /**
@@ -385,12 +433,15 @@ export async function toLotSummary(
  * @param ctx - Query context
  * @param lots - Array of lot documents to convert
  * @param bidCounts - Bid counts the caller has already read, if any
+ * @param options - Optional settings
+ * @param options.cards - Add each lead photo's card copies (lot cards, rows)
  * @returns Array of lot summaries in the same order as input
  */
 export async function toLotSummaries(
   ctx: QueryCtx,
   lots: Doc<"lots">[],
-  bidCounts?: ReadonlyMap<Id<"lots">, number>
+  bidCounts?: ReadonlyMap<Id<"lots">, number>,
+  options: { cards?: boolean } = {}
 ): Promise<Awaited<ReturnType<typeof toLotSummary>>[]> {
   // Nothing to convert: skip the category, auction and caller lookups.
   if (lots.length === 0) return [];
@@ -435,6 +486,7 @@ export async function toLotSummaries(
         auctions,
         viewerIds,
         bidCounts,
+        cards: options.cards,
       })
     )
   );
@@ -682,6 +734,11 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     sellerSlug: sellerLink?.slug,
     sellerPublicName: sellerLink?.publicName,
     images: await resolveImageUrls(ctx.storage, lot.images),
-    photos: await resolveLotPhotos(ctx.storage, lot.images, lot.imageAngles),
+    photos: await resolveLotPhotos(
+      ctx.storage,
+      lot.images,
+      lot.imageAngles,
+      lot.photoSizes
+    ),
   };
 }

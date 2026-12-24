@@ -209,3 +209,26 @@ describe("HomeLotGrid closing state", () => {
     expect(screen.getByText("Opening bid")).toBeVisible();
   });
 });
+
+describe("HomeLotGrid photo copies", () => {
+  const leadImageCard = { small: "/s.webp", large: "/l.webp" };
+  const withCard = () => lot({ leadImageUrl: "/o.jpg", leadImageCard });
+
+  it("sizes the copies for the grid", () => {
+    const { container } = renderGrid([withCard()]);
+    const img = container.querySelector("img");
+    expect(img).toHaveAttribute("srcset", "/s.webp 320w, /l.webp 640w");
+    expect(img).toHaveAttribute(
+      "sizes",
+      "(min-width: 1200px) 376px, (min-width: 768px) 33vw, 50vw"
+    );
+  });
+
+  it("sizes them for the swipeable strip", () => {
+    const { container } = renderGrid([withCard()], { layout: "strip" });
+    expect(container.querySelector("img")).toHaveAttribute(
+      "sizes",
+      "(min-width: 1200px) 280px, (min-width: 1024px) 25vw, 46vw"
+    );
+  });
+});

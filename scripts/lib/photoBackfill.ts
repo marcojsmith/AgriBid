@@ -220,20 +220,22 @@ export async function runBackfill(options: {
 
 /**
  * Attaches the versions the importer made while it downloaded new photos, the
- * same way the backfill does. A photo that fails is left for the backfill.
+ * same way the backfill does. A photo that fails or is refused (its lot no
+ * longer takes versions) is left for the backfill.
  *
  * @param backend - The deployment
  * @param seedIds - The lots just written
  * @param sizes - Versions by the photo's ref
- * @param log - Where failures are reported
- * @returns How many photos got versions, and how many failed
+ * @param log - Where failures and refusals are reported
+ * @returns How many photos got versions, how many failed and how many were
+ * refused
  */
 export async function attachImportedSizes(
   backend: Backend,
   seedIds: string[],
   sizes: ReadonlyMap<string, SizeBytes>,
   log: (message: string) => void
-): Promise<{ done: number; failed: number }> {
+): Promise<{ done: number; failed: number; refused: number }> {
   const lots = await backend.query<LotPhotos[]>("photoBackfill:listForSeeds", {
     seedIds,
   });
@@ -245,9 +247,15 @@ export async function attachImportedSizes(
   );
   let done = 0;
   let failed = 0;
+  let refused = 0;
   await pool(work, CONCURRENCY, async (photo) => {
     try {
-      if (await attachPhotoSizes(backend, photo)) done++;
+      if (await attachPhotoSizes(backend, photo)) {
+        done++;
+      } else {
+        refused++;
+        log(`lot ${photo.lotId} photo ${photo.ref}: versions refused`);
+      }
     } catch (error) {
       failed++;
       log(
@@ -255,5 +263,5 @@ export async function attachImportedSizes(
       );
     }
   });
-  return { done, failed };
+  return { done, failed, refused };
 }

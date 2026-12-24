@@ -32,6 +32,7 @@ export function searchGridLot(row: LotSummary): HomeGridLot {
     effectiveEndTime: row.auctionStatus === "closed" ? 0 : (end ?? 0),
     opensAt: row.auctionStartTime,
     leadImageUrl: row.leadImageUrl,
+    leadImageCard: row.leadImageCard,
     status: OUTCOMES.find((status) => status === row.status) ?? "assigned",
   };
 }

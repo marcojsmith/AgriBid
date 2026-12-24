@@ -2,6 +2,7 @@ import type { BidEligibility } from "convex/lib/bidEligibility";
 
 import { formatRand } from "@/lib/currency";
 import type { LotCardState } from "@/components/ds/LotCard";
+import type { CardPhoto } from "@/lib/cardPhoto";
 import { formatSastWeekday } from "@/lib/dates";
 import { groupDigits } from "@/lib/lotPage";
 
@@ -415,6 +416,9 @@ export function rowClosesAt(row: {
   return row.extendedEndTime ?? row.auctionEndTime;
 }
 
+/** How wide a row draws its photo (`sizes`). */
+export const ROW_PHOTO_SIZES = "(min-width: 768px) 168px, 96px";
+
 /** The lot facts every My bids row shows in its header. */
 export interface RowLot {
   _id: string;
@@ -424,6 +428,8 @@ export interface RowLot {
   operatingHours?: number;
   location?: string;
   photo?: string;
+  /** Smaller copies of `photo`, when it has them. */
+  photoCard?: CardPhoto;
 }
 
 /**

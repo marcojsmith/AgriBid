@@ -8,6 +8,7 @@ import {
   LotPhotoValidator,
   resolveLotPhotos,
 } from "../auctions/helpers";
+import { resolveSizedUrl } from "../lib/photoViews";
 import { requireAdmin } from "../lib/auth";
 import {
   collectImageRefs,
@@ -18,7 +19,6 @@ import {
 import { provinceValidator } from "../lib/provinces";
 import { sellerLabelFor, sellerLabelValidator } from "../lib/sellerLabel";
 import { resolveDisplayNames } from "../lib/userNames";
-import { resolveUrlCached } from "../image_cache";
 import {
   getLotApprovalBusinessDays,
   readProclaimedHolidays,
@@ -229,7 +229,7 @@ export const listReviewLots = query({
           reviewer: lot.reviewedBy ? reviewers.get(lot.reviewedBy) : undefined,
           reports:
             view === "hidden" ? await pendingReports(ctx, lot._id) : undefined,
-          thumbnail: await resolveUrlCached(ctx.storage, refs[0]),
+          thumbnail: await resolveSizedUrl(ctx.storage, lot, refs[0], "small"),
           reason: view === "returned" ? lot.rejectionReason : undefined,
           photoCount: refs.length,
         };

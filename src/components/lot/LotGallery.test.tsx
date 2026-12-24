@@ -141,3 +141,27 @@ describe("LotGallery", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("LotGallery thumbnails", () => {
+  beforeAll(() => {
+    Element.prototype.scrollTo = vi.fn();
+  });
+
+  it("uses the thumbnail copy in the strip and the original in the gallery", () => {
+    const { container } = render(
+      <LotGallery
+        slides={buildSlides([{ url: "a.jpg", thumbUrl: "a-thumb.webp" }])}
+        title="New Holland T6070"
+        actions={null}
+        viewerAt={null}
+        onViewerChange={vi.fn()}
+      />
+    );
+    const strip = screen.getByRole("list", { name: "Photo thumbnails" });
+    expect(strip.querySelector("img")).toHaveAttribute("src", "a-thumb.webp");
+    const sources = [...container.querySelectorAll("img")].map((img) =>
+      img.getAttribute("src")
+    );
+    expect(sources).toContain("a.jpg");
+  });
+});

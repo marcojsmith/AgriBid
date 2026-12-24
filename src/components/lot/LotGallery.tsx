@@ -303,7 +303,7 @@ function Thumbnails({
               </span>
             ) : (
               <img
-                src={slide.url}
+                src={slide.thumbUrl ?? slide.url}
                 alt=""
                 loading="lazy"
                 className="size-full object-cover"

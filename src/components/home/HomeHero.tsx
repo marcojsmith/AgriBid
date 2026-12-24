@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Tractor } from "lucide-react";
 
 import { DepositLines } from "@/components/ds/DepositLines";
 import type { DepositSettings } from "@/components/ds/FeesRulesSheet";
 import { Button } from "@/components/ui/button";
+import { heroSrcSet, type CardPhoto } from "@/lib/cardPhoto";
 
 /** The lot whose photo tops the page. */
 export interface HeroPhoto {
@@ -14,6 +15,8 @@ export interface HeroPhoto {
   /** "Current bid R 230 000". */
   price: string;
   imageUrl: string;
+  /** Smaller copies of `imageUrl`, when it has them. */
+  card?: CardPhoto;
 }
 
 interface HomeHeroProps {
@@ -48,6 +51,9 @@ const PHOTO_RING =
 const PHOTO_BOX =
   "h-[200px] sm:h-[300px] md:absolute md:inset-y-0 md:right-0 md:left-1/2 md:h-auto";
 
+/** Full width on phones; half from `md`, where the box is at least 400px high. */
+const PHOTO_SIZES = "(min-width: 1068px) 50vw, (min-width: 768px) 534px, 100vw";
+
 /**
  * The top of Home, machine first: the photo of the most engaged lot (a link to
  * it, with its name and price small in the corner), what AgriBid is, how many
@@ -74,6 +80,13 @@ export function HomeHero({
   deposit,
   onHowItWorks,
 }: HomeHeroProps) {
+  // A copy that fails to load is given up first: the original may be fine.
+  const [failedCopies, setFailedCopies] = useState<string | null>(null);
+  const offered =
+    photo === "loading" || photo === null
+      ? undefined
+      : heroSrcSet(photo.card, photo.imageUrl);
+  const copies = offered === failedCopies ? undefined : offered;
   // The signed-out block stays hidden until it is known to be right.
   const settling =
     signedIn === undefined || (!signedIn && deposit === undefined);
@@ -100,10 +113,13 @@ export function HomeHero({
           className={`relative block overflow-hidden ${PHOTO_RING} ${PHOTO_BOX}`}
         >
           <img
+            sizes={copies ? PHOTO_SIZES : undefined}
+            srcSet={copies}
             src={photo.imageUrl}
             alt=""
             onError={() => {
-              onPhotoError(photo.imageUrl);
+              if (copies) setFailedCopies(copies);
+              else onPhotoError(photo.imageUrl);
             }}
             className="absolute inset-0 size-full object-cover"
           />

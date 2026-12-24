@@ -1,6 +1,6 @@
 # Runbook: give existing lot photos their small versions
 
-`scripts/backfill-photo-sizes.ts` makes the thumb (160 px), small (320 px) and large (640 px) WebP copies of every lot photo that has none, and records them in `lots.photoSizes` (ADR 0034). New imports make their own; new uploads get them in the browser. Nothing shows the copies until performance P8b2.
+`scripts/backfill-photo-sizes.ts` makes the thumb (160 px), small (320 px) and large (640 px) WebP copies of every lot photo that has none, and records them in `lots.photoSizes` (ADR 0034). New imports make their own; new uploads get them in the browser. Lists and cards show them (performance P8b2); a photo without copies shows its original.
 
 ## What it may change
 

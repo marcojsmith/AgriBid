@@ -171,6 +171,7 @@ export function BidRow({
   const lot = {
     ...row,
     photo: row.images.front,
+    photoCard: row.leadImageCard,
   };
 
   if (badge === "consideration") {

@@ -298,6 +298,7 @@ export default function Home() {
             ranked.lot.startingPrice
           ),
           imageUrl: leadPhoto(ranked.lot.images) ?? "",
+          card: ranked.lot.leadImageCard,
         }
       : null,
     ...lots.map((lot) => ({
@@ -305,6 +306,7 @@ export default function Home() {
       title: lotTitleWithYear(lot),
       price: priceText(lot.bids, lot.currentPrice, lot.startingPrice),
       imageUrl: lot.leadImageUrl ?? "",
+      card: lot.leadImageCard,
     })),
   ];
   const picked = awaitingRank

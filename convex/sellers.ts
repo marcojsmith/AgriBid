@@ -12,11 +12,8 @@ import { paginationOptsValidator } from "convex/server";
 
 import { query, type QueryCtx } from "./_generated/server";
 import { countUpTo } from "./admin_utils";
-import {
-  LotSummaryValidator,
-  resolveImageUrls,
-  toLotSummaries,
-} from "./auctions/helpers";
+import { LotSummaryValidator, toLotSummaries } from "./auctions/helpers";
+import { resolveSizedUrl } from "./lib/photoViews";
 import {
   getSellerRatingSummary,
   hasEnoughReviews,
@@ -225,7 +222,9 @@ export const getSellerPageLots = query({
       countSold(ctx, sellerId),
     ]);
 
-    const current = await toLotSummaries(ctx, lots);
+    const current = await toLotSummaries(ctx, lots, undefined, {
+      cards: true,
+    });
 
     const sold = await Promise.all(
       soldLots
@@ -237,13 +236,16 @@ export const getSellerPageLots = query({
             b._creationTime - a._creationTime
         )
         .map(async (lot) => {
-          const images = await resolveImageUrls(ctx.storage, lot.images, {
-            limit: 0,
-          });
+          const image = await resolveSizedUrl(
+            ctx.storage,
+            lot,
+            Array.isArray(lot.images) ? undefined : lot.images.front,
+            "small"
+          );
           return {
             lotId: lot._id,
             title: lot.title,
-            image: images.front ?? null,
+            image: image ?? null,
             soldPrice: lot.currentPrice,
             soldAt: lot.settledAt ?? null,
           };
