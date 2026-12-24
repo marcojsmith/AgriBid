@@ -559,6 +559,14 @@ describe("demo bidders", () => {
     });
   });
 
+  it("steps each bid by the sale's increment table when there is one", () => {
+    const bids = planDemoBids(500, 2500, 0, 3, [
+      { from: 0, increment: 100 },
+      { from: 700, increment: 250 },
+    ]);
+    expect(bids.map((bid) => bid.amount)).toEqual([600, 700, 950]);
+  });
+
   it("spaces an explicit count over the last two days, oldest first", () => {
     const bids = planDemoBids(100000, 2500, 2, FEATURED_DEMO_BID_COUNT);
     const agos = bids.map((bid) => bid.agoMs);

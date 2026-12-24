@@ -95,6 +95,7 @@ Auction containers with time windows and default fee settings.
 | `status`                     | `union`                     | Yes      | Status: `draft`, `published`, `closed` |
 | `defaultBuyerPremiumPct`     | `number` (optional)         | No       | Default buyer premium percentage       |
 | `defaultSellerCommissionPct` | `number` (optional)         | No       | Default seller commission percentage   |
+| `incrementTable`             | `array` (optional)          | No       | Bid increment bands (ADR 0042)         |
 | `createdBy`                  | `string`                    | Yes      | Admin userId who created the auction   |
 | `createdAt`                  | `number`                    | Yes      | Creation timestamp                     |
 | `updatedAt`                  | `number`                    | Yes      | Last update timestamp                  |

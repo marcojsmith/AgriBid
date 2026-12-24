@@ -105,6 +105,7 @@ import type * as lib_errorFingerprint from "../lib/errorFingerprint.js";
 import type * as lib_errorRateLimit from "../lib/errorRateLimit.js";
 import type * as lib_errorSanitization from "../lib/errorSanitization.js";
 import type * as lib_githubIssueFormatting from "../lib/githubIssueFormatting.js";
+import type * as lib_increment from "../lib/increment.js";
 import type * as lib_jobHealth from "../lib/jobHealth.js";
 import type * as lib_legalPages from "../lib/legalPages.js";
 import type * as lib_legalTemplates from "../lib/legalTemplates.js";
@@ -290,6 +291,7 @@ declare const fullApi: ApiFromModules<{
   "lib/errorRateLimit": typeof lib_errorRateLimit;
   "lib/errorSanitization": typeof lib_errorSanitization;
   "lib/githubIssueFormatting": typeof lib_githubIssueFormatting;
+  "lib/increment": typeof lib_increment;
   "lib/jobHealth": typeof lib_jobHealth;
   "lib/legalPages": typeof lib_legalPages;
   "lib/legalTemplates": typeof lib_legalTemplates;

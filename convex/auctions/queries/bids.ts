@@ -311,8 +311,12 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
         highestBid === lot.currentPrice &&
         isLeader,
       isLeadingConsideration: lot.status === "under_consideration" && isLeader,
-      // The caller holds a valid bid here, so the lot has bids.
-      nextMinBid: nextMinBid(lot, true),
+      // The caller holds a valid bid here, so the lot has bids. The summary's
+      // increment already follows the sale's increment table.
+      nextMinBid: nextMinBid(
+        { ...lot, minIncrement: summary.minIncrement },
+        true
+      ),
       buyerPremiumFraction:
         premium.rate ??
         buyerFees.rowsFraction ??

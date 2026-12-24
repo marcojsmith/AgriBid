@@ -6,6 +6,7 @@
 import { MS_PER_DAY, MS_PER_HOUR } from "../constants";
 import type { Doc } from "../_generated/dataModel";
 import { SHOWROOM_SALE_COPY, SHOWROOM_SALE_SEED_ID } from "./catalogueSaleCopy";
+import { incrementAt, type IncrementTable } from "./increment";
 import { PROVINCE_LABELS, type Province } from "./provinces";
 
 /** Prefix on every `seedId` created by the import; resets only touch rows with it. */
@@ -839,6 +840,7 @@ export const FEATURED_DEMO_BID_COUNT = 8;
  * @param minIncrement - The lot's increment
  * @param seed - Any stable number (e.g. the lot's position) to vary the plan
  * @param count - Optional number of bids (a positive whole number)
+ * @param table - The increment table of the lot's sale, if it has one
  * @returns The bids, oldest first
  * @throws RangeError if `count` is given and is not a positive whole number
  */
@@ -846,7 +848,8 @@ export function planDemoBids(
   startingPrice: number,
   minIncrement: number,
   seed: number,
-  count?: number
+  count?: number,
+  table?: IncrementTable
 ): DemoBid[] {
   const bidCount = count ?? 2 + (seed % 3);
   if (!Number.isInteger(bidCount) || bidCount < 1) {
@@ -855,10 +858,14 @@ export function planDemoBids(
     );
   }
   const bids: DemoBid[] = [];
+  let amount = startingPrice;
   for (let i = 0; i < bidCount; i++) {
+    amount += table
+      ? incrementAt(amount, { minIncrement, startingPrice }, table)
+      : minIncrement;
     bids.push({
       bidderId: DEMO_BIDDER_IDS[(seed + i) % DEMO_BIDDER_IDS.length],
-      amount: startingPrice + minIncrement * (i + 1),
+      amount,
       agoMs: Math.round(((bidCount - i) * 2 * MS_PER_DAY) / (bidCount + 1)),
     });
   }
