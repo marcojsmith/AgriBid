@@ -589,21 +589,20 @@ describe("toLotDetail", () => {
     expect(result).toHaveProperty("reserveState");
     expect(result).toHaveProperty("currentPrice");
     expect(result).toHaveProperty("status");
-    expect(result).toHaveProperty("images");
+    expect(result).toHaveProperty("photos");
+    expect(result).not.toHaveProperty("images");
   });
 
-  it("should resolve all image slots including additional", async () => {
+  it("should resolve the photos of all image slots including additional", async () => {
     const category = { _id: "cat_123", name: "Tractors", isActive: true };
     mockCtx = setupMockCtx(category, true);
     const auction = createMockLot();
 
     const result = await toLotDetail(mockCtx, auction);
 
-    expect(result.images.front).toBeDefined();
-    expect(result.images.engine).toBeDefined();
-    expect(result.images.cabin).toBeDefined();
-    expect(result.images.rear).toBeDefined();
-    expect(result.images.additional.length).toBeGreaterThan(0);
+    // Front, engine, cabin, rear and at least one extra.
+    expect(result.photos.length).toBeGreaterThan(4);
+    expect(result.photos.every((photo) => photo.url)).toBe(true);
   });
 
   it("should handle seller not found gracefully", async () => {

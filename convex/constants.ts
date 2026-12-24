@@ -15,6 +15,9 @@ export const EQUIPMENT_METADATA_LIMIT = 50;
 // Default limit for bidding history.
 export const BID_HISTORY_LIMIT = 50;
 
+// Bids the lot page lists before "Show all"; only these are sent until then.
+export const LOT_BID_PREVIEW_LIMIT = 3;
+
 /**
  * Time constants in milliseconds.
  */

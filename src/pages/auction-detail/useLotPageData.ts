@@ -11,12 +11,14 @@ import { useVatRate } from "@/hooks/useVatRate";
  * @param lotId - The lot id from the URL
  * @param isAuthenticated - Whether Convex has a signed-in viewer
  * @param moreNear - Whether "More in this sale" is near the screen
+ * @param historyOpen - Whether the full bid history was asked for
  * @returns Each query's result, `undefined` while loading or skipped
  */
 export function useLotPageData(
   lotId: Id<"lots"> | undefined,
   isAuthenticated: boolean,
-  moreNear: boolean
+  moreNear: boolean,
+  historyOpen: boolean
 ) {
   const lot = useQuery(
     api.auctions.queries.browse.getLotById,
@@ -40,9 +42,15 @@ export function useLotPageData(
     api.auctions.getMoreInSale,
     moreNear && lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
   );
-  const history = useQuery(
+  // Only the rows the page lists; the rest once "Show all" asks for them. The
+  // short list stays subscribed, so opening and closing never leave a gap.
+  const recentBids = useQuery(
     api.auctions.getLotBidHistory,
-    lot && lotId ? { lotId } : "skip"
+    lot && lotId ? { lotId, preview: true } : "skip"
+  );
+  const allBids = useQuery(
+    api.auctions.getLotBidHistory,
+    historyOpen && lot && lotId ? { lotId } : "skip"
   );
   const myBidState = useQuery(
     api.auctions.getMyLotBidState,
@@ -65,7 +73,9 @@ export function useLotPageData(
     sale,
     neighbours,
     moreLots,
-    history,
+    history: allBids ?? recentBids,
+    historyHasMore: recentBids?.hasMore ?? false,
+    historyLoading: historyOpen && allBids === undefined,
     myBidState,
     bidEligibility,
     watchedIds,

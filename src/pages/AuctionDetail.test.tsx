@@ -57,7 +57,11 @@ vi.mock("convex/react", () => ({
     if (args === "skip") return undefined;
     const name = String(ref);
     h.calls.push({ name, args });
-    return h.results[name];
+    const result = h.results[name];
+    // A function answers by its arguments.
+    return typeof result === "function"
+      ? (result as (args: unknown) => unknown)(args)
+      : result;
   },
   useMutation: (ref: unknown) => {
     const name = String(ref);
@@ -173,7 +177,6 @@ const lot = (over: Record<string, unknown> = {}) => ({
     { url: "meter.jpg", angle: "hour_meter" },
   ],
   coldStartVideoUrl: "cold.mp4",
-  images: { additional: [] },
   ...over,
 });
 
@@ -832,6 +835,66 @@ describe("AuctionDetail (lot page)", () => {
     expect(
       clean(screen.getByRole("region", { name: "Bidding" }).textContent)
     ).toContain("Bid R 414 000 → pay R 471 132");
+  });
+
+  describe("bid history", () => {
+    const bidRows = Array.from({ length: 5 }, (_, i) => ({
+      _id: `b${String(i)}`,
+      amount: 420_000 - i * 3500,
+      timestamp: NOW - (i + 1) * 60_000,
+      label: `Bidder ${String(i + 1)}`,
+      isMine: false,
+    }));
+    const short = { bids: bidRows.slice(0, 3), total: 5, hasMore: true };
+    const full = { bids: bidRows, total: 5, hasMore: false };
+    const historyCalls = () =>
+      h.calls
+        .filter((call) => call.name === "getLotBidHistory")
+        .map((call) => call.args);
+    const listed = () => screen.queryAllByText(/^Bidder \d$/).length;
+    const showAll = () =>
+      screen.getByRole("button", { name: "Show all 5 bids" });
+
+    it("asks for the short list only, until 'Show all'", () => {
+      let loaded = false;
+      setup(
+        { bidCount: 5 },
+        {
+          getLotBidHistory: (args: { preview?: boolean }) =>
+            args.preview ? short : loaded ? full : undefined,
+        }
+      );
+      const view = renderPage();
+      expect(listed()).toBe(3);
+      expect(historyCalls()).not.toContainEqual({ lotId: "l1" });
+      expect(historyCalls()).toContainEqual({ lotId: "l1", preview: true });
+
+      fireEvent.click(showAll());
+      // The rows stay while the rest is on its way.
+      expect(listed()).toBe(3);
+      expect(showAll()).toHaveAttribute("aria-busy", "true");
+      expect(historyCalls()).toContainEqual({ lotId: "l1" });
+
+      loaded = true;
+      view.rerender(pageTree());
+      expect(listed()).toBe(5);
+
+      h.calls = [];
+      fireEvent.click(screen.getByRole("button", { name: "Show fewer bids" }));
+      expect(listed()).toBe(3);
+      expect(historyCalls()).not.toContainEqual({ lotId: "l1" });
+      expect(showAll()).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("has no button when the short list is the whole history", () => {
+      setup(
+        { bidCount: 3 },
+        { getLotBidHistory: { ...short, total: 3, hasMore: false } }
+      );
+      renderPage();
+      expect(listed()).toBe(3);
+      expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+    });
   });
 
   it("outbid: warning banner", () => {

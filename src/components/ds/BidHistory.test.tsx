@@ -111,4 +111,42 @@ describe("BidHistory", () => {
     );
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("offers 'Show all' for a short list with more bids behind it", () => {
+    render(
+      <BidHistory
+        rows={rows.slice(0, 3)}
+        hasMore
+        total={9}
+        now={NOW}
+        expanded={false}
+        onToggle={vi.fn()}
+      />
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      screen.getByRole("button", { name: "Show all 9 bids" })
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the short list and ignores taps while the rest loads", () => {
+    const onToggle = vi.fn();
+    render(
+      <BidHistory
+        rows={rows.slice(0, 3)}
+        hasMore
+        loading
+        total={9}
+        now={NOW}
+        expanded
+        onToggle={onToggle}
+      />
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    const button = screen.getByRole("button", { name: "Show all 9 bids" });
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
 });

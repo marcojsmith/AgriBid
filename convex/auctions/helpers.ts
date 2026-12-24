@@ -566,13 +566,6 @@ export const LotDetailValidator = v.object({
   isSeller: v.boolean(),
   isWinner: v.boolean(),
   durationDays: v.optional(v.number()),
-  images: v.object({
-    front: v.optional(v.string()),
-    engine: v.optional(v.string()),
-    cabin: v.optional(v.string()),
-    rear: v.optional(v.string()),
-    additional: v.array(v.string()),
-  }),
   conditionChecklist: v.optional(ConditionChecklistValidator),
   status: v.string(),
   /** Seller's decision deadline (ms) while `under_consideration`. */
@@ -733,7 +726,6 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     sellerLabel: sellerLabelFor(resolveLotSellerType(lot, sellerProfile)),
     sellerSlug: sellerLink?.slug,
     sellerPublicName: sellerLink?.publicName,
-    images: await resolveImageUrls(ctx.storage, lot.images),
     photos: await resolveLotPhotos(
       ctx.storage,
       lot.images,

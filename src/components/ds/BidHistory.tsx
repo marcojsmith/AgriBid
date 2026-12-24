@@ -16,6 +16,10 @@ export interface BidHistoryRow {
 
 interface BidHistoryProps {
   rows: readonly BidHistoryRow[];
+  /** `rows` is a short list and there are more bids to fetch. */
+  hasMore?: boolean;
+  /** The rest was asked for and has not arrived yet. */
+  loading?: boolean;
   /** Number of bids in all, which may be more than `rows`. */
   total: number;
   /** Current time (ms), for "2 min ago". */
@@ -31,10 +35,13 @@ interface BidHistoryProps {
 /**
  * The bid history: the newest bids, masked bidder labels, amounts and times,
  * the viewer's own bids as "You" in bold, and "Show all n bids" when there
- * are more than `initialCount`. Empty: "No bids yet."
+ * are more than `initialCount`. While the rest loads, the button stays as it
+ * was, marked busy. Empty: "No bids yet."
  *
  * @param props - Component props
  * @param props.rows - The newest bids first
+ * @param props.hasMore - There are more bids than `rows`
+ * @param props.loading - The rest is on its way
  * @param props.total - Total number of bids
  * @param props.now - Current time (ms)
  * @param props.initialCount - Rows shown before expanding
@@ -45,6 +52,8 @@ interface BidHistoryProps {
  */
 export function BidHistory({
   rows,
+  hasMore = false,
+  loading = false,
   total,
   now,
   initialCount = 3,
@@ -63,7 +72,9 @@ export function BidHistory({
     );
   }
   const shown = expanded ? rows : rows.slice(0, initialCount);
-  const canExpand = rows.length > initialCount;
+  const canExpand = hasMore || rows.length > initialCount;
+  // Open only once there is something more to show.
+  const isOpen = expanded && !loading;
   return (
     <div data-slot="bid-history" className={className}>
       <ul className="divide-y divide-border">
@@ -87,11 +98,14 @@ export function BidHistory({
         <Button
           type="button"
           variant="outline"
-          className="mt-3 w-full"
-          onClick={onToggle}
-          aria-expanded={expanded}
+          className="mt-3 w-full aria-busy:opacity-50"
+          // Not `disabled`, which would drop keyboard focus.
+          onClick={loading ? undefined : onToggle}
+          aria-busy={loading || undefined}
+          aria-disabled={loading || undefined}
+          aria-expanded={isOpen}
         >
-          {expanded ? "Show fewer bids" : `Show all ${String(total)} bids`}
+          {isOpen ? "Show fewer bids" : `Show all ${String(total)} bids`}
         </Button>
       ) : null}
     </div>
