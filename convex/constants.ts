@@ -1,3 +1,6 @@
+/** Most bids the lot page lists; the rest are summarised as a count. */
+export const LOT_BID_HISTORY_LIMIT = 20;
+
 /**
  * Pagination and results limit constants.
  */

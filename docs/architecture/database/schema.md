@@ -16,6 +16,7 @@ This document describes the complete database schema for AgriBid, including all 
 | `bids`                | Bid records for all bidding activity                     |
 | `bidCooldowns`        | Per-user bid cooldown state                              |
 | `rateLimits`          | Per-user write limit windows                             |
+| `lotBidders`          | Bidder numbers shown in a lot's bid history              |
 | `proxy_bids`          | Automated proxy bidding configurations                   |
 | `profiles`            | User profiles linking auth users to application metadata |
 | `auditLogs`           | Administrative action audit trail                        |
@@ -294,6 +295,23 @@ Immutable record of all bids placed.
 - `by_bidder`: Find bids by bidder
 - `by_bidder_lot`: Find bid by bidder + lot
 - `by_timestamp`: Sort all bids by timestamp
+
+---
+
+## lotBidders
+
+Each bidder's "Bidder N" number on a lot, in first-bid order ([ADR 0038](../../decisions/0038-stored-bidder-numbers.md)). Private: the public bid history returns only the label.
+
+### Fields
+
+- `lotId` (`Id<"lots">`)
+- `bidderId` (string)
+- `number` (number)
+
+### Indexes
+
+- `by_lotId_and_bidderId`: `["lotId", "bidderId"]`
+- `by_lotId_and_number`: `["lotId", "number"]`
 
 ---
 

@@ -18,6 +18,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCounter, updateCounter } from "./admin_utils";
 import { findWinningBid } from "./auctions/internal";
+import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
 import {
   bidCounterName,
   syncAuctionLotCount,
@@ -99,13 +100,16 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .take(500);
   let realBids = 0;
+  let removed = 0;
   for (const bid of bids) {
     if (isDemoBidder(bid.bidderId)) {
       await ctx.db.delete("bids", bid._id);
+      removed++;
     } else if (bid.status !== "voided") {
       realBids++;
     }
   }
+  if (removed > 0) await clearBidderNumbers(ctx, lot._id);
   await updateCounter(ctx, bidCounterName(lot._id), "total", realBids, true);
 
   const watchers = await ctx.db
@@ -339,7 +343,7 @@ export const seedLiveDemo = internalMutation({
         featured ? FEATURED_DEMO_BID_COUNT : undefined
       );
       for (const bid of plan) {
-        await ctx.db.insert("bids", {
+        await insertBid(ctx, {
           lotId: lot._id,
           bidderId: bid.bidderId,
           amount: bid.amount,

@@ -110,7 +110,11 @@ describe("Delete Mutations", () => {
         insert: vi.fn().mockResolvedValue("id"),
         patch: vi.fn().mockResolvedValue(undefined),
         delete: vi.fn().mockResolvedValue(undefined),
-        query: vi.fn(),
+        // A draft has no stored bidder numbers.
+        query: vi.fn(() => ({
+          withIndex: vi.fn().mockReturnThis(),
+          collect: vi.fn().mockResolvedValue([]),
+        })),
         normalizeId: vi
           .fn()
           .mockImplementation((_table: string, id: string) => id),

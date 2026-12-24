@@ -74,7 +74,9 @@ function pages(
     const behind = guarded || isGuard(route.element);
     if (route.children) return pages(route.children, behind);
     if (!route.path || isRedirect(route.element)) return [];
-    const path = route.path.replaceAll(/:[^/]+/g, "x").replace("*", "nowhere");
+    const path = route.path
+      .replaceAll(/:[^/]+/g, "x")
+      .replaceAll("*", "nowhere");
     return [{ path, guarded: behind }];
   });
 }

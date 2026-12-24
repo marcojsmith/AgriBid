@@ -103,6 +103,7 @@ describe("deleteDraft mutation", () => {
         query: vi.fn(() => ({
           withIndex: vi.fn().mockReturnThis(),
           filter: vi.fn().mockReturnThis(),
+          collect: vi.fn().mockResolvedValue([]),
           first: vi
             .fn()
             .mockResolvedValue({ _id: "counter_id", total: 1, draft: 1 }),
