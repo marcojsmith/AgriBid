@@ -163,6 +163,22 @@ describe("LotBrowser", () => {
     ).toBeInTheDocument();
   });
 
+  it("leaves the just-opened hint off an empty search", () => {
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("q=tractor"),
+      vi.fn(),
+    ]);
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+
+    renderLotBrowser();
+    expect(screen.getByText(/No lots found matching/)).toBeInTheDocument();
+    expect(screen.queryByText(/just opened can take a minute/)).toBeNull();
+  });
+
   it("toggles desktop sidebar", () => {
     renderLotBrowser();
     expect(screen.getByText(/Show Filters/i)).toBeInTheDocument();
