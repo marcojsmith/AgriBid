@@ -354,6 +354,32 @@ describe("getLotById listedBidCount", () => {
 
     expect(lot?.listedBidCount).toBe(1);
   });
+
+  it("stops looking where the history does", async () => {
+    const t = createTestContext();
+    const lotId = await insertLot(t);
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lotId, { seedId: "wbt:1", status: "sold" })
+    );
+    // One valid bid behind more voided ones than either of them looks through.
+    await insertBids(t, lotId, [
+      { bidderId: ALICE, amount: 110 },
+      ...Array.from({ length: LOT_BID_HISTORY_LIMIT * 2 }, (_, i) => ({
+        bidderId: BOB,
+        amount: 120 + i,
+        voided: true,
+      })),
+    ]);
+
+    const lot = await t.query(api.auctions.getLotById, { lotId });
+    const history = await t.query(api.auctions.getLotBidHistory, {
+      lotId,
+      preview: true,
+    });
+
+    expect(history.bids).toHaveLength(0);
+    expect(lot?.listedBidCount).toBe(0);
+  });
 });
 
 describe("getMyLotBidState", () => {

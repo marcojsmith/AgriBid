@@ -96,7 +96,7 @@ export function LotDetailsColumn({
   }));
 
   // Bids the history will list, to hold their height while it loads. A lot with
-  // none says so at once.
+  // no bids and no listed count says so at once.
   const pendingCount =
     history === undefined
       ? (lot.listedBidCount ?? (lot.bidCount > 0 ? lot.bidCount : undefined))

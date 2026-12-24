@@ -4,6 +4,7 @@ import { query, type QueryCtx } from "./shared";
 import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
+import { newestValidBids } from "../../lib/bidHistory";
 import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
 import {
   countedAuctionId,
@@ -12,6 +13,7 @@ import {
   SALE_VISIBLE_STATUSES,
 } from "../../lib/lotCounters";
 import {
+  LOT_BID_HISTORY_LIMIT,
   LOT_BID_PREVIEW_LIMIT,
   MORE_IN_SALE_LIMIT,
   MORE_IN_SALE_SCAN_LIMIT,
@@ -29,11 +31,7 @@ export const PUBLIC_STATUSES: readonly string[] = [
   "unsold",
 ];
 
-/** Most bids the lot page lists; the rest are summarised as a count. */
-export const LOT_BID_HISTORY_LIMIT = 20;
-
-/** Newest bids looked through for the rows above, voided ones included. */
-const BID_HISTORY_SCAN_LIMIT = LOT_BID_HISTORY_LIMIT * 2;
+export { LOT_BID_HISTORY_LIMIT };
 
 /** Bids read to find the caller's own highest bid on one lot. */
 const MY_BIDS_READ_CAP = 200;
@@ -108,35 +106,6 @@ const BidHistoryRowValidator = v.object({
  */
 function isPublicLot(lot: Doc<"lots"> | null): lot is Doc<"lots"> {
   return lot !== null && PUBLIC_STATUSES.includes(lot.status);
-}
-
-/**
- * The newest bids that were not voided, newest first. Stops reading at one more
- * than asked for, so the caller can tell whether there are others, and after
- * {@link BID_HISTORY_SCAN_LIMIT} bids at most.
- *
- * @param ctx - Query context
- * @param lotId - The lot
- * @param limit - Most rows the caller will show
- * @returns At most `limit + 1` bids
- */
-async function newestValidBids(
-  ctx: QueryCtx,
-  lotId: Id<"lots">,
-  limit: number
-): Promise<Doc<"bids">[]> {
-  const newest = ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", lotId))
-    .order("desc");
-  const found: Doc<"bids">[] = [];
-  let scanned = 0;
-  for await (const bid of newest) {
-    scanned++;
-    if (bid.status !== "voided") found.push(bid);
-    if (found.length > limit || scanned === BID_HISTORY_SCAN_LIMIT) break;
-  }
-  return found;
 }
 
 /**

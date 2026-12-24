@@ -11,6 +11,7 @@ import {
   percentToFraction,
   resolveBuyerPremium,
 } from "../lib/buyerPremium";
+import { newestValidBids } from "../lib/bidHistory";
 import { getBidCount, getWatcherCount } from "../lib/lotCounters";
 import { getPublicSellerLink } from "../lib/sellerLookup";
 import { reserveStateOf } from "../lib/reserve";
@@ -657,11 +658,7 @@ async function listedBidCount(
   if (!lot.seedId || (lot.status !== "sold" && lot.status !== "unsold")) {
     return undefined;
   }
-  const rows = await ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-    .filter((q) => q.neq(q.field("status"), "voided"))
-    .take(LOT_BID_PREVIEW_LIMIT + 1);
+  const rows = await newestValidBids(ctx, lot._id, LOT_BID_PREVIEW_LIMIT);
   return rows.length;
 }
 
