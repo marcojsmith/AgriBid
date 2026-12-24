@@ -62,6 +62,7 @@ describe("cronJobs", () => {
       "send_sale_reminders",
       "send_closing_soon_alerts",
       "send_payment_reminders",
+      "announce_sale_openings",
     ]);
   });
 

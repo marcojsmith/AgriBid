@@ -416,6 +416,11 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
                 ? `No lots found matching "${searchQuery}".`
                 : "No lots match your current filters."}
             </p>
+            {statusFilter === "active" && (
+              <p className="text-sm text-muted-foreground mb-6 px-4">
+                A sale that has just opened can take a minute to show.
+              </p>
+            )}
             <Button
               asChild
               variant="outline"

@@ -17,7 +17,7 @@ import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
 import {
-  lastDueLotNumber,
+  latestOpenCloseTime,
   lotCloseTime,
   scheduledLotCloseTime,
 } from "../../lib/lotClose";
@@ -260,15 +260,17 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
       .withIndex("by_status", (q) => q.eq("status", "published"))
       .collect();
     // Unstarted sales stay out of the database filter, or their lots would fill
-    // pages only to be dropped.
+    // pages only to be dropped. So does a sale with every lot closed.
+    const open = await Promise.all(
+      published.map(
+        async (sale) =>
+          sale.startTime <= asOf &&
+          (auctionId === undefined || sale._id === auctionId) &&
+          (sale.endTime > asOf || (await latestOpenCloseTime(ctx, sale)) > asOf)
+      )
+    );
     openSales = new Map(
-      published
-        .filter(
-          (sale) =>
-            sale.startTime <= asOf &&
-            (auctionId === undefined || sale._id === auctionId)
-        )
-        .map((sale) => [sale._id, sale])
+      published.filter((_sale, i) => open[i]).map((sale) => [sale._id, sale])
     );
     if (openSales.size === 0) return emptyPage(wantsCount);
   }
@@ -413,27 +415,21 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.gt(f.field("operatingHours"), 0));
         expressions.push(f.lte(f.field("operatingHours"), args.maxHours));
       }
-      // Lots that had closed by the list's start stay out too: a sale waiting
-      // to be settled, or kept going by one late bid, holds any number of them.
-      // These rules follow `lib/lotClose`.
+      // Convex refuses a cursor once its filter changes, and the first page
+      // has no cursor to hold its time. So nothing here follows the clock: a
+      // sale changes the filter only as it opens, passes its end and fully
+      // ends. Past its end, a sale without a gap has only its extended lots
+      // open. A staggered sale stays whole, and its closed lots are dropped
+      // from the page until they are settled.
       if (openSales !== null) {
         expressions.push(
           f.or(
             ...[...openSales.values()].map((sale) => {
               const inSale = f.eq(f.field("auctionId"), sale._id);
-              if (sale.endTime > asOf) return inSale;
-              const extended = f.gt(f.field("extendedEndTime"), asOf);
-              if (sale.lotCloseGapSeconds === undefined) {
-                return f.and(inSale, extended);
-              }
-              const due = lastDueLotNumber(
-                { ...sale, lotCloseGapSeconds: sale.lotCloseGapSeconds },
-                asOf
-              );
-              return f.and(
-                inSale,
-                f.or(extended, f.gt(f.field("lotNumber"), due))
-              );
+              return sale.lotCloseGapSeconds === undefined &&
+                sale.endTime <= asOf
+                ? f.and(inSale, f.gt(f.field("extendedEndTime"), sale.endTime))
+                : inSale;
             })
           )
         );

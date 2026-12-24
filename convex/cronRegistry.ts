@@ -20,7 +20,8 @@ export type CronJobKey =
   | "send_sale_reminders"
   | "send_closing_soon_alerts"
   | "send_payment_reminders"
-  | "weekly_mock_data_reset";
+  | "weekly_mock_data_reset"
+  | "announce_sale_openings";
 
 /** Static description of a toggleable background job. */
 export interface CronJobDefinition {
@@ -134,6 +135,15 @@ export const CRON_JOBS: readonly CronJobDefinition[] = [
       "Tells buyers a day before their won-lot payment is due, once per deadline (in-app, plus push unless they switched Lots you win off). A date an admin extended is reminded from 06:00 on the due day.",
     schedule: "Every 15 minutes",
     intervalMs: 15 * MINUTE_MS,
+    defaultEnabled: true,
+  },
+  {
+    key: "announce_sale_openings",
+    label: "Refresh lists when sales open",
+    description:
+      "Marks sales that have just opened, so lot lists already loaded show their lots. Disabling it can leave a newly opened sale out of browsing.",
+    schedule: "Every 1 minute",
+    intervalMs: MINUTE_MS,
     defaultEnabled: true,
   },
   {

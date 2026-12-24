@@ -319,7 +319,7 @@ describe("active browsing", () => {
     }
   );
 
-  it("keeps only the lots of a staggered sale still to close", async () => {
+  it("shows only the lots of a staggered sale still to close", async () => {
     // One lot a second: lots 1 to 21 are due, 22 to 30 are not.
     const auctionId = await addSale({
       endTime: NOW - 20_000,
@@ -338,12 +338,28 @@ describe("active browsing", () => {
       names(30).map((title, i) => ({ title, auctionId, lotNumber: i + 1 }))
     );
 
-    const first = await page({}, 10);
-    // L0 to L20 (lots 1 to 21) have closed.
-    expect(first.titles).toEqual([
+    expect(await everyPage({}, 10)).toEqual([
       ...names(30).slice(21).reverse(),
       "late bid",
     ]);
+  });
+
+  it("does not spend pages on a fully closed staggered sale", async () => {
+    const open = await addSale();
+    await addLots([{ title: "open", auctionId: open }]);
+    const closed = await addSale({
+      endTime: NOW - HOUR,
+      lotCloseGapSeconds: 1,
+    });
+    await addLots(
+      names(30).map((title, i) => ({
+        title,
+        auctionId: closed,
+        lotNumber: i + 1,
+      }))
+    );
+
+    expect((await page({}, 10)).titles).toEqual(["open"]);
   });
 
   it("marks a sale once when it opens", async () => {
@@ -351,10 +367,10 @@ describe("active browsing", () => {
     await addSale({ startTime: NOW + HOUR, updatedAt: NOW });
     const announce = () => t.mutation(internal.cronJobs.announceSaleOpenings);
 
-    expect(await announce()).toBe(0);
+    expect(await announce()).toEqual({ marked: 0 });
     vi.setSystemTime(NOW + 20);
-    expect(await announce()).toBe(1);
-    expect(await announce()).toBe(0);
+    expect(await announce()).toEqual({ marked: 1 });
+    expect(await announce()).toEqual({ marked: 0 });
     const sale = await t.run((ctx) => ctx.db.get("auctions", opening));
     expect(sale?.updatedAt).toBe(NOW + 20);
   });

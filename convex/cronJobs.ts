@@ -587,29 +587,19 @@ export const processErrorReports = internalAction({
   },
 });
 
-/**
- * Marks sales that have just opened. Nothing else writes when a sale starts, so
- * a lot list Convex cached beforehand would go on leaving its lots out. Not
- * switchable: without it open lots can be missing from browsing.
- */
+/** Gated wrapper for marking newly opened sales. */
 export const announceSaleOpenings = internalMutation({
   args: {},
-  returns: v.number(),
-  handler: async (ctx) => {
-    const now = Date.now();
-    const started = await ctx.db
-      .query("auctions")
-      .withIndex("by_status_startTime", (q) =>
-        q.eq("status", "published").lte("startTime", now)
-      )
-      .collect();
-    // Saved since it started: already marked, or changed, which did the same.
-    const opened = started.filter((sale) => sale.updatedAt < sale.startTime);
-    await Promise.all(
-      opened.map((sale) =>
-        ctx.db.patch("auctions", sale._id, { updatedAt: now })
-      )
+  returns: v.object({ marked: v.number() }),
+  handler: async (ctx): Promise<{ marked: number }> => {
+    if (!(await isCronJobEnabled(ctx, "announce_sale_openings"))) {
+      return { marked: 0 };
+    }
+    return await runTracked(
+      ctx,
+      "announce_sale_openings",
+      () => ctx.runMutation(internal.cronWork.saleOpenings, {}),
+      { marked: 0 }
     );
-    return opened.length;
   },
 });

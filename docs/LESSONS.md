@@ -20,6 +20,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - A paginated query's first page has no cursor, and Convex refuses its journaled end cursor once the `.filter()` changes, so a filter built from `Date.now()` reset the list 25 times in one closing window (`convex-test` does not model it) → build filters only from data and one-off time events, and count resets on a real backend (#578)
 - 2026-12-24 - `paginate` counts only rows that pass `.filter()`, so rows a handler drops afterwards still use up the page: 2,500 unstarted lots meant 212 page subscriptions for 41 results, while the `convex-test` check passed on one short page → exclude bulk rows in the query (closed, unsettled lots count too), test a page's contents rather than its emptiness, and check paging on a real backend (#578)
 - 2026-12-24 - A tie at a proxy maximum is written after the bid it ties, so "highest amount, then earliest" names the wrong leader → the reply carries `bids.winsTie`; pick a leader with `outranksBid` or take the newest bid, and test each reader (leader, state, push, settlement, void) since they rank in different ways (#574).
 - 2026-12-24 - A payout and its setting-commission fee row take `createdAt` from the payment's confirmation, even when written weeks later → a date-filtered report over them can gain rows after a period was exported; show `_creationTime` beside the date (ADR 0046).

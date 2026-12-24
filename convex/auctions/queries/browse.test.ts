@@ -68,6 +68,9 @@ function createFilterBuilderStub() {
 }
 
 interface FakeQuery {
+  [Symbol.asyncIterator]: () => {
+    next: () => Promise<{ done: boolean; value: unknown }>;
+  };
   withIndex: ReturnType<typeof vi.fn>;
   withSearchIndex: ReturnType<typeof vi.fn>;
   order: ReturnType<typeof vi.fn>;
@@ -112,6 +115,10 @@ function createFakeQuery(rows: Doc<"lots">[]): FakeQuery {
       continueCursor: "",
     })),
     collect: vi.fn(async () => rows),
+    // Read for an ended sale's later closes: it has none.
+    [Symbol.asyncIterator]: () => ({
+      next: () => Promise.resolve({ done: true, value: undefined }),
+    }),
     count: vi.fn(async () => rows.length),
     indexBuilder,
     filterBuilder,
@@ -575,6 +582,51 @@ describe("getActiveLotsHandler", () => {
       continueCursor: `@${String(NOW)}:next`,
       splitCursor: `@${String(NOW)}:middle`,
     });
+  });
+
+  // The first page has no cursor to hold its time, so inside a closing window
+  // its filter must be the same at every re-run.
+  it.each([
+    ["without a gap, one lot extended", {}],
+    ["closing one lot at a time", { lotCloseGapSeconds: 60 }],
+  ])("builds the same first page later: %s", async (_name, sale) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: {
+        auction1: makePublishedAuction({ endTime: NOW - 1000, ...sale }),
+      },
+    });
+    // The sale's furthest close, however often it is asked.
+    lotsQuery[Symbol.asyncIterator] = () => {
+      let done = false;
+      return {
+        next: () => {
+          const result = done
+            ? { done: true, value: undefined }
+            : {
+                done: false,
+                value: { lotNumber: 100, extendedEndTime: NOW + 600_000 },
+              };
+          done = true;
+          return Promise.resolve(result);
+        },
+      };
+    };
+    const ask = async () => {
+      vi.clearAllMocks();
+      await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      const { eq, gt } = lotsQuery.filterBuilder;
+      return [eq.mock.calls, gt.mock.calls];
+    };
+
+    const before = await ask();
+    vi.setSystemTime(NOW + 120_000);
+
+    expect(await ask()).toEqual(before);
+    vi.useRealTimers();
   });
 
   // A Convex cursor belongs to its filter, so a filter that moved with the

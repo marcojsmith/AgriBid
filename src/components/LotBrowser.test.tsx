@@ -158,6 +158,9 @@ describe("LotBrowser", () => {
 
     renderLotBrowser();
     expect(screen.getByText(/No lots match/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/just opened can take a minute/)
+    ).toBeInTheDocument();
   });
 
   it("toggles desktop sidebar", () => {
