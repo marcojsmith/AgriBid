@@ -9,6 +9,7 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as admin_accountingExports from "../admin/accountingExports.js";
 import type * as admin_categories from "../admin/categories.js";
 import type * as admin_dashboard from "../admin/dashboard.js";
 import type * as admin_dashboardBusiness from "../admin/dashboardBusiness.js";
@@ -24,6 +25,7 @@ import type * as admin_lots from "../admin/lots.js";
 import type * as admin_mutations from "../admin/mutations.js";
 import type * as admin_platformSettings from "../admin/platformSettings.js";
 import type * as admin_queries from "../admin/queries.js";
+import type * as admin_reconciliation from "../admin/reconciliation.js";
 import type * as admin_registration from "../admin/registration.js";
 import type * as admin_sellerBios from "../admin/sellerBios.js";
 import type * as admin_sellerPayouts from "../admin/sellerPayouts.js";
@@ -84,6 +86,7 @@ import type * as faq from "../faq.js";
 import type * as http from "../http.js";
 import type * as image_cache from "../image_cache.js";
 import type * as legal from "../legal.js";
+import type * as lib_accounting from "../lib/accounting.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_bidEligibility from "../lib/bidEligibility.js";
 import type * as lib_bidGuard from "../lib/bidGuard.js";
@@ -92,6 +95,7 @@ import type * as lib_bidderNumbers from "../lib/bidderNumbers.js";
 import type * as lib_buyerPremium from "../lib/buyerPremium.js";
 import type * as lib_buyerTotal from "../lib/buyerTotal.js";
 import type * as lib_businessDays from "../lib/businessDays.js";
+import type * as lib_csv from "../lib/csv.js";
 import type * as lib_dashboardPeriods from "../lib/dashboardPeriods.js";
 import type * as lib_dashboardQueues from "../lib/dashboardQueues.js";
 import type * as lib_cors from "../lib/cors.js";
@@ -197,6 +201,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  "admin/accountingExports": typeof admin_accountingExports;
   "admin/categories": typeof admin_categories;
   "admin/dashboard": typeof admin_dashboard;
   "admin/dashboardBusiness": typeof admin_dashboardBusiness;
@@ -212,6 +217,7 @@ declare const fullApi: ApiFromModules<{
   "admin/mutations": typeof admin_mutations;
   "admin/platformSettings": typeof admin_platformSettings;
   "admin/queries": typeof admin_queries;
+  "admin/reconciliation": typeof admin_reconciliation;
   "admin/registration": typeof admin_registration;
   "admin/sellerBios": typeof admin_sellerBios;
   "admin/sellerPayouts": typeof admin_sellerPayouts;
@@ -272,6 +278,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   image_cache: typeof image_cache;
   legal: typeof legal;
+  "lib/accounting": typeof lib_accounting;
   "lib/auth": typeof lib_auth;
   "lib/bidEligibility": typeof lib_bidEligibility;
   "lib/bidGuard": typeof lib_bidGuard;
@@ -280,6 +287,7 @@ declare const fullApi: ApiFromModules<{
   "lib/buyerPremium": typeof lib_buyerPremium;
   "lib/buyerTotal": typeof lib_buyerTotal;
   "lib/businessDays": typeof lib_businessDays;
+  "lib/csv": typeof lib_csv;
   "lib/dashboardPeriods": typeof lib_dashboardPeriods;
   "lib/dashboardQueues": typeof lib_dashboardQueues;
   "lib/cors": typeof lib_cors;
