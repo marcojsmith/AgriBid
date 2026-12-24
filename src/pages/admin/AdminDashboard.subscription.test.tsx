@@ -18,10 +18,19 @@ import { fixtureClient } from "@/pages/fixtureClient";
 import AdminDashboard from "./AdminDashboard";
 import { useTodayDashboard, type TodayQueues } from "./useTodayDashboard";
 
+// "All clear" is only said once job health is in.
+const healthy = {
+  [getFunctionName(api.cronJobs.getJobHealth)]: {
+    jobs: [],
+    overdue: { count: 0, capped: false, settleEnabled: true },
+  },
+};
+
 it("mounts with the real Convex hook and keeps the same watches on an unrelated render", () => {
   const queries = api.admin.dashboard;
   const queue = getFunctionName(queries.getTodayQueues);
   const client = fixtureClient({
+    ...healthy,
     [queue]: { allClear: true, queues: [], unavailable: [] },
   });
   const watchQuery = vi.spyOn(client, "watchQuery");
@@ -56,7 +65,7 @@ it("mounts with the real Convex hook and keeps the same watches on an unrelated 
 
 function mockQueueWatch(initial?: TodayQueues) {
   const queue = getFunctionName(api.admin.dashboard.getTodayQueues);
-  const client = fixtureClient({});
+  const client = fixtureClient(healthy);
   const originalWatch = client.watchQuery.bind(client);
   const listeners = new Set<() => void>();
   let latest: TodayQueues | Error | undefined = initial;

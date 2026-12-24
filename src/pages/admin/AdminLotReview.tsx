@@ -222,7 +222,7 @@ function ReviewQueue({
       )}
       {firstLoad ? (
         // A screen high, so nothing is in view below it to be pushed down.
-        <div className="flex min-h-dvh items-start justify-center py-8">
+        <div className="flex min-h-svh items-start justify-center py-8">
           <LoadingIndicator />
         </div>
       ) : (

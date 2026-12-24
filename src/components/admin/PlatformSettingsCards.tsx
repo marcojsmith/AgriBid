@@ -837,7 +837,7 @@ export function PlatformSettingsCards() {
   if (settings === undefined) {
     // A screen high: what follows the settings starts out of view, not moved.
     return (
-      <div className="min-h-dvh">
+      <div className="min-h-svh">
         <p className="text-sm text-muted-foreground">
           Loading platform settings…
         </p>

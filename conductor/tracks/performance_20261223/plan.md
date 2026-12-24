@@ -94,6 +94,8 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 - Card copies stop at 640 px, so two-up grids at 768 to 1023 px on 2x screens and wide desktop cards are up to about 1.5x stretched; accepted to keep the byte savings (from P8b2 review).
 - Hearts that ignore a tap without showing why while sign-in loads: `useCardWatch` (Home, sale page, search results), `SellerPage`, and the "More in this sale" cards on the lot page. Only the lot page's gallery heart shows it is waiting (from B review; standard).
 
+- Layout shift (from the C review; standard, small): the Help contact row's held space collapses when no phone or WhatsApp is set, and the background jobs placeholder is a screen high on wide screens too, where the card below may then be seen to move.
+
 ## Deviations
 
 - **#553.** The bound is 500 lots per sale over all statuses, read in status order, not per status. Above it the facets' `total` is the number read (a true lower bound), no longer the exact counter, so the sale page cannot claim lots it cannot list. The sale header's closing time now comes from the extension index, so it has no lot bound. Documents read for a 140-lot sale, one bid and one watcher counter a lot (measured in convex-test): header 101 to 2, facets 103 to 141, first page of 24 150 to 189, all lots 302 (100 cards) to 421 (140 cards).

@@ -1,7 +1,10 @@
 /** Turns the registration deposit on or off on the TEST backend: node scripts/perf/deposit.mjs on|off */
 import { ConvexHttpClient } from "convex/browser";
 import { anyApi } from "convex/server";
-import { adminKey, CONVEX_URL, USERS } from "./config.mjs";
+import { adminKey, CONVEX_URL, HOME, USERS } from "./config.mjs";
+import { assertPerfEnv } from "./guard.mjs";
+
+assertPerfEnv(HOME);
 
 const as = (key) => {
   const client = new ConvexHttpClient(CONVEX_URL, { logger: false });

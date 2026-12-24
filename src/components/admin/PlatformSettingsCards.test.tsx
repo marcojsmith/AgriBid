@@ -118,7 +118,7 @@ describe("PlatformSettingsCards", () => {
     // A screen high, so what follows the settings starts out of view.
     expect(
       screen.getByText(/Loading platform settings/).parentElement
-    ).toHaveClass("min-h-dvh");
+    ).toHaveClass("min-h-svh");
   });
 
   it("shows a loading line while the bank details load", () => {

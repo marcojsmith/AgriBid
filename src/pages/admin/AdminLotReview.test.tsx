@@ -131,7 +131,7 @@ describe("admin lot review", () => {
   it("shows only the loader, a screen high, until the first page is in", () => {
     pageStatus = "LoadingFirstPage";
     renderReview();
-    expect(screen.getByRole("status").parentElement).toHaveClass("min-h-dvh");
+    expect(screen.getByRole("status").parentElement).toHaveClass("min-h-svh");
     // Nothing under the loader to be pushed down, and no false empty state.
     expect(
       screen.queryByRole("link", { name: "All lots" })

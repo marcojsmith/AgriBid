@@ -154,7 +154,7 @@ export const Layout = ({ children }: LayoutProps) => {
           <main
             className={cn(
               "flex-1",
-              !isAdminPage && "min-h-dvh",
+              !isAdminPage && "min-h-svh",
               !isFullBleed && "container mx-auto px-4 md:px-8 py-4 md:py-8"
             )}
           >

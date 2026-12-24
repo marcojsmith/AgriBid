@@ -128,13 +128,13 @@ describe("Layout", () => {
     "keeps %s at least a screen high, so the footer cannot shift in view",
     (path) => {
       renderLayout(path);
-      expect(screen.getByRole("main")).toHaveClass("min-h-dvh");
+      expect(screen.getByRole("main")).toHaveClass("min-h-svh");
     }
   );
 
   it("leaves admin pages, which have no footer, at their own height", () => {
     renderLayout("/admin/fees");
-    expect(screen.getByRole("main")).not.toHaveClass("min-h-dvh");
+    expect(screen.getByRole("main")).not.toHaveClass("min-h-svh");
   });
 
   it("handles syncUser failure", async () => {

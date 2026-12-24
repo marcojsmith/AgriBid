@@ -139,8 +139,10 @@ export default function AdminDashboard() {
       compact
       title="Today"
       titleDetail={
-        queueData === undefined ? (
-          // Holds the work count's line, so the page does not drop when it comes.
+        queueData === undefined ||
+        (queueData.allClear && (jobHealth === undefined || jobWarning)) ? (
+          // Holds the work count's line, so the page does not move. "All clear"
+          // waits for job health, so a warning never has to take it back.
           <p
             aria-hidden="true"
             data-testid="work-summary-space"
@@ -148,7 +150,7 @@ export default function AdminDashboard() {
           >
             &nbsp;
           </p>
-        ) : jobWarning && queueData.allClear ? null : (
+        ) : (
           <TodayWorkSummary data={queueData} />
         )
       }
