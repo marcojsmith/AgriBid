@@ -57,7 +57,8 @@ describe("CronJobsCard", () => {
   it("shows a loading indicator while jobs load", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     render(<CronJobsCard />);
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    // A screen high, so the card below starts out of view instead of jumping.
+    expect(screen.getByRole("status").parentElement).toHaveClass("min-h-svh");
   });
 
   it("renders each job with its switch state", () => {

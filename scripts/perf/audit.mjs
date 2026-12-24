@@ -38,6 +38,7 @@ function probe() {
     lcpEl: "",
     cls: 0,
     fcp: 0,
+    shifts: [],
     tasks: [],
     samples: [],
   });
@@ -57,8 +58,24 @@ function probe() {
   let win = 0,
     first = 0,
     last = 0;
+  const box = (r) =>
+    [r.x, r.y, r.width, r.height].map((n) => Math.round(n)).join(",");
+  const describe = (node) => {
+    const el = node?.nodeType === 1 ? node : node?.parentElement;
+    if (!el) return "?";
+    const cls = String(el.getAttribute("class") ?? "").slice(0, 60);
+    return `${el.tagName}.${cls} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
+  };
   watch("layout-shift", (e) => {
     if (e.hadRecentInput) return;
+    p.shifts.push({
+      at: Math.round(e.startTime),
+      value: Number(e.value.toFixed(3)),
+      sources: (e.sources ?? []).map(
+        (s) =>
+          `${describe(s.node)} [${box(s.previousRect)}] -> [${box(s.currentRect)}]`
+      ),
+    });
     if (e.startTime - last > 1000 || e.startTime - first > 5000) {
       win = 0;
       first = e.startTime;
@@ -139,6 +156,7 @@ async function load(page, cdp, screen, net) {
     lcp: state.lcp,
     lcpEl: state.lcpEl,
     cls: state.cls,
+    shifts: state.shifts,
     tbt,
     ready,
     kb: net.bytes / 1024,

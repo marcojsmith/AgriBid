@@ -835,10 +835,13 @@ export function PlatformSettingsCards() {
   const settings = useQuery(api.admin.platformSettings.getPlatformSettings);
 
   if (settings === undefined) {
+    // A screen high: what follows the settings starts out of view, not moved.
     return (
-      <p className="text-sm text-muted-foreground">
-        Loading platform settings…
-      </p>
+      <div className="min-h-svh">
+        <p className="text-sm text-muted-foreground">
+          Loading platform settings…
+        </p>
+      </div>
     );
   }
 

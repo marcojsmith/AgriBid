@@ -27,8 +27,8 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | M1   | Commit the mobile audit scripts and [results](./mobile-audit-2026-12-24.md) | none        | standard (tooling and docs)           | none           | done                 | #548            |
 | A    | The closing bid sheet keeps the accepted amount and cannot submit again     | none        | crucial (bidding, money)              | none           | done                 | #557            |
 | #553 | The sale page shows at most 100 lots per status                             | none        | crucial (public data, owner-approved) | A              | done                 | #558            |
-| B    | Clerk start-up: signed-in screens useful sooner, public pages do not wait   | none        | crucial (auth)                        | #553           | in review            |                 |
-| C    | Layout shift: every audited screen at 0.25 or less, aim 0.1                 | none        | standard                              | B              | todo                 |                 |
+| B    | Clerk start-up: signed-in screens useful sooner, public pages do not wait   | none        | crucial (auth)                        | #553           | done                 | #560            |
+| C    | Layout shift: every audited screen at 0.25 or less, aim 0.1                 | none        | standard                              | B              | in review            |                 |
 
 ## Decisions taken (owner, 2026-12-23)
 
@@ -94,6 +94,8 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 - Card copies stop at 640 px, so two-up grids at 768 to 1023 px on 2x screens and wide desktop cards are up to about 1.5x stretched; accepted to keep the byte savings (from P8b2 review).
 - Hearts that ignore a tap without showing why while sign-in loads: `useCardWatch` (Home, sale page, search results), `SellerPage`, and the "More in this sale" cards on the lot page. Only the lot page's gallery heart shows it is waiting (from B review; standard).
 
+- Layout shift (from the C review; standard, small): the Help contact row's held space collapses when no phone or WhatsApp is set, and the background jobs placeholder is a screen high on wide screens too, where the card below may then be seen to move.
+
 ## Deviations
 
 - **#553.** The bound is 500 lots per sale over all statuses, read in status order, not per status. Above it the facets' `total` is the number read (a true lower bound), no longer the exact counter, so the sale page cannot claim lots it cannot list. The sale header's closing time now comes from the extension index, so it has no lot bound. Documents read for a 140-lot sale, one bid and one watcher counter a lot (measured in convex-test): header 101 to 2, facets 103 to 141, first page of 24 150 to 189, all lots 302 (100 cards) to 421 (140 cards).
@@ -115,3 +117,4 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 - 2026-12-24: N4 done (#555, merged as 5259a803, v0.73.14). P7's first PR in review: on a lot with 30 bids and 8 photos, each bid sends a viewer 1,613 bytes of history and lot detail instead of 4,292 (measured in convex-test).
 - 2026-12-24: P7's first PR done (#556, v0.73.15). Owner approved the order A, #553, B, C, then the rest. Asked to check the live site (notification bell, one photo and one video upload in Sell), the owner replied "Live site works" (not itemised). A in review.
 - 2026-12-24: #553 done (#558; verified on production, 140/140 and 119/119 lots reachable). B in review: over HTTP/2 on the test backend at 375 px, first-visit ready My bids 7.8 to 6.2 s, ID step 7.1 to 5.6 s, admin Today 7.4 to 5.8 s, public pages and layout shift unchanged (measured). The committed audit's first-visit times were inflated by HTTP/1.1.
+- 2026-12-24: B done (#560, deployed). C in review: on the test backend over HTTP/2 at 375 px, every screen is at 0.1 or less (measured, [results](./mobile-audit-2026-12-24-layout-shift.md)).

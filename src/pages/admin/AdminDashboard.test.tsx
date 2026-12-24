@@ -93,6 +93,8 @@ describe("Admin Today", () => {
 
   it("keeps the SAST date and section headings visible while all reads load", () => {
     showToday();
+    // The work count's line is held under the title.
+    expect(screen.getByTestId("work-summary-space")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByText("Wed 2 Dec")).toBeInTheDocument();
     for (const heading of ["Needs you", "Live now", "Business"]) {
@@ -126,6 +128,15 @@ describe("Admin Today", () => {
     ).toBeInTheDocument();
   });
 
+  it("holds the work summary until job health is in, so it is not taken back", () => {
+    vi.mocked(useQueries).mockReturnValue({
+      queues: { allClear: true, queues: [], unavailable: [] },
+    });
+    showToday();
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+    expect(screen.getByTestId("work-summary-space")).toBeInTheDocument();
+  });
+
   it("does not claim all is well under a job warning", () => {
     vi.mocked(useQueries).mockReturnValue({
       queues: { allClear: true, queues: [], unavailable: [] },
@@ -136,6 +147,8 @@ describe("Admin Today", () => {
     });
     showToday();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+    // The line stays, so hiding the summary moves nothing.
+    expect(screen.getByTestId("work-summary-space")).toBeInTheDocument();
     expect(
       screen.getByText("No work is waiting in the queues.")
     ).toBeInTheDocument();
@@ -309,6 +322,10 @@ describe("Admin Today", () => {
       queues: { allClear: true, queues: [], unavailable: [] },
       sales: { closingSoon: [], nextOpeningAt: noon + day },
       bids: { bidsToday: { count: 0, capped: false }, topLots: [] },
+      health: {
+        jobs: [],
+        overdue: { count: 0, capped: false, settleEnabled: true },
+      },
     });
     showToday();
     expect(screen.getByText("All clear")).toBeInTheDocument();

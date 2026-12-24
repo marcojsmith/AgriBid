@@ -149,9 +149,12 @@ export const Layout = ({ children }: LayoutProps) => {
         <div className="min-h-screen flex flex-col bg-background text-foreground">
           {isSignedIn && <PresenceListener />}
           <Header />
+          {/* At least a screen high (admin has no footer), so the footer is never
+              in view while a page is still short and then pushed away. */}
           <main
             className={cn(
               "flex-1",
+              !isAdminPage && "min-h-svh",
               !isFullBleed && "container mx-auto px-4 md:px-8 py-4 md:py-8"
             )}
           >

@@ -7,6 +7,7 @@ import { telLink, whatsappLink } from "@/lib/homeSales";
 /**
  * Phone and WhatsApp at the top of Help, for guests too. The details are the
  * business settings the footer uses; nothing renders when neither is set.
+ * While the settings load, an empty row holds its place.
  *
  * @returns The contact row, or null
  */
@@ -15,6 +16,9 @@ export function HelpContact() {
   const telephone = businessInfo?.telephone?.trim() ?? "";
   const tel = telLink(telephone);
   const waHref = whatsappLink(businessInfo?.whatsapp);
+  if (businessInfo === undefined) {
+    return <div aria-hidden="true" className="mb-4 h-11" />;
+  }
   if (!tel && !waHref) return null;
 
   return (

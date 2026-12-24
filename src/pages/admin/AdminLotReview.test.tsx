@@ -31,6 +31,7 @@ const row = {
 const hiddenAt = Date.UTC(2026, 11, 2, 8);
 const reports = { count: 2, reasons: ["misleading", "suspicious"] };
 let showHidden = false;
+let pageStatus = "Exhausted";
 let proclaimedHolidays: string[] = [];
 
 const lot = {
@@ -99,7 +100,9 @@ vi.mock("convex/react", () => ({
             : args.view === "approved"
               ? [{ ...row, reviewer: "Alex" }]
               : [{ ...row, reason: "Retake the photo." }];
-    return { results, status: "Exhausted", loadMore: vi.fn() };
+    if (pageStatus === "LoadingFirstPage")
+      return { results: [], status: pageStatus, loadMore: vi.fn() };
+    return { results, status: pageStatus, loadMore: vi.fn() };
   },
   useMutation: (mutation: Parameters<typeof getFunctionName>[0]) => {
     const name = getFunctionName(mutation);
@@ -121,7 +124,19 @@ describe("admin lot review", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     showHidden = false;
+    pageStatus = "Exhausted";
     proclaimedHolidays = [];
+  });
+
+  it("shows only the loader, a screen high, until the first page is in", () => {
+    pageStatus = "LoadingFirstPage";
+    renderReview();
+    expect(screen.getByRole("status").parentElement).toHaveClass("min-h-svh");
+    // Nothing under the loader to be pushed down, and no false empty state.
+    expect(
+      screen.queryByRole("link", { name: "All lots" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing to review")).not.toBeInTheDocument();
   });
 
   it("has no accessibility violations: queue, review and both dialogs", async () => {

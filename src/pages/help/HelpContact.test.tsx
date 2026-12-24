@@ -39,12 +39,14 @@ describe("HelpContact", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows nothing before branding has loaded", () => {
+  it("holds the row's space, empty, before branding has loaded", () => {
     vi.mocked(useBranding).mockReturnValue({
       appName: "AgriBid",
       businessInfo: undefined,
     });
     const { container } = render(<HelpContact />);
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(container.firstChild).toHaveClass("mb-4", "h-11");
+    expect(container.firstChild).toHaveAttribute("aria-hidden", "true");
   });
 });
