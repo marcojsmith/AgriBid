@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoA11yViolations } from "@/test/axe";
 
@@ -118,6 +118,10 @@ describe("HeaderMenus", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("shows both triggers, with the unread count, before the menus load", async () => {
     renderMenus();
     expect(bell()).toHaveAttribute("aria-haspopup", "dialog");
@@ -230,30 +234,20 @@ describe("HeaderMenus", () => {
     expect(path()).toBe("/account");
   });
 
-  it.each([
-    [
-      "ArrowDown",
-      () => {
-        fireEvent.keyDown(account(), { key: "ArrowDown" });
-      },
-    ],
-    [
-      "pointer down",
-      () => {
-        fireEvent.pointerDown(account(), { button: 0 });
-      },
-    ],
-  ])("counts %s as a tap", (_name, press) => {
+  it("counts ArrowDown as a tap", () => {
     renderMenus();
-    press();
+    fireEvent.keyDown(account(), { key: "ArrowDown" });
     expect(account()).toHaveAttribute("aria-busy", "true");
     expect(account()).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("drops a pointer down that turns into a scroll", () => {
-    renderMenus();
-    fireEvent.pointerDown(account(), { button: 0 });
-    fireEvent.pointerCancel(account());
+  it("ignores ArrowDown while the account button is disabled", () => {
+    render(
+      <MemoryRouter>
+        <AccountMenu {...props} isLoadingProfile />
+      </MemoryRouter>
+    );
+    fireEvent.keyDown(account(), { key: "ArrowDown" });
     expect(account()).toHaveAttribute("aria-busy", "false");
   });
 

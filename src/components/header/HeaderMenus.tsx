@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -95,17 +89,8 @@ function useMenu(fallback: string) {
       "aria-expanded": waiting,
       "aria-busy": waiting && !failed,
       onClick: tap,
-      // The loaded menu may replace the button before the click: count the
-      // press. After a failure only the click counts, so it is handled once.
-      onPointerDown: (event: PointerEvent) => {
-        if (event.button === 0 && !failed) setTapped(path);
-      },
-      // A press that became a scroll is not a tap.
-      onPointerCancel: () => {
-        setTapped(null);
-      },
-      onKeyDown: (event: KeyboardEvent) => {
-        if (event.key !== "ArrowDown") return;
+      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+        if (event.key !== "ArrowDown" || event.currentTarget.disabled) return;
         event.preventDefault();
         tap();
       },
