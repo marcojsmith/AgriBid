@@ -4,7 +4,7 @@ Lots saved before v0.78.0 have no `lots.searchText`, so search finds them by tit
 
 ## What it may change
 
-Only `lots.searchText`, and only where it is missing or out of date. It reads 50 lots per batch and schedules itself until done. It is safe to stop and run again.
+Only `lots.searchText`, and only where it is missing or out of date. It reads 50 lots per batch and schedules itself until done. It is safe to stop and run again; a rerun starts from the first lot and skips the rows already filled.
 
 ## Run it
 
@@ -30,7 +30,9 @@ bunx convex export --include-file-storage --path <zip>
 bunx convex run lotSearch:backfillSearchText '{}'
 ```
 
-It returns after the first batch; the rest run in the background. The last batch logs `Search text backfill done: N lots updated`, shown by `bunx convex logs --history 100` and the dashboard's Logs page (`http://localhost:6792`).
+It returns after the first batch; the rest run in the background. The last batch logs `Search text backfill done: N lots updated`. Read it on the dashboard's Logs page (`http://localhost:6792`); `bunx convex logs --history 100` shows it too.
+
+Without the admin key, `convex run` fails with a redacted server error that does not say why: check the two variables first.
 
 ### Stop it
 

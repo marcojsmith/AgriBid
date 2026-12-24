@@ -586,3 +586,20 @@ export const processErrorReports = internalAction({
     return null;
   },
 });
+
+/** Gated wrapper for marking newly opened sales. */
+export const announceSaleOpenings = internalMutation({
+  args: {},
+  returns: v.object({ marked: v.number() }),
+  handler: async (ctx): Promise<{ marked: number }> => {
+    if (!(await isCronJobEnabled(ctx, "announce_sale_openings"))) {
+      return { marked: 0 };
+    }
+    return await runTracked(
+      ctx,
+      "announce_sale_openings",
+      () => ctx.runMutation(internal.cronWork.saleOpenings, {}),
+      { marked: 0 }
+    );
+  },
+});

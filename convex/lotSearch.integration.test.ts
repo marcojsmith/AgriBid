@@ -12,6 +12,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
+import { MAX_RESULTS_CAP } from "./constants";
 import {
   MAX_SEARCH_TEXT_LENGTH,
   buildLotSearchText,
@@ -368,6 +369,65 @@ describe("searching across statuses", () => {
       }
       expect(paged).toEqual(expected);
     }
+  });
+});
+
+describe("search text matches under Active", () => {
+  it("shows text matches of open lots only", async () => {
+    const sale = await addSale();
+    await addLot("Open", { auctionId: sale, description: "loader" });
+    await addLot("Ended", {
+      auctionId: sale,
+      description: "loader",
+      extendedEndTime: NOW - 1,
+    });
+    await addLot("Loose", { description: "loader" });
+    await addLot("Sold", {
+      auctionId: sale,
+      status: "sold",
+      description: "loader",
+    });
+    await backfill();
+
+    const result = await search("loader");
+    expect(result.titles).toEqual(["Open"]);
+    expect(result.totalCount).toBe(1);
+  });
+
+  it("shares one allowance of text matches across the statuses", async () => {
+    await t.run(async (ctx) => {
+      const insert = (title: string, status: Doc<"lots">["status"]) =>
+        ctx.db.insert("lots", {
+          title,
+          searchText: `${title} loader`,
+          status,
+          make: "",
+          model: "",
+          year: 0,
+          operatingHours: 0,
+          location: "Free State",
+          startingPrice: 500,
+          reservePrice: 0,
+          currentPrice: 500,
+          minIncrement: 10,
+          sellerId: "seller",
+          images: { additional: [] },
+        });
+      for (let i = 0; i < MAX_RESULTS_CAP; i++) {
+        await insert("Considered", "under_consideration");
+      }
+      await insert("First sold", "sold");
+      await insert("Second sold", "sold");
+    });
+
+    // 1,001 rows are read: every considered lot and one sold one.
+    const last = await search("loader", {
+      statusFilter: "closed",
+      cursor: String(MAX_RESULTS_CAP),
+    });
+    expect(last.titles).toEqual(["First sold"]);
+    expect(last.isDone).toBe(true);
+    expect(last.totalCount).toBe("1000+");
   });
 });
 

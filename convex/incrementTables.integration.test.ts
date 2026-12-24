@@ -387,7 +387,7 @@ describe("next-bid values sent to buyers", () => {
     });
 
     expect(detail?.minIncrement).toBe(250);
-    expect(list.page[0].minIncrement).toBe(250);
+    expect(list.page[0]).toMatchObject({ minIncrement: 250 });
     expect(overview.bidding[0].minIncrement).toBe(250);
     expect(overview.bidding[0].nextMinBid).toBe(1250);
   });

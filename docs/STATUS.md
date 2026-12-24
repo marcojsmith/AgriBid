@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047); in review.
 - Tagged releases with upgrade notes (v0.82.1, `chore/tagged-releases`, part of #536): a workflow tags and releases each new version on `main`; in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).

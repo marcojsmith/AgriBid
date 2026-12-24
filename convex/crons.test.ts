@@ -12,6 +12,7 @@ vi.mock("convex/server", () => ({
 vi.mock("./_generated/api", () => ({
   internal: {
     cronJobs: {
+      announceSaleOpenings: "announceSaleOpenings",
       settleExpiredAuctions: "settleExpiredLots",
       cleanupAbandonedDrafts: "cleanupDrafts",
       cleanupPresenceRecords: "presenceCleanup",
@@ -32,6 +33,12 @@ describe("Crons Coverage", () => {
     // We need to import crons to trigger the registration
     const cronsModule = await import("./crons");
     const crons = cronsModule.default;
+
+    expect(crons.interval).toHaveBeenCalledWith(
+      "announce sale openings",
+      { minutes: 1 },
+      "announceSaleOpenings"
+    );
 
     expect(crons.interval).toHaveBeenCalledWith(
       "settle expired auctions",

@@ -7,6 +7,12 @@ import { internal } from "./_generated/api";
 // when an admin has switched the job off (Settings -> Performance).
 const crons = cronJobs();
 
+crons.interval(
+  "announce sale openings",
+  { minutes: 1 },
+  internal.cronJobs.announceSaleOpenings
+);
+
 /**
  * Periodically check for auctions that have passed their end time
  * and transition them to the appropriate settled status ('sold' or 'unsold').

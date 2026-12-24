@@ -1,5 +1,5 @@
 // app/src/components/LotBrowser.tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -139,9 +139,25 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
       maxPrice,
       maxHours,
       statusFilter,
+      view: "card",
     },
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
   );
+
+  // A cached result cannot track time, so lots that have closed since the
+  // query ran are dropped from the Active view.
+  // A sale that opens between two page loads can put a lot on both pages.
+  const lots = [...new Map(auctions.map((row) => [row._id, row])).values()]
+    .map(searchGridLot)
+    .filter((lot) => statusFilter !== "active" || lot.effectiveEndTime > now);
+
+  // A page reads a bounded number of rows and can come back short or empty
+  // with more to follow, so keep loading until the first screen is full.
+  const needsMore =
+    auctionsStatus === "CanLoadMore" && lots.length < PAGINATION_INITIAL_ITEMS;
+  useEffect(() => {
+    if (needsMore) loadMore(PAGINATION_LOAD_MORE_ITEMS);
+  }, [needsMore, loadMore]);
 
   if (isPending) {
     return <LoadingPage message="Loading..." />;
@@ -245,12 +261,6 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
     setSearchParams(newParams);
   };
 
-  // A cached result cannot track time, so lots that have closed since the
-  // query ran are dropped from the Active view.
-  // A sale that opens between two page loads can put a lot on both pages.
-  const lots = [...new Map(auctions.map((row) => [row._id, row])).values()]
-    .map(searchGridLot)
-    .filter((lot) => statusFilter !== "active" || lot.effectiveEndTime > now);
   // More pages may still hold open lots, so an empty page is not yet "none".
   const isEmpty =
     lots.length === 0 &&
@@ -406,6 +416,11 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
                 ? `No lots found matching "${searchQuery}".`
                 : "No lots match your current filters."}
             </p>
+            {statusFilter === "active" && (
+              <p className="text-sm text-muted-foreground mb-6 px-4">
+                A sale that has just opened can take a minute to show.
+              </p>
+            )}
             <Button
               asChild
               variant="outline"
@@ -426,12 +441,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
               now={now}
               className={gridClassName}
             />
-            {lots.length === 0 && auctionsStatus === "CanLoadMore" && (
-              <p className="text-center text-muted-foreground">
-                The lots loaded so far have closed.
-              </p>
-            )}
-            {auctionsStatus === "CanLoadMore" && (
+            {auctionsStatus === "CanLoadMore" && !needsMore && (
               <div className="flex justify-center pt-4">
                 <Button
                   onClick={() => {
@@ -446,7 +456,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
               </div>
             )}
 
-            {auctionsStatus === "LoadingMore" && (
+            {(auctionsStatus === "LoadingMore" || needsMore) && (
               <div className="flex justify-center py-8">
                 <LoadingIndicator />
               </div>

@@ -4,6 +4,31 @@ import type { LotSummary } from "@/types/auction";
 /** The statuses a public search result can carry besides `assigned`. */
 const OUTCOMES = ["sold", "unsold", "under_consideration"] as const;
 
+/** The fields of a result row that the card needs; both row shapes have them. */
+type SearchRow = Pick<
+  LotSummary,
+  | "_id"
+  | "title"
+  | "make"
+  | "model"
+  | "year"
+  | "operatingHours"
+  | "location"
+  | "lotNumber"
+  | "startingPrice"
+  | "currentPrice"
+  | "reserveState"
+  | "watchers"
+  | "bids"
+  | "extendedEndTime"
+  | "auctionStartTime"
+  | "auctionEndTime"
+  | "auctionStatus"
+  | "leadImageUrl"
+  | "leadImageCard"
+  | "status"
+>;
+
 /**
  * Maps a search result to a lot of the shared grid. The close time is the
  * lot's own (soft-close extended) end, else the sale's; a lot in a closed sale
@@ -13,7 +38,7 @@ const OUTCOMES = ["sold", "unsold", "under_consideration"] as const;
  * @param row - A `getActiveLots` result
  * @returns The grid lot
  */
-export function searchGridLot(row: LotSummary): HomeGridLot {
+export function searchGridLot(row: SearchRow): HomeGridLot {
   const end = row.extendedEndTime ?? row.auctionEndTime;
   return {
     _id: row._id,

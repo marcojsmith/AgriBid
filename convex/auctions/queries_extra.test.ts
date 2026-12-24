@@ -77,6 +77,14 @@ interface MockQueryCtx {
   storage: unknown;
 }
 
+/** The open sale that active pages are read from. */
+const OPEN_SALE = {
+  _id: "auction1",
+  status: "published",
+  startTime: 0,
+  endTime: Date.now() + 100_000,
+};
+
 describe("Queries Extra Coverage", () => {
   let mockCtx: MockQueryCtx;
   let queryMock: MockQuery;
@@ -165,17 +173,22 @@ describe("Queries Extra Coverage", () => {
   });
 
   it("hits line 369: toLotSummary inside standard block", async () => {
-    queryMock.take.mockResolvedValue([
-      {
-        _id: "a1",
-        title: "tractor",
-        status: "assigned",
-        make: "m",
-        model: "m",
-        year: 2020,
-        auctionId: "auction1",
-      },
-    ]);
+    queryMock.collect.mockResolvedValue([OPEN_SALE]);
+    queryMock.paginate.mockResolvedValue({
+      page: [
+        {
+          _id: "a1",
+          title: "tractor",
+          status: "assigned",
+          make: "m",
+          model: "m",
+          year: 2020,
+          auctionId: "auction1",
+        },
+      ],
+      isDone: true,
+      continueCursor: "",
+    });
     vi.mocked(mockCtx.db.get).mockResolvedValue({
       startTime: 0,
       endTime: Date.now() + 100_000,

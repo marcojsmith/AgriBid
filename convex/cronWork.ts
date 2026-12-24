@@ -84,3 +84,29 @@ export const paymentReminders = internalMutation({
   returns: v.object({ sent: v.number(), hasMore: v.boolean() }),
   handler: async (ctx) => await sendPayByRemindersHandler(ctx, Date.now()),
 });
+
+/**
+ * Marks sales that have just opened. Nothing else writes when a sale starts, so
+ * a lot list Convex cached beforehand would go on leaving its lots out.
+ */
+export const saleOpenings = internalMutation({
+  args: {},
+  returns: v.object({ marked: v.number() }),
+  handler: async (ctx) => {
+    const now = Date.now();
+    const started = await ctx.db
+      .query("auctions")
+      .withIndex("by_status_startTime", (q) =>
+        q.eq("status", "published").lte("startTime", now)
+      )
+      .collect();
+    // Saved since it started: already marked, or changed, which did the same.
+    const opened = started.filter((sale) => sale.updatedAt < sale.startTime);
+    await Promise.all(
+      opened.map((sale) =>
+        ctx.db.patch("auctions", sale._id, { updatedAt: now })
+      )
+    );
+    return { marked: opened.length };
+  },
+});

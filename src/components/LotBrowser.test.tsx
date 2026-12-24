@@ -158,6 +158,9 @@ describe("LotBrowser", () => {
 
     renderLotBrowser();
     expect(screen.getByText(/No lots match/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/just opened can take a minute/)
+    ).toBeInTheDocument();
   });
 
   it("toggles desktop sidebar", () => {
@@ -390,7 +393,11 @@ describe("LotBrowser", () => {
   it("renders load more button and status", () => {
     const mockLoadMore = vi.fn();
     (usePaginatedQuery as Mock).mockReturnValue({
-      results: mockAuctions,
+      // A full first screen, so nothing loads by itself.
+      results: Array.from({ length: 12 }, (_, i) => ({
+        ...mockAuctions[0],
+        _id: `full${String(i)}`,
+      })),
       status: "CanLoadMore",
       loadMore: mockLoadMore,
     });
@@ -691,18 +698,31 @@ describe("LotBrowser", () => {
   it.each([
     ["only closed lots", [row("1", { auctionEndTime: Date.now() - 1 })]],
     ["no lots at all", []],
-  ])("explains a loaded page with %s and keeps Load more", (_name, results) => {
+    ["a short first screen", [row("1")]],
+  ])("keeps loading past a page with %s", (_name, results) => {
+    const loadMore = vi.fn();
     (usePaginatedQuery as Mock).mockReturnValue({
       results,
       status: "CanLoadMore",
-      loadMore: vi.fn(),
+      loadMore,
     });
     renderLotBrowser();
-    expect(
-      screen.getByText("The lots loaded so far have closed.")
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Load More Lots/i)).toBeInTheDocument();
+    expect(loadMore).toHaveBeenCalledWith(12);
+    expect(screen.getByTestId("loading-indicator")).toBeInTheDocument();
     expect(screen.queryByText(/No lots match/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Load More Lots/i)).not.toBeInTheDocument();
+  });
+
+  it("leaves a full first screen to the Load more button", () => {
+    const loadMore = vi.fn();
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: Array.from({ length: 12 }, (_, i) => row(String(i))),
+      status: "CanLoadMore",
+      loadMore,
+    });
+    renderLotBrowser();
+    expect(loadMore).not.toHaveBeenCalled();
+    expect(screen.getByText(/Load More Lots/i)).toBeInTheDocument();
   });
 
   it("shows a lot once when two pages both return it", () => {

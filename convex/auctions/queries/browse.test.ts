@@ -7,7 +7,7 @@ import {
 } from "./browse";
 import * as auth from "../../lib/auth";
 import * as helpers from "../helpers";
-import { MAX_RESULTS_CAP } from "../../constants";
+import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 
@@ -58,6 +58,7 @@ function createFilterBuilderStub() {
     field: vi.fn(() => builder),
     eq: vi.fn(() => builder),
     neq: vi.fn(() => builder),
+    gt: vi.fn(() => builder),
     gte: vi.fn(() => builder),
     lte: vi.fn(() => builder),
     or: vi.fn(() => builder),
@@ -67,6 +68,9 @@ function createFilterBuilderStub() {
 }
 
 interface FakeQuery {
+  [Symbol.asyncIterator]: () => {
+    next: () => Promise<{ done: boolean; value: unknown }>;
+  };
   withIndex: ReturnType<typeof vi.fn>;
   withSearchIndex: ReturnType<typeof vi.fn>;
   order: ReturnType<typeof vi.fn>;
@@ -111,6 +115,10 @@ function createFakeQuery(rows: Doc<"lots">[]): FakeQuery {
       continueCursor: "",
     })),
     collect: vi.fn(async () => rows),
+    // Read for an ended sale's later closes: it has none.
+    [Symbol.asyncIterator]: () => ({
+      next: () => Promise.resolve({ done: true, value: undefined }),
+    }),
     count: vi.fn(async () => rows.length),
     indexBuilder,
     filterBuilder,
@@ -140,8 +148,15 @@ function createBrowseCtx(
     ctx: {
       db: {
         // The draft-sale read finds none; every other read is of lots.
+        // The sale reads: the published sales.
         query: vi.fn((table: string) =>
-          table === "auctions" ? createFakeQuery([]) : lotsQuery
+          table === "auctions"
+            ? createFakeQuery(
+                Object.values(auctions).filter(
+                  (sale) => sale.status === "published"
+                ) as unknown as Doc<"lots">[]
+              )
+            : lotsQuery
         ),
         get: vi.fn(async (_table: string, id: string) => {
           if (id in auctions) return auctions[id];
@@ -296,7 +311,8 @@ describe("getActiveLotsHandler", () => {
     expect(result.page.map((lot) => lot._id)).toEqual(["live"]);
     expect(result.totalCount).toBe(1);
     expect(result.isDone).toBe(true);
-    expect(result.continueCursor).toBe("");
+    // Stamped with the time the list started.
+    expect(result.continueCursor).toMatch(/^@\d+:$/);
   });
 
   it("prefers extendedEndTime over the auction end time when checking liveness", async () => {
@@ -347,7 +363,7 @@ describe("getActiveLotsHandler", () => {
     expect(result.totalCount).toBe(0);
   });
 
-  it("paginates the manually filtered page using the cursor", async () => {
+  it("pages search results by offset", async () => {
     const lots = [
       makeLiveLot({ _id: "l1" }),
       makeLiveLot({ _id: "l2" }),
@@ -360,6 +376,7 @@ describe("getActiveLotsHandler", () => {
 
     const firstPage = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 2, cursor: null },
+      search: "deere",
     });
 
     expect(firstPage.page.map((lot) => lot._id)).toEqual(["l1", "l2"]);
@@ -368,6 +385,7 @@ describe("getActiveLotsHandler", () => {
 
     const secondPage = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 2, cursor: firstPage.continueCursor },
+      search: "deere",
     });
 
     expect(secondPage.page.map((lot) => lot._id)).toEqual(["l3"]);
@@ -386,6 +404,7 @@ describe("getActiveLotsHandler", () => {
 
     const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 5, cursor: null },
+      search: "deere",
     });
 
     expect(result.totalCount).toBe("1000+");
@@ -418,6 +437,7 @@ describe("getActiveLotsHandler", () => {
 
     const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts,
+      search: "deere",
       make: "John Deere",
       minYear: 2015,
       maxYear: 2025,
@@ -526,15 +546,129 @@ describe("getActiveLotsHandler", () => {
         (call: unknown[]) => call[0] === "search_text"
       );
       expect(textSearches).toHaveLength(statuses.length);
-      expect(
-        lotsQuery.indexBuilder.eq.mock.calls.filter(
-          (call: unknown[]) => call[0] === "status"
-        )
-      ).toEqual(
-        expect.arrayContaining(statuses.map((status) => ["status", status]))
-      );
+      // Each search's own builder, so a title search's filter cannot stand in.
+      textSearches.forEach((call: unknown[], i) => {
+        const builder = createIndexBuilderStub();
+        (call[1] as (q: unknown) => unknown)(builder);
+        expect(builder.eq).toHaveBeenCalledWith("status", statuses[i]);
+      });
     }
   );
+
+  it("wraps the split cursors in the list's start time", async () => {
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: { auction1: makePublishedAuction() },
+    });
+    lotsQuery.paginate.mockResolvedValue({
+      page: [],
+      isDone: false,
+      continueCursor: "next",
+      pageStatus: "SplitRequired",
+      splitCursor: "middle",
+    });
+
+    const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+      paginationOpts: {
+        numItems: 10,
+        cursor: null,
+        endCursor: `@${String(NOW)}:end`,
+      },
+    });
+
+    expect(lotsQuery.paginate).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: null, endCursor: "end" })
+    );
+    expect(result).toMatchObject({
+      continueCursor: `@${String(NOW)}:next`,
+      splitCursor: `@${String(NOW)}:middle`,
+    });
+  });
+
+  // The first page has no cursor to hold its time, so inside a closing window
+  // its filter must be the same at every re-run.
+  it.each([
+    ["without a gap, one lot extended", {}],
+    ["closing one lot at a time", { lotCloseGapSeconds: 60 }],
+  ])("builds the same first page later: %s", async (_name, sale) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: {
+        auction1: makePublishedAuction({ endTime: NOW - 1000, ...sale }),
+      },
+    });
+    // The sale's furthest close, however often it is asked.
+    lotsQuery[Symbol.asyncIterator] = () => {
+      let done = false;
+      return {
+        next: () => {
+          const result = done
+            ? { done: true, value: undefined }
+            : {
+                done: false,
+                value: { lotNumber: 100, extendedEndTime: NOW + 600_000 },
+              };
+          done = true;
+          return Promise.resolve(result);
+        },
+      };
+    };
+    const ask = async () => {
+      vi.clearAllMocks();
+      await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      const { eq, gt } = lotsQuery.filterBuilder;
+      return [eq.mock.calls, gt.mock.calls];
+    };
+
+    const before = await ask();
+    vi.setSystemTime(NOW + 120_000);
+
+    expect(await ask()).toEqual(before);
+    vi.useRealTimers();
+  });
+
+  // A Convex cursor belongs to its filter, so a filter that moved with the
+  // clock would refuse the cursor of a page read a moment earlier.
+  it("asks the database the same question however late it is", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: {
+        auction1: makePublishedAuction({ endTime: NOW + 1000 }),
+        auction2: makePublishedAuction({
+          _id: "auction2",
+          startTime: NOW + 1000,
+          endTime: NOW + 120_000,
+        }),
+      },
+    });
+    const ask = async (cursor: string | null) => {
+      vi.clearAllMocks();
+      await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+        paginationOpts: { numItems: 10, cursor },
+      });
+      return lotsQuery.filterBuilder.eq.mock.calls.length;
+    };
+
+    const before = await ask(null);
+    vi.setSystemTime(NOW + 60_000);
+    // The cursor of a list that started at NOW.
+    const after = await ask(`@${String(NOW)}:next`);
+
+    expect(after).toBe(before);
+    expect(lotsQuery.paginate).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: "next" })
+    );
+    // A new list takes in the sale that has since started.
+    await ask(null);
+    expect(lotsQuery.filterBuilder.eq.mock.calls).toContainEqual([
+      expect.anything(),
+      "auction2",
+    ]);
+    vi.useRealTimers();
+  });
 
   it("uses the make index for active status and an order/filter scan otherwise", async () => {
     const active = makeLiveLot({ _id: "active-make" });
@@ -647,7 +781,10 @@ describe("getActiveLotsHandler", () => {
       statusFilter: "closed",
     });
 
-    expect(lotsQuery.paginate).toHaveBeenCalledWith(paginationOpts);
+    expect(lotsQuery.paginate).toHaveBeenCalledWith({
+      ...paginationOpts,
+      maximumRowsRead: BROWSE_MAX_ROWS_READ,
+    });
     expect(lotsQuery.order).toHaveBeenCalledWith("desc");
     expect(lotsQuery.filterBuilder.or).toHaveBeenCalled();
     expect(result.page.map((lot) => lot._id)).toEqual(["sold", "unsold"]);
