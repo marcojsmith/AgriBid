@@ -20,6 +20,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - A seller payout can hold a commission the fee ledger has no row for: before 2026-11-23 (#412) a lot's snapshot commission was charged without writing `lotFees` → anything that itemises a payout must reconcile to the stored `commission`, not sum the ledger (ADR 0048).
 - 2026-12-24 - A tie at a proxy maximum is written after the bid it ties, so "highest amount, then earliest" names the wrong leader → the reply carries `bids.winsTie`; pick a leader with `outranksBid` or take the newest bid, and test each reader (leader, state, push, settlement, void) since they rank in different ways (#574).
 - 2026-12-24 - A payout and its setting-commission fee row take `createdAt` from the payment's confirmation, even when written weeks later → a date-filtered report over them can gain rows after a period was exported; show `_creationTime` beside the date (ADR 0046).
 - 2026-12-24 - Imported showroom sales are `sold` with a `mock-` winner but have no `lotPayments` or `lotFees` rows → a money report or check over sold lots must treat `isDemoBidder` winners as demo, or every imported sale reads as broken (#533).
@@ -166,6 +167,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-24 - `bunx convex codegen` also rewrites `AGENTS.md`, creates `CLAUDE.md` and re-sorts all of `convex/_generated` → check `git status` after it and keep only the lines your change needs.
 - 2026-12-19 - Vite and Vitest resolved an extensionless import in `src/lib/currency.ts` that crashed both Vercel link-preview functions under Node ESM. Use emitted `.js` paths for relative runtime imports throughout the function dependency graph and smoke-test the actual entries in plain Node with unbundled output.
 - 2026-12-19 - Under Node, `@vercel/og` 1.4.0 uses Sharp to rasterize Satori's SVG output and falls back to Resvg WASM if Sharp cannot be imported. `api/_lib/og.test.ts` exercises the Sharp path with the checked-in WOFF fonts and verifies the JPEG format and dimensions for home, lot, sale and fallback cards. The Resvg WASM path needs a separate check with Sharp unavailable.
 - 2026-12-19 - Bun 1.3.11 ignores nested dependency overrides. Keep compatible versions in `bun.lock` when a transitive dependency has multiple active major versions and verify the result with a frozen install and both audit scopes.

@@ -177,6 +177,7 @@ import type * as seeding_settings from "../seeding/settings.js";
 import type * as sell from "../sell.js";
 import type * as sellerPayouts from "../sellerPayouts.js";
 import type * as sellerSales from "../sellerSales.js";
+import type * as sellerStatements from "../sellerStatements.js";
 import type * as sellers from "../sellers.js";
 import type * as share from "../share.js";
 import type * as sitemap from "../sitemap.js";
@@ -370,6 +371,7 @@ declare const fullApi: ApiFromModules<{
   sell: typeof sell;
   sellerPayouts: typeof sellerPayouts;
   sellerSales: typeof sellerSales;
+  sellerStatements: typeof sellerStatements;
   sellers: typeof sellers;
   share: typeof share;
   sitemap: typeof sitemap;
