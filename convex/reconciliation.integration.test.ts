@@ -15,6 +15,7 @@ import {
   makeContext,
   sast,
   SELLER,
+  seedDeposit,
   seedFee,
   seedLot,
   seedPayment,
@@ -47,6 +48,8 @@ interface Changes {
   sellerFee?: Partial<Doc<"lotFees">> | null;
   payment?: Partial<Doc<"lotPayments">> | null;
   payout?: Partial<Doc<"sellerPayouts">> | null;
+  /** A deposit credited to the lot; a clean sale has none. */
+  deposit?: Partial<Doc<"registrationDeposits">>;
 }
 
 /**
@@ -77,6 +80,7 @@ async function seedSale(
       ...changes.sellerFee,
     });
   }
+  if (changes.deposit) await seedDeposit(t, lotId, changes.deposit);
   if (changes.payment === null) return lotId;
   const paymentId = await seedPayment(t, lotId, changes.payment);
   if (changes.payout !== null) {
@@ -223,7 +227,9 @@ describe("checkReconciliation", () => {
       { type: "payment_total_differs", payment: 105_000, sum: 105_750 },
       { type: "payment_due_differs", payment: 105_750, sum: 105_000 },
     ]);
-    expect(await issuesFor({ payment: { depositCredit: 5_000 } })).toEqual([
+    expect(
+      await issuesFor({ payment: { depositCredit: 5_000 }, deposit: {} })
+    ).toEqual([
       { type: "payment_due_differs", payment: 105_750, sum: 100_750 },
     ]);
     expect(await issuesFor({ payout: { payout: 90_800.01 } })).toEqual([
@@ -253,10 +259,71 @@ describe("checkReconciliation", () => {
     ]);
   });
 
-  it("reports a payout made out to another payment or seller", async () => {
-    expect(await issuesFor({ payout: { sellerId: "user_other" } })).toEqual([
-      { type: "payout_link_differs" },
+  it("reports a seller or buyer that is not the lot's", async () => {
+    expect(await issuesFor({ payment: { sellerId: "user_other" } })).toEqual([
+      { type: "payment_seller_differs" },
     ]);
+    expect(await issuesFor({ payment: { buyerId: "user_other" } })).toEqual([
+      { type: "payment_buyer_differs" },
+    ]);
+    expect(await issuesFor({ payout: { sellerId: "user_other" } })).toEqual([
+      { type: "payout_seller_differs" },
+    ]);
+  });
+
+  it("reports a payout that names another payment", async () => {
+    const t = makeContext();
+    const auctionId = await seedPeople(t);
+    const other = await seedSale(t, auctionId, {
+      lot: { status: "unsold" },
+      payout: null,
+    });
+    const otherPayment = await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("lotPayments")
+        .withIndex("by_lotId", (q) => q.eq("lotId", other))
+        .first();
+      return row?._id;
+    });
+    await seedSale(t, auctionId, { payout: { paymentId: otherPayment } });
+    const { issues } = await check(t);
+    expect(issues.map((issue) => issue.type)).toEqual(["payout_link_differs"]);
+  });
+
+  it("checks the payout's VAT against its own stored rate", async () => {
+    expect(
+      await issuesFor({ payout: { vat: 1_200.01, payout: 90_799.99 } })
+    ).toEqual([{ type: "payout_vat_differs", payout: 1_200.01, sum: 1_200 }]);
+    // An older sale at another rate agrees with itself.
+    expect(
+      await issuesFor({
+        payout: { vatRatePct: 14, vat: 1_120, payout: 90_880 },
+      })
+    ).toEqual([]);
+  });
+
+  it("reports a deposit credit the buyer's deposit does not show", async () => {
+    const credited = { depositCredit: 5_000, amountDue: 100_750 };
+    expect(await issuesFor({ payment: credited, deposit: {} })).toEqual([]);
+    expect(await issuesFor({ payment: credited })).toEqual([
+      { type: "deposit_credit_differs", payment: 5_000, deposit: 0 },
+    ]);
+    expect(await issuesFor({ deposit: {} })).toEqual([
+      { type: "deposit_credit_differs", payment: 0, deposit: 5_000 },
+    ]);
+    // Someone else's deposit on this lot is not this buyer's credit.
+    expect(
+      await issuesFor({ payment: credited, deposit: { userId: "user_other" } })
+    ).toEqual([{ type: "deposit_credit_differs", payment: 5_000, deposit: 0 }]);
+  });
+
+  it("reads an older credit with no amount as the whole deposit", async () => {
+    expect(
+      await issuesFor({
+        payment: { depositCredit: 5_000, amountDue: 100_750 },
+        deposit: { creditedAmount: undefined },
+      })
+    ).toEqual([]);
   });
 
   it("counts an imported demo sale with no records at all", async () => {
@@ -384,6 +451,7 @@ describe("checkReconciliation", () => {
         payments: await ctx.db.query("lotPayments").collect(),
         payouts: await ctx.db.query("sellerPayouts").collect(),
         audit: await ctx.db.query("auditLogs").collect(),
+        deposits: await ctx.db.query("registrationDeposits").collect(),
       }));
     const before = await snapshot();
     const { issues } = await check(t);

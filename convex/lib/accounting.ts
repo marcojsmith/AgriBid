@@ -8,7 +8,9 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { DAY_MS, parseSastDateKey } from "./sastDay";
+import { getSellerPayoutByLot } from "./sellerPayouts";
 import { resolveDisplayNames } from "./userNames";
+import { isDemoBidder } from "./wbtImport";
 
 /**
  * Turns two South African calendar days, both included, into instants.
@@ -48,6 +50,36 @@ export function pageSizeWithin(
   return Math.min(Math.max(Math.floor(requested), 1), max);
 }
 
+/**
+ * Who bought a lot: the payment's buyer, or else the winner of a sold lot.
+ * (Before a sale `winnerId` is only the leading bidder.)
+ *
+ * @param lot - The lot, or null when it was deleted
+ * @param payment - Its payment, when there is one
+ * @returns The buyer's user id, or ""
+ */
+export function saleBuyerId(
+  lot: Doc<"lots"> | null,
+  payment: Doc<"lotPayments"> | null
+): string {
+  const winner = lot?.status === "sold" ? lot.winnerId : undefined;
+  return payment?.buyerId ?? winner ?? "";
+}
+
+/**
+ * Whether a sale is a showcase demo sale: a demo bidder bought the lot.
+ *
+ * @param lot - The lot, or null when it was deleted
+ * @param payment - Its payment, when there is one
+ * @returns True for a demo sale
+ */
+export function isDemoSale(
+  lot: Doc<"lots"> | null,
+  payment: Doc<"lotPayments"> | null
+): boolean {
+  return isDemoBidder(saleBuyerId(lot, payment));
+}
+
 /** The lot columns of an export row. */
 export interface LotRef {
   lot: Doc<"lots"> | null;
@@ -58,7 +90,8 @@ export interface LotRef {
 }
 
 /**
- * Lot, sale and name lookups that read each record at most once per page.
+ * Lot, sale, payment, payout and name lookups that read each record at most
+ * once per page.
  *
  * @param ctx - Query or mutation context
  * @returns The readers
@@ -67,6 +100,8 @@ export function accountingReaders(ctx: QueryCtx) {
   const lots = new Map<Id<"lots">, Promise<LotRef>>();
   const sales = new Map<Id<"auctions">, Promise<string>>();
   const names = new Map<string, Promise<string>>();
+  const payments = new Map<Id<"lots">, Promise<Doc<"lotPayments"> | null>>();
+  const payouts = new Map<Id<"lots">, Promise<Doc<"sellerPayouts"> | null>>();
 
   const saleTitle = (auctionId: Id<"auctions">): Promise<string> => {
     let title = sales.get(auctionId);
@@ -99,6 +134,25 @@ export function accountingReaders(ctx: QueryCtx) {
         lots.set(lotId, ref);
       }
       return ref;
+    },
+    payment(lotId: Id<"lots">): Promise<Doc<"lotPayments"> | null> {
+      let payment = payments.get(lotId);
+      if (!payment) {
+        payment = ctx.db
+          .query("lotPayments")
+          .withIndex("by_lotId", (q) => q.eq("lotId", lotId))
+          .first();
+        payments.set(lotId, payment);
+      }
+      return payment;
+    },
+    payout(lotId: Id<"lots">): Promise<Doc<"sellerPayouts"> | null> {
+      let payout = payouts.get(lotId);
+      if (!payout) {
+        payout = getSellerPayoutByLot(ctx, lotId);
+        payouts.set(lotId, payout);
+      }
+      return payout;
     },
     name(userId: string): Promise<string> {
       let name = names.get(userId);

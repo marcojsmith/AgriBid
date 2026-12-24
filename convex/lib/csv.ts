@@ -20,9 +20,11 @@ export type CsvCell = string | CsvNumber | undefined;
 
 /**
  * Where a spreadsheet would read a formula: at the start of a value, and after
- * a `;`, tab or line break, which some locales split a cell on.
+ * a `;`, tab or line break, which some locales split a cell on. Leading spaces
+ * don't hide one, since an import may trim them.
  */
-const FORMULA_START = /^(?=[=+\-@\t\r\n])|(?<=[;\t\r\n])(?=[=+\-@])/g;
+const FORMULA_START =
+  /^(?=\s*[=+\-@]|[\t\r\n])|(?<=[;\t\r\n])(?=[^\S\t\r\n]*[=+\-@])/g;
 
 /**
  * Makes text inert in a spreadsheet by putting `'` before anything that would

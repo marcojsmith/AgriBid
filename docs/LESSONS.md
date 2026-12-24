@@ -20,6 +20,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - A payout and its setting-commission fee row take `createdAt` from the payment's confirmation, even when written weeks later → a date-filtered report over them can gain rows after a period was exported; show `_creationTime` beside the date (ADR 0046).
 - 2026-12-24 - Imported showroom sales are `sold` with a `mock-` winner but have no `lotPayments` or `lotFees` rows → a money report or check over sold lots must treat `isDemoBidder` winners as demo, or every imported sale reads as broken (#533).
 - 2026-12-24 - A payment's `premium` is whole rand while the buyer's `lotFees` rows are cents, so the two rarely match exactly → compare them with a tolerance of half a rand plus half a cent per row; the seller's rows match the payout's commission to the cent (ADR 0046).
 - 2026-12-24 - A lot approval notice belongs to the sale named in its event key. A later assignment can change the lot's current sale, so use the original sale and exact saved copy to refresh historical wording.

@@ -5,7 +5,7 @@
  * by South African calendar days and paged so no row is dropped.
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ADMIN,
@@ -27,7 +27,10 @@ import {
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { calculateAndRecordFees } from "./auctions/internal";
+import { accountingReaders } from "./lib/accounting";
 import { createLotPayment } from "./lib/lotPayments";
+import { docsRead } from "./lib/readCounter.testHelpers";
+import { createSellerPayout } from "./lib/sellerPayouts";
 
 const KINDS = [
   ["exportFees", api.admin.accountingExports.exportFees],
@@ -250,6 +253,14 @@ describe("accounting exports: range and paging", () => {
 });
 
 describe("accounting exports: columns", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(sast("2026-12-20T08:00:00"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("lists fee rows with the party, status and references of their side", async () => {
     const t = makeContext();
     const auctionId = await seedPeople(t);
@@ -271,6 +282,8 @@ describe("accounting exports: columns", () => {
     const { records } = await exportAll(t, FEES);
     const shared = {
       "Date (SAST)": "2026-12-01 12:00",
+      "Recorded at (SAST)": "2026-12-20 08:00",
+      "Demo sale": "no",
       "Sale price": "100000.00",
       "Payment reference": "AB-PAY01",
       "Lot number": "7",
@@ -311,7 +324,9 @@ describe("accounting exports: columns", () => {
     await t.run((ctx) => ctx.db.delete("lots", gone));
 
     const { records } = await exportAll(t, FEES);
+    expect(records[1]?.["Demo sale"]).toBe("no");
     expect(records[0]).toMatchObject({
+      "Demo sale": "yes",
       Status: "no payment record",
       Party: "Unknown User",
       "Party user id": "mock-bidder-1",
@@ -355,8 +370,18 @@ describe("accounting exports: columns", () => {
         Total: "105750.00",
         "Deposit credit": "5000.00",
         "Amount due": "100750.00",
+        "Demo sale": "no",
       },
     ]);
+  });
+
+  it("marks a payment made by a demo bidder", async () => {
+    const t = makeContext();
+    const auctionId = await seedPeople(t);
+    const lotId = await seedLot(t, auctionId, { winnerId: "mock-bidder-1" });
+    await seedPayment(t, lotId, { buyerId: "mock-bidder-1" });
+    const { records } = await exportAll(t, PAYMENTS);
+    expect(records[0]?.["Demo sale"]).toBe("yes");
   });
 
   it("lists deposits, with the lot a deposit was credited to", async () => {
@@ -420,6 +445,7 @@ describe("accounting exports: columns", () => {
     expect(records).toEqual([
       {
         "Date (SAST)": "2026-12-02 12:00",
+        "Recorded at (SAST)": "2026-12-20 08:00",
         Due: "2026-12-09 12:00",
         Paid: "2026-12-03 12:00",
         Status: "paid",
@@ -436,6 +462,51 @@ describe("accounting exports: columns", () => {
         Payout: "90800.00",
       },
     ]);
+  });
+
+  it("shows when a back-dated payout and commission were recorded", async () => {
+    const t = makeContext();
+    const auctionId = await seedPeople(t);
+    const lotId = await seedLot(t, auctionId);
+    const paymentId = await seedPayment(t, lotId);
+    // Recorded in January for a December confirmation (a late payout record).
+    vi.setSystemTime(sast("2027-01-15T10:00:00"));
+    await t.run(async (ctx) => {
+      await createSellerPayout(
+        ctx,
+        {
+          _id: paymentId,
+          lotId,
+          sellerId: SELLER,
+          bid: 100_000,
+        },
+        sast("2026-12-02T12:00:00")
+      );
+    });
+    for (const ref of [FEES, PAYOUTS]) {
+      const { records } = await exportAll(t, ref);
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        "Date (SAST)": "2026-12-02 12:00",
+        "Recorded at (SAST)": "2027-01-15 10:00",
+      });
+    }
+  });
+
+  it("reads each lot's payment and payout once a page", async () => {
+    const t = makeContext();
+    const auctionId = await seedPeople(t);
+    const lotId = await seedLot(t, auctionId);
+    const paymentId = await seedPayment(t, lotId);
+    await seedPayout(t, lotId, paymentId);
+    const docs = await docsRead(t, async (ctx) => {
+      const read = accountingReaders(ctx);
+      for (let i = 0; i < 3; i++) {
+        await read.payment(lotId);
+        await read.payout(lotId);
+      }
+    });
+    expect(docs).toBe(2);
   });
 
   it.each(KINDS)("%s returns no personal details", async (_name, ref) => {
@@ -487,6 +558,17 @@ describe("accounting exports: totals from real sales", () => {
   it("matches the ledger, payments and payouts to the cent", async () => {
     const t = makeContext();
     const auctionId = await seedPeople(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("registrationDeposits", {
+        userId: BUYER,
+        reference: "AB-DEP03",
+        status: "received",
+        amount: 500,
+        receivedAmount: 500,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    });
     // Prices whose 5% and 8.25% shares fall on half cents and half rands.
     const prices = [1_001, 12_345, 100_010];
     for (const price of prices) {
@@ -553,6 +635,7 @@ describe("accounting exports: totals from real sales", () => {
       api.admin.reconciliation.checkReconciliation,
       { ...range, cursor: null }
     );
+    expect(stored.payments.map((p) => p.depositCredit)).toContain(500);
     expect(check.lotsChecked).toBe(3);
     expect(check.issues).toEqual([]);
   });

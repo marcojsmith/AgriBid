@@ -223,6 +223,35 @@ export async function seedFee(
 }
 
 /**
+ * Seeds the buyer's received deposit, credited R 5 000 against a lot.
+ *
+ * @param t - Test context
+ * @param lotId - The lot it was credited to
+ * @param overrides - Fields to change
+ * @returns The deposit id
+ */
+export async function seedDeposit(
+  t: Ctx,
+  lotId: Id<"lots">,
+  overrides: Partial<Doc<"registrationDeposits">> = {}
+): Promise<Id<"registrationDeposits">> {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("registrationDeposits", {
+      userId: BUYER,
+      reference: "AB-DEP09",
+      status: "received",
+      amount: 5_000,
+      receivedAmount: 5_000,
+      creditedAmount: 5_000,
+      creditedLotId: lotId,
+      createdAt: 1,
+      updatedAt: 1,
+      ...overrides,
+    })
+  );
+}
+
+/**
  * Reads CSV text (RFC 4180) into rows of fields, dropping the byte order mark.
  *
  * @param csv - The CSV

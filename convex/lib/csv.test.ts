@@ -41,6 +41,19 @@ describe("csvTextValue (formula injection)", () => {
     }
   );
 
+  it.each([" =1+1", "   +27", "\u00a0@x", " \t-2"])(
+    "neutralises a formula behind leading whitespace in %j",
+    (value) => {
+      expect(csvTextValue(value).startsWith("'")).toBe(true);
+      expect(csvTextValue(value).replaceAll("'", "")).toBe(value);
+    }
+  );
+
+  it("neutralises a spaced formula after a delimiter", () => {
+    expect(csvTextValue("a; =1+1")).toBe("a;' =1+1");
+    expect(csvTextValue(" plain; text")).toBe(" plain; text");
+  });
+
   it("neutralises a formula after a delimiter another locale may split on", () => {
     expect(csvTextValue('Tractor;=HYPERLINK("x")')).toBe(
       'Tractor;\'=HYPERLINK("x")'

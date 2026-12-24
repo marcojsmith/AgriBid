@@ -1,7 +1,8 @@
 /**
  * Admin reconciliation check (ADR 0046): for the lots sold in a date range,
- * where the fee ledger (`lotFees`), the buyer's payment and the seller's payout
- * disagree. It compares stored records only and changes nothing.
+ * where the fee ledger (`lotFees`), the buyer's payment and deposit credit and
+ * the seller's payout disagree. It compares stored records only and changes
+ * nothing.
  */
 
 import { v, type Infer } from "convex/values";
@@ -9,10 +10,10 @@ import { v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
 import { countUpTo } from "../admin_utils";
-import { accountingRange, pageSizeWithin } from "../lib/accounting";
+import { accountingRange, isDemoSale, pageSizeWithin } from "../lib/accounting";
 import { requireAdmin } from "../lib/auth";
+import { calculateSellerPayout } from "../lib/buyerTotal";
 import { toCents } from "../lib/money";
-import { isDemoBidder } from "../lib/wbtImport";
 
 /** The most sold lots one page checks. */
 const PAGE_LIMIT = 100;
@@ -38,12 +39,22 @@ const issueTypeValidator = v.union(
   v.literal("payment_total_differs"),
   /** The payment's amount due is not total less the deposit credit. */
   v.literal("payment_due_differs"),
+  /** The payment names a seller other than the lot's. */
+  v.literal("payment_seller_differs"),
+  /** The payment names a buyer other than the lot's winner. */
+  v.literal("payment_buyer_differs"),
+  /** The payment's deposit credit is not what the buyer's deposit shows. */
+  v.literal("deposit_credit_differs"),
   /** A confirmed payment with no payout record. */
   v.literal("no_payout"),
   /** A payout with no confirmed payment behind it. */
   v.literal("payout_without_confirmed_payment"),
-  /** The payout names another payment or seller. */
+  /** The payout names another payment. */
   v.literal("payout_link_differs"),
+  /** The payout names a seller other than the lot's. */
+  v.literal("payout_seller_differs"),
+  /** The payout's VAT is not its commission at its own stored rate. */
+  v.literal("payout_vat_differs"),
   /** The payout was worked out on another price. */
   v.literal("payout_price_differs"),
   /** The payout is not sale price less commission and VAT. */
@@ -57,6 +68,8 @@ const amountFields = {
   payout: v.optional(v.number()),
   /** The lot's own price, used when there is no payment. */
   lot: v.optional(v.number()),
+  /** What the buyer's deposit shows as credited to this lot. */
+  deposit: v.optional(v.number()),
   /** What the record's own lines add up to. */
   sum: v.optional(v.number()),
 };
@@ -82,6 +95,8 @@ interface LotRecords {
   fees: Doc<"lotFees">[];
   payment: Doc<"lotPayments"> | null;
   payout: Doc<"sellerPayouts"> | null;
+  /** The paying buyer's registration deposit. */
+  deposit: Doc<"registrationDeposits"> | null;
 }
 
 /**
@@ -103,14 +118,34 @@ function ledgerSide(
 }
 
 /**
- * A showcase demo sale: a demo bidder won and there is no payment. Demo sales
- * never produce one, and imported ones have no ledger rows either.
+ * What the buyer's deposit shows as credited to the paid lot, in cents. A
+ * credit from before amounts were stored used the whole deposit, up to the
+ * total.
+ *
+ * @param deposit - The buyer's deposit, if any
+ * @param payment - The lot's payment
+ * @returns Cents
+ */
+function creditedCents(
+  deposit: Doc<"registrationDeposits"> | null,
+  payment: Doc<"lotPayments">
+): number {
+  if (deposit?.creditedLotId !== payment.lotId) return 0;
+  return toCents(
+    deposit.creditedAmount ??
+      Math.min(deposit.receivedAmount ?? deposit.amount, payment.total)
+  );
+}
+
+/**
+ * A showcase demo sale with no payment. Demo sales never produce one, and
+ * imported ones have no ledger rows either.
  *
  * @param records - The lot and its records
  * @returns True for such a sale
  */
 function isUnpaidDemoSale(records: LotRecords): boolean {
-  return !records.payment && isDemoBidder(records.lot.winnerId ?? "");
+  return !records.payment && isDemoSale(records.lot, null);
 }
 
 /**
@@ -120,7 +155,7 @@ function isUnpaidDemoSale(records: LotRecords): boolean {
  * @returns The findings, in the order above
  */
 function compare(records: LotRecords): Finding[] {
-  const { lot, fees, payment, payout } = records;
+  const { lot, fees, payment, payout, deposit } = records;
   const demo = isUnpaidDemoSale(records);
   const findings: Finding[] = [];
   // The price the other records are held against.
@@ -189,6 +224,20 @@ function compare(records: LotRecords): Finding[] {
         sum: due / 100,
       });
     }
+    if (payment.sellerId !== lot.sellerId) {
+      findings.push({ type: "payment_seller_differs" });
+    }
+    if (payment.buyerId !== lot.winnerId) {
+      findings.push({ type: "payment_buyer_differs" });
+    }
+    const credit = creditedCents(deposit, payment);
+    if (toCents(payment.depositCredit) !== credit) {
+      findings.push({
+        type: "deposit_credit_differs",
+        payment: payment.depositCredit,
+        deposit: credit / 100,
+      });
+    }
     if (payment.status === "confirmed" && !payout) {
       findings.push({ type: "no_payout" });
     }
@@ -201,11 +250,19 @@ function compare(records: LotRecords): Finding[] {
         payout: payout.payout,
       });
     }
-    if (
-      payment &&
-      (payout.paymentId !== payment._id || payout.sellerId !== payment.sellerId)
-    ) {
+    if (payment && payout.paymentId !== payment._id) {
       findings.push({ type: "payout_link_differs" });
+    }
+    if (payout.sellerId !== lot.sellerId) {
+      findings.push({ type: "payout_seller_differs" });
+    }
+    const { vat } = calculateSellerPayout(payout);
+    if (toCents(payout.vat) !== toCents(vat)) {
+      findings.push({
+        type: "payout_vat_differs",
+        payout: payout.vat,
+        sum: vat,
+      });
     }
     if (toCents(payout.salePrice) !== toCents(price)) {
       findings.push({
@@ -254,7 +311,14 @@ async function readRecords(
       .withIndex("by_lotId", (q) => q.eq("lotId", lot._id))
       .first(),
   ]);
-  return { lot, fees, payment, payout };
+  // A buyer has one deposit; `first` so bad data can't break the report.
+  const deposit = payment
+    ? await ctx.db
+        .query("registrationDeposits")
+        .withIndex("by_userId", (q) => q.eq("userId", payment.buyerId))
+        .first()
+    : null;
+  return { lot, fees, payment, payout, deposit };
 }
 
 /**

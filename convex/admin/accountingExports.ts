@@ -19,7 +19,9 @@ import { logAudit } from "../admin_utils";
 import {
   accountingRange,
   accountingReaders,
+  isDemoSale,
   pageSizeWithin,
+  saleBuyerId,
   type LotRef,
 } from "../lib/accounting";
 import { requireAdmin } from "../lib/auth";
@@ -68,6 +70,16 @@ function lotColumns<Row extends { ref: LotRef }>(): Column<Row>[] {
     ["Lot title", ({ ref }) => ref.title],
     ["Sale", ({ ref }) => ref.sale],
   ];
+}
+
+/**
+ * A yes/no cell.
+ *
+ * @param value - The answer
+ * @returns "yes" or "no"
+ */
+function yesNo(value: boolean): string {
+  return value ? "yes" : "no";
 }
 
 /**
@@ -123,6 +135,7 @@ interface FeeRecords {
 
 const FEE_COLUMNS: Column<FeeRecords>[] = [
   ["Date (SAST)", ({ fee }) => csvDateTime(fee.createdAt)],
+  ["Recorded at (SAST)", ({ fee }) => csvDateTime(fee._creationTime)],
   ["Fee", ({ fee }) => fee.feeName],
   ["Charged to", ({ fee }) => fee.appliedTo],
   ["Sale price", ({ fee }) => csvMoney(fee.salePrice)],
@@ -143,6 +156,7 @@ const FEE_COLUMNS: Column<FeeRecords>[] = [
   ...lotColumns<FeeRecords>(),
   ["Party", ({ party }) => party],
   ["Party user id", ({ partyId }) => partyId],
+  ["Demo sale", ({ ref, payment }) => yesNo(isDemoSale(ref.lot, payment))],
 ];
 
 /**
@@ -169,21 +183,12 @@ export const exportFees = mutation({
       page.page.map(async (fee): Promise<FeeRecords> => {
         const [ref, payment, payout] = await Promise.all([
           read.lot(fee.lotId),
-          ctx.db
-            .query("lotPayments")
-            .withIndex("by_lotId", (q) => q.eq("lotId", fee.lotId))
-            .first(),
-          ctx.db
-            .query("sellerPayouts")
-            .withIndex("by_lotId", (q) => q.eq("lotId", fee.lotId))
-            .first(),
+          read.payment(fee.lotId),
+          read.payout(fee.lotId),
         ]);
-        // `winnerId` is only a buyer once the lot is sold.
-        const winner =
-          ref.lot?.status === "sold" ? ref.lot.winnerId : undefined;
         const partyId =
           fee.appliedTo === "buyer"
-            ? (payment?.buyerId ?? winner ?? "")
+            ? saleBuyerId(ref.lot, payment)
             : (ref.lot?.sellerId ??
               payout?.sellerId ??
               payment?.sellerId ??
@@ -219,6 +224,7 @@ const PAYMENT_COLUMNS: Column<PaymentRecords>[] = [
   ["Total", ({ payment }) => csvMoney(payment.total)],
   ["Deposit credit", ({ payment }) => csvMoney(payment.depositCredit)],
   ["Amount due", ({ payment }) => csvMoney(payment.amountDue)],
+  ["Demo sale", ({ ref, payment }) => yesNo(isDemoSale(ref.lot, payment))],
 ];
 
 /** Admin: won-lot payments raised (the lot sold) in the range, any status. */
@@ -322,6 +328,7 @@ interface PayoutRecords {
 
 const PAYOUT_COLUMNS: Column<PayoutRecords>[] = [
   ["Date (SAST)", ({ payout }) => csvDateTime(payout.createdAt)],
+  ["Recorded at (SAST)", ({ payout }) => csvDateTime(payout._creationTime)],
   ["Due", ({ payout }) => csvDateTime(payout.dueAt)],
   ["Paid", ({ payout }) => csvDateTime(payout.paidAt)],
   ["Status", ({ payout }) => payout.status],
