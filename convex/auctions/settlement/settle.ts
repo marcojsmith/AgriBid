@@ -188,6 +188,27 @@ export async function findDueLots(
 }
 
 /**
+ * Whether the expiry run would settle a lot at `now`: the same rule
+ * {@link findDueLots} reads by index.
+ *
+ * @param lot - The lot.
+ * @param sale - The lot's sale.
+ * @param now - The time the lot must have closed by.
+ * @returns True when the lot is due.
+ */
+export function isLotDue(
+  lot: Doc<"lots">,
+  sale: Doc<"auctions">,
+  now: number
+): boolean {
+  return (
+    lot.status === "assigned" &&
+    sale.status === "published" &&
+    (lot.extendedEndTime ?? sale.endTime) <= now
+  );
+}
+
+/**
  * Settles one due lot. The expiry run calls this as a nested mutation, so a
  * throw undoes this lot's writes and leaves the other lots' settled.
  *
@@ -217,7 +238,9 @@ export async function settleDueLotHandler(
  *
  * Each lot settles in its own nested mutation. A lot that throws keeps none of
  * its writes, stays `assigned` in its sale (so the sale stays open and the
- * admin overdue warning counts it) and is tried again on the next run.
+ * admin overdue warning counts it) and is tried again on the next run. Its
+ * error is recorded in `settlementFailures`, and rows for lots no longer
+ * `assigned` are removed.
  *
  * A run settles up to SETTLEMENT_BATCH_SIZE lots. Failed lots do not count
  * towards that, so due lots behind them are still reached, but a run never
@@ -258,6 +281,7 @@ export const settleExpiredLotsHandler = async (
   let settled = 0;
   let failed = 0;
   let firstError: string | undefined;
+  const failures: { lotId: Id<"lots">; error: string }[] = [];
   for (const lot of due.slice(0, SETTLEMENT_MAX_ATTEMPTS)) {
     if (settled === SETTLEMENT_BATCH_SIZE) break;
     attempted++;
@@ -271,12 +295,23 @@ export const settleExpiredLotsHandler = async (
       failed++;
       const message = error instanceof Error ? error.message : String(error);
       firstError ??= message;
+      failures.push({ lotId: lot._id, error: message });
       console.error(`Could not settle lot ${lot._id}: ${message}`);
     }
   }
   const hasMore = due.length > attempted;
 
   await closeCompletedAuctions(ctx, now);
+
+  // Nested and caught: a record that cannot be written must not undo the run.
+  try {
+    await ctx.runMutation(internal.auctions.internal.syncSettlementFailures, {
+      failures,
+      now,
+    });
+  } catch (error) {
+    console.error("Could not record settlement failures", error);
+  }
 
   if (hasMore && settled > 0) {
     await ctx.scheduler.runAfter(

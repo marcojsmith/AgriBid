@@ -704,6 +704,94 @@ describe("emitters", () => {
 });
 
 describe("inbox authorisation and ordering", () => {
+  it("projects only the exact legacy approval message for the original showroom auction", async () => {
+    const t = makeContext();
+    const showroom = await seedMarket(t);
+    const legacyTitle = "Showroom stock: fixed-price tractors and implements";
+    const originalMessage = `John Deere 8R is in ${legacyTitle}.`;
+    const customMessage = `Please contact us about ${legacyTitle}.`;
+    const reassignedLot = await createLot(t, showroom);
+    const customLot = await createLot(t, showroom);
+    const unrelatedLot = await createLot(t, showroom);
+
+    const records = await t.run(async (ctx) => {
+      const now = Date.now();
+      const otherSale = await ctx.db.insert("auctions", {
+        title: legacyTitle,
+        status: "published",
+        startTime: now - MINUTE,
+        endTime: now + MINUTE,
+        createdBy: SELLER,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await ctx.db.patch("auctions", showroom.auctionId, {
+        seedId: "wbt:auction:listings",
+        title: "Edited showroom catalogue",
+      });
+      await ctx.db.patch("lots", reassignedLot, {
+        auctionId: otherSale,
+        title: "Edited lot title",
+      });
+      const notice = (
+        lotId: Id<"lots">,
+        auctionId: Id<"auctions">,
+        message: string
+      ) =>
+        ctx.db.insert("notifications", {
+          recipientId: SELLER,
+          type: "success",
+          title: "Lot approved and in a sale",
+          message,
+          isRead: false,
+          createdAt: now,
+          kind: "lotApprovedInSale",
+          category: "selling",
+          target: { type: "lot", lotId },
+          snapshot: { lotTitle: "John Deere 8R", saleName: legacyTitle },
+          eventKey: `in-sale:${lotId}:${auctionId}`,
+        });
+      return {
+        legacy: await notice(
+          reassignedLot,
+          showroom.auctionId,
+          originalMessage
+        ),
+        custom: await notice(customLot, showroom.auctionId, customMessage),
+        unrelated: await notice(unrelatedLot, otherSale, originalMessage),
+      };
+    });
+
+    const args = {
+      filter: "all" as const,
+      paginationOpts: { numItems: 10, cursor: null },
+    };
+    const { page } = await t
+      .withIdentity({ subject: SELLER })
+      .query(api.notifications.listInbox, args);
+    expect(page.find((notice) => notice._id === records.legacy)).toMatchObject({
+      message: "John Deere 8R is in Showroom stock auction.",
+      card: { title: "Edited lot title" },
+      action: { label: "View listing" },
+    });
+    expect(page.find((notice) => notice._id === records.custom)?.message).toBe(
+      customMessage
+    );
+    expect(
+      page.find((notice) => notice._id === records.unrelated)?.message
+    ).toBe(originalMessage);
+    expect(
+      await t.run((ctx) => ctx.db.get("notifications", records.legacy))
+    ).toMatchObject({ message: originalMessage });
+    expect(
+      (
+        await t
+          .withIdentity({ subject: STRANGER })
+          .query(api.notifications.listInbox, args)
+      ).page
+    ).toEqual([]);
+  });
+
   // Inserts one personal row with a given kind and timestamp.
   async function insertRow(
     t: Ctx,

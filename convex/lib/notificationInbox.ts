@@ -12,11 +12,15 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { resolveSizedUrl } from "./photoViews";
 import { getBiddingState } from "./bidGuard";
-import { publicCatalogueSaleTitle } from "./catalogueSaleCopy";
+import {
+  publicCatalogueSaleTitle,
+  SHOWROOM_SALE_SEED_ID,
+} from "./catalogueSaleCopy";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
 import {
   buyerPaymentLink,
+  defaultTextFor,
   isBuyerPaymentKind,
   type NotificationCategory,
   type NotificationTarget,
@@ -494,6 +498,44 @@ async function approvedNotice(
 }
 
 /**
+ * Overlays the exact legacy showroom approval text on a seller's own notice.
+ * Approval event keys record the original sale even after a lot is reassigned.
+ *
+ * @param ctx - Query context
+ * @param row - The seller's stored inbox row
+ * @param lotId - The lot the row points to
+ * @returns Replacement message when the old default copy can be verified
+ */
+async function showroomApprovalMessage(
+  ctx: QueryCtx,
+  row: Doc<"notifications">,
+  lotId: Id<"lots">
+): Promise<Pick<ResolvedInboxRow, "message">> {
+  const { kind, snapshot, eventKey } = row;
+  if (kind !== "lotApprovedInSale" || snapshot?.saleName === undefined)
+    return {};
+
+  const saleName = publicCatalogueSaleTitle({
+    seedId: SHOWROOM_SALE_SEED_ID,
+    title: snapshot.saleName,
+  });
+  if (saleName === snapshot.saleName) return {};
+  const originalText = defaultTextFor(kind, snapshot);
+  if (row.title !== originalText.title || row.message !== originalText.message)
+    return {};
+
+  const prefix = `in-sale:${lotId}:`;
+  if (!eventKey?.startsWith(prefix)) return {};
+  const auctionId = ctx.db.normalizeId(
+    "auctions",
+    eventKey.slice(prefix.length)
+  );
+  const auction = auctionId ? await ctx.db.get("auctions", auctionId) : null;
+  if (auction?.seedId !== SHOWROOM_SALE_SEED_ID) return {};
+  return { message: defaultTextFor(kind, { ...snapshot, saleName }).message };
+}
+
+/**
  * Resolves one row's target for a viewer: the authorised card, thumbnail and
  * the current action, or the removed / withdrawn states. A row without a
  * target resolves to `none` and opens by its link.
@@ -558,6 +600,9 @@ export async function resolveInboxRow(
         resolution: "current",
         card: { title: lot.title, thumbnailUrl: await thumbnailOf(ctx, lot) },
         action: await lotActionOf(ctx, row, lot),
+        ...(row.recipientId === viewer.userId && lot.sellerId === viewer.userId
+          ? await showroomApprovalMessage(ctx, row, lot._id)
+          : {}),
       };
     }
     case "payment": {
