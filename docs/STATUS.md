@@ -15,8 +15,9 @@ Last updated: 2026-12-24
 ## In progress
 
 - Admin fee and error totals from maintained counters (v0.85.1, `feature/perf-p6-admin-counters`, performance P6): in review. After merge: run the [backfill](runbooks/backfill-admin-totals.md) (ADR 0051).
+- Saved searches with alerts, backend (v0.85.0, `feature/saved-searches`, platform-improvements WP8, part of #534): save a browse search and get one in-app notice per sale when matching lots become public (ADR 0050); in review. The screens need a mockup first.
 - Backend tests in Node (v0.84.1, `chore/perf-p2-node-tests`, performance P2): jsdom is now only for the tests that are not under `convex/` or `api/`; full test run about a quarter shorter; in review.
-- Sold-price history, backend (v0.84.0, `feature/sold-price-history`, platform-improvements WP7, part of #534): queries by make and model and an admin visibility setting, signed-in only by default (ADR 0049); in review. The screen needs a mockup first.
+- Sold-price history, backend (v0.84.0, `feature/sold-price-history`, platform-improvements WP7, part of #534): queries by make and model and an admin visibility setting, signed-in only by default (ADR 0049). Merged (#587). The screen needs a mockup first.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
 - Tagged releases with upgrade notes (v0.82.1, `chore/tagged-releases`, part of #536): a workflow tags and releases each new version on `main`. Merged (#585).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.

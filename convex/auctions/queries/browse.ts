@@ -10,6 +10,7 @@ import {
   LotDetailValidator,
 } from "../helpers";
 import { canViewLot } from "../../lib/lotVisibility";
+import { matchesLotFilter, searchLotText } from "../../lib/lotMatch";
 import { parseOffsetCursor } from "../../lib/pagination";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
@@ -22,6 +23,8 @@ import {
   scheduledLotCloseTime,
 } from "../../lib/lotClose";
 import { reserveStateOf } from "../../lib/reserve";
+
+export { matchesLotFilter };
 
 type StatusFilter = "active" | "closed" | "all";
 
@@ -163,44 +166,6 @@ function readCursor(
     });
   }
   return { asOf: Number(match[1]), cursor: match[2] };
-}
-
-/**
- * Whether a lot passes the filter arguments. The database filter of
- * {@link findLots} states the same rules; a test keeps the two in step.
- *
- * @param lot - The lot document to check
- * @param args - Filter arguments to match against
- * @returns True if the lot matches all filter criteria
- */
-export function matchesLotFilter(
-  lot: Doc<"lots">,
-  args: Partial<ActiveAuctionsArgs>
-): boolean {
-  if (args.auctionId !== undefined && lot.auctionId !== args.auctionId)
-    return false;
-  if (args.make !== undefined && lot.make !== args.make) return false;
-  if (args.categoryId !== undefined && lot.categoryId !== args.categoryId)
-    return false;
-  // A stored year or hours value of 0 means "unknown" (imported lots, drafts):
-  // it never matches a year range or an hours cap.
-  if (
-    (args.minYear !== undefined || args.maxYear !== undefined) &&
-    lot.year === 0
-  )
-    return false;
-  if (args.minYear !== undefined && lot.year < args.minYear) return false;
-  if (args.maxYear !== undefined && lot.year > args.maxYear) return false;
-  if (args.minPrice !== undefined && lot.currentPrice < args.minPrice)
-    return false;
-  if (args.maxPrice !== undefined && lot.currentPrice > args.maxPrice)
-    return false;
-  if (
-    args.maxHours !== undefined &&
-    (lot.operatingHours === 0 || lot.operatingHours > args.maxHours)
-  )
-    return false;
-  return true;
 }
 
 /**
@@ -347,25 +312,6 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     return lotsQuery.order("desc");
   };
 
-  // Matches beyond the title (ADR 0045), one public status at a time. Equality
-  // filters go into the index so Convex's cap on search hits applies after
-  // them, and no hit is spent on a lot the public may not see.
-  const searchTextQuery = (search: string, status: (typeof statuses)[number]) =>
-    ctx.db.query("lots").withSearchIndex("search_text", (q) => {
-      let filtered = q.search("searchText", search).eq("status", status);
-      if (args.make !== undefined) filtered = filtered.eq("make", args.make);
-      if (args.categoryId !== undefined) {
-        filtered = filtered.eq(
-          "categoryId",
-          args.categoryId as Id<"equipmentCategories">
-        );
-      }
-      if (auctionId !== undefined) {
-        filtered = filtered.eq("auctionId", auctionId);
-      }
-      return filtered;
-    });
-
   const getFilteredQuery = (
     q: ReturnType<typeof getBaseQuery> = getBaseQuery()
   ) => {
@@ -453,7 +399,7 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     for (const status of statuses) {
       if (allowance === 0) break;
       const textHits = await getFilteredQuery(
-        searchTextQuery(args.search, status)
+        searchLotText(ctx, args.search, status, args)
       ).take(allowance);
       allowance -= textHits.length;
       allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));

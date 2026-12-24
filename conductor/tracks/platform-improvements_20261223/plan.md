@@ -17,8 +17,8 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | done    | #569 |
 | 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576 |
 | 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | done    | #578 |
-| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | review  |      |
-| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | todo    |      |
+| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | done    | #587 |
+| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | review  |      |
 | 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572 |
 | 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
 | 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
@@ -102,6 +102,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24: WP13 merged (#584).
 - 2026-12-24: WP14 built (release workflow on push to `main`, upgrade-notes convention, v0.82.1), in review. No history backfill. The #536 item stays unticked until the first release is published.
 - 2026-12-24: WP6 (#578, performance track) and WP14 (#585, v0.82.1) merged. WP7 backend built (`convex/soldPrices.ts`, ADR 0049, v0.84.0), in review. The #534 item stays unticked until a history screen exists (mockup first).
+- 2026-12-24: WP7 merged (#587, v0.84.0). WP8 backend built (`convex/savedSearches.ts`, `convex/savedSearchAlerts.ts`, ADR 0050, v0.85.0), in review. The #534 item stays unticked until the screens exist (mockup first).
 
 ## Handoff
 

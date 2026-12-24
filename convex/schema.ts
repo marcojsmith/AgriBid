@@ -1273,6 +1273,36 @@ export default defineSchema({
     ),
   }).index("by_userId_and_lotId", ["userId", "lotId"]),
 
+  // A user's saved browse search, matched against lots as they become public in
+  // a sale (ADR 0050). Owner-only.
+  savedSearches: defineTable({
+    userId: v.string(),
+    // The owner's `authUser._id`: a lot's seller may be recorded as either.
+    authId: v.string(),
+    name: v.string(),
+    search: v.optional(v.string()),
+    make: v.optional(v.string()),
+    categoryId: v.optional(v.id("equipmentCategories")),
+    minYear: v.optional(v.number()),
+    maxYear: v.optional(v.number()),
+    minPrice: v.optional(v.number()),
+    maxPrice: v.optional(v.number()),
+    maxHours: v.optional(v.number()),
+    alertsEnabled: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_alertsEnabled", ["alertsEnabled"]),
+
+  // The lots of a sale a saved search has already alerted, one row per search
+  // and sale, so no lot alerts twice.
+  savedSearchAlerts: defineTable({
+    searchId: v.id("savedSearches"),
+    auctionId: v.id("auctions"),
+    lotIds: v.array(v.id("lots")),
+  }).index("by_searchId_and_auctionId", ["searchId", "auctionId"]),
+
   // "Remind me" requests for upcoming sales; sent once when the sale opens.
   saleReminders: defineTable({
     userId: v.string(),

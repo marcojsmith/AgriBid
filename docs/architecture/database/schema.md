@@ -17,6 +17,8 @@ This document describes the complete database schema for AgriBid, including all 
 | `bidCooldowns`        | Per-user bid cooldown state                              |
 | `rateLimits`          | Per-user write limit windows                             |
 | `lotBidders`          | Bidder numbers shown in a lot's bid history              |
+| `savedSearches`       | A user's saved browse searches                           |
+| `savedSearchAlerts`   | Lots a saved search has already alerted, per sale        |
 | `proxy_bids`          | Automated proxy bidding configurations                   |
 | `profiles`            | User profiles linking auth users to application metadata |
 | `auditLogs`           | Administrative action audit trail                        |
@@ -318,6 +320,41 @@ Each bidder's "Bidder N" number on a lot, in first-bid order ([ADR 0038](../../d
 
 - `by_lotId_and_bidderId`: `["lotId", "bidderId"]`
 - `by_lotId_and_number`: `["lotId", "number"]`
+
+---
+
+## savedSearches
+
+A signed-in user's saved browse search ([ADR 0050](../../decisions/0050-saved-search-alerts.md)). Owner-only.
+
+### Fields
+
+- `userId` (string), `authId` (string, the owner's auth id), `name` (string)
+- `search`, `make` (string, optional), `categoryId` (`Id<"equipmentCategories">`, optional)
+- `minYear`, `maxYear`, `minPrice`, `maxPrice`, `maxHours` (number, optional)
+- `alertsEnabled` (boolean)
+- `createdAt`, `updatedAt` (number)
+
+### Indexes
+
+- `by_userId`: `["userId"]`
+- `by_alertsEnabled`: `["alertsEnabled"]`
+
+---
+
+## savedSearchAlerts
+
+The lots of one sale that a saved search has already alerted, so no lot alerts twice.
+
+### Fields
+
+- `searchId` (`Id<"savedSearches">`)
+- `auctionId` (`Id<"auctions">`)
+- `lotIds` (`Id<"lots">[]`)
+
+### Indexes
+
+- `by_searchId_and_auctionId`: `["searchId", "auctionId"]`
 
 ---
 
