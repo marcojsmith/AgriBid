@@ -19,6 +19,10 @@ does not re-run as time passes, so the page has to be the one that decides.
 ## Consequences
 
 - The usual visit needs one step instead of two.
+- The ranked lot comes with the grid, so the hero needs no separate request and
+  is not swapped afterwards. The cost: a change to a sale's top ranked rows
+  (refreshed every 5 minutes) now re-reads the open lots, which the separate
+  ranking query avoided. A bid re-reads them once instead of twice.
 - The rule exists twice. `src/lib/homeSales.showcase.test.ts` holds the copies
   together; a mismatch costs a second request, never a wrong list.
 - The guess can miss: more than 12 published sales (the page reads them 12 at a
