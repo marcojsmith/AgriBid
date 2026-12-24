@@ -20,7 +20,7 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P7   | Bid history reads only the rows it shows                                    | 7           | crucial (bidding, schema)            | none           | todo      |      |
 | P8a  | Make and keep small versions of new lot photos (nothing shows them yet)     | 5           | crucial (uploads, schema, live data) | #498           | done      | #545 |
 | P8b1 | The importer and a backfill make small versions                             | 5           | crucial (live data)                  | P8a            | done      | #550 |
-| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                | P8b1 run       | in review |      |
+| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                | P8b1 run       | in review | #551 |
 | P9   | Browse and search page from an index instead of reading up to 1,001 lots    | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
 | P10  | Gallery video loads on Play; sale search waits for a pause in typing        | N1, N2      | standard                             | none           | done      | #543 |
 | P11  | A retried photo upload reuses the uploaded file                             | N3          | crucial (uploads)                    | none           | done      | #547 |
