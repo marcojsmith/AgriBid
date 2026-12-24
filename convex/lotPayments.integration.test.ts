@@ -424,7 +424,7 @@ describe("createLotPayment amounts", () => {
     expect(note.message).toBe(
       `You won Lot 7 John Deere 8R. Pay R\u00a0${String(payment.amountDue).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} by Tue 1 Dec.`
     );
-    expect(note.link).toBe("/dashboard/bids");
+    expect(note.link).toBe(`/dashboard/bids?tab=won&lot=${lotId}`);
   });
 });
 
@@ -741,6 +741,57 @@ describe("getMyWonLots", () => {
       paginationOpts: { numItems: 10, cursor: null },
     });
     expect(result.page).toHaveLength(0);
+  });
+});
+
+describe("getMyWonLot", () => {
+  it("reads one owned payment regardless of its place in the list", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const lotId = await insertLot(t, auctionId, { lotNumber: 1 });
+    const newer = await insertLot(t, auctionId, { lotNumber: 2 });
+    const payment = await pay(t, lotId, 10_000, BUYER, FRIDAY - DAY);
+    await pay(t, newer, 20_000);
+    const payBy = FRIDAY + DAY;
+    await t.run((ctx) =>
+      ctx.db.patch("lotPayments", payment._id, {
+        status: "paid_claimed",
+        paidClaimedAt: FRIDAY,
+        payBy,
+        depositCredit: 5_000,
+        amountDue: payment.total - 5_000,
+      })
+    );
+    const buyer = as(t, BUYER);
+    const result = await buyer.query(api.lotPayments.getMyWonLot, { lotId });
+    expect(result).toMatchObject({
+      lotId,
+      paymentId: payment._id,
+      status: "paid_claimed",
+      reference: payment.reference,
+      payBy,
+      depositCredit: 5_000,
+      amountDue: payment.total - 5_000,
+    });
+    expect(result).not.toHaveProperty("confirmedBy");
+    await expect(
+      t.query(api.lotPayments.getMyWonLot, { lotId })
+    ).rejects.toThrow("Not authenticated");
+    expect(
+      await as(t, OTHER).query(api.lotPayments.getMyWonLot, { lotId })
+    ).toBeNull();
+    expect(
+      await buyer.query(api.lotPayments.getMyWonLot, { lotId: "invalid" })
+    ).toBeNull();
+
+    await t.run((ctx) => ctx.db.delete("lots", lotId));
+    expect(
+      await buyer.query(api.lotPayments.getMyWonLot, { lotId })
+    ).toBeNull();
+    await t.run((ctx) => ctx.db.delete("lotPayments", payment._id));
+    expect(
+      await buyer.query(api.lotPayments.getMyWonLot, { lotId })
+    ).toBeNull();
   });
 });
 

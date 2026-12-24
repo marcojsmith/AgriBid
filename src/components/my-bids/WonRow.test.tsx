@@ -181,8 +181,17 @@ describe("WonRow", () => {
         paidClaimedAt: Date.UTC(2026, 10, 24, 13, 10),
       })
     );
+    expect(screen.getByText("Awaiting confirmation")).toBeVisible();
+    expect(screen.queryByText("To pay")).toBeNull();
+    expect(
+      screen.getByText("Amount reported").parentElement?.textContent
+    ).toMatch(/R.99.696/);
     expect(screen.queryByRole("button", { name: "Pay by EFT" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Payment details" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(
+      "Awaiting confirmation"
+    );
+    expect(screen.queryByText(/^Pay R/)).toBeNull();
     expect(screen.getByText("AB-1042")).toBeVisible();
     expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, {

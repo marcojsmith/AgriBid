@@ -115,3 +115,8 @@ addresses or phone numbers into history.
 - **Push text.** "Lot 4: you now have until Wed 30 Dec to pay." No amount (D-1).
 - **Days, not times.** The won notice, pay-by reminder and both pay-by pushes name the pay-by day only ("Pay by Tue 1 Dec."), matching the screens, which count a payment late from the next day. This replaces the "Pay by 17:00." example above.
 - **Reminder.** Once per deadline: an extension clears `reminderSentAt`. A deadline at the end of a day is reminded from 06:00 on that day.
+
+## Amendment (buyer payment handoff, 2026-12-23)
+
+- Buyer payment notices and pushes open My Bids on `tab=won`. A resolved payment supplies its lot ID. My Bids reads that payment directly through the lot index, checks the buyer and reuses the paginated list's buyer-visible fields. It puts the linked lot first and shows it once even after the buyer loads its page.
+- The inbox sends older personal payment notices without a target and notices for removed payments to Won without a lot ID. Legacy rows are recognised from their original title and link at read time. An already delivered push uses the URL it carried at delivery.

@@ -270,7 +270,7 @@ describe("notify (ADR 0024)", () => {
     expect(row.title).toBe("You won this lot");
     expect(row.message).toContain("You won Lot 4 John Deere 8R.");
     expect(row.message).toContain("R 99 696");
-    expect(row.link).toBe("/dashboard/bids");
+    expect(row.link).toBe("/dashboard/bids?tab=won");
     expect(row.eventKey).toBe(`won:${String(lot)}`);
     expect(row.target).toEqual({ type: "lot", lotId: lot });
     expect(row.snapshot?.amount).toBe(99696);
@@ -1115,7 +1115,9 @@ describe("wording, links and resolution by target", () => {
         expect(defaultLinkFor(kind, target)).toMatch(/^\//);
       }
     }
-    expect(defaultLinkFor("payByReminder", undefined)).toBe("/dashboard/bids");
+    expect(defaultLinkFor("payByReminder", undefined)).toBe(
+      "/dashboard/bids?tab=won"
+    );
     expect(defaultLinkFor("buyerPaid", undefined)).toBe("/dashboard/listings");
     expect(defaultLinkFor("saleOpening", undefined)).toBe("/auctions");
     expect(defaultLinkFor("supportReply", undefined)).toBe("/support");
@@ -1179,22 +1181,34 @@ describe("wording, links and resolution by target", () => {
 
     const buyerRow = async () =>
       rowOf(await listAs(t, BIDDER_A), "payByReminder");
+    const oldNotice = await buyerRow();
+    await t.run((ctx) =>
+      ctx.db.patch("notifications", oldNotice._id, { link: "/dashboard/bids" })
+    );
+    const href = `/dashboard/bids?tab=won&lot=${lotId}`;
     expect((await buyerRow()).action).toEqual({
       label: "Pay now",
-      href: "/dashboard/bids",
+      href,
     });
     expect((await buyerRow()).card?.title).toBe("John Deere 8R");
+    expect((await buyerRow()).link).toBe(href);
     expect(await listAs(t, STRANGER)).toHaveLength(0);
 
     await t
       .withIdentity({ subject: BIDDER_A })
       .mutation(api.lotPayments.claimLotPaid, { lotId });
-    expect((await buyerRow()).action?.label).toBe("Payment status");
+    expect((await buyerRow()).action).toEqual({
+      label: "Payment status",
+      href,
+    });
 
     await t
       .withIdentity({ subject: ADMIN })
       .mutation(api.admin.lotPayments.confirmLotPayment, { paymentId });
-    expect((await buyerRow()).action?.label).toBe("Collection details");
+    expect((await buyerRow()).action).toEqual({
+      label: "Collection details",
+      href,
+    });
 
     await t.run(async (ctx: MutationCtx) => {
       await notify(ctx, {
@@ -1214,6 +1228,59 @@ describe("wording, links and resolution by target", () => {
       href: "/admin/payments",
     });
     expect(adminRow.card?.title).toBe("John Deere 8R");
+  });
+
+  it.each(["You won this lot", "Payment received", "Payment due tomorrow"])(
+    "routes the stored legacy payment notice %s to Won without a target",
+    async (title) => {
+      const t = makeContext();
+      await seedMarket(t);
+      await t.run((ctx) =>
+        ctx.db.insert("notifications", {
+          recipientId: BIDDER_A,
+          type: "success",
+          title,
+          message: "Stored payment notice",
+          link: "/dashboard/bids",
+          isRead: false,
+          createdAt: Date.now(),
+        })
+      );
+      const [row] = await listAs(t, BIDDER_A);
+      expect(row.link).toBe("/dashboard/bids?tab=won");
+    }
+  );
+
+  it("falls back to Won for a removed payment and withholds a foreign payment", async () => {
+    const t = makeContext();
+    const world = await seedMarket(t);
+    const lotId = await createLot(t, world, { reservePrice: 0 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await closeAndSettle(t, world.auctionId);
+    const paymentId = await paymentIdOf(t, lotId);
+    await t.run((ctx) =>
+      notify(ctx, {
+        recipientId: STRANGER,
+        kind: "lotWon",
+        target: { type: "payment", paymentId, lotId },
+        eventKey: "foreign",
+        push: false,
+      })
+    );
+    const [foreign] = await listAs(t, STRANGER);
+    expect(foreign).toMatchObject({ resolution: "withdrawn" });
+    expect(foreign.link).toBeUndefined();
+    expect(foreign.action).toBeUndefined();
+
+    await t.run((ctx) => ctx.db.delete("lots", lotId));
+    const missingLot = rowOf(await listAs(t, BIDDER_A), "lotWon");
+    expect(missingLot.resolution).toBe("removed");
+    expect(missingLot.action?.href).toBe("/dashboard/bids?tab=won");
+    await t.run((ctx) => ctx.db.delete("lotPayments", paymentId));
+    const removed = rowOf(await listAs(t, BIDDER_A), "lotWon");
+    expect(removed.resolution).toBe("removed");
+    expect(removed.action?.href).toBe("/dashboard/bids?tab=won");
+    expect(removed.link).toBe("/dashboard/bids?tab=won");
   });
 
   it("resolves deposits, payouts, bios, reviews, sales and registration rows", async () => {
@@ -2629,13 +2696,16 @@ describe("push tags, limits and payment rows (fix round)", () => {
   it("sends the pay-by push text from pushBody, without the rand amount", async () => {
     const t = makeContext();
     const world = await seedMarket(t);
-    const lotId = await createLot(t, world);
+    const lotId = await createLot(t, world, { reservePrice: 0 });
+    await placeBid(t, BIDDER_A, lotId, START_PRICE);
+    await closeAndSettle(t, world.auctionId);
+    const paymentId = await paymentIdOf(t, lotId);
     await subscribe(t, BIDDER_A);
     await t.run(async (ctx: MutationCtx) => {
       await notify(ctx, {
         recipientId: BIDDER_A,
         kind: "payByReminder",
-        target: { type: "lot", lotId },
+        target: { type: "payment", paymentId, lotId },
         snapshot: {
           lotTitle: "JCB 3CX 4x4 TLB",
           amount: 105_750,
@@ -2651,6 +2721,7 @@ describe("push tags, limits and payment rows (fix round)", () => {
       "Payment due today · JCB 3CX 4x4 TLB. Pay by 17:00."
     );
     expect(push.body).not.toContain("R\u00a0");
+    expect(push.url).toBe(`/dashboard/bids?tab=won&lot=${lotId}`);
     const [row] = await rowsFor(t, BIDDER_A, "payByReminder");
     expect(row.message).toContain("R\u00a0105\u00a0750");
   });

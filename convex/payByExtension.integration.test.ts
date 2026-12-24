@@ -42,7 +42,8 @@ type Ctx = ReturnType<typeof makeContext>;
 const as = (t: Ctx, subject: string) => t.withIdentity({ subject });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  // These tests inspect queued pushes. Keep delivery timers inside the test.
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(NOW);
 });
 afterEach(() => {
@@ -342,7 +343,7 @@ describe("extendLotPayBy side effects", () => {
       category: "bids",
       type: "info",
       title: "You have more time to pay",
-      link: "/dashboard/bids",
+      link: `/dashboard/bids?tab=won&lot=${lotId}`,
       eventKey: `payment:${paymentId}`,
       target: { type: "payment", paymentId, lotId },
       isRead: false,
@@ -482,13 +483,15 @@ describe("the extension push", () => {
 
   it("names the lot and the new day, never the amount", async () => {
     const t = makeContext();
-    const { paymentId } = await seed(t);
+    const { lotId, paymentId } = await seed(t);
     await subscribe(t);
 
     await extend(t, paymentId, "2026-12-30");
 
     const jobs = await queued(t);
+    expect(jobs).toContain('"kind":"pending"');
     expect(jobs).toContain("Lot 4: you now have until Wed 30 Dec to pay.");
+    expect(jobs).toContain(`/dashboard/bids?tab=won&lot=${lotId}`);
     expect(jobs).not.toMatch(/10.{0,6}575/);
   });
 

@@ -960,6 +960,7 @@ describe("AuctionDetail (lot page)", () => {
       "12 watching"
     );
     expect(screen.getByText("You won this lot")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View payment" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "See current sales" })
     ).toBeInTheDocument();

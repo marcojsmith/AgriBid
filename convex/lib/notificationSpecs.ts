@@ -9,6 +9,7 @@
 
 import { v, type Infer } from "convex/values";
 
+import type { Id } from "../_generated/dataModel";
 import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../constants";
 import { formatRandToCent } from "./money";
 
@@ -608,10 +609,40 @@ export function defaultTextFor(
   }
 }
 
+const BUYER_PAYMENT_KINDS = [
+  "lotWon",
+  "lotPaymentConfirmed",
+  "payByReminder",
+  "payByExtended",
+  "paymentClaimed",
+] as const satisfies readonly NotificationKind[];
+
 /**
- * The link a row opens when its target cannot be resolved (and the link older
- * rows already carry). Kinds with a specific page use it; the rest go to the
- * page where the event is handled.
+ * Checks whether a notice is for the buyer's payment on a won lot.
+ *
+ * @param kind - The stored kind, if present
+ * @returns Whether it is a buyer payment notice
+ */
+export function isBuyerPaymentKind(
+  kind: NotificationKind | undefined
+): kind is (typeof BUYER_PAYMENT_KINDS)[number] {
+  return BUYER_PAYMENT_KINDS.some((paymentKind) => paymentKind === kind);
+}
+
+/**
+ * Opens My Bids on Won, optionally placing one of the buyer's lots first.
+ *
+ * @param lotId - The lot associated with the payment, if available
+ * @returns The path to the Won tab
+ */
+export function buyerPaymentLink(lotId?: Id<"lots">): string {
+  const won = "/dashboard/bids?tab=won";
+  return lotId === undefined ? won : `${won}&lot=${encodeURIComponent(lotId)}`;
+}
+
+/**
+ * The link stored on the notice and used for its push. In-app actions can
+ * override it once the viewer and current target state are known.
  *
  * @param kind - The kind
  * @param target - The row's target, when it has one
@@ -621,6 +652,11 @@ export function defaultLinkFor(
   kind: NotificationKind,
   target: NotificationTarget | undefined
 ): string {
+  if (isBuyerPaymentKind(kind)) {
+    return buyerPaymentLink(
+      target?.type === "payment" ? target.lotId : undefined
+    );
+  }
   const lotPath =
     target !== undefined && "lotId" in target
       ? `/auction/${String(target.lotId)}`
@@ -637,12 +673,6 @@ export function defaultLinkFor(
     case "lotSold":
     case "lotNotSold":
       return lotPath;
-    case "lotWon":
-    case "lotPaymentConfirmed":
-    case "payByReminder":
-    case "payByExtended":
-    case "paymentClaimed":
-      return "/dashboard/bids";
     case "lotApprovedInSale":
     case "lotReturned":
     case "sellerNewTopBid":
