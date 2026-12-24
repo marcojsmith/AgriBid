@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only, the admin screen needs mockups first; in review.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039); in review.
 - Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
 - Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.

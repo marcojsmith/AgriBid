@@ -1038,6 +1038,28 @@ export default defineSchema({
     enabledAt: v.optional(v.number()),
   }).index("by_key", ["key"]),
 
+  // One row per lot that failed to settle (ADR 0040). Removed once the lot is
+  // no longer `assigned`; the admin list ignores rows not yet removed.
+  settlementFailures: defineTable({
+    lotId: v.id("lots"),
+    firstFailedAt: v.number(),
+    // When the failure was last written, not necessarily the newest one: the
+    // job writes a row at most every 15 minutes.
+    lastFailedAt: v.number(),
+    // When the lot was last seen to still be failing-and-assigned; the clean-up
+    // takes the longest unchecked rows first.
+    checkedAt: v.number(),
+    // How often the row has been written, so failed runs inside those 15
+    // minutes are not counted.
+    attempts: v.number(),
+    // The first line of the newest written error, without the request id, up to
+    // 300 characters. Shown to admins only.
+    error: v.string(),
+  })
+    .index("by_lotId", ["lotId"])
+    .index("by_lastFailedAt", ["lastFailedAt"])
+    .index("by_checkedAt", ["checkedAt"]),
+
   // Public FAQ items — managed by admins, visible to all visitors
   faqItems: defineTable({
     question: v.string(),
