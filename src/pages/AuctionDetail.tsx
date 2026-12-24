@@ -16,6 +16,7 @@ import { ViewCollect } from "@/components/lot/LotSections";
 import { LotStickyBar } from "@/components/lot/LotStickyBar";
 import { LoadingPage } from "@/components/LoadingIndicator";
 import { useBranding } from "@/hooks/useBranding";
+import { useGuestHold } from "@/hooks/useGuestHold";
 import { useLotBid } from "@/hooks/useLotBid";
 import { useLotLiveWindow } from "@/hooks/useLotLiveWindow";
 import { useNearViewport } from "@/hooks/useNearViewport";
@@ -84,6 +85,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const guestHeld = useGuestHold(authLoading);
   const watchAlerts = useWatchAlerts();
   const branding = useBranding();
   const now = useNow(5000);
@@ -263,6 +265,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const stickyAction = lotStickyAction({
     isSeller: lot.isSeller,
     viewer,
+    guestHeld,
     eligibility,
     registration,
     registerHref,
@@ -371,6 +374,7 @@ function LotPage({ id }: { id: string | undefined }) {
                   isConsidering={isConsidering}
                   awaitingResult={awaitingResult}
                   isAuthenticated={isAuthenticated}
+                  guestHeld={guestHeld}
                   hasBids={hasBids}
                   viewer={viewer}
                   opensAt={liveWindow.effectiveStartTime}

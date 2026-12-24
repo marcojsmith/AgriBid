@@ -117,6 +117,11 @@ interface BidPanelProps {
   extended: boolean;
   /** Whether the viewer leads or is outbid is not known yet. */
   positionPending?: boolean;
+  /**
+   * A "guest" viewer who may be about to be signed in: a loading block stands
+   * where the guest button and deposit lines would.
+   */
+  guestHeld?: boolean;
   /** Server-computed reserve state, for the explainer in the leading and outbid states. */
   reserve: ReserveState;
   /** The cost box: worked at the minimum bid. */
@@ -211,6 +216,7 @@ function reserveNote(reserve: ReserveState): string | null {
  * @param props.closesAt - Closing time (ms)
  * @param props.extended - Whether the soft close has extended the lot
  * @param props.positionPending - The viewer's position is still loading
+ * @param props.guestHeld - Holds back the guest button while sign-in loads
  * @param props.reserve - Reserve state
  * @param props.cost - Worked-total inputs
  * @param props.deposit - Deposit lines for guests
@@ -237,6 +243,7 @@ export function BidPanel({
   closesAt,
   extended,
   positionPending,
+  guestHeld = false,
   reserve,
   cost,
   deposit,
@@ -335,7 +342,7 @@ export function BidPanel({
       />
 
       <div ref={ctaRef} className="flex flex-col gap-3">
-        {viewer === "guest" ? (
+        {viewer === "guest" && !guestHeld ? (
           <>
             <Button asChild className="w-full">
               <Link to={registerHref}>Register to bid</Link>
@@ -347,9 +354,13 @@ export function BidPanel({
               />
             ) : null}
           </>
-        ) : eligibility.kind === "loading" ? (
+        ) : guestHeld || eligibility.kind === "loading" ? (
           <div aria-busy="true" className="flex flex-col gap-3">
-            <span className="sr-only">Checking your registration…</span>
+            <span className="sr-only">
+              {guestHeld
+                ? "Checking your sign-in…"
+                : "Checking your registration…"}
+            </span>
             <Skeleton aria-hidden="true" className="h-11 w-full" />
             <Skeleton aria-hidden="true" className="h-12 w-full" />
           </div>
