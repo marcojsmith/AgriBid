@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
+import { ConvexError } from "convex/values";
 
 import { showToast } from "@/components/ds/showToast";
 import { resizeImageFile } from "@/lib/image-resize";
@@ -13,6 +14,7 @@ import { readVideoDuration } from "@/lib/videoDuration";
 import {
   COLD_START_VIDEO_MAX_BYTES,
   COLD_START_VIDEO_MAX_SECONDS,
+  UPLOAD_CANT_BE_USED,
 } from "../../../convex/constants";
 import { addPhotoSizes } from "./uploadPhotoSizes";
 
@@ -22,10 +24,23 @@ const DURATION_LEEWAY_SECONDS = 0.5;
 /** A photo shot, or the cold-start video. */
 export type UploadSlot = PhotoAngle | "video";
 
+/** A file that reached storage but is not on the form yet. */
+interface StoredFile {
+  storageId: Id<"_storage">;
+  /** The bytes that were sent: for a photo, the resized copy. */
+  body: Blob;
+}
+
 /** A slot's upload while it is not done. */
 export type SlotUpload =
   | { status: "uploading"; progress: number; preview: string | null }
-  | { status: "failed"; preview: string | null; file: File };
+  | {
+      status: "failed";
+      preview: string | null;
+      file: File;
+      /** Set when only a later step failed, so a retry need not send it again. */
+      stored?: StoredFile;
+    };
 
 /** What {@link usePhotoUploads} returns. */
 export interface PhotoUploads {
@@ -35,7 +50,7 @@ export interface PhotoUploads {
   previews: Record<string, string>;
   /** Uploads a file to a slot. */
   upload: (slot: UploadSlot, file: File) => Promise<void>;
-  /** Uploads a failed slot's file again. */
+  /** Tries a failed slot again, re-sending its file only if it has to. */
   retry: (slot: UploadSlot) => void;
   /** How many slots failed. */
   failedCount: number;
@@ -56,10 +71,23 @@ interface Options {
 }
 
 /**
+ * Whether the server refused the stored file itself, so it must be sent again.
+ *
+ * @param error - What the check threw
+ * @returns True for the "can't be used" error, not a rate limit or lost network
+ */
+function isUnusable(error: unknown): boolean {
+  return error instanceof ConvexError && error.data === UPLOAD_CANT_BE_USED;
+}
+
+/**
  * Uploads lot photos and the cold-start video for the Sell wizard: resizes
  * photos, uploads with progress, then has the server claim the file for the
  * seller and check its contents (`uploadChecks.checkUpload`) before the draft
- * uses it, along with a photo's small versions ({@link addPhotoSizes}). A failed upload keeps its file so "Try again" needs no new pick.
+ * uses it, along with a photo's small versions ({@link addPhotoSizes}). A failed
+ * upload keeps its file so "Try again" needs no new pick. Once the file is in
+ * storage its id is kept too, and "Try again" only repeats the check, unless the
+ * server can no longer use the stored file.
  *
  * @param options - Hook options
  * @param options.savedPreviews - Preview URLs of photos already on the draft
@@ -101,7 +129,11 @@ export function usePhotoUploads({
   }, []);
 
   const send = useCallback(
-    async (slot: UploadSlot, file: File): Promise<void> => {
+    async (
+      slot: UploadSlot,
+      file: File,
+      previous?: StoredFile
+    ): Promise<void> => {
       const isVideo = slot === "video";
       if (
         isVideo
@@ -120,10 +152,17 @@ export function usePhotoUploads({
       }
       const preview = isVideo ? null : URL.createObjectURL(file);
       if (preview) blobs.current.push(preview);
-      setSlot(slot, { status: "uploading", progress: 0, preview });
+      setSlot(slot, {
+        status: "uploading",
+        progress: previous ? 100 : 0,
+        preview,
+      });
+      let stored = previous;
       try {
         // A length this browser can't read is let through: the size cap holds.
-        const seconds = isVideo ? await readVideoDuration(file) : null;
+        // A stored video already passed this.
+        const seconds =
+          isVideo && !previous ? await readVideoDuration(file) : null;
         if (
           seconds !== null &&
           seconds > COLD_START_VIDEO_MAX_SECONDS + DURATION_LEEWAY_SECONDS
@@ -135,15 +174,32 @@ export function usePhotoUploads({
           );
           return;
         }
-        const body = isVideo ? file : await resizeImageFile(file);
-        const url = await generateUploadUrl();
-        const storageId = await uploadWithProgress(url, body, (progress) => {
-          setSlot(slot, { status: "uploading", progress, preview });
-        });
-        const refusal = await checkUpload({
-          storageId: storageId as Id<"_storage">,
-          kind: isVideo ? "cold_start_video" : "lot_photo",
-        });
+        const body =
+          previous?.body ?? (isVideo ? file : await resizeImageFile(file));
+        const sendBody = async (): Promise<Id<"_storage">> => {
+          const url = await generateUploadUrl();
+          const id = (await uploadWithProgress(url, body, (progress) => {
+            setSlot(slot, { status: "uploading", progress, preview });
+          })) as Id<"_storage">;
+          stored = { storageId: id, body };
+          return id;
+        };
+        const check = (id: Id<"_storage">) =>
+          checkUpload({
+            storageId: id,
+            kind: isVideo ? "cold_start_video" : "lot_photo",
+          });
+        let storageId = previous?.storageId ?? (await sendBody());
+        let refusal: string | null;
+        try {
+          refusal = await check(storageId);
+        } catch (error) {
+          if (!previous || !isUnusable(error)) throw error;
+          // The kept file is gone (the sweep removes unused ones): send it anew.
+          stored = undefined;
+          storageId = await sendBody();
+          refusal = await check(storageId);
+        }
         // A refused file never reaches the form; picking again is the way on.
         if (refusal !== null) {
           setSlot(slot);
@@ -153,7 +209,7 @@ export function usePhotoUploads({
         // Before the draft takes the photo, so its first save has them.
         if (!isVideo) {
           await addPhotoSizes({
-            storageId: storageId as Id<"_storage">,
+            storageId,
             photo: body,
             generateUploadUrl,
             checkUpload,
@@ -167,7 +223,12 @@ export function usePhotoUploads({
         onUploaded(slot, storageId);
       } catch (error) {
         console.error("Lot upload failed", error);
-        setSlot(slot, { status: "failed", preview, file });
+        setSlot(slot, {
+          status: "failed",
+          preview,
+          file,
+          stored: isUnusable(error) ? undefined : stored,
+        });
         const limit = getRateLimit(error);
         if (limit) showToast(limit.message, "error");
       }
@@ -177,9 +238,9 @@ export function usePhotoUploads({
 
   // Every upload is tracked until it is registered and on the form, so the
   // wizard can wait for it before "Save and exit" or Send.
-  const upload = useCallback(
-    (slot: UploadSlot, file: File): Promise<void> => {
-      const running = send(slot, file);
+  const start = useCallback(
+    (slot: UploadSlot, file: File, previous?: StoredFile): Promise<void> => {
+      const running = send(slot, file, previous);
       inFlight.current.add(running);
       void running.finally(() => {
         inFlight.current.delete(running);
@@ -187,6 +248,12 @@ export function usePhotoUploads({
       return running;
     },
     [send]
+  );
+
+  // A picked file always starts afresh, whatever the slot had stored.
+  const upload = useCallback(
+    (slot: UploadSlot, file: File): Promise<void> => start(slot, file),
+    [start]
   );
 
   const settle = useCallback(async (): Promise<void> => {
@@ -199,9 +266,11 @@ export function usePhotoUploads({
   const retry = useCallback(
     (slot: UploadSlot) => {
       const current = uploads[slot];
-      if (current?.status === "failed") void upload(slot, current.file);
+      if (current?.status === "failed") {
+        void start(slot, current.file, current.stored);
+      }
     },
-    [uploads, upload]
+    [uploads, start]
   );
 
   const failedCount = Object.values(uploads).filter(

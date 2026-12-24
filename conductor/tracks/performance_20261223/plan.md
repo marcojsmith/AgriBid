@@ -18,11 +18,11 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P5  | Smaller first load: stable library chunks, lazy toasts and header menus  | 9           | standard                             | P1             | todo      |      |
 | P6  | Admin fee and error totals come from counters                            | 10          | crucial (money totals, schema)       | #537           | todo      |      |
 | P7  | Bid history reads only the rows it shows                                 | 7           | crucial (bidding, schema)            | none           | todo      |      |
-| P8a | Make and keep small versions of new lot photos (nothing shows them yet)  | 5           | crucial (uploads, schema, live data) | #498           | in review |      |
+| P8a | Make and keep small versions of new lot photos (nothing shows them yet)  | 5           | crucial (uploads, schema, live data) | #498           | done      | #545 |
 | P8b | Pages show small versions; the importer and a backfill make them         | 5           | crucial (live data)                  | P8a            | todo      |      |
 | P9  | Browse and search page from an index instead of reading up to 1,001 lots | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
 | P10 | Gallery video loads on Play; sale search waits for a pause in typing     | N1, N2      | standard                             | none           | done      | #543 |
-| P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | todo      |      |
+| P11 | A retried photo upload reuses the uploaded file                          | N3          | crucial (uploads)                    | none           | in review |      |
 
 ## Decisions taken (owner, 2026-12-23)
 
@@ -42,6 +42,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - **P6.** `getFeeStats` collects `lotFees`; `getErrorReportStats` collects `errorReports`, stack traces included. #537 changes `convex/admin/fees.ts` and the fee ledger, so start from its merged version. A `lotFees` counter exists (`recomputeLotFeeCounters`), but it may not hold the amounts. Money totals must match a full recount in a test. `batchFetchReadCounts` in `convex/notifications.ts` has the same problem; include it if small.
 - **P7.** `getLotBidHistory` reads the 500 oldest bids to number bidders and 40 newest to show 20. Labels must not change: "Bidder N" in first-bid order, counting voided bids, with nothing derived from the user id. Store the number once per lot and bidder inside the bid transaction, and fall back to today's read for lots without stored numbers. Every path that inserts a bid must set it, including proxy bids, seeds and imports. Bidder ids must never reach the public query result.
 - **P8.** `convex/storageCleanup.ts` deletes files that no table references, and that cron is on in production. **Small versions must be registered as referenced in the same PR, or the sweep deletes them.** Also cover lot deletion, photo replacement, the upload content check (ADR 0032), the claim and sweep steps (ADR 0029) and `scripts/import-wbt.ts`. `images` is an object or a legacy array of storage ids. Cards fall back to the original when no small version exists. Eight live lead photos averaged 278 kB. Identity and address documents are encrypted and must never go through this path. Settle where resizing runs (browser at upload, or a server action) before briefing: the backend is self-hosted, and native image libraries may not load there.
+- **P8b (from P8a, 2026-12-23).** `retireOldDemo` is unbatched: do not backfill demo lots without batching it. `wbtImport.upsertLots` needs a lower `MAX_LOTS_PER_CALL` once lots have photo sizes. The seeding clear functions delete all lots in one transaction. Backfilled version rows need `userId` = the lot's seller, and `lotId`. Old-draft cleanup is capped at 20 a run, once a day.
 - **P9.** `findLots` in `convex/auctions/queries/browse.ts` reads `MAX_RESULTS_CAP + 1` lots for each page, then filters and slices. Agree one brief and one owner with the platform-improvements coordinator. LESSONS 2026-12-22 covers offsets that shift as lots close.
 
 ## Independent review (GPT-6.2 Sol, 2026-12-23)
@@ -73,3 +74,4 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - 2026-12-23: review finished and this track written. #537 merged. Sol review added; working order changed to put buyer-facing savings first.
 - 2026-12-23: P1 done (#542, v0.73.3, deployed and verified on production: hashed assets `max-age=31536000, immutable`, missing asset 404 `no-store`, crawler previews unchanged; third-party font origins 2 to 0; font bytes for Home unchanged at 86 kB, all measured). P10 in review.
 - 2026-12-23: P10 done (#543, v0.73.4, deployed; measured: no video request before Play, and 7 searches to 1 for a 7-letter word). P8 split into P8a and P8b.
+- 2026-12-23: P8a done (#545, v0.73.5, merged and deployed; measured on one production photo, 242 kB original: thumb 5.6 kB, small 18 kB, large 66 kB, all WebP). P11 in review.
