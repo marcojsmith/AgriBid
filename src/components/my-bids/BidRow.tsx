@@ -71,7 +71,7 @@ function BidAction({
     },
   });
   const breakdown = confirmBreakdown({
-    bid: bid.amount,
+    bid: bid.confirmAmount,
     premiumFraction: row.buyerPremiumFraction,
     fixedFees: row.buyerFixedFees,
     vatRatePct: vatRatePct ?? 0,

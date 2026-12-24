@@ -11,6 +11,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { expectNoA11yViolations } from "@/test/axe";
+import { holdClosingSheets } from "@/test/holdClosingSheets";
 import { formatSastDate } from "@/lib/dates";
 
 import AuctionDetail from "./AuctionDetail";
@@ -522,6 +523,27 @@ describe("AuctionDetail (lot page)", () => {
         screen.queryByRole("dialog", { name: "Confirm your bid" })
       ).toBeNull();
     });
+  });
+
+  it("keeps the accepted amount, disabled, while the confirm sheet closes", async () => {
+    h.authed = true;
+    const held = holdClosingSheets();
+    const view = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Bid R\s400/ }));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Confirm your bid",
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(sheet).toHaveAttribute("data-state", "closed");
+    });
+    setup({ currentPrice: 400_000, bidCount: 1 });
+    view.rerender(pageTree());
+    const confirm = within(sheet).getByText(/^Confirm bid/);
+    expect(clean(confirm.textContent)).toBe("Confirm bid R 400 000");
+    expect(confirm).toBeDisabled();
+    expect(clean(sheet.textContent)).not.toContain("R 403 500");
+    held.mockRestore();
   });
 
   it("offers alerts only after an accepted bid", async () => {

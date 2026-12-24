@@ -28,6 +28,11 @@ export interface LotBidFlow {
   /** The amount in the bid field: what the user typed, else the minimum. */
   amount: number;
   setAmount: (amount: number) => void;
+  /**
+   * The amount the confirm sheet shows: the one under review. It stays after
+   * the sheet closes, so a sheet that is still sliding out does not change.
+   */
+  confirmAmount: number;
   /** Whether the confirm sheet is open. */
   confirmOpen: boolean;
   /** Opens the confirm sheet for the field's amount (or `amount` when given). */
@@ -48,6 +53,9 @@ export interface LotBidFlow {
  * the server call. A failed bid keeps the sheet open with a plain-words
  * reason (someone bid before you, below the minimum, bidding closed, not
  * verified). The server stays authoritative: nothing here relaxes its checks.
+ * Each opening of the sheet sends at most one accepted bid: once a bid is
+ * accepted or the sheet is cancelled, `confirm` does nothing until `startBid`
+ * opens it again.
  * There is no maximum (proxy) bid: `placeBid` is called without `maxBid`.
  *
  * @param input - The lot, its minimum and an open check
@@ -73,10 +81,15 @@ export function useLotBid({
   const [shownMinimum, setShownMinimum] = useState(minimum);
 
   const amount = typed ?? minimum;
+  const [reviewed, setReviewed] = useState<number | null>(null);
+  const confirmAmount = reviewed ?? amount;
   const inFlight = useRef(false);
+  // True from opening the sheet until it is cancelled or its bid is accepted.
+  const armed = useRef(false);
 
   const closeConfirm = useCallback(() => {
     // Cancel returns the field to the live minimum.
+    armed.current = false;
     setTyped(null);
     setConfirmOpen(false);
     setError(null);
@@ -86,7 +99,10 @@ export function useLotBid({
     (next?: number) => {
       // Freeze the amount being confirmed: it must not drift with the live
       // minimum while the sheet is open.
-      setTyped(next ?? typed ?? minimum);
+      const chosen = next ?? typed ?? minimum;
+      armed.current = true;
+      setTyped(chosen);
+      setReviewed(chosen);
       setShownMinimum(minimum);
       setError(null);
       setConfirmOpen(true);
@@ -96,11 +112,13 @@ export function useLotBid({
 
   const reviseBid = useCallback((next: number) => {
     setTyped(next);
+    setReviewed(next);
     setShownMinimum(next);
     setError(null);
   }, []);
 
   const confirm = useCallback(async () => {
+    if (!armed.current) return;
     if (!lotId || !window || !getLotLiveWindow(window, Date.now()).isLive) {
       setError({ kind: "closed", message: "Bidding on this lot has closed." });
       return;
@@ -110,8 +128,9 @@ export function useLotBid({
     setBusy(true);
     setError(null);
     try {
-      await placeBid({ lotId, amount });
-      toast.success(`Bid of ${formatRand(amount)} placed`);
+      await placeBid({ lotId, amount: confirmAmount });
+      armed.current = false;
+      toast.success(`Bid of ${formatRand(confirmAmount)} placed`);
       setConfirmOpen(false);
       setTyped(null);
       onPlaced?.();
@@ -119,7 +138,7 @@ export function useLotBid({
       setError(
         classifyBidError(
           getErrorMessage(caught, "Couldn't place your bid."),
-          amount,
+          confirmAmount,
           shownMinimum
         )
       );
@@ -127,11 +146,12 @@ export function useLotBid({
       inFlight.current = false;
       setBusy(false);
     }
-  }, [amount, window, lotId, shownMinimum, placeBid, onPlaced]);
+  }, [confirmAmount, window, lotId, shownMinimum, placeBid, onPlaced]);
 
   return {
     amount,
     setAmount: setTyped,
+    confirmAmount,
     confirmOpen,
     startBid,
     closeConfirm,
