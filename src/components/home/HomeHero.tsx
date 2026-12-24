@@ -26,7 +26,7 @@ interface HomeHeroProps {
   onPhotoError: (imageUrl: string) => void;
   /** The line under the heading; empty while loading. */
   line: ReactNode;
-  /** Undefined until sign-in state is known. */
+  /** Undefined while a likely sign-in is still loading. */
   signedIn: boolean | undefined;
   /** Undefined until the settings arrive. */
   deposit: DepositSettings | undefined;
