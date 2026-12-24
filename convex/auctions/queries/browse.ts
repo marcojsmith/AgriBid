@@ -11,17 +11,12 @@ import {
 } from "../helpers";
 import { canViewLot } from "../../lib/lotVisibility";
 import { parseOffsetCursor } from "../../lib/pagination";
-import { countUpTo } from "../../admin_utils";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
-import { MAX_RESULTS_CAP } from "../../constants";
-import {
-  latestOpenCloseTime,
-  lotCloseTime,
-  scheduledLotCloseTime,
-} from "../../lib/lotClose";
+import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
+import { lotCloseTime, scheduledLotCloseTime } from "../../lib/lotClose";
 import { reserveStateOf } from "../../lib/reserve";
 
 type StatusFilter = "active" | "closed" | "all";
@@ -93,46 +88,43 @@ function emptyPage(wantsCount: boolean) {
 }
 
 /**
- * Whether bidding on a lot of an opened sale has yet to end.
+ * Whether bidding on a lot of a published sale is open: the sale has started
+ * and the lot has not closed.
  *
  * @param lot - The lot
- * @param openSales - The sales that have opened
+ * @param sales - The published sales
  * @param now - The reference time (ms)
  * @returns True while it is open
  */
 function isStillOpen(
   lot: Doc<"lots">,
-  openSales: ReadonlyMap<Id<"auctions">, Doc<"auctions">>,
+  sales: ReadonlyMap<Id<"auctions">, Doc<"auctions">>,
   now: number
 ): boolean {
-  const sale = lot.auctionId && openSales.get(lot.auctionId);
+  const sale = lot.auctionId && sales.get(lot.auctionId);
   return (
     lot.status === "assigned" &&
     sale !== undefined &&
+    sale.startTime <= now &&
     now < lotCloseTime(lot, sale)
   );
 }
 
 /**
- * The total older app builds are sent: counts no further than the cap.
+ * The total older app builds are sent. Reads no more than the cap of index
+ * rows, so a list it cannot read through counts as "1000+".
  *
- * @param query - The filtered lots
+ * @param query - The lots of the index, not yet filtered
  * @param query.take - Reads at most that many of them
- * @param openSales - For "active", the sales that have opened; else null
+ * @param isListed - Whether a lot belongs in the list
  * @returns The count, or "1000+"
  */
 async function countMatches(
   query: { take: (n: number) => Promise<Doc<"lots">[]> },
-  openSales: ReadonlyMap<Id<"auctions">, Doc<"auctions">> | null
+  isListed: (lot: Doc<"lots">) => boolean
 ): Promise<number | string> {
-  if (openSales === null) {
-    const total = await countUpTo(query, MAX_RESULTS_CAP);
-    return total.capped ? "1000+" : total.count;
-  }
   const lots = await query.take(MAX_RESULTS_CAP + 1);
-  const now = Date.now();
-  const open = lots.filter((lot) => isStillOpen(lot, openSales, now)).length;
-  return lots.length > MAX_RESULTS_CAP ? "1000+" : open;
+  return lots.length > MAX_RESULTS_CAP ? "1000+" : lots.filter(isListed).length;
 }
 
 /**
@@ -181,9 +173,9 @@ export function matchesLotFilter(
  *
  * Without a search term the page comes straight from an index, so every match
  * can be reached and a cursor is a position that lots closing or settling do
- * not move. "Active" reads only sales that have opened and drops ended lots
- * from the page, so a page may hold fewer lots than asked for, or none, while
- * `isDone` is false.
+ * not move. A page reads a bounded number of rows, and "Active" drops lots
+ * that are not open from it, so it may hold fewer lots than asked for, or
+ * none, while `isDone` is false.
  *
  * A search returns title matches first, then matches on the rest of
  * `searchText` status by status, as offsets into that list (ADR 0045). Each of
@@ -210,8 +202,10 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     }
   }
 
-  // Active browsing pages only the lots of sales that have opened.
-  let openSales: Map<Id<"auctions">, Doc<"auctions">> | null = null;
+  // Active browsing pages the lots of published sales. Which of those have
+  // started or ended is judged on the page, never in the database filter: a
+  // cursor belongs to its filter, which must change only when data does.
+  let publishedSales: Map<Id<"auctions">, Doc<"auctions">> | null = null;
   if (requiresWindowCheck && !args.search) {
     const cursor = args.paginationOpts.cursor;
     // A list left open across the deploy still holds an offset cursor; this
@@ -223,33 +217,20 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         message: "InvalidCursor",
       });
     }
-    const started = await ctx.db
+    const published = await ctx.db
       .query("auctions")
-      .withIndex("by_status_startTime", (q) =>
-        q.eq("status", "published").lte("startTime", Date.now())
-      )
+      .withIndex("by_status", (q) => q.eq("status", "published"))
       .collect();
-    // A sale whose every lot has ended but is not settled yet is left out, so
-    // it cannot fill pages with lots that are then dropped.
-    const now = Date.now();
-    const open = await Promise.all(
-      started.map(
-        async (sale) =>
-          sale.endTime > now || (await latestOpenCloseTime(ctx, sale)) > now
-      )
-    );
-    openSales = new Map(
-      started.filter((_sale, i) => open[i]).map((sale) => [sale._id, sale])
-    );
-    if (openSales.size === 0) return emptyPage(wantsCount);
+    publishedSales = new Map(published.map((sale) => [sale._id, sale]));
+    if (publishedSales.size === 0) return emptyPage(wantsCount);
   }
 
   // Every draft sale is read, so none can slip past the filter. Should there
   // ever be too many to read, the query fails rather than showing their lots.
-  // Not needed beside the started sales, which hold no draft, and leaving it
+  // Not needed beside the published sales, which hold no draft, and leaving it
   // out keeps active cursors valid while an admin prepares a sale.
   const draftSales =
-    openSales !== null
+    publishedSales !== null
       ? []
       : await ctx.db
           .query("auctions")
@@ -276,9 +257,7 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
           q.eq("status", statuses[0]).eq("make", args.make ?? "")
         );
       }
-      return lotsQuery
-        .order("desc")
-        .filter((q) => q.eq(q.field("make"), args.make ?? ""));
+      return lotsQuery.order("desc");
     }
 
     if (args.minYear !== undefined || args.maxYear !== undefined) {
@@ -386,10 +365,12 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.gt(f.field("operatingHours"), 0));
         expressions.push(f.lte(f.field("operatingHours"), args.maxHours));
       }
-      if (openSales !== null) {
+      if (publishedSales !== null) {
         expressions.push(
           f.or(
-            ...[...openSales.keys()].map((id) => f.eq(f.field("auctionId"), id))
+            ...[...publishedSales.keys()].map((id) =>
+              f.eq(f.field("auctionId"), id)
+            )
           )
         );
       }
@@ -453,23 +434,29 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     };
   }
 
+  // The database filter's rules, for rows read without it.
+  const draftIds = new Set(draftSales.map((sale) => sale._id));
+  const now = Date.now();
+  const isListed = (lot: Doc<"lots">) =>
+    lot.hiddenByFlags !== true &&
+    statuses.some((status) => status === lot.status) &&
+    !(lot.auctionId && draftIds.has(lot.auctionId)) &&
+    matchesLotFilter(lot, args) &&
+    (publishedSales === null || isStillOpen(lot, publishedSales, now));
+
   const [results, totalCount] = await Promise.all([
-    getFilteredQuery().paginate(args.paginationOpts),
-    wantsCount ? countMatches(getFilteredQuery(), openSales) : undefined,
+    // Bounded, so a filter few lots pass cannot read the whole table: the page
+    // comes back short, not done, and the client asks for more.
+    getFilteredQuery().paginate({
+      ...args.paginationOpts,
+      maximumRowsRead: BROWSE_MAX_ROWS_READ,
+    }),
+    wantsCount ? countMatches(getBaseQuery(), isListed) : undefined,
   ]);
 
   const { page, ...paging } = results;
-  const now = Date.now();
 
-  return {
-    ...paging,
-    lots: page.filter(
-      (lot) =>
-        matchesLotFilter(lot, args) &&
-        (openSales === null || isStillOpen(lot, openSales, now))
-    ),
-    totalCount,
-  };
+  return { ...paging, lots: page.filter(isListed), totalCount };
 };
 
 /**

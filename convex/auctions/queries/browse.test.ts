@@ -7,7 +7,7 @@ import {
 } from "./browse";
 import * as auth from "../../lib/auth";
 import * as helpers from "../helpers";
-import { MAX_RESULTS_CAP } from "../../constants";
+import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 
@@ -141,13 +141,12 @@ function createBrowseCtx(
     ctx: {
       db: {
         // The draft-sale read finds none; every other read is of lots.
-        // The sale reads: the published sales that have started.
+        // The sale reads: the published sales.
         query: vi.fn((table: string) =>
           table === "auctions"
             ? createFakeQuery(
                 Object.values(auctions).filter(
-                  (sale) =>
-                    sale.status === "published" && sale.startTime <= Date.now()
+                  (sale) => sale.status === "published"
                 ) as unknown as Doc<"lots">[]
               )
             : lotsQuery
@@ -548,6 +547,41 @@ describe("getActiveLotsHandler", () => {
     }
   );
 
+  // A Convex cursor belongs to its filter, so a filter that moved with the
+  // clock would refuse the cursor of a page read a moment earlier.
+  it("asks the database the same question however late it is", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: {
+        auction1: makePublishedAuction({ endTime: NOW + 1000 }),
+        auction2: makePublishedAuction({
+          _id: "auction2",
+          startTime: NOW + 1000,
+          endTime: NOW + 5000,
+        }),
+      },
+    });
+    const ask = async (cursor: string | null) => {
+      vi.clearAllMocks();
+      await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+        paginationOpts: { numItems: 10, cursor },
+      });
+      return lotsQuery.filterBuilder.eq.mock.calls.length;
+    };
+
+    const before = await ask(null);
+    vi.setSystemTime(NOW + 60_000);
+    const after = await ask("a-cursor");
+
+    expect(after).toBe(before);
+    expect(lotsQuery.filterBuilder.eq.mock.calls).toContainEqual([
+      expect.anything(),
+      "auction2",
+    ]);
+    vi.useRealTimers();
+  });
+
   it("uses the make index for active status and an order/filter scan otherwise", async () => {
     const active = makeLiveLot({ _id: "active-make" });
     const activeCtx = createBrowseCtx({
@@ -659,7 +693,10 @@ describe("getActiveLotsHandler", () => {
       statusFilter: "closed",
     });
 
-    expect(lotsQuery.paginate).toHaveBeenCalledWith(paginationOpts);
+    expect(lotsQuery.paginate).toHaveBeenCalledWith({
+      ...paginationOpts,
+      maximumRowsRead: BROWSE_MAX_ROWS_READ,
+    });
     expect(lotsQuery.order).toHaveBeenCalledWith("desc");
     expect(lotsQuery.filterBuilder.or).toHaveBeenCalled();
     expect(result.page.map((lot) => lot._id)).toEqual(["sold", "unsold"]);

@@ -290,7 +290,10 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countUpTo).mockResolvedValue({ count: 1000, capped: true });
+      // One row past the cap: more than the count reads through.
+      vi.mocked(queryMock.take).mockResolvedValue(
+        Array.from({ length: 1001 }, (_, i) => ({ _id: `lot${String(i)}` }))
+      );
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -458,7 +461,14 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countUpTo).mockResolvedValue({ count: 3, capped: false });
+      vi.mocked(queryMock.take).mockResolvedValue(
+        ["assigned", "sold", "unsold"].map((status, i) => ({
+          _id: `lot${String(i + 1)}`,
+          ...baseLot,
+          status,
+          auctionId: "auction1",
+        }))
+      );
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -585,7 +595,6 @@ describe("Queries Branch Coverage Expansion", () => {
         isDone: true,
         continueCursor: "",
       });
-      vi.mocked(countUpTo).mockResolvedValue({ count: 0, capped: false });
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },

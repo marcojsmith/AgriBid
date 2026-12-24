@@ -12,6 +12,7 @@ import { api } from "../../_generated/api";
 import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { matchesLotFilter } from "./browse";
+import { BROWSE_MAX_ROWS_READ } from "../../constants";
 
 /** See bids.paging.test.ts: the glob must cover all of `convex/`. */
 const globbedModules = import.meta.glob("../../**/*.*s");
@@ -207,7 +208,7 @@ describe("active browsing", () => {
     ]);
   });
 
-  it("shows only lots open now, in full pages", async () => {
+  it("shows only lots open now", async () => {
     const open = await addSale();
     const upcoming = await addSale({ startTime: NOW + HOUR });
     const draft = await addSale({ status: "draft" });
@@ -223,8 +224,6 @@ describe("active browsing", () => {
       { title: "open too", auctionId: open },
     ]);
 
-    // The newest rows are not shown: the first page is still full.
-    expect((await page({}, 2)).titles).toEqual(["open too", "extended"]);
     expect(await everyPage({}, 2)).toEqual(["open too", "extended", "open"]);
     expect(await everyPage({ auctionId: upcoming })).toEqual([]);
   });
@@ -265,6 +264,54 @@ describe("active browsing", () => {
     const rest = await page({}, 20, first.cursor);
     expect(rest.titles).toEqual(["L4", "L3", "L2", "L1", "L0"]);
   });
+
+  it("keeps its cursor as sales start and end", async () => {
+    const auctionId = await addSale({ endTime: NOW + 10 });
+    const upcoming = await addSale({ startTime: NOW + 10 });
+    await addLots([{ title: "later", auctionId: upcoming }]);
+    await addLots(names(4).map((title) => ({ title, auctionId })));
+    const first = await page({}, 2);
+
+    vi.setSystemTime(NOW + 20);
+    // The same cursor still reads on: L1 and L0 have closed, "later" is above.
+    expect((await page({}, 2, first.cursor)).titles).toEqual([]);
+    expect((await page({}, 10)).titles).toEqual(["later"]);
+  });
+
+  it.each([
+    { statusFilter: "active" as const },
+    { statusFilter: "all" as const, make: "Fendt" },
+    { statusFilter: "closed" as const, minYear: 1990, maxYear: 1990 },
+  ])(
+    "returns a short page, not done, past its read bound: %o",
+    async (filters) => {
+      const auctionId = await addSale();
+      const upcoming = await addSale({ startTime: NOW + HOUR });
+      const wanted = {
+        make: "Fendt",
+        year: 1990,
+        status:
+          filters.statusFilter === "closed"
+            ? ("sold" as const)
+            : ("assigned" as const),
+      };
+      await addLots([{ title: "wanted", auctionId, ...wanted }]);
+      // Newer rows the page reads and drops.
+      await addLots(
+        names(BROWSE_MAX_ROWS_READ + 1).map((title) => ({
+          title,
+          auctionId: upcoming,
+          status: wanted.status,
+          ...(filters.statusFilter === "active" ? {} : { hiddenByFlags: true }),
+        }))
+      );
+
+      const first = await page(filters, 10);
+      expect(first).toMatchObject({ titles: [], isDone: false });
+      expect(await everyPage(filters, 10)).toEqual(["wanted"]);
+    },
+    30_000
+  );
 
   it("keeps its cursor when an admin starts a draft sale", async () => {
     const auctionId = await addSale();

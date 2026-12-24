@@ -12,6 +12,9 @@ export const PAGINATION_DEFAULT_LIMIT = 20;
 // This prevents silent truncation while allowing reasonable data volume for analytics.
 export const MAX_RESULTS_CAP = 1000;
 
+// Most index rows one browse page reads before it is returned short.
+export const BROWSE_MAX_ROWS_READ = 1000;
+
 // Default limit for specific lists like equipment metadata.
 export const EQUIPMENT_METADATA_LIMIT = 50;
 
