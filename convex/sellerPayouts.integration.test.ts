@@ -418,6 +418,14 @@ describe("seller sale details and payouts", () => {
   it("shows the live breakdown while the buyer has not paid", async () => {
     const t = makeContext();
     const { lotId } = await seedSale(t);
+    await t.run(async (ctx) => {
+      const auctionId = (await ctx.db.get("lots", lotId))?.auctionId;
+      if (!auctionId) throw new Error("The lot is missing its sale.");
+      await ctx.db.patch("auctions", auctionId, {
+        title: "Showroom stock: fixed-price tractors and implements",
+        seedId: "wbt:auction:listings",
+      });
+    });
     const details = await as(t, SELLER).query(
       api.sellerSales.getMySaleDetails,
       { lotId }
@@ -436,7 +444,7 @@ describe("seller sale details and payouts", () => {
     });
     expect(details?.buyerPayment.status).toBe("awaiting");
     expect(details?.collection).toEqual({ canRecord: false });
-    expect(details?.auctionTitle).toBe("Tractor & TLB Clearance");
+    expect(details?.auctionTitle).toBe("Showroom stock auction");
     expect(details?.photo).toBe("https://img.test/jd.jpg");
     // Never the buyer, the payment reference or the address.
     const text = JSON.stringify(details);

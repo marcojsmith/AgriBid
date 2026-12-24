@@ -6,6 +6,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
 import { newestValidBids } from "../../lib/bidHistory";
 import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
+import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
 import {
   countedAuctionId,
   getAuctionLotCount,
@@ -370,7 +371,7 @@ export async function getLotSaleSummaryHandler(
 ) {
   const auction = await ctx.db.get("auctions", args.auctionId);
   if (!auction || auction.status === "draft") return null;
-  const sale = { _id: auction._id, title: auction.title };
+  const sale = { _id: auction._id, title: publicCatalogueSaleTitle(auction) };
 
   const exact = await getAuctionLotCount(ctx, auction._id);
   if (exact !== null) return { ...sale, total: exact, capped: false };

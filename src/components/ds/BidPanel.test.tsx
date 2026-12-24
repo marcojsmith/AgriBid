@@ -56,6 +56,11 @@ describe("BidPanel", () => {
     expect(text(panel)).toContain("Opening bid");
     expect(text(panel)).toContain("R 400 000");
     expect(text(panel)).toContain("No bids yet");
+    expect(
+      screen.getByText(
+        /Reserve applies\. The reserve is the seller's minimum for an automatic sale/
+      )
+    ).toBeVisible();
     expect(text(panel)).toContain("8 watching");
     expect(text(panel)).toContain("Bid R 400 000 → pay R 455 200");
     expect(text(panel)).toContain(
@@ -146,9 +151,13 @@ describe("BidPanel", () => {
     expect(screen.queryByText(/Reserve/)).toBeNull();
   });
 
-  it("does not show a reserve explainer to a registered viewer who has not bid", () => {
+  it("explains a below-reserve bid to a registered viewer before they bid", () => {
     renderPanel({ reserve: "not-met", bidCount: 2 });
-    expect(screen.queryByText(/If bidding ends below it/)).toBeNull();
+    const note = screen.getByText(
+      /If bidding ends below it, the seller decides whether to accept the top bid/
+    );
+    expect(note.parentElement).toHaveTextContent("Current bid");
+    expect(note).toHaveTextContent("Reserve not met");
   });
 
   it("extended: urgent banner, no soft-close rule line", () => {

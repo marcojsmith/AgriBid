@@ -36,6 +36,8 @@ export interface SaleShareData {
   startTime: number;
   effectiveEndTime: number;
   lotCount: number;
+  /** The sale has a confirmed zero buyer-visible lots. */
+  empty?: true;
   soldCount?: number;
   imageUrls: string[];
 }
@@ -240,6 +242,7 @@ export function buildSaleMeta(
   const lots = `${String(sale.lotCount)} lots`;
   const closed = sale.status === "closed" || sale.effectiveEndTime <= now;
   const upcoming = !closed && sale.startTime > now;
+  const emptyLive = !closed && !upcoming && sale.empty === true;
   let description: string;
   if (closed) {
     const day = formatSastDate(sale.effectiveEndTime).split(",")[0];
@@ -250,10 +253,18 @@ export function buildSaleMeta(
     );
   } else if (upcoming) {
     description = `${lots} · Opens ${formatSastDate(sale.startTime)} · Online`;
+  } else if (emptyLive) {
+    description = "No lots in this sale yet.";
   } else {
     description = `${lots} · Closes ${formatSastDate(sale.effectiveEndTime)} · Online`;
   }
-  const phase = closed ? "closed" : upcoming ? "upcoming" : "open";
+  const phase = closed
+    ? "closed"
+    : upcoming
+      ? "upcoming"
+      : emptyLive
+        ? "empty"
+        : "open";
   const key = `${phase}-${String(sale.lotCount)}-${String(sale.soldCount ?? 0)}-${String(sale.effectiveEndTime)}`;
   return {
     title: sale.title,

@@ -148,6 +148,25 @@ describe("buildSaleMeta", () => {
     expect(m.imageUrl).toContain("kind=sale");
   });
 
+  it("keeps the link and uses neutral wording for a confirmed empty live sale", () => {
+    const m = buildSaleMeta(
+      { ...SALE, lotCount: 0, empty: true },
+      "/auctions/x",
+      NOW,
+      ORIGIN
+    );
+    expect(m.title).toBe(SALE.title);
+    expect(m.url).toBe(`${ORIGIN}/auctions/x`);
+    expect(m.description).toBe("No lots in this sale yet.");
+    const unknown = buildSaleMeta(
+      { ...SALE, lotCount: 0 },
+      "/auctions/x",
+      NOW,
+      ORIGIN
+    );
+    expect(unknown.description).toContain("Closes");
+  });
+
   it("describes an upcoming sale", () => {
     const start = NOW + DAY;
     const m = buildSaleMeta(

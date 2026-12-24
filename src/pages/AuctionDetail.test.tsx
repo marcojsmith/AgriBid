@@ -1218,6 +1218,11 @@ describe("AuctionDetail (lot page)", () => {
     });
     renderPage();
     expect(screen.getByText(/^Opens /)).toBeInTheDocument();
+    const bidding = screen.getByRole("region", { name: "Bidding" });
+    expect(bidding).toHaveTextContent("Opening bid");
+    expect(bidding).toHaveTextContent(
+      "The reserve is the seller's minimum for an automatic sale."
+    );
     expect(screen.queryByLabelText("Your bid")).toBeNull();
   });
 

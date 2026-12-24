@@ -4,13 +4,14 @@ The demo shows real data from webuytractors.shop (owned by the AgriBid owner): t
 
 ## What it creates
 
-| Source                       | Becomes               | Timeline (relative to now)                                         |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------ |
-| The open auction (85 lots)   | a published sale      | opened 2 days ago, closes in 8 days (live)                         |
-| The 22 fixed-price listings  | "Showroom stock" sale | opens in 1 day, closes in 9 (upcoming); opening bid = asking price |
-| The 5 newest closed auctions | closed sales          | newest ended 3 days ago, then every 28 days                        |
+| Source                       | Becomes                  | Timeline (relative to now)                                         |
+| ---------------------------- | ------------------------ | ------------------------------------------------------------------ |
+| The open auction (85 lots)   | a published sale         | opened 2 days ago, closes in 8 days (live)                         |
+| The 22 fixed-price listings  | "Showroom stock auction" | opens in 1 day, closes in 9 (upcoming); opening bid = asking price |
+| The 5 newest closed auctions | closed sales             | newest ended 3 days ago, then every 28 days                        |
 
 - Sale names lose their day ranges and ordinal dates ("20-25 November Year End 2026 ..." becomes "Year End 2026 Auction", "25-29 September 2026 ..." becomes "September 2026 Auction") because the demo re-times sales; the original name is kept in the description. Placeholder makes ("Other", "Unknown") are stored blank and never become make chips.
+- The public title and description use auction wording for the showroom import. Reads translate the exact strings from older imports for `wbt:auction:listings`, so the public copy updates without running the importer. Public reads preserve edited copy. Re-running the importer writes the title and description from the import again.
 - Lots with a terms/viewing/notice title, no real title or no usable photo are skipped. The source's "missing image" placeholder is ignored.
 - Photos are downloaded, resized to at most 1600 px JPEG with `sharp` and uploaded to Convex file storage through `wbtImport:generateUploadUrl`. Lots hold the storage ids, lead photo first (at most 10).
 - Each new photo also gets 160, 320 and 640 px WebP copies, attached after its lot is written ([photo size backfill](./backfill-photo-sizes.md)). `sizesFailed` counts photos imported without them; the backfill adds them.

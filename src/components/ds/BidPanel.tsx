@@ -18,6 +18,7 @@ import { Countdown } from "./Countdown";
 import { CostBox } from "./CostBox";
 import { DepositLines } from "./DepositLines";
 import { Money } from "./Money";
+import { ReserveNote } from "./ReserveNote";
 import type { ReserveState } from "./ReservePill";
 
 /** Whether the viewer may bid, and what stops them; `loading` until known. */
@@ -122,7 +123,7 @@ interface BidPanelProps {
    * where the guest button and deposit lines would.
    */
   guestHeld?: boolean;
-  /** Server-computed reserve state, for the explainer in the leading and outbid states. */
+  /** Server-computed reserve state, for the explainer under the bid price. */
   reserve: ReserveState;
   /** The cost box: worked at the minimum bid. */
   cost: {
@@ -180,20 +181,6 @@ function RegistrationPrompt({
       </Button>
     </>
   );
-}
-
-/**
- * The reserve explainer for the leading and outbid states.
- *
- * @param reserve - The reserve state
- * @returns The sentence, or null when there is nothing to explain
- */
-function reserveNote(reserve: ReserveState): string | null {
-  if (reserve === "not-met") {
-    return "Reserve not met. If bidding ends below it, the seller decides whether to accept the top bid.";
-  }
-  if (reserve === "met") return "Reserve met.";
-  return null;
 }
 
 /**
@@ -264,7 +251,6 @@ export function BidPanel({
   const hasBids = bidCount > 0;
   const belowMinimum = amount < minimum;
   const hasPosition = viewer === "leading" || viewer === "outbid";
-  const note = hasPosition ? reserveNote(reserve) : null;
   // Keep the extension quiet while "Outbid" may still arrive above it.
   const quietExtension = hasPosition || positionPending === true;
   const counts = [
@@ -301,8 +287,6 @@ export function BidPanel({
       {hasPosition && alertsNote ? (
         <p className="text-sm text-muted-foreground">{alertsNote}</p>
       ) : null}
-      {note ? <p className="text-body text-muted-foreground">{note}</p> : null}
-
       <div>
         <Money
           amount={price}
@@ -313,6 +297,7 @@ export function BidPanel({
           {counts[0]} · <Eye aria-hidden="true" className="size-4" />
           {counts[1]}
         </p>
+        <ReserveNote state={reserve} />
       </div>
 
       <div>

@@ -10,6 +10,7 @@ import { mutation, query } from "./_generated/server";
 import { getSellerPayoutDays } from "./admin/platformSettings";
 import { resolveFirstPhoto } from "./lib/photoViews";
 import { getAuthWithProfile } from "./lib/auth";
+import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { getLotPaymentByLot } from "./lib/lotPayments";
 import { getSellerPayoutByLot, livePayoutBreakdown } from "./lib/sellerPayouts";
 import { sellerIdsOf } from "./myListings";
@@ -133,7 +134,7 @@ export const getMySaleDetails = query({
       lotId: lot._id,
       title: lot.title,
       ...(lot.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
-      ...(auction && { auctionTitle: auction.title }),
+      ...(auction && { auctionTitle: publicCatalogueSaleTitle(auction) }),
       photo,
       payout,
       payoutStatus,

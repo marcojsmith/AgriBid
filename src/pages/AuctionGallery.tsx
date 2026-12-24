@@ -1,4 +1,5 @@
 // app/src/pages/AuctionGallery.tsx
+import { useEffect, useRef, useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { Helmet } from "react-helmet-async";
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingPage, LoadingIndicator } from "@/components/LoadingIndicator";
 import { AuctionEventCard } from "@/components/auction/AuctionEventCard";
+import { useNow } from "@/hooks/useNow";
+import { getEventBucket } from "@/lib/auction-utils";
 import { buildTitle, buildCanonical, DEFAULT_DESCRIPTION } from "@/lib/seo";
 import {
   PAGINATION_INITIAL_ITEMS,
@@ -21,6 +24,9 @@ import {
  * @returns The AuctionGallery page component.
  */
 export default function AuctionGallery() {
+  const now = useNow();
+  const [loadAfter, setLoadAfter] = useState<number | null>(null);
+  const lastRequestedCount = useRef(-1);
   const {
     results: events,
     status: eventsStatus,
@@ -30,8 +36,36 @@ export default function AuctionGallery() {
     {},
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
   );
+  const visible = events.filter(
+    (event) =>
+      event.lotCount !== 0 ||
+      event.lotCountCapped ||
+      getEventBucket(event, now) !== "live"
+  );
+  const lookingForVisibleSales =
+    (visible.length === 0 ||
+      (loadAfter !== null && visible.length <= loadAfter)) &&
+    (eventsStatus === "CanLoadMore" || eventsStatus === "LoadingMore");
 
-  if (eventsStatus === "LoadingFirstPage") {
+  if (loadAfter !== null && !lookingForVisibleSales) setLoadAfter(null);
+
+  // The raw result grows even when a page contains only filtered sales. Ask
+  // once per result length, up to the end of the server's bounded feed.
+  useEffect(() => {
+    if (
+      lookingForVisibleSales &&
+      eventsStatus === "CanLoadMore" &&
+      lastRequestedCount.current !== events.length
+    ) {
+      lastRequestedCount.current = events.length;
+      loadMore(PAGINATION_LOAD_MORE_ITEMS);
+    }
+  }, [lookingForVisibleSales, eventsStatus, loadMore, events.length]);
+
+  if (
+    eventsStatus === "LoadingFirstPage" ||
+    (lookingForVisibleSales && visible.length === 0)
+  ) {
     return <LoadingPage message="Loading sales..." />;
   }
 
@@ -52,19 +86,19 @@ export default function AuctionGallery() {
         </p>
       </div>
 
-      {events.length === 0 ? (
+      {visible.length === 0 ? (
         <Card className="border border-dashed">
           <div className="text-center py-10 sm:py-20 space-y-4">
             <Calendar className="h-10 w-10 text-muted-foreground/20 mx-auto" />
             <p className="text-muted-foreground font-bold">
-              No sales have been published yet.
+              No sales to show right now.
             </p>
           </div>
         </Card>
       ) : (
         <div className="space-y-6 sm:space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {events.map((event) => (
+            {visible.map((event) => (
               <AuctionEventCard
                 key={event._id}
                 event={event}
@@ -72,11 +106,11 @@ export default function AuctionGallery() {
               />
             ))}
           </div>
-          {eventsStatus === "CanLoadMore" && (
+          {eventsStatus === "CanLoadMore" && !lookingForVisibleSales && (
             <div className="flex justify-center pt-4">
               <Button
                 onClick={() => {
-                  loadMore(PAGINATION_LOAD_MORE_ITEMS);
+                  setLoadAfter(visible.length);
                 }}
                 variant="outline"
                 className="rounded-md font-medium px-12 border gap-2 h-12 text-xs"
@@ -86,7 +120,7 @@ export default function AuctionGallery() {
               </Button>
             </div>
           )}
-          {eventsStatus === "LoadingMore" && (
+          {(eventsStatus === "LoadingMore" || lookingForVisibleSales) && (
             <div className="flex justify-center py-8">
               <LoadingIndicator />
             </div>

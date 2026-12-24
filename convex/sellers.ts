@@ -13,6 +13,7 @@ import { paginationOptsValidator } from "convex/server";
 import { query, type QueryCtx } from "./_generated/server";
 import { countUpTo } from "./admin_utils";
 import { LotSummaryValidator, toLotSummaries } from "./auctions/helpers";
+import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { resolveSizedUrl } from "./lib/photoViews";
 import {
   getSellerRatingSummary,
@@ -256,7 +257,7 @@ export const getSellerPageLots = query({
       current,
       currentSales: sales.map((sale) => ({
         auctionId: sale.auction._id,
-        title: sale.auction.title,
+        title: publicCatalogueSaleTitle(sale.auction),
         endTime: sale.endTime,
         lotCount: sale.lotCount,
         capped: sale.capped,

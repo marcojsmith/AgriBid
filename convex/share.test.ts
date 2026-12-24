@@ -312,6 +312,26 @@ describe("getHomeShare", () => {
     expect(await t.query(api.share.getHomeShare, { now: NOW })).toBeNull();
   });
 
+  it("skips the sooner live sale when it has no buyer-visible lots", async () => {
+    const t = makeContext();
+    const empty = await makeAuction(t, {
+      title: "Empty sale",
+      endTime: NOW + MS_PER_HOUR,
+    });
+    await makeLot(t, empty, { hidden: true });
+    const sale = await makeAuction(t);
+    await makeLot(t, sale);
+
+    expect(await t.query(api.share.getHomeShare, { now: NOW })).toMatchObject({
+      title: "Year End Auction",
+      phase: "live",
+      lotCount: 1,
+    });
+    expect(
+      await t.query(api.share.getSaleShare, { auctionId: empty })
+    ).toMatchObject({ title: "Empty sale", empty: true });
+  });
+
   it("returns the live sale with its most engaged photo", async () => {
     const t = makeContext();
     const auctionId = await makeAuction(t);

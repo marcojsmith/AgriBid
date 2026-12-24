@@ -175,6 +175,16 @@ describe("lot page sale reads", () => {
   });
 
   describe("getLotSaleSummary", () => {
+    it("uses auction wording in the breadcrumb of the imported showroom sale", async () => {
+      const sale = await insertAuction(t, {
+        seedId: "wbt:auction:listings",
+        title: "Showroom stock: fixed-price tractors and implements",
+      });
+      expect(
+        await t.query(api.auctions.getLotSaleSummary, { auctionId: sale })
+      ).toMatchObject({ title: "Showroom stock auction" });
+    });
+
     it("returns only the title and the counter's total", async () => {
       const sale = await insertAuction(t, { description: "Private" });
       await insertLots(t, sale, [{}, {}]);

@@ -216,6 +216,9 @@ function EventPage({ id }: { id: string | undefined }) {
   const bucket = getEventBucket(auction, now);
   const closed = bucket === "closed";
   const upcoming = bucket === "upcoming";
+  const emptyLive =
+    bucket === "live" &&
+    (auction.empty ?? (facets?.total === 0 && !facets.capped));
   // Fees, the deposit and bidding wait for both of these: nothing about them is
   // shown from a default or a guess. The sale's own premium is stored as a
   // fraction, the setting as a percent.
@@ -363,7 +366,7 @@ function EventPage({ id }: { id: string | undefined }) {
     applied.price.max !== undefined ||
     searchText !== "";
 
-  const showSticky = ctaGone && !closed && terms !== undefined;
+  const showSticky = ctaGone && !closed && !emptyLive && terms !== undefined;
   const stickyTitle = upcoming
     ? `Opens in ${formatRemaining(Math.max(auction.startTime - now, 1000))}`
     : formatClosesIn(auction.effectiveEndTime - now);
@@ -407,7 +410,7 @@ function EventPage({ id }: { id: string | undefined }) {
           startTime: auction.startTime,
           endTime: auction.endTime,
           effectiveEndTime: auction.effectiveEndTime,
-          bucket,
+          bucket: emptyLive ? "empty" : bucket,
         }}
         now={now}
         example={example ?? (exampleKnown ? null : undefined)}
@@ -450,6 +453,7 @@ function EventPage({ id }: { id: string | undefined }) {
 
       <section
         aria-label="Lots"
+        hidden={emptyLive}
         className="container mx-auto max-w-page px-4 py-5 md:py-8"
       >
         {/* With the lots, not before: filters arriving first push them down. */}
@@ -479,7 +483,7 @@ function EventPage({ id }: { id: string | undefined }) {
           />
         ) : null}
 
-        {lotsResult && facets ? (
+        {emptyLive ? null : lotsResult && facets ? (
           <>
             {/* Names the grid for screen readers: the cards are h3. */}
             <h2 className="sr-only">Lots</h2>
@@ -550,7 +554,7 @@ function EventPage({ id }: { id: string | undefined }) {
         )}
       </section>
 
-      {!closed && waHref && settings ? (
+      {!closed && !emptyLive && waHref && settings ? (
         <SellerStrip
           href={waHref}
           commissionPct={settings.sellerCosts.commissionPct}
@@ -558,7 +562,7 @@ function EventPage({ id }: { id: string | undefined }) {
         />
       ) : null}
 
-      {closed || !settings ? null : (
+      {closed || emptyLive || !settings ? null : (
         <BeforeYouBid
           className="mt-8"
           onTransportClick={() => {
@@ -570,7 +574,7 @@ function EventPage({ id }: { id: string | undefined }) {
       )}
 
       {showSticky ? <div className="h-[68px] md:hidden" /> : null}
-      {terms ? (
+      {terms && !emptyLive ? (
         <FeesRulesSheet
           open={feesOpen}
           onOpenChange={setFeesOpen}

@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   compareLotsInSale,
   getPublishedAuctionHandler,
+  isKnownEmptySale,
 } from "./auctions/queries/events";
 import { EVENT_LOTS_MAX_PER_SALE } from "./constants";
 import { listLiveAuctions, mostEngagedLotDocs } from "./engagement";
@@ -204,6 +205,7 @@ export const getSaleShare = query({
       startTime: v.number(),
       effectiveEndTime: v.number(),
       lotCount: v.number(),
+      empty: v.optional(v.literal(true)),
       soldCount: v.optional(v.number()),
       imageUrls: v.array(v.string()),
     })
@@ -214,13 +216,17 @@ export const getSaleShare = query({
     const lotCount = await saleLotCount(ctx, header._id);
 
     if (header.status === "published") {
+      const empty = lotCount === 0 && (await isKnownEmptySale(ctx, header._id));
       return {
         title: header.title,
         status: "published" as const,
         startTime: header.startTime,
         effectiveEndTime: header.effectiveEndTime,
         lotCount,
-        imageUrls: await openSalePhotos(ctx, header._id, SALE_SHARE_IMAGES),
+        ...(empty ? { empty: true as const } : {}),
+        imageUrls: empty
+          ? []
+          : await openSalePhotos(ctx, header._id, SALE_SHARE_IMAGES),
       };
     }
 
@@ -267,7 +273,13 @@ export const getHomeShare = query({
     })
   ),
   handler: async (ctx, args) => {
-    const live = (await listLiveAuctions(ctx, args.now))[0];
+    let live: Doc<"auctions"> | undefined;
+    for (const candidate of await listLiveAuctions(ctx, args.now)) {
+      if (!(await isKnownEmptySale(ctx, candidate._id))) {
+        live = candidate;
+        break;
+      }
+    }
     const auction =
       live ??
       (await ctx.db

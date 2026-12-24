@@ -14,6 +14,7 @@ import { flushThrottled, isQuietHours } from "./lib/pushLimits";
 import { getEnv } from "./config";
 import { SALE_REMINDER_BATCH, SALE_REMINDER_STALE_MS } from "./constants";
 import { getAuthenticatedUserId, getAuthUser, resolveUserId } from "./lib/auth";
+import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { isAllowedPushEndpoint, type PushMessage } from "./lib/pushDelivery";
 import { pushSwitchAllows } from "./lib/pushToUser";
 
@@ -279,7 +280,8 @@ export async function sendDueSaleRemindersHandler(
       continue;
     }
 
-    const title = `${sale.title} is open`;
+    const saleName = publicCatalogueSaleTitle(sale);
+    const title = `${saleName} is open`;
     const url = `/auctions/${sale._id}`;
     const payload = JSON.stringify({
       title,
@@ -296,7 +298,7 @@ export async function sendDueSaleRemindersHandler(
       recipientId: reminder.userId,
       kind: "saleOpening",
       target: { type: "sale", auctionId: sale._id },
-      snapshot: { saleName: sale.title },
+      snapshot: { saleName },
       eventKey: `sale-open:${sale._id}`,
       push: false,
     });
