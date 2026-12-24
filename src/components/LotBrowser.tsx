@@ -262,7 +262,6 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   };
 
   // More pages may still hold open lots, so an empty page is not yet "none".
-  const isStillSearching = lots.length === 0 && needsMore;
   const isEmpty =
     lots.length === 0 &&
     auctionsStatus !== "CanLoadMore" &&
@@ -437,7 +436,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
               now={now}
               className={gridClassName}
             />
-            {auctionsStatus === "CanLoadMore" && !isStillSearching && (
+            {auctionsStatus === "CanLoadMore" && !needsMore && (
               <div className="flex justify-center pt-4">
                 <Button
                   onClick={() => {
@@ -452,7 +451,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
               </div>
             )}
 
-            {(auctionsStatus === "LoadingMore" || isStillSearching) && (
+            {(auctionsStatus === "LoadingMore" || needsMore) && (
               <div className="flex justify-center py-8">
                 <LoadingIndicator />
               </div>

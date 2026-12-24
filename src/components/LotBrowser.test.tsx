@@ -390,7 +390,11 @@ describe("LotBrowser", () => {
   it("renders load more button and status", () => {
     const mockLoadMore = vi.fn();
     (usePaginatedQuery as Mock).mockReturnValue({
-      results: mockAuctions,
+      // A full first screen, so nothing loads by itself.
+      results: Array.from({ length: 12 }, (_, i) => ({
+        ...mockAuctions[0],
+        _id: `full${String(i)}`,
+      })),
       status: "CanLoadMore",
       loadMore: mockLoadMore,
     });
@@ -691,6 +695,7 @@ describe("LotBrowser", () => {
   it.each([
     ["only closed lots", [row("1", { auctionEndTime: Date.now() - 1 })]],
     ["no lots at all", []],
+    ["a short first screen", [row("1")]],
   ])("keeps loading past a page with %s", (_name, results) => {
     const loadMore = vi.fn();
     (usePaginatedQuery as Mock).mockReturnValue({

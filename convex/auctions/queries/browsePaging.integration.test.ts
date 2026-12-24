@@ -278,15 +278,23 @@ describe("active browsing", () => {
     expect((await page({}, 10)).titles).toEqual(["later"]);
   });
 
+  it("does not spend pages on lots of sales yet to start", async () => {
+    const auctionId = await addSale();
+    const upcoming = await addSale({ startTime: NOW + HOUR });
+    await addLots([{ title: "open", auctionId }]);
+    await addLots(names(30).map((title) => ({ title, auctionId: upcoming })));
+
+    expect((await page({}, 10)).titles).toEqual(["open"]);
+  });
+
   it.each([
-    { statusFilter: "active" as const },
     { statusFilter: "all" as const, make: "Fendt" },
     { statusFilter: "closed" as const, minYear: 1990, maxYear: 1990 },
   ])(
     "returns a short page, not done, past its read bound: %o",
     async (filters) => {
       const auctionId = await addSale();
-      const upcoming = await addSale({ startTime: NOW + HOUR });
+      const other = await addSale();
       const wanted = {
         make: "Fendt",
         year: 1990,
@@ -296,13 +304,13 @@ describe("active browsing", () => {
             : ("assigned" as const),
       };
       await addLots([{ title: "wanted", auctionId, ...wanted }]);
-      // Newer rows the page reads and drops.
+      // Newer rows the page reads and leaves out.
       await addLots(
         names(BROWSE_MAX_ROWS_READ + 1).map((title) => ({
           title,
-          auctionId: upcoming,
+          auctionId: other,
           status: wanted.status,
-          ...(filters.statusFilter === "active" ? {} : { hiddenByFlags: true }),
+          hiddenByFlags: true,
         }))
       );
 

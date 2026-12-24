@@ -112,6 +112,10 @@ function createFakeQuery(rows: Doc<"lots">[]): FakeQuery {
       continueCursor: "",
     })),
     collect: vi.fn(async () => rows),
+    // Read for an ended sale's later closes: it has none.
+    [Symbol.asyncIterator]: () => ({
+      next: () => Promise.resolve({ done: true, value: undefined }),
+    }),
     count: vi.fn(async () => rows.length),
     indexBuilder,
     filterBuilder,
@@ -304,7 +308,8 @@ describe("getActiveLotsHandler", () => {
     expect(result.page.map((lot) => lot._id)).toEqual(["live"]);
     expect(result.totalCount).toBe(1);
     expect(result.isDone).toBe(true);
-    expect(result.continueCursor).toBe("");
+    // Stamped with the time the list started.
+    expect(result.continueCursor).toMatch(/^@\d+:$/);
   });
 
   it("prefers extendedEndTime over the auction end time when checking liveness", async () => {
@@ -558,7 +563,7 @@ describe("getActiveLotsHandler", () => {
         auction2: makePublishedAuction({
           _id: "auction2",
           startTime: NOW + 1000,
-          endTime: NOW + 5000,
+          endTime: NOW + 120_000,
         }),
       },
     });
@@ -572,9 +577,15 @@ describe("getActiveLotsHandler", () => {
 
     const before = await ask(null);
     vi.setSystemTime(NOW + 60_000);
-    const after = await ask("a-cursor");
+    // The cursor of a list that started at NOW.
+    const after = await ask(`@${String(NOW)}:next`);
 
     expect(after).toBe(before);
+    expect(lotsQuery.paginate).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: "next" })
+    );
+    // A new list takes in the sale that has since started.
+    await ask(null);
     expect(lotsQuery.filterBuilder.eq.mock.calls).toContainEqual([
       expect.anything(),
       "auction2",

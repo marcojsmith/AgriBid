@@ -16,7 +16,11 @@ import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
-import { lotCloseTime, scheduledLotCloseTime } from "../../lib/lotClose";
+import {
+  latestOpenCloseTime,
+  lotCloseTime,
+  scheduledLotCloseTime,
+} from "../../lib/lotClose";
 import { reserveStateOf } from "../../lib/reserve";
 
 type StatusFilter = "active" | "closed" | "all";
@@ -128,6 +132,40 @@ async function countMatches(
 }
 
 /**
+ * An "Active" cursor: the database cursor and the start time of its list.
+ *
+ * @param asOf - When the list started (ms)
+ * @param cursor - The database cursor
+ * @returns The cursor sent to the client
+ */
+function writeCursor(asOf: number, cursor: string): string {
+  return `@${String(asOf)}:${cursor}`;
+}
+
+/**
+ * The parts of an "Active" cursor. Any other cursor, such as the offset one a
+ * list left open across the deploy holds, is refused, which makes the client
+ * start the list again.
+ *
+ * @param value - The cursor from the client, if there is one
+ * @returns Its parts, or null without a cursor
+ */
+function readCursor(
+  value: string | null | undefined
+): { asOf: number; cursor: string } | null {
+  if (value === null || value === undefined) return null;
+  const match = /^@(\d+):(.*)$/s.exec(value);
+  if (!match) {
+    throw new ConvexError({
+      isConvexSystemError: true,
+      paginationError: "InvalidCursor",
+      message: "InvalidCursor",
+    });
+  }
+  return { asOf: Number(match[1]), cursor: match[2] };
+}
+
+/**
  * Whether a lot passes the filter arguments. The database filter of
  * {@link findLots} states the same rules; a test keeps the two in step.
  *
@@ -202,35 +240,46 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     }
   }
 
-  // Active browsing pages the lots of published sales. Which of those have
-  // started or ended is judged on the page, never in the database filter: a
-  // cursor belongs to its filter, which must change only when data does.
-  let publishedSales: Map<Id<"auctions">, Doc<"auctions">> | null = null;
+  // Active browsing pages the lots of the sales that had started when the list
+  // did. A cursor belongs to its filter, so the filter must not move with the
+  // clock: the start time of the list travels in the cursors.
+  let openSales: Map<Id<"auctions">, Doc<"auctions">> | null = null;
+  let paginationOpts = args.paginationOpts;
+  let asOf = Date.now();
   if (requiresWindowCheck && !args.search) {
-    const cursor = args.paginationOpts.cursor;
-    // A list left open across the deploy still holds an offset cursor; this
-    // makes the client start it again.
-    if (cursor !== null && /^\d+$/.test(cursor)) {
-      throw new ConvexError({
-        isConvexSystemError: true,
-        paginationError: "InvalidCursor",
-        message: "InvalidCursor",
-      });
-    }
+    const from = readCursor(args.paginationOpts.cursor);
+    const to = readCursor(args.paginationOpts.endCursor);
+    asOf = from?.asOf ?? to?.asOf ?? asOf;
+    paginationOpts = {
+      ...args.paginationOpts,
+      cursor: from?.cursor ?? null,
+      ...(to && { endCursor: to.cursor }),
+    };
     const published = await ctx.db
       .query("auctions")
       .withIndex("by_status", (q) => q.eq("status", "published"))
       .collect();
-    publishedSales = new Map(published.map((sale) => [sale._id, sale]));
-    if (publishedSales.size === 0) return emptyPage(wantsCount);
+    // Unstarted sales stay out of the database filter, or their lots would fill
+    // pages only to be dropped. So would a fully ended, unsettled sale's.
+    const open = await Promise.all(
+      published.map(
+        async (sale) =>
+          sale.startTime <= asOf &&
+          (sale.endTime > asOf || (await latestOpenCloseTime(ctx, sale)) > asOf)
+      )
+    );
+    openSales = new Map(
+      published.filter((_sale, i) => open[i]).map((sale) => [sale._id, sale])
+    );
+    if (openSales.size === 0) return emptyPage(wantsCount);
   }
 
   // Every draft sale is read, so none can slip past the filter. Should there
   // ever be too many to read, the query fails rather than showing their lots.
-  // Not needed beside the published sales, which hold no draft, and leaving it
+  // Not needed beside the open sales, which hold no draft, and leaving it
   // out keeps active cursors valid while an admin prepares a sale.
   const draftSales =
-    publishedSales !== null
+    openSales !== null
       ? []
       : await ctx.db
           .query("auctions")
@@ -365,12 +414,10 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.gt(f.field("operatingHours"), 0));
         expressions.push(f.lte(f.field("operatingHours"), args.maxHours));
       }
-      if (publishedSales !== null) {
+      if (openSales !== null) {
         expressions.push(
           f.or(
-            ...[...publishedSales.keys()].map((id) =>
-              f.eq(f.field("auctionId"), id)
-            )
+            ...[...openSales.keys()].map((id) => f.eq(f.field("auctionId"), id))
           )
         );
       }
@@ -442,19 +489,25 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     statuses.some((status) => status === lot.status) &&
     !(lot.auctionId && draftIds.has(lot.auctionId)) &&
     matchesLotFilter(lot, args) &&
-    (publishedSales === null || isStillOpen(lot, publishedSales, now));
+    (openSales === null || isStillOpen(lot, openSales, now));
 
   const [results, totalCount] = await Promise.all([
     // Bounded, so a filter few lots pass cannot read the whole table: the page
     // comes back short, not done, and the client asks for more.
     getFilteredQuery().paginate({
-      ...args.paginationOpts,
+      ...paginationOpts,
       maximumRowsRead: BROWSE_MAX_ROWS_READ,
     }),
     wantsCount ? countMatches(getBaseQuery(), isListed) : undefined,
   ]);
 
   const { page, ...paging } = results;
+  if (openSales !== null) {
+    paging.continueCursor = writeCursor(asOf, paging.continueCursor);
+    if (paging.splitCursor) {
+      paging.splitCursor = writeCursor(asOf, paging.splitCursor);
+    }
+  }
 
   return { ...paging, lots: page.filter(isListed), totalCount };
 };
