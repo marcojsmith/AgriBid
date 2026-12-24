@@ -86,6 +86,14 @@ interface MockQ {
   search: ReturnType<typeof vi.fn>;
 }
 
+/** The open sale that active pages are read from. */
+const OPEN_SALE = {
+  _id: "auction1",
+  status: "published",
+  startTime: 0,
+  endTime: Date.now() + 100_000,
+};
+
 describe("Queries Branch Coverage Expansion", () => {
   let mockCtx: QueryCtx;
   let queryMock: MockQuery;
@@ -239,6 +247,7 @@ describe("Queries Branch Coverage Expansion", () => {
     });
 
     it("should handle minYear only filter with single status", async () => {
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
       await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
         statusFilter: "active",
@@ -314,14 +323,19 @@ describe("Queries Branch Coverage Expansion", () => {
     });
 
     it("should cover pagination and mapping in getActiveLotsHandler", async () => {
-      vi.mocked(queryMock.take).mockResolvedValue([
-        {
-          _id: "a1",
-          status: "assigned",
-          title: "Tractor",
-          auctionId: "auction1",
-        },
-      ]);
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
+      vi.mocked(queryMock.paginate).mockResolvedValue({
+        page: [
+          {
+            _id: "a1",
+            status: "assigned",
+            title: "Tractor",
+            auctionId: "auction1",
+          },
+        ],
+        isDone: true,
+        continueCursor: "",
+      });
       vi.mocked(dbGetMock).mockResolvedValue({
         status: "published",
         startTime: 0,
@@ -336,6 +350,7 @@ describe("Queries Branch Coverage Expansion", () => {
     });
 
     it("should cover price and hours filters in getFilteredQuery", async () => {
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
       await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
         minPrice: 100,
@@ -388,10 +403,34 @@ describe("Queries Branch Coverage Expansion", () => {
     });
 
     it("should return only the given auction's lots and exclude other auctions' lots", async () => {
-      vi.mocked(queryMock.take).mockResolvedValue([
-        { _id: "lot1", ...baseLot, status: "assigned", auctionId: "auction1" },
-        { _id: "lot2", ...baseLot, status: "assigned", auctionId: "auction2" },
-      ] as unknown[]);
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
+      vi.mocked(queryMock.paginate).mockResolvedValue({
+        page: [
+          {
+            _id: "lot1",
+            ...baseLot,
+            status: "assigned",
+            auctionId: "auction1",
+          },
+          {
+            _id: "lot2",
+            ...baseLot,
+            status: "assigned",
+            auctionId: "auction2",
+          },
+        ],
+        isDone: true,
+        continueCursor: "",
+      });
+
+      // The total older builds are sent reads the same rows.
+      vi.mocked(queryMock.take).mockResolvedValue(
+        ["auction1", "auction2"].map((auctionId) => ({
+          ...baseLot,
+          status: "assigned",
+          auctionId,
+        }))
+      );
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -485,10 +524,25 @@ describe("Queries Branch Coverage Expansion", () => {
     });
 
     it("should scope by auction when combined with make", async () => {
-      vi.mocked(queryMock.take).mockResolvedValue([
-        { _id: "lot1", ...baseLot, status: "assigned", auctionId: "auction1" },
-        { _id: "lot2", ...baseLot, status: "assigned", auctionId: "auction2" },
-      ] as unknown[]);
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
+      vi.mocked(queryMock.paginate).mockResolvedValue({
+        page: [
+          {
+            _id: "lot1",
+            ...baseLot,
+            status: "assigned",
+            auctionId: "auction1",
+          },
+          {
+            _id: "lot2",
+            ...baseLot,
+            status: "assigned",
+            auctionId: "auction2",
+          },
+        ],
+        isDone: true,
+        continueCursor: "",
+      });
 
       const result = await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
@@ -663,6 +717,7 @@ describe("Queries Branch Coverage Expansion", () => {
 
   describe("Queries Branch Expansion Part 2", () => {
     it("should cover return statusQuery branch in getBaseQuery", async () => {
+      vi.mocked(queryMock.collect).mockResolvedValue([OPEN_SALE]);
       await getActiveLotsHandler(mockCtx, {
         paginationOpts: { numItems: 10, cursor: null },
         statusFilter: "active",

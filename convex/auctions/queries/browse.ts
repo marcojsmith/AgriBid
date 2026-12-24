@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { PaginationOptions } from "convex/server";
 
 import { paginationOptsValidator, query, type QueryCtx } from "./shared";
@@ -17,7 +17,12 @@ import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
-import { lotCloseTime } from "../../lib/lotClose";
+import {
+  latestOpenCloseTime,
+  lotCloseTime,
+  scheduledLotCloseTime,
+} from "../../lib/lotClose";
+import { reserveStateOf } from "../../lib/reserve";
 
 type StatusFilter = "active" | "closed" | "all";
 
@@ -38,6 +43,8 @@ export type ActiveAuctionsArgs = {
   statusFilter?: StatusFilter;
   /** Scope results to a single auction container (marketplace event page). */
   auctionId?: Id<"auctions">;
+  /** "card": only the fields a browse card shows, and no total count. */
+  view?: "card";
 };
 
 function statusesForFilter(
@@ -70,14 +77,73 @@ async function openedLotEnd(
 }
 
 /**
- * Manual filter check for lots.
- * Used when database-level filtering is limited (e.g., after search).
+ * A page with nothing on it and nothing after it.
+ *
+ * @param wantsCount - Whether the caller is sent a total
+ * @returns The page
+ */
+function emptyPage(wantsCount: boolean) {
+  const lots: Doc<"lots">[] = [];
+  return {
+    lots,
+    isDone: true,
+    continueCursor: "",
+    totalCount: wantsCount ? 0 : undefined,
+  };
+}
+
+/**
+ * Whether bidding on a lot of an opened sale has yet to end.
+ *
+ * @param lot - The lot
+ * @param openSales - The sales that have opened
+ * @param now - The reference time (ms)
+ * @returns True while it is open
+ */
+function isStillOpen(
+  lot: Doc<"lots">,
+  openSales: ReadonlyMap<Id<"auctions">, Doc<"auctions">>,
+  now: number
+): boolean {
+  const sale = lot.auctionId && openSales.get(lot.auctionId);
+  return (
+    lot.status === "assigned" &&
+    sale !== undefined &&
+    now < lotCloseTime(lot, sale)
+  );
+}
+
+/**
+ * The total older app builds are sent: counts no further than the cap.
+ *
+ * @param query - The filtered lots
+ * @param query.take - Reads at most that many of them
+ * @param openSales - For "active", the sales that have opened; else null
+ * @returns The count, or "1000+"
+ */
+async function countMatches(
+  query: { take: (n: number) => Promise<Doc<"lots">[]> },
+  openSales: ReadonlyMap<Id<"auctions">, Doc<"auctions">> | null
+): Promise<number | string> {
+  if (openSales === null) {
+    const total = await countUpTo(query, MAX_RESULTS_CAP);
+    return total.capped ? "1000+" : total.count;
+  }
+  const lots = await query.take(MAX_RESULTS_CAP + 1);
+  const now = Date.now();
+  const open = lots.filter((lot) => isStillOpen(lot, openSales, now)).length;
+  return lots.length > MAX_RESULTS_CAP ? "1000+" : open;
+}
+
+/**
+ * Whether a lot passes the filter arguments. The database filter of
+ * {@link findLots} states the same rules; a test keeps the two in step.
  *
  * @param lot - The lot document to check
  * @param args - Filter arguments to match against
  * @returns True if the lot matches all filter criteria
  */
-function matchesLotFilter(
+export function matchesLotFilter(
   lot: Doc<"lots">,
   args: Partial<ActiveAuctionsArgs>
 ): boolean {
@@ -108,45 +174,87 @@ function matchesLotFilter(
 }
 
 /**
- * Finds the lot documents of one page. A search returns title matches first,
- * then matches on the rest of `searchText` by status; Convex looks at no more than 1,024
- * hits of each. Supports search, make, year range, price
- * range, and hours filtering. When `auctionId` is provided, results are scoped
- * to that auction's lots; a missing or draft auction yields an empty page.
- * Lots of draft sales and lots hidden by reports are never returned.
+ * Finds the lot documents of one page. Lots of draft sales and lots hidden by
+ * reports are never returned, and only public statuses. When `auctionId` is
+ * provided, results are scoped to that auction's lots; a missing or draft
+ * auction yields an empty page.
  *
- * "Active" is derived at query time, so active queries (and searches) are
- * filtered in memory after an indexed scan bounded by MAX_RESULTS_CAP, then
- * paginated manually. Offsets index the lots of opened sales, ended or not, and
- * ended lots are dropped from the slice: the clock can then never shift a lot
- * past a page boundary. A page may hold fewer lots than asked for, or none,
- * while `isDone` is false.
+ * Without a search term the page comes straight from an index, so every match
+ * can be reached and a cursor is a position that lots closing or settling do
+ * not move. "Active" reads only sales that have opened and drops ended lots
+ * from the page, so a page may hold fewer lots than asked for, or none, while
+ * `isDone` is false.
+ *
+ * A search returns title matches first, then matches on the rest of
+ * `searchText` status by status, as offsets into that list (ADR 0045). Each of
+ * those searches looks at no more than 1,024 hits, so "all" runs five.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments including pagination options and filters
- * @returns The page of lot documents, the paging fields and the total count
+ * @returns The page of lot documents, the paging fields and, unless the card
+ *   view was asked for, the total count
  */
 const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
   const statusFilter = args.statusFilter ?? "active";
   const statuses = statusesForFilter(statusFilter);
   const requiresWindowCheck = statusFilter === "active";
   const { auctionId } = args;
+  const wantsCount = args.view !== "card";
 
   // Draft auctions are never exposed publicly (see getPublishedAuctionHandler);
   // a missing id can only come from a stale URL, so both yield an empty page.
   if (auctionId !== undefined) {
     const auction = await ctx.db.get("auctions", auctionId);
     if (!auction || auction.status === "draft") {
-      return { lots: [], isDone: true, continueCursor: "", totalCount: 0 };
+      return emptyPage(wantsCount);
     }
+  }
+
+  // Active browsing pages only the lots of sales that have opened.
+  let openSales: Map<Id<"auctions">, Doc<"auctions">> | null = null;
+  if (requiresWindowCheck && !args.search) {
+    const cursor = args.paginationOpts.cursor;
+    // A list left open across the deploy still holds an offset cursor; this
+    // makes the client start it again.
+    if (cursor !== null && /^\d+$/.test(cursor)) {
+      throw new ConvexError({
+        isConvexSystemError: true,
+        paginationError: "InvalidCursor",
+        message: "InvalidCursor",
+      });
+    }
+    const started = await ctx.db
+      .query("auctions")
+      .withIndex("by_status_startTime", (q) =>
+        q.eq("status", "published").lte("startTime", Date.now())
+      )
+      .collect();
+    // A sale whose every lot has ended but is not settled yet is left out, so
+    // it cannot fill pages with lots that are then dropped.
+    const now = Date.now();
+    const open = await Promise.all(
+      started.map(
+        async (sale) =>
+          sale.endTime > now || (await latestOpenCloseTime(ctx, sale)) > now
+      )
+    );
+    openSales = new Map(
+      started.filter((_sale, i) => open[i]).map((sale) => [sale._id, sale])
+    );
+    if (openSales.size === 0) return emptyPage(wantsCount);
   }
 
   // Every draft sale is read, so none can slip past the filter. Should there
   // ever be too many to read, the query fails rather than showing their lots.
-  const draftSales = await ctx.db
-    .query("auctions")
-    .withIndex("by_status", (q) => q.eq("status", "draft"))
-    .collect();
+  // Not needed beside the started sales, which hold no draft, and leaving it
+  // out keeps active cursors valid while an admin prepares a sale.
+  const draftSales =
+    openSales !== null
+      ? []
+      : await ctx.db
+          .query("auctions")
+          .withIndex("by_status", (q) => q.eq("status", "draft"))
+          .collect();
 
   const getBaseQuery = () => {
     const lotsQuery = ctx.db.query("lots");
@@ -274,13 +382,24 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.gte(f.field("currentPrice"), args.minPrice));
       if (args.maxPrice !== undefined)
         expressions.push(f.lte(f.field("currentPrice"), args.maxPrice));
+      if (args.maxHours !== undefined) {
+        expressions.push(f.gt(f.field("operatingHours"), 0));
+        expressions.push(f.lte(f.field("operatingHours"), args.maxHours));
+      }
+      if (openSales !== null) {
+        expressions.push(
+          f.or(
+            ...[...openSales.keys()].map((id) => f.eq(f.field("auctionId"), id))
+          )
+        );
+      }
 
       return f.and(...expressions);
     });
   };
 
-  if (requiresWindowCheck || args.search) {
-    // For active/search we fetch all potentially matching items (up to cap) and
+  if (args.search) {
+    // For a search we fetch all potentially matching items (up to cap) and
     // filter them manually, so the derived liveness check and accurate
     // totalCount/non-empty pages are preserved when filters are combined.
     const allResults = await getFilteredQuery().take(MAX_RESULTS_CAP + 1);
@@ -288,17 +407,15 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     // Title matches keep their order and come first; lots matching only on the
     // rest of their search text follow, status by status, so offsets run across
     // all of them. The statuses share one read allowance.
-    if (args.search) {
-      const titleIds = new Set(allResults.map((lot) => lot._id));
-      let allowance = MAX_RESULTS_CAP + 1;
-      for (const status of statuses) {
-        if (allowance === 0) break;
-        const textHits = await getFilteredQuery(
-          searchTextQuery(args.search, status)
-        ).take(allowance);
-        allowance -= textHits.length;
-        allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));
-      }
+    const titleIds = new Set(allResults.map((lot) => lot._id));
+    let allowance = MAX_RESULTS_CAP + 1;
+    for (const status of statuses) {
+      if (allowance === 0) break;
+      const textHits = await getFilteredQuery(
+        searchTextQuery(args.search, status)
+      ).take(allowance);
+      allowance -= textHits.length;
+      allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));
     }
 
     // `matched` is what offsets index; `isOpen` marks the part shown now.
@@ -316,7 +433,7 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     }
 
     const openCount = matched.filter((entry) => entry.isOpen).length;
-    const totalCount = openCount > MAX_RESULTS_CAP ? "1000+" : openCount;
+    const total = openCount > MAX_RESULTS_CAP ? "1000+" : openCount;
 
     const startIndex = parseOffsetCursor(args.paginationOpts.cursor);
     const nextIndex = startIndex + args.paginationOpts.numItems;
@@ -332,24 +449,26 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
       lots,
       isDone,
       continueCursor: isDone ? "" : nextIndex.toString(),
-      totalCount,
+      totalCount: wantsCount ? total : undefined,
     };
   }
 
-  // Stops after MAX_RESULTS_CAP + 1 matching lots instead of collecting every
-  // match. The query carries a .filter(), so when fewer lots match Convex may
-  // still scan the rest of the index range (no worse than the old collect()).
-  const [results, total] = await Promise.all([
+  const [results, totalCount] = await Promise.all([
     getFilteredQuery().paginate(args.paginationOpts),
-    countUpTo(getFilteredQuery(), MAX_RESULTS_CAP),
+    wantsCount ? countMatches(getFilteredQuery(), openSales) : undefined,
   ]);
 
   const { page, ...paging } = results;
+  const now = Date.now();
 
   return {
     ...paging,
-    lots: page,
-    totalCount: total.capped ? "1000+" : total.count,
+    lots: page.filter(
+      (lot) =>
+        matchesLotFilter(lot, args) &&
+        (openSales === null || isStillOpen(lot, openSales, now))
+    ),
+    totalCount,
   };
 };
 
@@ -378,10 +497,113 @@ export const BrowseLotValidator = v.object({
   leadImageCard: v.optional(cardPhotoValidator),
 });
 
+/** A card row: only what the browse card shows. */
+export const CardLotValidator = v.object({
+  _id: v.id("lots"),
+  title: v.string(),
+  make: v.string(),
+  model: v.string(),
+  year: v.number(),
+  operatingHours: v.number(),
+  location: v.string(),
+  lotNumber: v.optional(v.number()),
+  startingPrice: v.number(),
+  currentPrice: v.number(),
+  reserveState: v.union(
+    v.literal("none"),
+    v.literal("applies"),
+    v.literal("met"),
+    v.literal("not_met")
+  ),
+  status: v.string(),
+  auctionStartTime: v.optional(v.number()),
+  auctionEndTime: v.optional(v.number()),
+  auctionStatus: v.optional(
+    v.union(v.literal("draft"), v.literal("published"), v.literal("closed"))
+  ),
+  extendedEndTime: v.optional(v.number()),
+  bids: v.number(),
+  watchers: v.number(),
+  leadImageUrl: v.optional(v.string()),
+  leadImageCard: v.optional(cardPhotoValidator),
+});
+
+/**
+ * What a card shows of a lot beyond its summary: watchers and lead photo.
+ *
+ * @param ctx - Query context
+ * @param lot - The lot
+ * @returns The fields
+ */
+async function cardExtras(ctx: QueryCtx, lot: Doc<"lots">) {
+  const ref = pickLeadImageRef(lot.images);
+  const [leadImageUrl, leadImageCard, watchers] = await Promise.all([
+    ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+    resolveCardPhoto(ctx.storage, lot, ref),
+    getWatcherCount(ctx, lot._id),
+  ]);
+  return {
+    watchers,
+    leadImageUrl: leadImageUrl ?? undefined,
+    ...(leadImageCard && { leadImageCard }),
+  };
+}
+
+/**
+ * The card rows of a page, reading each sale once.
+ *
+ * @param ctx - Query context
+ * @param lots - The page's lots
+ * @param bidCounts - Their bid counts
+ * @returns The rows, in the same order
+ */
+async function toCardLots(
+  ctx: QueryCtx,
+  lots: Doc<"lots">[],
+  bidCounts: ReadonlyMap<Id<"lots">, number>
+) {
+  const saleIds = new Set(lots.flatMap((lot) => lot.auctionId ?? []));
+  const sales = new Map(
+    await Promise.all(
+      Array.from(
+        saleIds,
+        async (id) => [id, await ctx.db.get("auctions", id)] as const
+      )
+    )
+  );
+  return await Promise.all(
+    lots.map(async (lot) => {
+      const sale = lot.auctionId ? sales.get(lot.auctionId) : undefined;
+      const bids = bidCounts.get(lot._id) ?? 0;
+      return {
+        _id: lot._id,
+        title: lot.title,
+        make: lot.make,
+        model: lot.model,
+        year: lot.year,
+        operatingHours: lot.operatingHours,
+        location: lot.location,
+        lotNumber: lot.lotNumber,
+        startingPrice: lot.startingPrice,
+        currentPrice: lot.currentPrice,
+        reserveState: reserveStateOf(lot, bids),
+        status: lot.status,
+        auctionStartTime: sale?.startTime,
+        auctionEndTime: sale ? scheduledLotCloseTime(lot, sale) : undefined,
+        auctionStatus: sale?.status,
+        extendedEndTime: lot.extendedEndTime,
+        bids,
+        ...(await cardExtras(ctx, lot)),
+      };
+    })
+  );
+}
+
 /**
  * {@link getActiveLotsHandler} plus, for the returned page only, the bid and
  * watcher counts and lead photo a lot card shows. All three are already public
  * through `getHomeLots`. The bid counts read here are reused by the summaries.
+ * With `view: "card"` the rows hold only what the card shows.
  *
  * @param ctx - Convex Query context
  * @param args - Query arguments
@@ -399,23 +621,16 @@ export const getBrowseLotsHandler = async (
       )
     )
   );
+  if (args.view === "card") {
+    return { ...paging, page: await toCardLots(ctx, lots, bidCounts) };
+  }
   const summaries = await toLotSummaries(ctx, lots, bidCounts);
   const page = await Promise.all(
-    summaries.map(async (summary, i) => {
-      const ref = pickLeadImageRef(lots[i].images);
-      const [leadImageUrl, leadImageCard, watchers] = await Promise.all([
-        ref ? resolveUrlCached(ctx.storage, ref) : undefined,
-        resolveCardPhoto(ctx.storage, lots[i], ref),
-        getWatcherCount(ctx, summary._id),
-      ]);
-      return {
-        ...summary,
-        bids: bidCounts.get(summary._id) ?? 0,
-        watchers,
-        leadImageUrl: leadImageUrl ?? undefined,
-        ...(leadImageCard && { leadImageCard }),
-      };
-    })
+    summaries.map(async (summary, i) => ({
+      ...summary,
+      bids: bidCounts.get(summary._id) ?? 0,
+      ...(await cardExtras(ctx, lots[i])),
+    }))
   );
   return { ...paging, page };
 };
@@ -441,9 +656,10 @@ export const getActiveLots = query({
       v.union(v.literal("active"), v.literal("closed"), v.literal("all"))
     ),
     auctionId: v.optional(v.id("auctions")),
+    view: v.optional(v.literal("card")),
   },
   returns: v.object({
-    page: v.array(BrowseLotValidator),
+    page: v.array(v.union(BrowseLotValidator, CardLotValidator)),
     isDone: v.boolean(),
     continueCursor: v.string(),
     pageStatus: v.optional(
@@ -454,7 +670,7 @@ export const getActiveLots = query({
       )
     ),
     splitCursor: v.optional(v.union(v.string(), v.null())),
-    totalCount: v.union(v.number(), v.string()),
+    totalCount: v.optional(v.union(v.number(), v.string())),
   }),
   handler: getBrowseLotsHandler,
 });

@@ -204,8 +204,14 @@ describe("getActiveLots paging while lots close", () => {
   it("is done when only closed lots are left", async () => {
     await addLot(t, "ended", { auctionId: live, extendedEndTime: NOW - 1 });
     await addLot(t, "open", { auctionId: live });
-    const result = await browse(t, "active", { numItems: 1 });
-    expect(result).toMatchObject({ names: ["open"], isDone: true });
+    const first = await browse(t, "active", { numItems: 1 });
+    expect(first.names).toEqual(["open"]);
+    // The index cannot say the rest has ended; the next page does.
+    const second = await browse(t, "active", {
+      numItems: 1,
+      cursor: first.cursor,
+    });
+    expect(second).toMatchObject({ names: [], isDone: true });
   });
 
   it("leaves lots of a sale that has not opened out of Active", async () => {

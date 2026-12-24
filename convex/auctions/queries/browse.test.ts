@@ -58,6 +58,7 @@ function createFilterBuilderStub() {
     field: vi.fn(() => builder),
     eq: vi.fn(() => builder),
     neq: vi.fn(() => builder),
+    gt: vi.fn(() => builder),
     gte: vi.fn(() => builder),
     lte: vi.fn(() => builder),
     or: vi.fn(() => builder),
@@ -140,8 +141,16 @@ function createBrowseCtx(
     ctx: {
       db: {
         // The draft-sale read finds none; every other read is of lots.
+        // The sale reads: the published sales that have started.
         query: vi.fn((table: string) =>
-          table === "auctions" ? createFakeQuery([]) : lotsQuery
+          table === "auctions"
+            ? createFakeQuery(
+                Object.values(auctions).filter(
+                  (sale) =>
+                    sale.status === "published" && sale.startTime <= Date.now()
+                ) as unknown as Doc<"lots">[]
+              )
+            : lotsQuery
         ),
         get: vi.fn(async (_table: string, id: string) => {
           if (id in auctions) return auctions[id];
@@ -347,7 +356,7 @@ describe("getActiveLotsHandler", () => {
     expect(result.totalCount).toBe(0);
   });
 
-  it("paginates the manually filtered page using the cursor", async () => {
+  it("pages search results by offset", async () => {
     const lots = [
       makeLiveLot({ _id: "l1" }),
       makeLiveLot({ _id: "l2" }),
@@ -360,6 +369,7 @@ describe("getActiveLotsHandler", () => {
 
     const firstPage = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 2, cursor: null },
+      search: "deere",
     });
 
     expect(firstPage.page.map((lot) => lot._id)).toEqual(["l1", "l2"]);
@@ -368,6 +378,7 @@ describe("getActiveLotsHandler", () => {
 
     const secondPage = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 2, cursor: firstPage.continueCursor },
+      search: "deere",
     });
 
     expect(secondPage.page.map((lot) => lot._id)).toEqual(["l3"]);
@@ -386,6 +397,7 @@ describe("getActiveLotsHandler", () => {
 
     const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts: { numItems: 5, cursor: null },
+      search: "deere",
     });
 
     expect(result.totalCount).toBe("1000+");
@@ -418,6 +430,7 @@ describe("getActiveLotsHandler", () => {
 
     const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
       paginationOpts,
+      search: "deere",
       make: "John Deere",
       minYear: 2015,
       maxYear: 2025,
@@ -526,13 +539,12 @@ describe("getActiveLotsHandler", () => {
         (call: unknown[]) => call[0] === "search_text"
       );
       expect(textSearches).toHaveLength(statuses.length);
-      expect(
-        lotsQuery.indexBuilder.eq.mock.calls.filter(
-          (call: unknown[]) => call[0] === "status"
-        )
-      ).toEqual(
-        expect.arrayContaining(statuses.map((status) => ["status", status]))
-      );
+      // Each search's own builder, so a title search's filter cannot stand in.
+      textSearches.forEach((call: unknown[], i) => {
+        const builder = createIndexBuilderStub();
+        (call[1] as (q: unknown) => unknown)(builder);
+        expect(builder.eq).toHaveBeenCalledWith("status", statuses[i]);
+      });
     }
   );
 

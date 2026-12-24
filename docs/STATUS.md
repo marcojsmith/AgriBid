@@ -15,7 +15,8 @@ Last updated: 2026-12-24
 ## In progress
 
 - Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
-- Search beyond the title (v0.78.0, `feature/perf-p9a-search-text`, performance P9 first of two, part of #534): make, model, year, category and description match, after the title matches (ADR 0045); in review. After merge, run the [backfill](runbooks/backfill-search-text.md). Paging and filtering (second PR) follows.
+- Browse paging from an index (v0.80.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047); in review.
+- Search beyond the title (v0.78.0, #576, performance P9 first of two): merged, deployed and backfilled (597 lots, 0 stale).
 - Staggered lot closing (v0.77.0, `feature/staggered-closing`, part of #532): backend only (ADR 0044), off by default; the sale builder needs mockups first; in review.
 - Per-sale bid increment tables (v0.76.0, `feature/increment-tables`, part of #532): backend only (ADR 0042), the editor needs mockups first; in review.
 - Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.

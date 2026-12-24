@@ -45,6 +45,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0044 | [A staggered lot's close is derived from its lot number](0044-staggered-lot-closing.md)                       | 2026-12-24 |
 | 0045 | [What public lot search matches](0045-lot-search-text.md)                                                     | 2026-12-24 |
 | 0046 | [Accounting CSV exports and reconciliation check](0046-accounting-exports-and-reconciliation.md)              | 2026-12-24 |
+| 0047 | [Browsing pages straight from an index](0047-browse-paging.md)                                                | 2026-12-24 |
 
 ## Template
 

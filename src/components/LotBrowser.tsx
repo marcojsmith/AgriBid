@@ -139,6 +139,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
       maxPrice,
       maxHours,
       statusFilter,
+      view: "card",
     },
     { initialNumItems: PAGINATION_INITIAL_ITEMS }
   );
