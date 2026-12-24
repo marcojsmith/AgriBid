@@ -1,9 +1,16 @@
 import { v } from "convex/values";
 
 import { query, type QueryCtx } from "./shared";
+import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
-import { getBidCount, SALE_VISIBLE_STATUSES } from "../../lib/lotCounters";
+import {
+  countedAuctionId,
+  getAuctionLotCount,
+  getBidCount,
+  SALE_VISIBLE_STATUSES,
+} from "../../lib/lotCounters";
+import { MORE_IN_SALE_LIMIT, MORE_IN_SALE_SCAN_LIMIT } from "../../constants";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { resolveSizedUrl } from "../../lib/photoViews";
 import { canViewLot, visibleLots } from "../../lib/lotVisibility";
@@ -316,4 +323,119 @@ export const getLotHeadline = query({
     })
   ),
   handler: getLotHeadlineHandler,
+});
+
+/**
+ * Public: the little the lot page says about its sale (the back link): the
+ * title and how many lots it has. The total is the per-sale counter, so a bid
+ * does not re-run this; a sale without one is counted from the capped read the
+ * sale page uses.
+ *
+ * @param ctx - Query context
+ * @param args - Query arguments
+ * @param args.auctionId - The sale
+ * @returns The title and total, or null if missing or still a draft
+ */
+export async function getLotSaleSummaryHandler(
+  ctx: QueryCtx,
+  args: { auctionId: Id<"auctions"> }
+) {
+  const auction = await ctx.db.get("auctions", args.auctionId);
+  if (!auction || auction.status === "draft") return null;
+  const sale = { _id: auction._id, title: auction.title };
+
+  const exact = await getAuctionLotCount(ctx, auction._id);
+  if (exact !== null) return { ...sale, total: exact, capped: false };
+  const { lots, capped } = await loadEventLots(ctx, auction._id);
+  return { ...sale, total: lots.length, capped };
+}
+
+/** Public query: the sale's title and lot total for the lot page. */
+export const getLotSaleSummary = query({
+  args: { auctionId: v.id("auctions") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      _id: v.id("auctions"),
+      title: v.string(),
+      total: v.number(),
+      /** True when `total` is only a lower bound. */
+      capped: v.boolean(),
+    })
+  ),
+  handler: getLotSaleSummaryHandler,
+});
+
+/**
+ * The first buyer-visible lots of a sale in sale order (lot number, then
+ * un-numbered lots oldest first). Stops reading once it has enough, and after
+ * {@link MORE_IN_SALE_SCAN_LIMIT} lots at most.
+ *
+ * @param ctx - Query context
+ * @param auctionId - The sale
+ * @returns At most {@link MORE_IN_SALE_LIMIT} lots
+ */
+async function firstSaleLots(
+  ctx: QueryCtx,
+  auctionId: Id<"auctions">
+): Promise<Doc<"lots">[]> {
+  // Un-numbered lots sort first in the index but last on the page, so they are
+  // a second range.
+  const ranges = [
+    ctx.db
+      .query("lots")
+      .withIndex("by_auctionId_lotNumber", (q) =>
+        q.eq("auctionId", auctionId).gte("lotNumber", Number.NEGATIVE_INFINITY)
+      ),
+    ctx.db
+      .query("lots")
+      .withIndex("by_auctionId_lotNumber", (q) =>
+        q.eq("auctionId", auctionId).eq("lotNumber", undefined)
+      ),
+  ];
+  const found: Doc<"lots">[] = [];
+  let scanned = 0;
+  for (const range of ranges) {
+    for await (const lot of range) {
+      scanned++;
+      // The per-sale counter's rule: a buyer-visible status and not hidden.
+      if (countedAuctionId(lot) !== null) found.push(lot);
+      if (
+        found.length === MORE_IN_SALE_LIMIT ||
+        scanned === MORE_IN_SALE_SCAN_LIMIT
+      ) {
+        return found;
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Public: the cards for "More in this sale": the sale's first
+ * {@link MORE_IN_SALE_LIMIT} lots, as the sale page lists them. The page drops
+ * the lot it is showing. Draft and missing sales read no lots.
+ *
+ * @param ctx - Query context
+ * @param args - Query arguments
+ * @param args.auctionId - The sale
+ * @returns The cards
+ */
+export async function getMoreInSaleHandler(
+  ctx: QueryCtx,
+  args: { auctionId: Id<"auctions"> }
+) {
+  const auction = await ctx.db.get("auctions", args.auctionId);
+  if (!auction || auction.status === "draft") return [];
+  const lots = await firstSaleLots(ctx, auction._id);
+  return await Promise.all(
+    lots.map((lot) => toEventLotCard(ctx, lot, auction))
+  );
+}
+
+/** Public query: a few other lots of the sale for the lot page. */
+export const getMoreInSale = query({
+  args: { auctionId: v.id("auctions") },
+  returns: v.array(EventLotValidator),
+  handler: getMoreInSaleHandler,
 });

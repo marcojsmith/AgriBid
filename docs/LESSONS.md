@@ -12,6 +12,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - A Convex index sorts a missing field before every number, but the sale order puts un-numbered lots last. A bounded read in sale order over `by_auctionId_lotNumber` needs two ranges: numbers first, then `eq("lotNumber", undefined)` (P3).
 - 2026-12-24 - A new export that a query imports from a module some tests mock whole (`vi.mock` of `lib/photoSizes` with only its write function) fails those suites at load. Keep read helpers in their own module (`lib/photoViews`) (P8b2).
 - 2026-12-24 - `srcset` width descriptors are the file's width, but the photo copies are sized by longest edge, so a 9:16 photo's "640w" copy is 360 px wide and looks soft on a 3x phone card. jsdom cannot show this: compare real files in a browser (P8b2).
 - 2026-12-24 - When comparing image bytes between two builds, load each page in a fresh browser context. A photo already cached from the page before counts as nothing and made a lot page look heavier after the change (P8b2).

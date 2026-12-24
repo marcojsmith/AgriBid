@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -197,22 +198,23 @@ function setup(
   h.results = {
     getLotById: lot(lotOver),
     getPlatformSettings: settings,
-    getPublishedAuction: { _id: "a1", title: "Year End Auction" },
-    getEventFacets: { total: 85, capped: false },
+    getLotSaleSummary: {
+      _id: "a1",
+      title: "Year End Auction",
+      total: 85,
+      capped: false,
+    },
     getLotNeighbours: {
       prev: { _id: "l2", lotNumber: 2 },
       next: { _id: "l4", lotNumber: 4 },
     },
-    getEventLots: {
-      matched: 5,
-      lots: [
-        moreLot("l1", 3),
-        moreLot("l2", 2),
-        moreLot("l4", 4),
-        moreLot("l5", 5),
-        moreLot("l6", 6),
-      ],
-    },
+    getMoreInSale: [
+      moreLot("l1", 3),
+      moreLot("l2", 2),
+      moreLot("l4", 4),
+      moreLot("l5", 5),
+      moreLot("l6", 6),
+    ],
     getLotBidHistory: { bids: [], total: 0 },
     getMyLotBidState: { state: "none", myHighest: null },
     getMyBidEligibility: { kind: "ok" },
@@ -1154,7 +1156,7 @@ describe("AuctionDetail (lot page)", () => {
 
   it("falls back to a plain back link when the lot has no sale", () => {
     setup({ auctionId: undefined, lotNumber: undefined });
-    h.results.getEventFacets = undefined;
+    h.results.getLotSaleSummary = undefined;
     renderPage();
     expect(screen.getByRole("link", { name: "Sales" })).toHaveAttribute(
       "href",
@@ -1170,11 +1172,55 @@ describe("AuctionDetail (lot page)", () => {
   });
 
   it("hides empty sections: no transport row for a sold lot and no more-lots strip when alone", () => {
-    setup({}, { getEventLots: { matched: 1, lots: [moreLot("l1", 3)] } });
+    setup({}, { getMoreInSale: [moreLot("l1", 3)] });
     renderPage();
     expect(
       screen.queryByRole("region", { name: "More in this sale" })
     ).toBeNull();
+  });
+
+  it("reads only the sale's summary until 'More in this sale' is near", () => {
+    let approach: () => void = () => undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+        constructor(
+          callback: (entries: { isIntersecting: boolean }[]) => void
+        ) {
+          approach = () => {
+            callback([{ isIntersecting: true }]);
+          };
+        }
+      }
+    );
+    const read = () => new Set(h.calls.map((call) => call.name));
+    h.calls.length = 0;
+    renderPage();
+
+    expect(read()).toContain("getLotSaleSummary");
+    for (const name of [
+      "getMoreInSale",
+      "getPublishedAuction",
+      "getEventFacets",
+      "getEventLots",
+    ]) {
+      expect(read()).not.toContain(name);
+    }
+
+    act(() => {
+      approach();
+    });
+
+    expect(h.calls).toContainEqual({
+      name: "getMoreInSale",
+      args: { auctionId: "a1" },
+    });
+    expect(
+      screen.getByRole("region", { name: "More in this sale" })
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
 

@@ -382,6 +382,11 @@ export const EVENT_LOTS_MAX_LIMIT = 3 * EVENT_LOTS_READ_PER_STATUS;
 // Page size when the caller gives none.
 export const EVENT_LOTS_DEFAULT_LIMIT = 24;
 
+// "More in this sale" on the lot page (`getMoreInSale`): the cards returned (the
+// page drops the lot it shows), and the most lots read to find them.
+export const MORE_IN_SALE_LIMIT = 5;
+export const MORE_IN_SALE_SCAN_LIMIT = 500;
+
 // Longest search text accepted by `getEventLots`.
 export const EVENT_LOTS_MAX_SEARCH_LENGTH = 60;
 

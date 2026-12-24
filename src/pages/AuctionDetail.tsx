@@ -18,6 +18,7 @@ import { LoadingPage } from "@/components/LoadingIndicator";
 import { useBranding } from "@/hooks/useBranding";
 import { useLotBid } from "@/hooks/useLotBid";
 import { useLotLiveWindow } from "@/hooks/useLotLiveWindow";
+import { useNearViewport } from "@/hooks/useNearViewport";
 import { useNow } from "@/hooks/useNow";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
@@ -86,20 +87,20 @@ function LotPage({ id }: { id: string | undefined }) {
   const watchAlerts = useWatchAlerts();
   const branding = useBranding();
   const now = useNow(5000);
+  const [moreRef, moreNear] = useNearViewport();
 
   const {
     lot,
     settings,
     vatRatePct,
     sale,
-    facets,
     neighbours,
     moreLots,
     history,
     myBidState,
     bidEligibility,
     watchedIds,
-  } = useLotPageData(lotId, isAuthenticated);
+  } = useLotPageData(lotId, isAuthenticated, moreNear);
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
   const recordLotView = useMutation(api.engagement.recordLotView);
 
@@ -261,7 +262,7 @@ function LotPage({ id }: { id: string | undefined }) {
     startBid: bid.startBid,
   });
 
-  const moreCards = (moreLots?.lots ?? [])
+  const moreCards = (moreLots ?? [])
     .filter((row) => row._id !== lot._id)
     .slice(0, 4);
 
@@ -271,9 +272,7 @@ function LotPage({ id }: { id: string | undefined }) {
   };
   const backLink = sale ? (
     <BackLink to={`/auctions/${sale._id}`}>
-      {facets
-        ? `${sale.title} · ${formatLotCount(facets.total, facets.capped)}`
-        : sale.title}
+      {`${sale.title} · ${formatLotCount(sale.total, sale.capped)}`}
     </BackLink>
   ) : (
     <BackLink to="/auctions">Sales</BackLink>
@@ -425,16 +424,19 @@ function LotPage({ id }: { id: string | undefined }) {
             className="-mx-4 mt-8 w-auto border-t md:mx-0 md:rounded-md"
           />
         ) : null}
-        {moreCards.length > 0 ? (
-          <LotMoreInSale
-            lots={moreCards}
-            watchedIds={watchedSet}
-            onToggleWatch={(targetId) => {
-              void handleToggleWatch(targetId);
-            }}
-            now={now}
-          />
-        ) : null}
+        {/* Always there, so the section's approach can be seen. */}
+        <div ref={moreRef}>
+          {moreCards.length > 0 ? (
+            <LotMoreInSale
+              lots={moreCards}
+              watchedIds={watchedSet}
+              onToggleWatch={(targetId) => {
+                void handleToggleWatch(targetId);
+              }}
+              now={now}
+            />
+          ) : null}
+        </div>
 
         {isAuthenticated && !lot.isSeller ? (
           <div className="mt-8 flex justify-center">

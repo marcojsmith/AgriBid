@@ -10,11 +10,13 @@ import { useVatRate } from "@/hooks/useVatRate";
  *
  * @param lotId - The lot id from the URL
  * @param isAuthenticated - Whether Convex has a signed-in viewer
+ * @param moreNear - Whether "More in this sale" is near the screen
  * @returns Each query's result, `undefined` while loading or skipped
  */
 export function useLotPageData(
   lotId: Id<"lots"> | undefined,
-  isAuthenticated: boolean
+  isAuthenticated: boolean,
+  moreNear: boolean
 ) {
   const lot = useQuery(
     api.auctions.queries.browse.getLotById,
@@ -26,22 +28,17 @@ export function useLotPageData(
   );
   const vatRatePct = useVatRate();
   const sale = useQuery(
-    api.auctions.getPublishedAuction,
-    lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
-  );
-  const facets = useQuery(
-    api.auctions.getEventFacets,
+    api.auctions.getLotSaleSummary,
     lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
   );
   const neighbours = useQuery(
     api.auctions.getLotNeighbours,
     lot && lotId ? { lotId } : "skip"
   );
+  // Below the fold: not read until the section is near.
   const moreLots = useQuery(
-    api.auctions.getEventLots,
-    lot?.auctionId
-      ? { auctionId: lot.auctionId, sort: "lot_number", limit: 5 }
-      : "skip"
+    api.auctions.getMoreInSale,
+    moreNear && lot?.auctionId ? { auctionId: lot.auctionId } : "skip"
   );
   const history = useQuery(
     api.auctions.getLotBidHistory,
@@ -66,7 +63,6 @@ export function useLotPageData(
     settings,
     vatRatePct,
     sale,
-    facets,
     neighbours,
     moreLots,
     history,

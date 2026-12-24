@@ -106,7 +106,7 @@ type EventLotsArgs = ObjectType<typeof eventLotsArgs>;
  * @param auctionId - The sale.
  * @returns The lots and whether any status was capped.
  */
-async function loadEventLots(ctx: QueryCtx, auctionId: Id<"auctions">) {
+export async function loadEventLots(ctx: QueryCtx, auctionId: Id<"auctions">) {
   const auction = await ctx.db.get("auctions", auctionId);
   if (!auction || auction.status === "draft") {
     return { auction: null, lots: [] as Doc<"lots">[], capped: false };
@@ -199,6 +199,55 @@ export const getEventFacetsHandler = async (
 };
 
 /**
+ * One lot as the card a sale page shows. Costs an image resolve and two counter
+ * reads. The reserve amount is never sent, only its state.
+ *
+ * @param ctx - Query context.
+ * @param lot - A buyer-visible lot of the sale.
+ * @param auction - The sale.
+ * @param knownWatchers - The watcher count, when already read.
+ * @returns The card.
+ */
+export async function toEventLotCard(
+  ctx: QueryCtx,
+  lot: Doc<"lots">,
+  auction: Doc<"auctions">,
+  knownWatchers?: number
+) {
+  const ref = pickLeadImageRef(lot.images);
+  const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
+    ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+    resolveCardPhoto(ctx.storage, lot, ref),
+    knownWatchers ?? getWatcherCount(ctx, lot._id),
+    getBidCount(ctx, lot._id),
+  ]);
+  const open = lot.status === "assigned";
+  return {
+    _id: lot._id,
+    title: lot.title,
+    make: lot.make,
+    model: lot.model,
+    year: lot.year,
+    operatingHours: lot.operatingHours,
+    location: lot.location,
+    province: lot.province,
+    lotNumber: lot.lotNumber,
+    auctionId: auction._id,
+    startingPrice: lot.startingPrice,
+    currentPrice: lot.currentPrice,
+    reserveState: open ? reserveStateOf(lot, bids) : ("none" as const),
+    watchers,
+    bids,
+    effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+    opensAt: auction.startTime,
+    leadImageUrl: leadImageUrl ?? undefined,
+    ...(leadImageCard && { leadImageCard }),
+    status: lot.status as
+      "assigned" | "under_consideration" | "sold" | "unsold",
+  };
+}
+
+/**
  * The event page lot list: the sale's buyer-visible lots that pass the
  * filters, sorted by lot number (default), lowest current price or most
  * watchers, at most `limit` (clamped to 1..{@link EVENT_LOTS_MAX_LIMIT}). The
@@ -273,39 +322,9 @@ export const getEventLotsHandler = async (
   }
 
   const page = await Promise.all(
-    ordered.slice(0, limit).map(async ({ lot, watchers: known }) => {
-      const ref = pickLeadImageRef(lot.images);
-      const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
-        ref ? resolveUrlCached(ctx.storage, ref) : undefined,
-        resolveCardPhoto(ctx.storage, lot, ref),
-        known ?? getWatcherCount(ctx, lot._id),
-        getBidCount(ctx, lot._id),
-      ]);
-      const open = lot.status === "assigned";
-      return {
-        _id: lot._id,
-        title: lot.title,
-        make: lot.make,
-        model: lot.model,
-        year: lot.year,
-        operatingHours: lot.operatingHours,
-        location: lot.location,
-        province: lot.province,
-        lotNumber: lot.lotNumber,
-        auctionId: args.auctionId,
-        startingPrice: lot.startingPrice,
-        currentPrice: lot.currentPrice,
-        reserveState: open ? reserveStateOf(lot, bids) : ("none" as const),
-        watchers,
-        bids,
-        effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
-        opensAt: auction.startTime,
-        leadImageUrl: leadImageUrl ?? undefined,
-        ...(leadImageCard && { leadImageCard }),
-        status: lot.status as
-          "assigned" | "under_consideration" | "sold" | "unsold",
-      };
-    })
+    ordered
+      .slice(0, limit)
+      .map(({ lot, watchers }) => toEventLotCard(ctx, lot, auction, watchers))
   );
   return { matched: matched.length, lots: page };
 };
