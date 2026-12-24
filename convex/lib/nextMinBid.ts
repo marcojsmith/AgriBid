@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { getMinIncrement } from "../auctions/proxy_bidding";
+import { getMinIncrement } from "./increment";
 
 /**
  * The lowest amount the next bid on a lot may be, by the same rules the bid

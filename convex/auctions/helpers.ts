@@ -6,6 +6,7 @@ import { getBuyerPremiumPct } from "../admin/platformSettings";
 import { LOT_BID_PREVIEW_LIMIT } from "../constants";
 import { resolveUrlCached } from "../image_cache";
 import { getAuthWithProfile } from "../lib/auth";
+import { shownMinIncrement } from "../lib/increment";
 import {
   isBuyerPercentageFee,
   percentToFraction,
@@ -381,7 +382,7 @@ export async function toLotSummary(
     year: lot.year,
     currentPrice: lot.currentPrice,
     startingPrice: lot.startingPrice,
-    minIncrement: lot.minIncrement,
+    minIncrement: shownMinIncrement(lot, auction?.incrementTable),
     durationDays: lot.durationDays,
     status: lot.status,
     considerationDeadline: lot.considerationDeadline,
@@ -729,7 +730,7 @@ export async function toLotDetail(ctx: QueryCtx, lot: Doc<"lots">) {
     isWinner,
     durationDays: lot.durationDays,
     currentPrice: lot.currentPrice,
-    minIncrement: lot.minIncrement,
+    minIncrement: shownMinIncrement(lot, auction?.incrementTable),
     auctionId: lot.auctionId,
     lotNumber: lot.lotNumber,
     province: lot.province,

@@ -4,6 +4,12 @@ import { mutation } from "../../_generated/server";
 import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
+import {
+  incrementTableValidator,
+  sameIncrementTable,
+  validateIncrementTable,
+  type IncrementTable,
+} from "../../lib/increment";
 import { getUploadRow, UPLOAD_NOT_CHECKED } from "../../lib/uploads";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
@@ -35,6 +41,7 @@ const createAuctionArgs = v.object({
   endTime: v.number(),
   defaultBuyerPremiumPct: v.optional(v.number()),
   defaultSellerCommissionPct: v.optional(v.number()),
+  incrementTable: v.optional(incrementTableValidator),
 });
 
 /**
@@ -49,16 +56,18 @@ export interface CreateAuctionArgs {
   endTime: number;
   defaultBuyerPremiumPct?: number;
   defaultSellerCommissionPct?: number;
+  incrementTable?: IncrementTable;
 }
 
 type UpdateAuctionFields = Partial<
   Omit<
     CreateAuctionArgs,
-    "defaultBuyerPremiumPct" | "defaultSellerCommissionPct"
+    "defaultBuyerPremiumPct" | "defaultSellerCommissionPct" | "incrementTable"
   >
 > & {
   defaultBuyerPremiumPct?: number | null;
   defaultSellerCommissionPct?: number | null;
+  incrementTable?: IncrementTable | null;
 };
 
 function validateSaleFields(
@@ -102,6 +111,7 @@ function validateSaleFields(
     }
     assertRatePrecision(label, fee, "fraction");
   }
+  if (args.incrementTable) validateIncrementTable(args.incrementTable);
 }
 
 /**
@@ -160,6 +170,7 @@ export const createAuctionHandler = async (
     status: "draft",
     defaultBuyerPremiumPct: args.defaultBuyerPremiumPct,
     defaultSellerCommissionPct: args.defaultSellerCommissionPct,
+    incrementTable: args.incrementTable,
     createdBy: userId,
     createdAt: now,
     updatedAt: now,
@@ -200,6 +211,24 @@ export const updateAuctionHandler = async (
   const endTime = args.endTime ?? auction.endTime;
   validateSaleFields(args, startTime, endTime);
   const now = Date.now();
+
+  // Bids are judged by the table, so it is fixed once bidding opens. Sending
+  // the stored table back with other edits is not a change.
+  const tableChanged =
+    args.incrementTable !== undefined &&
+    !sameIncrementTable(
+      args.incrementTable ?? undefined,
+      auction.incrementTable
+    );
+  if (
+    tableChanged &&
+    (auction.status === "closed" ||
+      (auction.status === "published" && auction.startTime <= now))
+  ) {
+    throw new ConvexError(
+      "The increment table cannot change once bidding has opened."
+    );
+  }
 
   if (startTime !== auction.startTime || endTime !== auction.endTime) {
     if (auction.status === "closed") {
@@ -287,6 +316,9 @@ export const updateAuctionHandler = async (
     ...(args.defaultSellerCommissionPct !== undefined && {
       defaultSellerCommissionPct: args.defaultSellerCommissionPct ?? undefined,
     }),
+    ...(tableChanged && {
+      incrementTable: args.incrementTable ?? undefined,
+    }),
     updatedAt: Date.now(),
   });
 
@@ -303,6 +335,10 @@ export const updateAuctionHandler = async (
       ...(endTime !== auction.endTime && {
         previousEndTime: auction.endTime,
         endTime,
+      }),
+      ...(tableChanged && {
+        previousIncrementTable: auction.incrementTable ?? null,
+        incrementTable: args.incrementTable,
       }),
     }),
   });
@@ -324,6 +360,8 @@ export const updateAuction = mutation({
     endTime: v.optional(v.number()),
     defaultBuyerPremiumPct: v.optional(v.union(v.number(), v.null())),
     defaultSellerCommissionPct: v.optional(v.union(v.number(), v.null())),
+    // `null` removes the table; lots then use their own `minIncrement`.
+    incrementTable: v.optional(v.union(incrementTableValidator, v.null())),
   },
   returns: v.object({ success: v.boolean() }),
   handler: updateAuctionHandler,
