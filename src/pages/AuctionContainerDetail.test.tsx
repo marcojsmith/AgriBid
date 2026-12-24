@@ -966,6 +966,28 @@ describe("AuctionContainerDetail", () => {
       expect(screen.getByRole("button", { name: "Remind me" })).toBeDisabled();
     });
 
+    it("never redirects from Remind me while sign-in still loads after the wait", () => {
+      setup({
+        getPublishedAuction: { ...liveAuction, startTime: NOW + HOUR },
+        getPlatformSettings: { ...settings, pushRemindersEnabled: true },
+      });
+      h.push.step = "sign-in";
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Remind me" }));
+        expect(screen.queryByText("login page")).toBeNull();
+        expect(toast.info).toHaveBeenCalledWith(
+          "Still checking your sign-in. Try again in a moment."
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("shows My bids once sign-in resolves", () => {
       const view = renderPage();
       h.authLoading = false;

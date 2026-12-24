@@ -332,6 +332,9 @@ function EventPage({ id }: { id: string | undefined }) {
       }
     } else if (step === "home-screen") {
       setSheet("home-screen");
+    } else if (step === "sign-in" && authLoading) {
+      // Past the hold, a signed-in viewer can still look like a guest.
+      toast.info("Still checking your sign-in. Try again in a moment.");
     } else if (step === "sign-in") {
       toast.info("Please sign in to get reminders");
       void navigate(loginHref);
