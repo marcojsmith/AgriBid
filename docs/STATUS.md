@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Hidden sold lots on the public seller page (v0.79.2, `bugfix/hidden-sold-lots-seller-page`, part of #570): left out of the page, counts, seller links and sitemap; the admin option follows later; in review.
 - Proxy maximum can lose to a lower bid (v0.79.1, `bugfix/proxy-max-short-of-step`, #574): the maximum is bid in full and ties go to the earlier bidder (ADR 0042 amendment); in review.
 - Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
 - Browse paging from an index (v0.80.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047); in review.

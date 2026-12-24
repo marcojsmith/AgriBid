@@ -242,6 +242,13 @@ export default defineSchema({
     .index("by_reviewDecision_and_reviewedAt", ["reviewDecision", "reviewedAt"])
     .index("by_winner", ["winnerId"])
     .index("by_seller_status", ["sellerId", "status"])
+    // Public seller reads leave out lots hidden by reports in the index, so
+    // those cannot use up a capped read.
+    .index("by_sellerId_and_status_and_hiddenByFlags", [
+      "sellerId",
+      "status",
+      "hiddenByFlags",
+    ])
     .index("by_category", ["categoryId"])
     .index("by_seedId", ["seedId"])
     .index("by_status_make", ["status", "make"])
