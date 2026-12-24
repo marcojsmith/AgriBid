@@ -35,6 +35,7 @@ const KEYS = {
   depositAccountName: "deposit_account_name",
   depositAccountNumber: "deposit_account_number",
   depositBranchCode: "deposit_branch_code",
+  soldPriceVisibility: "sold_price_visibility",
 } as const;
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,24}$/;
@@ -143,6 +144,26 @@ export async function isWatchAlertsEnabled(ctx: QueryCtx): Promise<boolean> {
     KEYS.watchAlertsEnabled,
     constants.DEFAULT_WATCH_ALERTS_ENABLED
   );
+}
+
+/** Who may read the sold-price history (ADR 0049). */
+export const soldPriceVisibilityValidator = v.union(
+  v.literal("everyone"),
+  v.literal("signed_in")
+);
+
+/**
+ * Who may read the sold-price history. Anything but a stored "everyone" means
+ * signed-in users only, so nothing is public until an admin says so.
+ *
+ * @param ctx - Query or mutation context
+ * @returns "everyone" or "signed_in"
+ */
+export async function getSoldPriceVisibility(
+  ctx: QueryCtx
+): Promise<"everyone" | "signed_in"> {
+  const value = await readRaw(ctx, KEYS.soldPriceVisibility);
+  return value === "everyone" ? "everyone" : "signed_in";
 }
 
 /**
@@ -495,6 +516,31 @@ export const updateBuyerPremium = mutation({
         },
       ],
       "buyer-premium"
+    );
+    return { success: true };
+  },
+});
+
+/**
+ * Admin-only: choose who may read the sold-price history. Read it back with
+ * `soldPrices.getSoldPriceAccess`.
+ */
+export const updateSoldPriceVisibility = mutation({
+  args: { visibility: soldPriceVisibilityValidator },
+  returns: SuccessValidator,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await saveSettings(
+      ctx,
+      [
+        {
+          key: KEYS.soldPriceVisibility,
+          value: args.visibility,
+          description:
+            "Who may read sold prices: everyone, or signed_in users only",
+        },
+      ],
+      "sold-price-visibility"
     );
     return { success: true };
   },

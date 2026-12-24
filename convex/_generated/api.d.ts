@@ -181,6 +181,7 @@ import type * as sellerStatements from "../sellerStatements.js";
 import type * as sellers from "../sellers.js";
 import type * as share from "../share.js";
 import type * as sitemap from "../sitemap.js";
+import type * as soldPrices from "../soldPrices.js";
 import type * as storageCleanup from "../storageCleanup.js";
 import type * as support from "../support.js";
 import type * as supportHttp from "../supportHttp.js";
@@ -375,6 +376,7 @@ declare const fullApi: ApiFromModules<{
   sellers: typeof sellers;
   share: typeof share;
   sitemap: typeof sitemap;
+  soldPrices: typeof soldPrices;
   storageCleanup: typeof storageCleanup;
   support: typeof support;
   supportHttp: typeof supportHttp;
