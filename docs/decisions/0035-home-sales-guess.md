@@ -13,8 +13,9 @@ does not re-run as time passes, so the page has to be the one that decides.
 
 - `getHomeShowcase` can be asked without sale ids. It picks the sales by the
   page's rule (`pickHomeSales`) and returns their ids with the lots.
-- The page uses that answer only when the ids match its own pick, and otherwise
-  asks again with its ids.
+- The page uses that answer only while the ids match its own pick. Once they do
+  not, it drops the guess for the rest of the visit, asks with its own ids, and
+  keeps showing what it last loaded until that answer arrives.
 
 ## Consequences
 

@@ -12,6 +12,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-24 - `useQuery` returns undefined as soon as its arguments change, so a page that moves from one query to another blanks what it was showing. Hold the last answer until the new one arrives, and test the move, not only the two ends (P4).
 - 2026-12-24 - All eight sales close at the same moment, so "live sales by close time" is decided entirely by the tie-break, and one of them has no lots. A server copy of a client's pick must break ties the same way and skip the same rows: test it against the client's own function (`homeSales.showcase.test.ts`) and count the requests in a browser on real-shaped data, which is where the mismatch showed (P4).
 - 2026-12-24 - A Convex index sorts a missing field before every number, but the sale order puts un-numbered lots last. A bounded read in sale order over `by_auctionId_lotNumber` needs two ranges: numbers first, then `eq("lotNumber", undefined)` (P3).
 - 2026-12-24 - A new export that a query imports from a module some tests mock whole (`vi.mock` of `lib/photoSizes` with only its write function) fails those suites at load. Keep read helpers in their own module (`lib/photoViews`) (P8b2).

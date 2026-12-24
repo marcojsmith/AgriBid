@@ -27,6 +27,8 @@ interface MockData {
   guessIds: string[];
   /** Replaces the answer to the request with ids, when set. */
   own: unknown;
+  /** One object per distinct answer, as Convex keeps an unchanged result. */
+  answers: Map<string, unknown>;
   watched: string[];
   signedIn: boolean;
   authLoading: boolean;
@@ -47,6 +49,7 @@ const data = vi.hoisted<MockData>(() => ({
   facets: undefined,
   guessIds: ["a"],
   own: null,
+  answers: new Map(),
   watched: [],
   signedIn: false,
   authLoading: false,
@@ -72,12 +75,15 @@ vi.mock("convex/react", () => ({
       const asked = (args as { auctionIds?: string[] }).auctionIds;
       if (asked && data.own !== null) return data.own;
       if (data.home === undefined) return undefined;
-      return {
+      const answer = {
         saleIds: asked ?? data.guessIds,
         lots: (data.home as { lots: unknown[] }).lots,
         categories: (data.facets as { categories: unknown[] }).categories,
         featured: data.featuredAcross,
       };
+      const key = JSON.stringify(answer);
+      if (!data.answers.has(key)) data.answers.set(key, answer);
+      return data.answers.get(key);
     }
     if (ref === "watched") return data.watched;
     return undefined;
@@ -268,6 +274,7 @@ beforeEach(() => {
   data.facets = facets;
   data.guessIds = ["a"];
   data.own = null;
+  data.answers.clear();
   data.watched = [];
   data.signedIn = false;
   data.authLoading = false;
@@ -799,6 +806,82 @@ describe("Home loading its lots", () => {
     const { container } = renderHome();
     expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
     expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
+  });
+
+  const hero = (container: HTMLElement) =>
+    container.querySelector('[data-slot="hero-photo"]');
+  const mine = () => ({
+    saleIds: ["a"],
+    lots: [lot("mine", { make: "Mine" })],
+    categories: [],
+    featured: null,
+  });
+
+  it("keeps what it shows while it asks again, when the pick stops matching", () => {
+    const { container, rerender } = renderHome();
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+
+    data.guessIds = ["z"];
+    data.own = undefined;
+    rerender(tree());
+    asked(["a"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+    expect(screen.getByText("New Holland T6070")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Categories" })).toBeVisible();
+
+    data.own = mine();
+    rerender(tree());
+    expect(hero(container)).toHaveAttribute("href", "/auction/mine");
+    expect(screen.queryByText("New Holland T6070")).toBeNull();
+  });
+
+  it("does not go back to the server's pick once it has missed", () => {
+    data.guessIds = ["z"];
+    const { rerender } = renderHome();
+    data.showcaseArgs.mockClear();
+    data.guessIds = ["a"];
+    rerender(tree());
+    expect(data.showcaseArgs).toHaveBeenCalled();
+    expect(data.showcaseArgs).not.toHaveBeenCalledWith({ limit: 4 });
+  });
+
+  it("keeps it too when the page's own sales change", () => {
+    data.guessIds = ["z"];
+    data.own = mine();
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("a"), sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    asked(["a", "b"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/mine");
+    expect(screen.getByText("Mine T6070")).toBeVisible();
+  });
+
+  it("keeps it even when none of the sales stay the same", () => {
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    asked(["b"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+    expect(screen.getByText("New Holland T6070")).toBeVisible();
+  });
+
+  it("does not keep a lot that has closed", () => {
+    data.guessIds = ["z"];
+    data.own = {
+      ...mine(),
+      lots: [lot("over", { make: "Over", effectiveEndTime: NOW - 1 })],
+    };
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    expect(screen.queryByText("Over T6070")).toBeNull();
+    expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
   });
 });
 

@@ -222,24 +222,43 @@ export default function Home() {
     results ? "skip" : {}
   );
   // Asked together with the sales, not after them: the server picks the sales
-  // itself. Its answer is used only when it picked the ones this page did; else
-  // (more live sales than it takes, say) the page asks again with its own.
+  // itself. Its answer is used only while it picks the ones this page does. Once
+  // it does not (more live sales than it takes, say), the page keeps to asking
+  // with its own.
+  const [missed, setMissed] = useState(false);
   const guess = useQuery(
     api.auctions.getHomeShowcase,
-    results ? "skip" : { limit: GRID_SIZE }
+    results || missed ? "skip" : { limit: GRID_SIZE }
   );
   const guessFits = guess !== undefined && sameSales(guess.saleIds, lotSaleIds);
+  if (guess !== undefined && lotSaleIds.length > 0 && !guessFits) {
+    setMissed(true);
+  }
   const own = useQuery(
     api.auctions.getHomeShowcase,
-    guess !== undefined && !guessFits && lotSaleIds.length > 0
+    missed && lotSaleIds.length > 0
       ? { auctionIds: lotSaleIds, limit: GRID_SIZE }
       : "skip"
   );
-  const home = lotSaleIds.length === 0 ? undefined : guessFits ? guess : own;
+  let current: typeof own;
+  if (lotSaleIds.length > 0) {
+    if (missed) current = own;
+    else if (guessFits) current = guess;
+  }
+
+  // A new question starts with no answer. What was last shown stays until it
+  // has one, so the page never blanks under a reader.
+  const [held, setHeld] = useState(current);
+  if (held !== current && (current !== undefined || lotSaleIds.length === 0)) {
+    setHeld(current);
+  }
+  const pending = lotSaleIds.length > 0 && current === undefined;
+  const home = pending ? held : current;
 
   // A cached result cannot track time, so lots that have closed since the
   // query ran are dropped here.
   const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
+  const waiting = pending && lots.length === 0;
 
   // Counts are lower bounds when a sale was capped or not all are loaded.
   const allLoaded = salesStatus === "Exhausted";
@@ -276,7 +295,7 @@ export default function Home() {
     .find(
       (photo) => photo.imageUrl !== "" && !failedPhotos.includes(photo.imageUrl)
     );
-  const photoLoading = loading || (lotSaleIds.length > 0 && home === undefined);
+  const photoLoading = loading || pending;
 
   const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
   // "Other" tells a visitor nothing.
@@ -362,7 +381,7 @@ export default function Home() {
             </div>
           ) : null}
 
-          {lotSaleIds.length > 0 && (home === undefined || lots.length > 0) ? (
+          {lotSaleIds.length > 0 && (waiting || lots.length > 0) ? (
             <section
               aria-labelledby="home-lots"
               className={`${CONTAINER} pt-6 md:pt-8`}
@@ -370,7 +389,7 @@ export default function Home() {
               <h2 id="home-lots" className={`${HEADING} mb-3`}>
                 {anyLive ? "Open for bids" : "Opening soon"}
               </h2>
-              {home === undefined ? (
+              {waiting ? (
                 <Skeleton className="h-72 w-full rounded-md" />
               ) : (
                 <HomeLotGrid
