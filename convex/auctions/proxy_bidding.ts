@@ -33,6 +33,7 @@ export { getMinIncrement };
  * @param bid.amount - The bid amount
  * @param bid.timestamp - The bid timestamp
  * @param bid.saleAssignedAt - The lot's current assignment, when known.
+ * @param bid.winsTie - Set on an automatic bid that ties the bid before it.
  */
 async function insertValidBid(
   ctx: MutationCtx,
@@ -42,6 +43,7 @@ async function insertValidBid(
     amount: number;
     timestamp: number;
     saleAssignedAt?: number;
+    winsTie?: boolean;
   }
 ): Promise<void> {
   await insertBid(ctx, { ...bid, status: "valid" });
@@ -358,27 +360,12 @@ async function extendLotIfNeeded(
 }
 
 /**
- * Validates an auto-bid amount to ensure it meets requirements.
- * @param autoBidAmount - The potential auto-bid amount.
- * @param currentBidAmount - The current highest bid amount.
- * @param minIncrement - The minimum required increment.
- * @returns The validated amount or null.
- */
-function getValidatedAutoBid(
-  autoBidAmount: number,
-  currentBidAmount: number,
-  minIncrement: number
-): number | null {
-  // If the computed amount is less than required, we cannot place an auto-bid
-  const nextRequiredAmount = currentBidAmount + minIncrement;
-  if (autoBidAmount < nextRequiredAmount) {
-    return null;
-  }
-  return autoBidAmount;
-}
-
-/**
  * Resolves all active proxy bids for a lot after a new bid is placed.
+ *
+ * An automatic bid goes right up to its owner's maximum, even when that is
+ * short of a full step above the bid it answers. A maximum equal to the new bid
+ * belongs to the earlier bidder, who is bid at the same amount and marked
+ * `winsTie`. Manual bids still need a full step.
  *
  * Reads at most 10 proxy bids per call using a bounded `.take()` on the
  * lot-and-assignment index, ordered descending by maxBid within the lot's
@@ -460,8 +447,9 @@ async function resolveProxyBids(
   const highestProxy = sortedProxies[0];
   const secondHighestProxy = sortedProxies.length > 1 ? sortedProxies[1] : null;
 
-  // Case A: Someone else has a proxy that outbids the current manual bid
-  if (highestProxy.bidderId !== bidderId && highestProxy.maxBid > bidAmount) {
+  // Case A: Someone else has a proxy that reaches the current manual bid. An
+  // equal maximum counts: it sorted first, so it is the earlier one.
+  if (highestProxy.bidderId !== bidderId && highestProxy.maxBid >= bidAmount) {
     let targetAmount = bidAmount + minIncrement;
     if (secondHighestProxy) {
       const secondMaxPlusIncrement =
@@ -471,38 +459,30 @@ async function resolveProxyBids(
       }
     }
 
-    if (highestProxy.maxBid < targetAmount) {
-      targetAmount = highestProxy.maxBid;
-    }
+    // Never below `bidAmount`: the maximum reaches it.
+    targetAmount = Math.min(targetAmount, highestProxy.maxBid);
 
-    const validatedAmount = getValidatedAutoBid(
-      targetAmount,
-      bidAmount,
-      minIncrement
-    );
+    await insertValidBid(ctx, {
+      lotId,
+      bidderId: highestProxy.bidderId,
+      amount: targetAmount,
+      timestamp: Date.now() + AUTO_BID_TIMESTAMP_OFFSET,
+      saleAssignedAt: lot.saleAssignedAt,
+      ...(targetAmount === bidAmount ? { winsTie: true } : {}),
+    });
 
-    if (validatedAmount !== null) {
-      await insertValidBid(ctx, {
-        lotId,
-        bidderId: highestProxy.bidderId,
-        amount: validatedAmount,
-        timestamp: Date.now() + AUTO_BID_TIMESTAMP_OFFSET,
-        saleAssignedAt: lot.saleAssignedAt,
-      });
+    await ctx.db.patch("lots", lotId, {
+      currentPrice: targetAmount,
+      winnerId: highestProxy.bidderId,
+    });
 
-      await ctx.db.patch("lots", lotId, {
-        currentPrice: validatedAmount,
-        winnerId: highestProxy.bidderId,
-      });
-
-      return {
-        success: true,
-        bidAmount: validatedAmount,
-        isProxyBid: true,
-        nextBidAmount: null,
-        proxyBidActive: false,
-      };
-    }
+    return {
+      success: true,
+      bidAmount: targetAmount,
+      isProxyBid: true,
+      nextBidAmount: null,
+      proxyBidActive: false,
+    };
   }
 
   // Case B: The current manual bidder is the highest proxy
@@ -513,41 +493,33 @@ async function resolveProxyBids(
   ) {
     const secondMaxPlusIncrement =
       secondHighestProxy.maxBid + stepAt(secondHighestProxy.maxBid);
-    let targetAmount = highestProxy.maxBid;
-    if (secondMaxPlusIncrement < targetAmount) {
-      targetAmount = secondMaxPlusIncrement;
-    }
-    const validatedAmount = getValidatedAutoBid(
-      targetAmount,
-      bidAmount,
-      minIncrement
-    );
+    const targetAmount = Math.min(highestProxy.maxBid, secondMaxPlusIncrement);
 
-    if (validatedAmount !== null && validatedAmount > bidAmount) {
+    if (targetAmount > bidAmount) {
       await insertValidBid(ctx, {
         lotId,
         bidderId: highestProxy.bidderId,
-        amount: validatedAmount,
+        amount: targetAmount,
         timestamp: Date.now() + AUTO_BID_TIMESTAMP_OFFSET,
         saleAssignedAt: lot.saleAssignedAt,
       });
 
       await ctx.db.patch("lots", lotId, {
-        currentPrice: validatedAmount,
+        currentPrice: targetAmount,
         winnerId: highestProxy.bidderId,
       });
 
       let nextBidAmountResult: number | null = null;
-      if (highestProxy.maxBid > validatedAmount) {
-        nextBidAmountResult = validatedAmount + stepAt(validatedAmount);
+      if (highestProxy.maxBid > targetAmount) {
+        nextBidAmountResult = targetAmount + stepAt(targetAmount);
       }
 
       return {
         success: true,
-        bidAmount: validatedAmount,
+        bidAmount: targetAmount,
         isProxyBid: true,
         nextBidAmount: nextBidAmountResult,
-        proxyBidActive: highestProxy.maxBid > validatedAmount,
+        proxyBidActive: highestProxy.maxBid > targetAmount,
         confirmedMaxBid: highestProxy.maxBid,
       };
     }

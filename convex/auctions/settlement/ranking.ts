@@ -1,6 +1,7 @@
 import { logAudit } from "../../admin_utils";
 import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
+import { outranksBid } from "../../lib/bidRank";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
@@ -139,7 +140,9 @@ async function findIndexedWinningBid(
     )
     .order("desc")
     .first();
-  if (!top) return undefined;
+  // An automatic tie reply is written after the bid it ties, so it is the
+  // latest at the top amount. Without one, the earliest bid wins.
+  if (!top || top.winsTie) return top ?? undefined;
   return (
     (await ctx.db
       .query("bids")
@@ -155,7 +158,8 @@ async function findIndexedWinningBid(
 }
 
 /**
- * Finds the highest valid bid in the assignment, breaking ties by timestamp.
+ * Finds the highest valid bid in the assignment, breaking ties as
+ * {@link outranksBid} does.
  *
  * @param ctx - The mutation context.
  * @param lotId - The lot to find the winning bid for.
@@ -172,8 +176,6 @@ export async function findWinningBid(
   }
 
   let highestValidBid: Doc<"bids"> | undefined;
-  let highestAmount = -Infinity;
-  let earliestTimestamp = Infinity;
   let reads = 0;
 
   const committedAfter = scope.afterCreationTime;
@@ -228,21 +230,12 @@ export async function findWinningBid(
       ]);
       if (!valid) return unstated;
       if (!unstated) return valid;
-      return unstated.amount > valid.amount ||
-        (unstated.amount === valid.amount &&
-          unstated.timestamp < valid.timestamp)
-        ? unstated
-        : valid;
+      return outranksBid(unstated, valid) ? unstated : valid;
     }
     if (bid.saleAssignedAt !== undefined || bid.status === "voided") continue;
 
-    if (
-      bid.amount > highestAmount ||
-      (bid.amount === highestAmount && bid.timestamp < earliestTimestamp)
-    ) {
+    if (!highestValidBid || outranksBid(bid, highestValidBid)) {
       highestValidBid = bid;
-      highestAmount = bid.amount;
-      earliestTimestamp = bid.timestamp;
     }
   }
 

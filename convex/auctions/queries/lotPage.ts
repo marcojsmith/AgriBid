@@ -201,6 +201,8 @@ export async function getMyLotBidStateHandler(
   if (myAmounts.length === 0) return none;
   const myHighest = Math.max(...myAmounts);
 
+  // Newest first at the top amount, so an automatic tie reply (`winsTie`) comes
+  // before the bid it ties.
   const top = await ctx.db
     .query("bids")
     .withIndex("by_lot_amount", (q) => q.eq("lotId", args.lotId))

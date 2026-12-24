@@ -417,6 +417,9 @@ export default defineSchema({
     timestamp: v.number(),
     saleAssignedAt: v.optional(v.number()),
     status: v.optional(v.union(v.literal("valid"), v.literal("voided"))), // Bid integrity
+    // Set on an automatic bid at the same amount as the bid it answers: it was
+    // made for an earlier maximum, so it ranks first (ADR 0042).
+    winsTie: v.optional(v.boolean()),
   })
     .index("by_lot", ["lotId", "timestamp"])
     .index("by_lot_amount", ["lotId", "amount"])
