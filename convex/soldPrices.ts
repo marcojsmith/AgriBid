@@ -1,8 +1,8 @@
 /**
  * Sold-price history by make and model (ADR 0049). An admin setting decides
  * whether everyone or only signed-in users may read it, and every read here
- * enforces that. Only sold lots anyone may open are listed, and nothing about
- * the buyer, the seller or the bids is returned.
+ * enforces that. Only sold lots anyone may open are listed, never demo sales,
+ * and nothing about the buyer, the seller or the bids is returned.
  */
 
 import { ConvexError, v } from "convex/values";
@@ -14,14 +14,43 @@ import {
   soldPriceVisibilityValidator,
 } from "./admin/platformSettings";
 import { BROWSE_MAX_ROWS_READ } from "./constants";
+import { isDemoSale } from "./lib/accounting";
 import { publicLotCheck } from "./lib/lotVisibility";
 import { resolveFirstPhoto } from "./lib/photoViews";
 import { getViewer } from "./lib/viewer";
+import { DEMO_BIDDER_PREFIX, WBT_SEED_PREFIX } from "./lib/wbtImport";
+import type { Doc } from "./_generated/dataModel";
 
 /** Most rows one page holds, whatever the caller asks for. */
 export const SOLD_PRICE_PAGE_MAX = 50;
 /** Most makes, or models of a make, offered to choose from. */
 const CHOICES_CAP = 500;
+
+/**
+ * The first string after every string starting with `prefix`.
+ *
+ * @param prefix - A non-empty prefix
+ * @returns The exclusive upper bound of the prefix's range
+ */
+function afterPrefix(prefix: string): string {
+  const last = prefix.charCodeAt(prefix.length - 1);
+  return prefix.slice(0, -1) + String.fromCharCode(last + 1);
+}
+
+/**
+ * The check a row must pass to be listed: anyone may open the lot, and it is
+ * neither an imported lot nor one a demo bidder won.
+ *
+ * @param ctx - Query context
+ * @returns The check for a sold lot
+ */
+function listedLotCheck(ctx: QueryCtx): (lot: Doc<"lots">) => Promise<boolean> {
+  const isPublic = publicLotCheck(ctx);
+  return async (lot) =>
+    lot.seedId?.startsWith(WBT_SEED_PREFIX) !== true &&
+    !isDemoSale(lot, null) &&
+    (await isPublic(lot));
+}
 
 const soldPriceValidator = v.object({
   lotId: v.id("lots"),
@@ -109,6 +138,11 @@ export const getSoldPrices = query({
       return { page: [], isDone: true, continueCursor: "" };
     }
 
+    // Every draft sale, as browsing reads them (`auctions/queries/browse`).
+    const draftSales = await ctx.db
+      .query("auctions")
+      .withIndex("by_status", (q) => q.eq("status", "draft"))
+      .collect();
     const lots = ctx.db.query("lots");
     const range =
       model === undefined
@@ -120,23 +154,39 @@ export const getSoldPrices = query({
           );
     const results = await range
       .order("desc")
-      // In the query, so left-out rows do not leave a page short.
-      .filter((q) =>
-        q.and(
+      // Left out in the query, so they do not leave a page short.
+      .filter((q) => {
+        const seedId = q.field("seedId");
+        const winnerId = q.field("winnerId");
+        return q.and(
           q.neq(q.field("hiddenByFlags"), true),
-          q.neq(q.field("model"), "")
-        )
-      )
+          q.neq(q.field("model"), ""),
+          ...draftSales.map((sale) => q.neq(q.field("auctionId"), sale._id)),
+          // Missing values are named: `convex-test` does not sort them first.
+          q.or(
+            q.eq(seedId, undefined),
+            q.lt(seedId, WBT_SEED_PREFIX),
+            q.gte(seedId, afterPrefix(WBT_SEED_PREFIX))
+          ),
+          q.or(
+            q.eq(winnerId, undefined),
+            q.eq(winnerId, null),
+            q.lt(winnerId, DEMO_BIDDER_PREFIX),
+            q.gte(winnerId, afterPrefix(DEMO_BIDDER_PREFIX))
+          )
+        );
+      })
       .paginate({
         ...args.paginationOpts,
         numItems: Math.min(args.paginationOpts.numItems, SOLD_PRICE_PAGE_MAX),
         maximumRowsRead: BROWSE_MAX_ROWS_READ,
       });
 
-    const isPublic = publicLotCheck(ctx);
+    // Also drops a lot whose sale no longer exists, which the query cannot.
+    const isListed = listedLotCheck(ctx);
     const rows = await Promise.all(
       results.page.map(async (lot) => {
-        if (!(await isPublic(lot))) return null;
+        if (!(await isListed(lot))) return null;
         return {
           lotId: lot._id,
           title: lot.title,
@@ -154,101 +204,106 @@ export const getSoldPrices = query({
   },
 });
 
+/** Rows a list of choices may still read. */
+interface ReadBudget {
+  rows: number;
+}
+
+/** A scan that stopped at the read limit, before it could answer. */
+const OUT_OF_BUDGET = "out_of_budget";
+
 /**
- * The first make after `after` that has a public sold lot with a model. Reads
- * the index from there, so the work does not grow with the lots of one make.
+ * The first listed lot of an index range, reading no further than the budget.
  *
- * @param ctx - Query context
- * @param isPublic - The public lot check
- * @param after - The previous make, "" to start
- * @returns The make, or null when there are no more
+ * @param lots - The range
+ * @param isListed - The listed lot check
+ * @param budget - Rows left, reduced by the rows read
+ * @returns The lot, null when the range has none, or {@link OUT_OF_BUDGET}
  */
-async function nextMake(
-  ctx: QueryCtx,
-  isPublic: ReturnType<typeof publicLotCheck>,
-  after: string
-): Promise<string | null> {
-  const lots = ctx.db
-    .query("lots")
-    .withIndex("by_status_and_make_and_model_and_settledAt", (q) =>
-      q.eq("status", "sold").gt("make", after)
-    )
-    .filter((q) =>
-      q.and(q.neq(q.field("hiddenByFlags"), true), q.neq(q.field("model"), ""))
-    );
+async function firstListed(
+  lots: AsyncIterable<Doc<"lots">>,
+  isListed: ReturnType<typeof listedLotCheck>,
+  budget: ReadBudget
+): Promise<Doc<"lots"> | null | typeof OUT_OF_BUDGET> {
   for await (const lot of lots) {
-    if (await isPublic(lot)) return lot.make;
+    if (budget.rows <= 0) return OUT_OF_BUDGET;
+    budget.rows -= 1;
+    if (await isListed(lot)) return lot;
   }
   return null;
 }
 
 /**
- * The first model of a make after `after` that has a public sold lot.
- *
- * @param ctx - Query context
- * @param isPublic - The public lot check
- * @param make - The make
- * @param after - The previous model, "" to start
- * @returns The model, or null when there are no more
+ * The makes that have sold prices to show. `partial` is true when the read or
+ * list limit was reached, so some may be missing.
  */
-async function nextModel(
-  ctx: QueryCtx,
-  isPublic: ReturnType<typeof publicLotCheck>,
-  make: string,
-  after: string
-): Promise<string | null> {
-  const lots = ctx.db
-    .query("lots")
-    .withIndex("by_status_and_make_and_model_and_settledAt", (q) =>
-      q.eq("status", "sold").eq("make", make).gt("model", after)
-    )
-    .filter((q) => q.neq(q.field("hiddenByFlags"), true));
-  for await (const lot of lots) {
-    if (await isPublic(lot)) return lot.model;
-  }
-  return null;
-}
-
-/**
- * Collects choices by asking for the one after the last, up to the cap.
- *
- * @param next - Returns the choice after the given one, or null
- * @returns The choices in index order
- */
-async function collectChoices(
-  next: (after: string) => Promise<string | null>
-): Promise<string[]> {
-  const choices: string[] = [];
-  let last = await next("");
-  while (last !== null) {
-    choices.push(last);
-    if (choices.length >= CHOICES_CAP) break;
-    last = await next(last);
-  }
-  return choices;
-}
-
-/** The makes that have sold prices to show. */
 export const getSoldMakes = query({
   args: {},
-  returns: v.array(v.string()),
+  returns: v.object({ makes: v.array(v.string()), partial: v.boolean() }),
   handler: async (ctx) => {
     await requireAccess(ctx);
-    const isPublic = publicLotCheck(ctx);
-    return await collectChoices((after) => nextMake(ctx, isPublic, after));
+    const isListed = listedLotCheck(ctx);
+    const budget: ReadBudget = { rows: BROWSE_MAX_ROWS_READ };
+    const makes: string[] = [];
+    let after = "";
+    while (makes.length < CHOICES_CAP) {
+      const next = await ctx.db
+        .query("lots")
+        .withIndex("by_status_and_make_and_model_and_settledAt", (q) =>
+          q.eq("status", "sold").gt("make", after)
+        )
+        .first();
+      if (!next) return { makes, partial: false };
+      if (budget.rows <= 0) break;
+      budget.rows -= 1;
+      const make = next.make;
+      after = make;
+      // Starts after the make's lots with no model, however many there are.
+      const found = await firstListed(
+        ctx.db
+          .query("lots")
+          .withIndex("by_status_and_make_and_model_and_settledAt", (q) =>
+            q.eq("status", "sold").eq("make", make).gt("model", "")
+          ),
+        isListed,
+        budget
+      );
+      if (found === OUT_OF_BUDGET) break;
+      if (found) makes.push(make);
+    }
+    return { makes, partial: true };
   },
 });
 
-/** The models of a make that have sold prices to show. */
+/**
+ * The models of a make that have sold prices to show. `partial` is true when
+ * the read or list limit was reached, so some may be missing.
+ */
 export const getSoldModels = query({
   args: { make: v.string() },
-  returns: v.array(v.string()),
+  returns: v.object({ models: v.array(v.string()), partial: v.boolean() }),
   handler: async (ctx, args) => {
     await requireAccess(ctx);
-    if (args.make === "") return [];
-    const isPublic = publicLotCheck(ctx);
-    return await collectChoices((after) =>
-      nextModel(ctx, isPublic, args.make, after)
-    );
+    const models: string[] = [];
+    if (args.make === "") return { models, partial: false };
+    const isListed = listedLotCheck(ctx);
+    const budget: ReadBudget = { rows: BROWSE_MAX_ROWS_READ };
+    let after = "";
+    while (models.length < CHOICES_CAP) {
+      const found = await firstListed(
+        ctx.db
+          .query("lots")
+          .withIndex("by_status_and_make_and_model_and_settledAt", (q) =>
+            q.eq("status", "sold").eq("make", args.make).gt("model", after)
+          ),
+        isListed,
+        budget
+      );
+      if (found === null) return { models, partial: false };
+      if (found === OUT_OF_BUDGET) break;
+      models.push(found.model);
+      after = found.model;
+    }
+    return { models, partial: true };
   },
 });

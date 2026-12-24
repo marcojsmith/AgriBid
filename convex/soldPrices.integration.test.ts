@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "./_generated/api";
+import { BROWSE_MAX_ROWS_READ } from "./constants";
 import schema from "./schema";
 import { SOLD_PRICE_PAGE_MAX } from "./soldPrices";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -73,6 +74,35 @@ async function makeLot(
 }
 
 /**
+ * Inserts more lots than a list of choices may read, all alike.
+ *
+ * @param t - Test context
+ * @param o - Fields that set them apart
+ */
+async function makeManyLots(t: TestContext, o: Partial<Doc<"lots">>) {
+  await t.run(async (ctx) => {
+    for (let i = 0; i <= BROWSE_MAX_ROWS_READ; i++) {
+      await ctx.db.insert("lots", {
+        title: "Tractor",
+        make: "John Deere",
+        model: "A",
+        year: 0,
+        operatingHours: 0,
+        location: "",
+        reservePrice: 0,
+        startingPrice: 1,
+        currentPrice: 1,
+        minIncrement: 1,
+        sellerId: "seller",
+        status: "sold",
+        images: {},
+        ...o,
+      });
+    }
+  });
+}
+
+/**
  * Inserts a sale.
  *
  * @param t - Test context
@@ -139,9 +169,10 @@ describe("sold price visibility", () => {
 
     expect(access).toEqual({ visibility: "signed_in", canView: true });
     expect(result.page.map((row) => row.lotId)).toEqual([lotId]);
-    expect(await user.query(api.soldPrices.getSoldMakes, {})).toEqual([
-      "John Deere",
-    ]);
+    expect(await user.query(api.soldPrices.getSoldMakes, {})).toEqual({
+      makes: ["John Deere"],
+      partial: false,
+    });
   });
 
   it.each(["guest", "user"])("lets a %s read when public", async (who) => {
@@ -346,6 +377,74 @@ describe("sold price rows", () => {
   });
 });
 
+describe("demo sales", () => {
+  const demo: Partial<Doc<"lots">>[] = [
+    { seedId: "wbt:lot:1" },
+    { winnerId: "mock-buyer-1" },
+  ];
+
+  it("are left out of the history and the lists", async () => {
+    const t = await setup();
+    const real = await makeLot(t, { settledAt: 30 });
+    // Neither a seed key of another kind nor a missing winner is a demo sale.
+    const seeded = await makeLot(t, { seedId: "seed-1", settledAt: 20 });
+    const noWinner = await makeLot(t, { winnerId: undefined, settledAt: 10 });
+    const nullWinner = await makeLot(t, { winnerId: null, settledAt: 5 });
+    for (const [i, o] of demo.entries()) {
+      await makeLot(t, { model: `D${String(i)}`, ...o });
+      await makeLot(t, { make: `Demo${String(i)}`, ...o });
+    }
+    await openToEveryone(t);
+
+    const { page } = await t.query(api.soldPrices.getSoldPrices, DEERE);
+
+    expect(page.map((row) => row.lotId)).toEqual([
+      real,
+      seeded,
+      noWinner,
+      nullWinner,
+    ]);
+    expect(await t.query(api.soldPrices.getSoldMakes, {})).toEqual({
+      makes: ["John Deere"],
+      partial: false,
+    });
+    expect(
+      await t.query(api.soldPrices.getSoldModels, { make: "John Deere" })
+    ).toEqual({ models: ["6120"], partial: false });
+  });
+
+  it("do not leave a page short, nor do draft sales", async () => {
+    const t = await setup();
+    const draftSale = await makeSale(t, "draft");
+    for (let i = 0; i < 4; i++) {
+      await makeLot(t, { settledAt: i });
+      for (const o of [...demo, { auctionId: draftSale }]) {
+        await makeLot(t, { settledAt: i, ...o });
+      }
+    }
+    await openToEveryone(t);
+
+    const result = await t.query(api.soldPrices.getSoldPrices, {
+      make: "John Deere",
+      paginationOpts: { numItems: 3, cursor: null },
+    });
+
+    expect(result.page).toHaveLength(3);
+  });
+
+  it("drop a lot whose sale no longer exists", async () => {
+    const t = await setup();
+    const gone = await makeSale(t, "published");
+    await makeLot(t, { auctionId: gone });
+    await t.run((ctx) => ctx.db.delete("auctions", gone));
+    await openToEveryone(t);
+
+    const { page } = await t.query(api.soldPrices.getSoldPrices, DEERE);
+
+    expect(page).toEqual([]);
+  });
+});
+
 describe("sold makes and models", () => {
   it("list each once, only where a public sold lot exists", async () => {
     const t = await setup();
@@ -365,15 +464,44 @@ describe("sold makes and models", () => {
     await makeLot(t, { make: "Nomodel", model: "" });
     await openToEveryone(t);
 
-    expect(await t.query(api.soldPrices.getSoldMakes, {})).toEqual([
-      "Case IH",
-      "John Deere",
-    ]);
+    expect(await t.query(api.soldPrices.getSoldMakes, {})).toEqual({
+      makes: ["Case IH", "John Deere"],
+      partial: false,
+    });
     expect(
       await t.query(api.soldPrices.getSoldModels, { make: "John Deere" })
-    ).toEqual(["6120", "7R"]);
-    expect(await t.query(api.soldPrices.getSoldModels, { make: "" })).toEqual(
-      []
-    );
+    ).toEqual({ models: ["6120", "7R"], partial: false });
+    expect(await t.query(api.soldPrices.getSoldModels, { make: "" })).toEqual({
+      models: [],
+      partial: false,
+    });
+  });
+
+  it("say when the read limit left the list incomplete", async () => {
+    const t = await setup();
+    await makeLot(t, { make: "Case IH", model: "Puma" });
+    await makeManyLots(t, { hiddenByFlags: true });
+    await makeLot(t, { model: "B" });
+    await openToEveryone(t);
+
+    expect(await t.query(api.soldPrices.getSoldMakes, {})).toEqual({
+      makes: ["Case IH"],
+      partial: true,
+    });
+    expect(
+      await t.query(api.soldPrices.getSoldModels, { make: "John Deere" })
+    ).toEqual({ models: [], partial: true });
+  });
+
+  it("read past any number of lots with no model", async () => {
+    const t = await setup();
+    await makeManyLots(t, { model: "" });
+    await makeLot(t);
+    await openToEveryone(t);
+
+    expect(await t.query(api.soldPrices.getSoldMakes, {})).toEqual({
+      makes: ["John Deere"],
+      partial: false,
+    });
   });
 });
