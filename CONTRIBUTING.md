@@ -20,35 +20,50 @@ You need:
 - [Bun](https://bun.sh/)
 - A [Convex](https://www.convex.dev/) deployment and a [Clerk](https://clerk.com/) application of your own
 
-1. Fork the repository if you do not have write access, then clone the repository (or your fork) and install:
+1. Fork the repository on GitHub, then clone your fork and install:
 
    ```bash
-   git clone https://github.com/marcojsmith/AgriBid.git
+   git clone https://github.com/<your-username>/AgriBid.git
    cd AgriBid
    bun install
    ```
 
-2. Copy `.env.example` to `.env.local` and fill in the `VITE_` variables with your own values.
-3. Set the backend variables on your Convex deployment; Convex does not read them from `.env.local`. These commands need a configured deployment, so run `bunx convex dev` first if you have none.
+2. Create your Convex deployment:
+
+   ```bash
+   bunx convex dev
+   ```
+
+   This writes `.env.local`, including `VITE_CONVEX_URL` and `VITE_CONVEX_SITE_URL`. Expect this first run to fail because backend variables are missing; the next steps set them.
+
+3. In the Clerk dashboard, create a JWT template named `convex` with the claim `"aud": "convex"`. The app requests this template by name. Its Issuer URL is your `CLERK_JWT_ISSUER_DOMAIN`.
+4. Set the backend variables on your Convex deployment; Convex does not read them from `.env.local`.
 
    ```bash
    bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-instance.clerk.accounts.dev
    bunx convex env set ALLOWED_ORIGINS http://localhost:5173
-   bunx convex env set PII_ENCRYPTION_KEY "$(openssl rand -hex 16)"
+   bunx convex env set PII_ENCRYPTION_KEY "$(openssl rand -base64 24)"
    ```
 
-   `PII_ENCRYPTION_KEY` must be exactly 32 characters, which `openssl rand -hex 16` produces. Set it once: data encrypted with one key cannot be read with another.
+   - `PII_ENCRYPTION_KEY` must be exactly 32 characters, which `openssl rand -base64 24` produces. On Windows, run it in Git Bash if `openssl` is not found. Set it once: data encrypted with one key cannot be read with another. For local development only, you can set `ALLOW_PII_DEV_FALLBACK=true` instead.
+   - Uploading identity documents also needs `DOCUMENT_ENCRYPTION_KEY` (see `.env.example`), or `ALLOW_DOCUMENT_DEV_FALLBACK=true` for local development only.
 
-   [`convex/auth.config.ts`](convex/auth.config.ts) accepts Clerk tokens issued for the application ID `convex`. Uploading identity documents also needs `DOCUMENT_ENCRYPTION_KEY`, or `ALLOW_DOCUMENT_DEV_FALLBACK=true` for local development only; see `.env.example`.
+5. Add your Clerk publishable key to `.env.local`:
 
-4. Start the backend and the frontend in two terminals:
+   ```bash
+   VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+   ```
+
+   `.env.example` lists the other variables. If you copy it over `.env.local`, replace its `VITE_CONVEX_SITE_URL` placeholder with your deployment's `https://<name>.convex.site` address, or delete that line.
+
+6. Start the backend and the frontend in two terminals:
 
    ```bash
    bunx convex dev
    bun run dev
    ```
 
-If sign-in is refused, add your dev server's origin to the allowed origins in the Clerk dashboard. The dev server uses HTTP unless it finds a certificate under `certs/` (see `vite.config.ts`). To load sample data, follow [Seeding Data](README.md#seeding-data). Never seed a production deployment with mock data.
+The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.key`, where `<name>` is `TAILSCALE_CERT_NAME` from `.env.local` (see `vite.config.ts`). If you use HTTPS or another address, add that origin to `ALLOWED_ORIGINS`. If sign-in does not work, check the JWT template and `CLERK_JWT_ISSUER_DOMAIN`. To load sample data, follow [Seeding Data](README.md#seeding-data). Never seed a production deployment with mock data.
 
 ## Commands
 
@@ -76,7 +91,7 @@ If sign-in is refused, add your dev server's origin to the allowed origins in th
 - Never commit to `main`. Branch from it, using `feature/description` or `bugfix/description` (`chore/`, `docs/` and `fix/` are fine for other work).
 - Commit messages are `<type>(<scope>): <description>`, with type `feat`, `fix`, `docs`, `style`, `refactor`, `test` or `chore`. For example: `feat(auth): add remember-me option`.
 - Keep unrelated changes out of a commit.
-- The pre-commit hook checks for new `eslint-disable` lines without a reason, lints and formats staged files, then runs the build and the full test suite.
+- The pre-commit hook checks for new `eslint-disable` lines without a reason, lints, formats and type-checks staged files, then runs the build and the full test suite.
 
 ## Pull requests
 
@@ -85,4 +100,4 @@ If sign-in is refused, add your dev server's origin to the allowed origins in th
 3. Bump `version` in `package.json` for code changes: patch for fixes and UI tweaks, minor for non-breaking features, major for breaking changes or major refactors.
 4. Open one pull request per feature or fix against `main`, reference the issue (for example `Closes #n`) and fill in the template checklist.
 
-The required checks are `Lint`, `Type check`, `Test` and `Build`. Pull requests are squash-merged and the branch is deleted.
+The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers squash-merge pull requests.

@@ -83,31 +83,7 @@ The stack with versions, the repository map and how a request flows through the 
 
 ### Installation
 
-1. **Clone & Install**:
-   ```bash
-   git clone https://github.com/marcojsmith/AgriBid.git
-   cd AgriBid
-   bun install
-   ```
-2. **Setup Environment**:
-   Create a `.env.local` file (see `.env.example`):
-   ```bash
-   VITE_CONVEX_URL=your_convex_url
-   VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-   ```
-   Then set the JWT issuer domain server-side on your Convex deployment (not in
-   `.env.local` — Convex reads this from its own deployment environment):
-   ```bash
-   bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-instance.clerk.accounts.dev
-   ```
-3. **Launch Backend**:
-   ```bash
-   bunx convex dev
-   ```
-4. **Launch Frontend**:
-   ```bash
-   bun run dev
-   ```
+Follow the [setup steps in `CONTRIBUTING.md`](CONTRIBUTING.md#setup): clone, create the Convex deployment, connect Clerk, set the variables and start the app.
 
 ### Seeding Data
 
