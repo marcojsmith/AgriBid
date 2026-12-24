@@ -270,7 +270,7 @@ export function FailedLotsSection() {
     const { lotId } = failure;
     if (inFlight.current.has(lotId)) return;
     inFlight.current.add(lotId);
-    const previous = attempts[lotId];
+    const previous = attempts[failure.lotId];
     setAnnouncement("");
     setAttempts((all) => ({ ...all, [lotId]: { failure } }));
     try {
