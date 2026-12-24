@@ -415,6 +415,16 @@ export default defineSchema({
     .index("by_bidder_timestamp", ["bidderId", "timestamp"])
     .index("by_timestamp", ["timestamp"]),
 
+  // A bidder's "Bidder N" number on a lot (ADR 0038). Private: the public bid
+  // history returns only the label. Written by `insertBid` with the bid.
+  lotBidders: defineTable({
+    lotId: v.id("lots"),
+    bidderId: v.string(),
+    number: v.number(),
+  })
+    .index("by_lotId_and_bidderId", ["lotId", "bidderId"])
+    .index("by_lotId_and_number", ["lotId", "number"]),
+
   // Per-user bid cooldown state (issue #283). One row per user, keyed by the
   // same string userId used across the app (profile.userId / auth user id —
   // there is no "users" table; ids are strings, see convex/lib/auth.ts).

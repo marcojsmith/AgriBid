@@ -305,6 +305,8 @@ describe("wbtImport", () => {
     const bids = await t.run((ctx) => ctx.db.query("bids").collect());
     expect(bids).toHaveLength(1);
     expect(bids[0].amount).toBe(50000);
+    const numbered = await t.run((ctx) => ctx.db.query("lotBidders").collect());
+    expect(numbered).toMatchObject([{ bidderId: bids[0].bidderId, number: 1 }]);
   });
 
   it("tags the winning bid of a re-imported sold lot with the lot's sale assignment", async () => {
@@ -943,6 +945,9 @@ describe("retireOldDemo", () => {
       0
     );
     expect(
+      await t.run((ctx) => ctx.db.query("lotBidders").collect())
+    ).toHaveLength(0);
+    expect(
       await t.run((ctx) => ctx.db.query("lotFees").collect())
     ).toHaveLength(0);
   });
@@ -1135,6 +1140,15 @@ describe("wbtDemo", () => {
 
       const bids = await t.run((ctx) => ctx.db.query("bids").collect());
       expect(bids).toHaveLength(expectedBidRows);
+      // One stored number for each bidder of each lot, none left from before.
+      const numbered = await t.run((ctx) =>
+        ctx.db.query("lotBidders").collect()
+      );
+      expect(
+        numbered.map((row) => `${row.lotId}|${row.bidderId}`).sort()
+      ).toEqual(
+        [...new Set(bids.map((bid) => `${bid.lotId}|${bid.bidderId}`))].sort()
+      );
       expect(
         new Set(bids.map((bid) => `${bid.lotId}|${bid.amount.toString()}`)).size
       ).toBe(bids.length);
@@ -1215,6 +1229,10 @@ describe("wbtDemo", () => {
     const after = await t.run((ctx) => ctx.db.query("bids").collect());
     expect(after.filter((b) => b.bidderId.startsWith("mock-"))).toHaveLength(0);
     expect(after.filter((b) => b.bidderId === "user_real")).toHaveLength(1);
+    // Numbers go with the deleted demo bids, or they would not match the rest.
+    expect(await t.run((ctx) => ctx.db.query("lotBidders").collect())).toEqual(
+      []
+    );
     const lots = await t.run((ctx) => ctx.db.query("lots").collect());
     for (const lot of lots) {
       if (lot._id === bidLot) expect(lot.currentPrice).toBe(999999);

@@ -36,6 +36,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0035 | [The server guesses Home's sales and the page checks](0035-home-sales-guess.md)                               | 2026-12-24 |
 | 0036 | [Registration deposit activation guard](0036-deposit-activation-guard.md)                                     | 2026-12-24 |
 | 0037 | [Signed-in pages fetch early and render after sign-in](0037-signed-in-pages-fetch-early-render-after-auth.md) | 2026-12-24 |
+| 0038 | [Stored bidder numbers](0038-stored-bidder-numbers.md)                                                        | 2026-12-24 |
 
 ## Template
 

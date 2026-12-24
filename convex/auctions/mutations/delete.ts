@@ -15,6 +15,7 @@ import {
   type SweepCandidate,
 } from "../../lib/storageReferences";
 import { logAudit, updateCounter } from "../../admin_utils";
+import { clearBidderNumbers } from "../../lib/bidderNumbers";
 import { removeLotWatchData } from "../../lib/lotCounters";
 import {
   assertLotOwnership,
@@ -168,6 +169,7 @@ export const deleteDraftHandler = async (
   await deleteOwnedLotFiles(ctx, lot);
 
   await removeLotWatchData(ctx, args.lotId);
+  await clearBidderNumbers(ctx, args.lotId);
   await ctx.db.delete("lots", args.lotId);
   await updateCounter(ctx, "lots", "draft", -1);
   await updateCounter(ctx, "lots", "total", -1);

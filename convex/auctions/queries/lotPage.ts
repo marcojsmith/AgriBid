@@ -4,6 +4,8 @@ import { query, type QueryCtx } from "./shared";
 import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
+import { newestValidBids } from "../../lib/bidHistory";
+import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
 import {
   countedAuctionId,
   getAuctionLotCount,
@@ -11,6 +13,7 @@ import {
   SALE_VISIBLE_STATUSES,
 } from "../../lib/lotCounters";
 import {
+  LOT_BID_HISTORY_LIMIT,
   LOT_BID_PREVIEW_LIMIT,
   MORE_IN_SALE_LIMIT,
   MORE_IN_SALE_SCAN_LIMIT,
@@ -28,11 +31,7 @@ export const PUBLIC_STATUSES: readonly string[] = [
   "unsold",
 ];
 
-/** Most bids the lot page lists; the rest are summarised as a count. */
-export const LOT_BID_HISTORY_LIMIT = 20;
-
-/** Newest bids looked through for the rows above, voided ones included. */
-const BID_HISTORY_SCAN_LIMIT = LOT_BID_HISTORY_LIMIT * 2;
+export { LOT_BID_HISTORY_LIMIT };
 
 /** Bids read to find the caller's own highest bid on one lot. */
 const MY_BIDS_READ_CAP = 200;
@@ -44,7 +43,7 @@ const BIDDER_ORDINAL_READ_CAP = 500;
  * Numbers a lot's bidders in the order they first bid: "Bidder 1", "Bidder 2".
  * Per-lot, stable as bids arrive, collision-free, and carries nothing derived
  * from the user id, so it cannot be matched back to anyone. Bidders beyond the
- * read cap are labelled "Bidder".
+ * read cap are labelled "Bidder". Only for lots without stored numbers.
  *
  * @param ctx - Query context
  * @param lotId - The lot
@@ -68,6 +67,27 @@ async function bidderLabels(
   return labels;
 }
 
+/**
+ * Labels for the bidders of the rows shown: from their stored numbers, or, when
+ * any of them has none, numbered from the lot's bids.
+ *
+ * @param ctx - Query context
+ * @param lotId - The lot
+ * @param bidderIds - The bidders who need a label
+ * @returns Map of bidder id to label
+ */
+async function shownBidderLabels(
+  ctx: QueryCtx,
+  lotId: Id<"lots">,
+  bidderIds: Set<string>
+): Promise<Map<string, string>> {
+  const numbers = await getStoredBidderNumbers(ctx, lotId, bidderIds);
+  if (!numbers) return await bidderLabels(ctx, lotId);
+  return new Map(
+    [...numbers].map(([id, number]) => [id, `Bidder ${String(number)}`])
+  );
+}
+
 /** Validator for one row of the public bid history. */
 const BidHistoryRowValidator = v.object({
   _id: v.id("bids"),
@@ -86,35 +106,6 @@ const BidHistoryRowValidator = v.object({
  */
 function isPublicLot(lot: Doc<"lots"> | null): lot is Doc<"lots"> {
   return lot !== null && PUBLIC_STATUSES.includes(lot.status);
-}
-
-/**
- * The newest bids that were not voided, newest first. Stops reading at one more
- * than asked for, so the caller can tell whether there are others, and after
- * {@link BID_HISTORY_SCAN_LIMIT} bids at most.
- *
- * @param ctx - Query context
- * @param lotId - The lot
- * @param limit - Most rows the caller will show
- * @returns At most `limit + 1` bids
- */
-async function newestValidBids(
-  ctx: QueryCtx,
-  lotId: Id<"lots">,
-  limit: number
-): Promise<Doc<"bids">[]> {
-  const newest = ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", lotId))
-    .order("desc");
-  const found: Doc<"bids">[] = [];
-  let scanned = 0;
-  for await (const bid of newest) {
-    scanned++;
-    if (bid.status !== "voided") found.push(bid);
-    if (found.length > limit || scanned === BID_HISTORY_SCAN_LIMIT) break;
-  }
-  return found;
 }
 
 /**
@@ -141,13 +132,14 @@ export async function getLotBidHistoryHandler(
 
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
-  const labels = await bidderLabels(ctx, lot._id);
-
   const limit = args.preview ? LOT_BID_PREVIEW_LIMIT : LOT_BID_HISTORY_LIMIT;
   const found = await newestValidBids(ctx, lot._id, limit);
+  const shown = found.slice(0, limit);
+  const others = shown.map((bid) => bid.bidderId).filter((id) => id !== myId);
+  const labels = await shownBidderLabels(ctx, lot._id, new Set(others));
 
   return {
-    bids: found.slice(0, limit).map((bid) => {
+    bids: shown.map((bid) => {
       const isMine = myId !== null && bid.bidderId === myId;
       return {
         _id: bid._id,

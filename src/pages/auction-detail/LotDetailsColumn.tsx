@@ -95,11 +95,19 @@ export function LotDetailsColumn({
     isMine: row.isMine,
   }));
 
+  // Bids the history will list, to hold their height while it loads. A lot with
+  // no bids and no listed count says so at once.
+  const pendingCount =
+    history === undefined
+      ? (lot.listedBidCount ?? (lot.bidCount > 0 ? lot.bidCount : undefined))
+      : undefined;
+
   return (
     <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
       <LotSection title="Bid history">
         <BidHistory
           rows={historyRows}
+          pendingCount={pendingCount}
           hasMore={historyHasMore}
           loading={historyLoading}
           initialCount={LOT_BID_PREVIEW_LIMIT}

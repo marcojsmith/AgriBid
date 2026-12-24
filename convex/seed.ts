@@ -67,6 +67,7 @@ export const runSeed = mutation({
     if (args.clear) {
       const tablesToClear: SeedTableNames[] = [
         "bids",
+        "lotBidders",
         "proxy_bids",
         "watchlist",
         "reviews",
@@ -130,6 +131,7 @@ export const clearAuctions = mutation({
     }
 
     const totalBidsDeleted = await clearTable(ctx, "bids");
+    await clearTable(ctx, "lotBidders");
     const lotsCount = await clearLotsTableWithStorage(ctx);
     // Watch rows and per-lot / per-sale counters belong to the lots just deleted.
     await clearTable(ctx, "watchlist");
@@ -175,6 +177,7 @@ export const clearAllData = mutation({
 
     const appTables: SeedTableNames[] = [
       "bids",
+      "lotBidders",
       "watchlist",
       "counters",
       "lotViewers",

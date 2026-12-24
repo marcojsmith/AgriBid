@@ -14,6 +14,7 @@ import {
   LOT_BID_HISTORY_LIMIT,
 } from "./auctions/queries/lotPage";
 import { LOT_BID_PREVIEW_LIMIT } from "./constants";
+import { insertBid } from "./lib/bidderNumbers";
 import { bidCounterName } from "./lib/lotCounters";
 import { docsRead } from "./lib/readCounter.testHelpers";
 import schema from "./schema";
@@ -67,22 +68,27 @@ async function insertLot(
  * @param t - Test context
  * @param lotId - The lot
  * @param bids - Bidder, amount and optional voided flag, oldest first
+ * @param numbered - Store bidder numbers as the bid path does; false leaves the
+ *   lot as bids from before them did
  */
 async function insertBids(
   t: TestContext,
   lotId: Id<"lots">,
-  bids: { bidderId: string; amount: number; voided?: boolean }[]
+  bids: { bidderId: string; amount: number; voided?: boolean }[],
+  numbered = false
 ): Promise<void> {
   await t.run(async (ctx) => {
     let timestamp = 1_000;
     for (const bid of bids) {
-      await ctx.db.insert("bids", {
+      const row = {
         lotId,
         bidderId: bid.bidderId,
         amount: bid.amount,
         timestamp: (timestamp += 1000),
-        status: bid.voided ? "voided" : "valid",
-      });
+        status: bid.voided ? ("voided" as const) : ("valid" as const),
+      };
+      if (numbered) await insertBid(ctx, row);
+      else await ctx.db.insert("bids", row);
     }
     await ctx.db.insert("counters", {
       name: bidCounterName(lotId),
@@ -230,37 +236,42 @@ describe("getLotBidHistory preview", () => {
     ["all newest forty voided", history(45, (i) => i >= 3)],
   ];
 
-  it.each(cases)(
-    "shows the same rows, labels and button as before: %s",
-    async (_name, bids) => {
-      const t = createTestContext();
-      const lotId = await insertLot(t);
-      await insertBids(t, lotId, bids);
+  describe.each([
+    ["stored numbers", true],
+    ["a lot without stored numbers", false],
+  ])("with %s", (_how, numbered) => {
+    it.each(cases)(
+      "shows the same rows, labels and button as before: %s",
+      async (_name, bids) => {
+        const t = createTestContext();
+        const lotId = await insertLot(t);
+        await insertBids(t, lotId, bids, numbered);
 
-      for (const viewer of [null, ALICE]) {
-        const caller = viewer ? t.withIdentity({ subject: viewer }) : t;
-        const today = await todayRows(t, lotId, viewer);
-        const total = bids.filter((bid) => !bid.voided).length;
+        for (const viewer of [null, ALICE]) {
+          const caller = viewer ? t.withIdentity({ subject: viewer }) : t;
+          const today = await todayRows(t, lotId, viewer);
+          const total = bids.filter((bid) => !bid.voided).length;
 
-        const full = await caller.query(api.auctions.getLotBidHistory, {
-          lotId,
-        });
-        const short = await caller.query(api.auctions.getLotBidHistory, {
-          lotId,
-          preview: true,
-        });
+          const full = await caller.query(api.auctions.getLotBidHistory, {
+            lotId,
+          });
+          const short = await caller.query(api.auctions.getLotBidHistory, {
+            lotId,
+            preview: true,
+          });
 
-        expect(full.bids).toEqual(today);
-        expect(full.total).toBe(total);
-        expect(short).toEqual({
-          bids: today.slice(0, LOT_BID_PREVIEW_LIMIT),
-          total,
-          // "Show all" appeared when the page held more rows than it listed.
-          hasMore: today.length > LOT_BID_PREVIEW_LIMIT,
-        });
+          expect(full.bids).toEqual(today);
+          expect(full.total).toBe(total);
+          expect(short).toEqual({
+            bids: today.slice(0, LOT_BID_PREVIEW_LIMIT),
+            total,
+            // "Show all" appeared when the page held more rows than it listed.
+            hasMore: today.length > LOT_BID_PREVIEW_LIMIT,
+          });
+        }
       }
-    }
-  );
+    );
+  });
 
   it("answers with the new bid once one is placed", async () => {
     const t = createTestContext();
@@ -289,6 +300,7 @@ describe("getLotBidHistory preview", () => {
     const t = createTestContext();
     const lotId = await insertLot(t);
     await insertBids(t, lotId, history(30));
+    // Without stored numbers, as a lot from before them.
     const count = (preview: boolean) =>
       docsRead(t, (ctx) => getLotBidHistoryHandler(ctx, { lotId, preview }));
 
@@ -296,6 +308,77 @@ describe("getLotBidHistory preview", () => {
     // rows: one more than the short list, or one more than the full list.
     expect(await count(true)).toBe(2 + 30 + LOT_BID_PREVIEW_LIMIT + 1);
     expect(await count(false)).toBe(2 + 30 + LOT_BID_HISTORY_LIMIT + 1);
+  });
+});
+
+describe("getLotById listedBidCount", () => {
+  it.each([
+    ["an imported sold lot with its one bid", "wbt:1", "sold", 1, 1],
+    ["an imported unsold lot with no bid row", "wbt:1", "unsold", 0, 0],
+    ["a long history", "wbt:1", "sold", 8, LOT_BID_PREVIEW_LIMIT + 1],
+    ["a live imported lot", "wbt:1", "assigned", 2, undefined],
+    ["a lot sold here", undefined, "sold", 8, undefined],
+  ] as const)(
+    "is right for %s",
+    async (_name, seedId, status, rows, listed) => {
+      const t = createTestContext();
+      const lotId = await insertLot(t);
+      await t.run((ctx) => ctx.db.patch("lots", lotId, { seedId, status }));
+      await insertBids(
+        t,
+        lotId,
+        Array.from({ length: rows }, (_, i) => ({
+          bidderId: BOB,
+          amount: 110 + i,
+        }))
+      );
+
+      const lot = await t.query(api.auctions.getLotById, { lotId });
+
+      expect(lot?.listedBidCount).toBe(listed);
+    }
+  );
+
+  it("leaves voided bids out", async () => {
+    const t = createTestContext();
+    const lotId = await insertLot(t);
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lotId, { seedId: "wbt:1", status: "sold" })
+    );
+    await insertBids(t, lotId, [
+      { bidderId: ALICE, amount: 110 },
+      { bidderId: BOB, amount: 120, voided: true },
+    ]);
+
+    const lot = await t.query(api.auctions.getLotById, { lotId });
+
+    expect(lot?.listedBidCount).toBe(1);
+  });
+
+  it("stops looking where the history does", async () => {
+    const t = createTestContext();
+    const lotId = await insertLot(t);
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lotId, { seedId: "wbt:1", status: "sold" })
+    );
+    // One valid bid behind more voided ones than either of them looks through.
+    await insertBids(t, lotId, [
+      { bidderId: ALICE, amount: 110 },
+      ...Array.from({ length: LOT_BID_HISTORY_LIMIT * 2 }, (_, i) => ({
+        bidderId: BOB,
+        amount: 120 + i,
+        voided: true,
+      })),
+    ]);
+
+    const lot = await t.query(api.auctions.getLotById, { lotId });
+    const history = await t.query(api.auctions.getLotBidHistory, {
+      lotId,
+      preview: true,
+    });
+
+    expect(history.bids).toHaveLength(0);
+    expect(lot?.listedBidCount).toBe(0);
   });
 });
 

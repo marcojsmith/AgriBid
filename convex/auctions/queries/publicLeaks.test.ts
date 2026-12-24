@@ -5,6 +5,7 @@ import { convexTest } from "convex-test";
 
 import { api } from "../../_generated/api";
 import schema from "../../schema";
+import { insertBid } from "../../lib/bidderNumbers";
 import type { Doc, Id } from "../../_generated/dataModel";
 
 /** See bids.paging.test.ts: the glob must cover all of `convex/`. */
@@ -124,7 +125,8 @@ async function seed(t: TestContext): Promise<{
       winnerId: WINNER,
       lotNumber: 3,
     });
-    await ctx.db.insert("bids", {
+    // Stores the bidder's number too, so the history below reads it.
+    await insertBid(ctx, {
       lotId,
       bidderId: BIDDER,
       amount: 800,
