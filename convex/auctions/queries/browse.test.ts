@@ -505,6 +505,37 @@ describe("getActiveLotsHandler", () => {
     expect(result.page.map((entry) => entry._id)).toEqual(["closed-hit"]);
   });
 
+  // Convex caps the hits it looks at before `.filter`, so a status left out of
+  // the index would let non-public lots use up the cap.
+  it.each([
+    ["active", ["assigned"]],
+    ["closed", ["under_consideration", "sold", "unsold"]],
+    ["all", ["assigned", "under_consideration", "sold", "unsold"]],
+  ] as const)(
+    "filters the %s text search by each public status in the index",
+    async (statusFilter, statuses) => {
+      const { ctx, lotsQuery } = createBrowseCtx();
+
+      await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+        paginationOpts,
+        search: "loader",
+        statusFilter,
+      });
+
+      const textSearches = lotsQuery.withSearchIndex.mock.calls.filter(
+        (call: unknown[]) => call[0] === "search_text"
+      );
+      expect(textSearches).toHaveLength(statuses.length);
+      expect(
+        lotsQuery.indexBuilder.eq.mock.calls.filter(
+          (call: unknown[]) => call[0] === "status"
+        )
+      ).toEqual(
+        expect.arrayContaining(statuses.map((status) => ["status", status]))
+      );
+    }
+  );
+
   it("uses the make index for active status and an order/filter scan otherwise", async () => {
     const active = makeLiveLot({ _id: "active-make" });
     const activeCtx = createBrowseCtx({

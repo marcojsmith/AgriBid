@@ -328,6 +328,49 @@ describe("searching", () => {
   });
 });
 
+describe("searching across statuses", () => {
+  it("pages text matches of every public status with no gap or repeat", async () => {
+    const sale = await addSale();
+    const statuses = [
+      "sold",
+      "assigned",
+      "unsold",
+      "under_consideration",
+      "sold",
+      "assigned",
+    ] as const;
+    for (const [i, status] of statuses.entries()) {
+      await addLot(`Lot ${String(i)}`, {
+        auctionId: sale,
+        status,
+        description: "loader",
+      });
+    }
+    await backfill();
+
+    // Text matches come status by status, in a fixed order.
+    const expected = ["Lot 1", "Lot 5", "Lot 3", "Lot 0", "Lot 4", "Lot 2"];
+    const all = await search("loader", { statusFilter: "all" });
+    expect(all.titles).toEqual(expected);
+    expect(all.totalCount).toBe(6);
+
+    for (const numItems of [1, 2, 5]) {
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      for (;;) {
+        const page: Awaited<ReturnType<typeof search>> = await search(
+          "loader",
+          { numItems, cursor, statusFilter: "all" }
+        );
+        paged.push(...page.titles);
+        if (page.isDone) break;
+        cursor = page.cursor;
+      }
+      expect(paged).toEqual(expected);
+    }
+  });
+});
+
 describe("backfill", () => {
   it("adds searchText, changes nothing else and is safe to run again", async () => {
     const category = await addCategory("Baler");

@@ -8,15 +8,33 @@ Only `lots.searchText`, and only where it is missing or out of date. It reads 50
 
 ## Run it
 
-1. Deploy the functions (the production Vercel build does).
-2. Point the Convex CLI at the deployment with its admin key. Never echo or commit the key.
-3. Start the backfill:
+Run it when no sale is closing: it rewrites lot rows, which bids on those lots also write.
+
+1. Deploy the functions first (the production Vercel build does).
+2. Use a checkout **without** `.env.local` (that file points at a dev backend). Set, in your shell only:
+   - `CONVEX_SELF_HOSTED_URL`: the production backend, `http://127.0.0.1:3230` on its own machine
+   - `CONVEX_SELF_HOSTED_ADMIN_KEY`: that backend's admin key. Never echo or commit it.
+
+   `CONVEX_DEPLOY_KEY` and `CONVEX_DEPLOYMENT` must be unset.
+
+3. Confirm the target. `echo $CONVEX_SELF_HOSTED_URL` (PowerShell: `$env:CONVEX_SELF_HOSTED_URL`) shows port 3230, there is no `.env.local` in the folder, and `bunx convex data auctions` lists the sales the live site shows.
+4. Back up:
+
+```bash
+bunx convex export --include-file-storage --path <zip>
+```
+
+5. Start the backfill:
 
 ```bash
 bunx convex run lotSearch:backfillSearchText '{}'
 ```
 
-It returns after the first batch; the rest run in the background. The logs end with `Search text backfill done: N lots updated`.
+It returns after the first batch; the rest run in the background. The last batch logs `Search text backfill done: N lots updated`, shown by `bunx convex logs --history 100` and the dashboard's Logs page (`http://localhost:6792`).
+
+### Stop it
+
+In the dashboard open Schedules → Scheduled Functions and cancel the pending `lotSearch:backfillSearchText` run; a batch already running finishes and may schedule one more, so check again. Filled rows stay filled and are harmless. Running it again picks up the rest.
 
 ## Check it
 

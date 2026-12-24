@@ -109,7 +109,7 @@ function matchesLotFilter(
 
 /**
  * Finds the lot documents of one page. A search returns title matches first,
- * then matches on the rest of `searchText`; Convex looks at no more than 1,024
+ * then matches on the rest of `searchText` by status; Convex looks at no more than 1,024
  * hits of each. Supports search, make, year range, price
  * range, and hours filtering. When `auctionId` is provided, results are scoped
  * to that auction's lots; a missing or draft auction yields an empty page.
@@ -210,12 +210,12 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     return lotsQuery.order("desc");
   };
 
-  // Matches beyond the title (ADR 0045). Equality filters go into the index so
-  // Convex's cap on search hits applies after them.
-  const searchTextQuery = (search: string) =>
+  // Matches beyond the title (ADR 0045), one public status at a time. Equality
+  // filters go into the index so Convex's cap on search hits applies after
+  // them, and no hit is spent on a lot the public may not see.
+  const searchTextQuery = (search: string, status: (typeof statuses)[number]) =>
     ctx.db.query("lots").withSearchIndex("search_text", (q) => {
-      let filtered = q.search("searchText", search);
-      if (statuses.length === 1) filtered = filtered.eq("status", statuses[0]);
+      let filtered = q.search("searchText", search).eq("status", status);
       if (args.make !== undefined) filtered = filtered.eq("make", args.make);
       if (args.categoryId !== undefined) {
         filtered = filtered.eq(
@@ -286,13 +286,19 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     const allResults = await getFilteredQuery().take(MAX_RESULTS_CAP + 1);
 
     // Title matches keep their order and come first; lots matching only on the
-    // rest of their search text follow, so offsets run across both.
+    // rest of their search text follow, status by status, so offsets run across
+    // all of them. The statuses share one read allowance.
     if (args.search) {
-      const textHits = await getFilteredQuery(
-        searchTextQuery(args.search)
-      ).take(MAX_RESULTS_CAP + 1);
       const titleIds = new Set(allResults.map((lot) => lot._id));
-      allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));
+      let allowance = MAX_RESULTS_CAP + 1;
+      for (const status of statuses) {
+        if (allowance === 0) break;
+        const textHits = await getFilteredQuery(
+          searchTextQuery(args.search, status)
+        ).take(allowance);
+        allowance -= textHits.length;
+        allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));
+      }
     }
 
     // `matched` is what offsets index; `isOpen` marks the part shown now.

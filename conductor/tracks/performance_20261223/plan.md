@@ -85,6 +85,7 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 
 ## Follow-ups
 
+- The sale page's own search (`convex/auctions/queries/eventLots.ts`) still matches only title, make and model, not year, category or description (from P9a review).
 - Imported sales can exceed `MAX_SALE_LOTS` (100), and the admin cannot then close them by hand or change their dates (found in #553; crucial, state machine).
 - The sales list (`summarizeAuction`) takes a sale's closing time from at most 21 lots per status, so it can miss a soft-close extension that the sale page shows (found in #553; standard).
 - A closed sale above 500 lots would show "x of 500 lots sold" without a "+", and a filtered count on any sale above 500 has none either (#553; needs wording, no such sale exists).
@@ -103,6 +104,7 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 ## Deviations
 
 - **P9a.** Search is two tiers, title matches first and then the other `searchText` matches, instead of one ranked search, so today's results keep their order and are complete before the backfill (approved in coordination, 2026-12-24; ADR 0045). The same words can list more lots.
+- **P9b note.** A lot finalised while someone pages leaves or moves within the result, which shifts offset cursors (true before P9a, and more frequent with staggered closing). P9b's cursors must not shift.
 - **P9b (agreed ahead).** Convex looks at no more than 1,024 search hits, so "no result lost beyond 1,000" holds only for browsing without a search term. With a term, status, category, make and sale filter inside the index and the cap applies after them (approved in coordination, 2026-12-24).
 - **#553.** The bound is 500 lots per sale over all statuses, read in status order, not per status. Above it the facets' `total` is the number read (a true lower bound), no longer the exact counter, so the sale page cannot claim lots it cannot list. The sale header's closing time now comes from the extension index, so it has no lot bound. Documents read for a 140-lot sale, one bid and one watcher counter a lot (measured in convex-test): header 101 to 2, facets 103 to 141, first page of 24 150 to 189, all lots 302 (100 cards) to 421 (140 cards).
 - **P7, PR 1.** The short list is an optional `preview` argument rather than a second query. With "Show all" open the page keeps both lists subscribed, so opening and closing never blank the rows; that case reads the bidder numbering twice per bid until PR 2 stores the numbers. `images` is removed from `getLotById`: no build since #417 reads it, and a build older than that already fails on the lot page (it calls `getRelatedLots`, removed in #511).
