@@ -11,11 +11,23 @@ vi.mock("convex/browser", () => ({
   },
 }));
 
-import { GET } from "../sitemap";
+import { GET, HEAD } from "../sitemap";
 import { SITEMAP_DEADLINE_MS } from "./loadSitemap";
 import { MAX_SITEMAP_URLS, renderSitemap } from "./sitemapXml";
 
 const ORIGIN = "https://agribid.test";
+const FULL_CACHE =
+  "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400";
+
+/**
+ * Calls the function as Vercel would.
+ *
+ * @param search - Query string, with its "?"
+ * @returns The response
+ */
+function get(search = ""): Promise<Response> {
+  return GET(new Request(`${ORIGIN}/sitemap.xml${search}`));
+}
 
 interface Entry {
   key: string;
@@ -72,16 +84,14 @@ describe("GET /api/sitemap", () => {
       lots: [[{ key: "lot1" }], [{ key: "lot2" }]],
     });
 
-    const res = await GET();
+    const res = await get();
     const xml = await res.text();
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe(
       "application/xml; charset=utf-8"
     );
-    expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=0, s-maxage=3600"
-    );
+    expect(res.headers.get("cache-control")).toBe(FULL_CACHE);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(locs(xml)).toEqual([
       ...STATIC,
@@ -121,7 +131,7 @@ describe("GET /api/sitemap", () => {
     async (_n, set) => {
       set();
 
-      const res = await GET();
+      const res = await get();
 
       expect(res.status).toBe(200);
       expect(res.headers.get("cache-control")).toBe(
@@ -135,7 +145,7 @@ describe("GET /api/sitemap", () => {
     vi.useFakeTimers();
     query.mockReturnValue(new Promise(() => undefined));
 
-    const pending = GET();
+    const pending = get();
     await vi.advanceTimersByTimeAsync(SITEMAP_DEADLINE_MS);
 
     expect(locs(await (await pending).text())).toEqual(STATIC);
@@ -148,7 +158,7 @@ describe("GET /api/sitemap", () => {
       return { entries: [], isDone: false, continueCursor: "more" };
     });
 
-    const pending = GET();
+    const pending = get();
     await vi.advanceTimersByTimeAsync(SITEMAP_DEADLINE_MS + 1000);
     const res = await pending;
     const calls = query.mock.calls.length;
@@ -158,6 +168,47 @@ describe("GET /api/sitemap", () => {
       "public, max-age=0, s-maxage=60"
     );
     expect(query.mock.calls.length).toBe(calls);
+  });
+});
+
+describe("query strings", () => {
+  it.each(["?x=1", "?utm_source=a&b=2"])(
+    "redirects %s to the plain URL without reading Convex",
+    async (search) => {
+      const res = await get(search);
+
+      expect(res.status).toBe(308);
+      expect(res.headers.get("location")).toBe("/sitemap.xml");
+      expect(res.headers.get("cache-control")).toBe(
+        "public, max-age=0, s-maxage=3600"
+      );
+      expect(query).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("HEAD /api/sitemap", () => {
+  const head = (search = "") =>
+    HEAD(new Request(`${ORIGIN}/sitemap.xml${search}`, { method: "HEAD" }));
+
+  it("answers with the GET headers and no body", async () => {
+    answer({});
+
+    const res = await head();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe(
+      "application/xml; charset=utf-8"
+    );
+    expect(res.headers.get("cache-control")).toBe(FULL_CACHE);
+    expect(res.body).toBeNull();
+  });
+
+  it("redirects a query string like GET", async () => {
+    const res = await head("?x=1");
+
+    expect(res.status).toBe(308);
+    expect(query).not.toHaveBeenCalled();
   });
 });
 

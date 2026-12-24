@@ -252,6 +252,38 @@ describe("sitemap sellers", () => {
     expect(JSON.stringify(entries)).not.toContain("Public Name");
   });
 
+  it("dates a seller by the latest save or settlement of a public lot", async () => {
+    const t = makeContext();
+    const sale = await makeSale(t, "published");
+    await makeSeller(t, "u1", "one");
+    await makeLot(t, {
+      sellerId: "u1",
+      status: "sold",
+      updatedAt: 100,
+      settledAt: 900,
+    });
+    await makeLot(t, { sellerId: "u1", auctionId: sale, updatedAt: 400 });
+    // Newest of all, but hidden by reports: not a date to publish.
+    await makeLot(t, {
+      sellerId: "u1",
+      status: "sold",
+      updatedAt: 5000,
+      hiddenByFlags: true,
+    });
+
+    expect(await readAll(t, "sellers")).toEqual([
+      { key: "one", lastModified: 900 },
+    ]);
+  });
+
+  it("omits the date when no public lot has one", async () => {
+    const t = makeContext();
+    await makeSeller(t, "u1", "one");
+    await makeLot(t, { sellerId: "u1", status: "sold" });
+
+    expect(await readAll(t, "sellers")).toEqual([{ key: "one" }]);
+  });
+
   it("pages through more sellers than one page holds", async () => {
     const t = makeContext();
     const count = SITEMAP_PAGE_SIZE.sellers + 3;

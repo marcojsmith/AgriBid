@@ -12,9 +12,12 @@ import { resolvePublicSeller } from "./lib/sellerLookup";
 
 /**
  * Rows read per page. Sellers are few per page because each one reads up to
- * about a hundred lots to apply the seller page's own rule.
+ * a couple of hundred lots to apply the seller page's own rule and date it.
  */
 export const SITEMAP_PAGE_SIZE = { sales: 500, lots: 500, sellers: 20 };
+
+/** Newest public lots of a seller that can date their page. */
+const SELLER_DATE_SAMPLE = 100;
 
 const entryValidator = v.object({
   /** A sale id, lot id or seller slug. */
@@ -92,16 +95,19 @@ async function sellersPage(
     // Profiles without a slug sort before every string.
     .withIndex("by_slug", (q) => q.gt("slug", ""))
     .paginate({ numItems: SITEMAP_PAGE_SIZE.sellers, cursor });
+  const isPublic = publicLotCheck(ctx);
   const entries: Page["entries"] = [];
   for (const { slug } of page) {
     if (!slug) continue;
-    const seller = await resolvePublicSeller(ctx, slug);
+    const seller = await resolvePublicSeller(ctx, slug, SELLER_DATE_SAMPLE);
     if (!seller) continue;
-    const [lot] = seller.publicLots;
-    entries.push({
-      key: slug,
-      lastModified: lot.updatedAt ?? lot._creationTime,
-    });
+    let newest = 0;
+    for (const lot of seller.publicLots) {
+      // The seller rule also reads lots hidden by reports: they date nothing.
+      if (!(await isPublic(lot))) continue;
+      newest = Math.max(newest, lot.updatedAt ?? 0, lot.settledAt ?? 0);
+    }
+    entries.push({ key: slug, ...(newest ? { lastModified: newest } : {}) });
   }
   return { entries, isDone, continueCursor };
 }

@@ -140,7 +140,7 @@ describe("Vercel function entries in Node ESM", () => {
           },
         });
       };
-      const response = await GET();
+      const response = await GET(new Request("https://agribid.example/sitemap.xml"));
       assert.equal(response.status, 200);
       const xml = await response.text();
       for (const loc of ["/auctions/sales-key", "/sellers/sellers-key", "/auction/lots-key"]) {
