@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
-import { api } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
 import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { matchesLotFilter } from "./browse";
@@ -276,6 +276,87 @@ describe("active browsing", () => {
     // The same cursor still reads on: L1 and L0 have closed, "later" is above.
     expect((await page({}, 2, first.cursor)).titles).toEqual([]);
     expect((await page({}, 10)).titles).toEqual(["later"]);
+  });
+
+  it.each(["@abc:x", "@:x", "@12", "12:x", "nonsense"])(
+    "refuses the cursor %s",
+    async (cursor) => {
+      await addSale();
+      await expect(page({}, 10, cursor)).rejects.toThrow("InvalidCursor");
+    }
+  );
+
+  it("shows no unstarted lot to a cursor claiming a later time", async () => {
+    const auctionId = await addSale();
+    const upcoming = await addSale({ startTime: NOW + HOUR });
+    await addLots([{ title: "open", auctionId }]);
+    await addLots([{ title: "soon", auctionId: upcoming }]);
+    const { cursor } = await page({}, 1);
+    const forged = cursor.replace(/^@\d+:/, "@9999999999999:");
+
+    for (const paginationOpts of [
+      { numItems: 10, cursor: forged },
+      { numItems: 10, cursor: null, endCursor: forged },
+    ]) {
+      const result = await t.query(api.auctions.getActiveLots, {
+        paginationOpts,
+      });
+      expect(result.page.map((lot) => lot.title)).not.toContain("soon");
+    }
+  });
+
+  it.each([{}, { auctionId: true }])(
+    "does not spend pages on closed lots of an unsettled sale: %o",
+    async ({ auctionId: scoped }) => {
+      const auctionId = await addSale({ endTime: NOW - 10 });
+      await addLots([
+        { title: "extended", auctionId, extendedEndTime: NOW + 100 },
+      ]);
+      await addLots(names(30).map((title) => ({ title, auctionId })));
+
+      const filters = scoped ? { auctionId } : {};
+      expect((await page(filters, 10)).titles).toEqual(["extended"]);
+    }
+  );
+
+  it("keeps only the lots of a staggered sale still to close", async () => {
+    // One lot a second: lots 1 to 21 are due, 22 to 30 are not.
+    const auctionId = await addSale({
+      endTime: NOW - 20_000,
+      lotCloseGapSeconds: 1,
+    });
+    await addLots([{ title: "unnumbered", auctionId }]);
+    await addLots([
+      {
+        title: "late bid",
+        auctionId,
+        lotNumber: 2,
+        extendedEndTime: NOW + 100,
+      },
+    ]);
+    await addLots(
+      names(30).map((title, i) => ({ title, auctionId, lotNumber: i + 1 }))
+    );
+
+    const first = await page({}, 10);
+    // L0 to L20 (lots 1 to 21) have closed.
+    expect(first.titles).toEqual([
+      ...names(30).slice(21).reverse(),
+      "late bid",
+    ]);
+  });
+
+  it("marks a sale once when it opens", async () => {
+    const opening = await addSale({ startTime: NOW + 10, updatedAt: NOW });
+    await addSale({ startTime: NOW + HOUR, updatedAt: NOW });
+    const announce = () => t.mutation(internal.cronJobs.announceSaleOpenings);
+
+    expect(await announce()).toBe(0);
+    vi.setSystemTime(NOW + 20);
+    expect(await announce()).toBe(1);
+    expect(await announce()).toBe(0);
+    const sale = await t.run((ctx) => ctx.db.get("auctions", opening));
+    expect(sale?.updatedAt).toBe(NOW + 20);
   });
 
   it("does not spend pages on lots of sales yet to start", async () => {

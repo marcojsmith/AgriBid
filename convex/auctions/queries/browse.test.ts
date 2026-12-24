@@ -112,10 +112,6 @@ function createFakeQuery(rows: Doc<"lots">[]): FakeQuery {
       continueCursor: "",
     })),
     collect: vi.fn(async () => rows),
-    // Read for an ended sale's later closes: it has none.
-    [Symbol.asyncIterator]: () => ({
-      next: () => Promise.resolve({ done: true, value: undefined }),
-    }),
     count: vi.fn(async () => rows.length),
     indexBuilder,
     filterBuilder,
@@ -551,6 +547,35 @@ describe("getActiveLotsHandler", () => {
       });
     }
   );
+
+  it("wraps the split cursors in the list's start time", async () => {
+    const { ctx, lotsQuery } = createBrowseCtx({
+      auctions: { auction1: makePublishedAuction() },
+    });
+    lotsQuery.paginate.mockResolvedValue({
+      page: [],
+      isDone: false,
+      continueCursor: "next",
+      pageStatus: "SplitRequired",
+      splitCursor: "middle",
+    });
+
+    const result = await getActiveLotsHandler(ctx as unknown as QueryCtx, {
+      paginationOpts: {
+        numItems: 10,
+        cursor: null,
+        endCursor: `@${String(NOW)}:end`,
+      },
+    });
+
+    expect(lotsQuery.paginate).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: null, endCursor: "end" })
+    );
+    expect(result).toMatchObject({
+      continueCursor: `@${String(NOW)}:next`,
+      splitCursor: `@${String(NOW)}:middle`,
+    });
+  });
 
   // A Convex cursor belongs to its filter, so a filter that moved with the
   // clock would refuse the cursor of a page read a moment earlier.

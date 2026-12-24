@@ -17,7 +17,7 @@ import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { BROWSE_MAX_ROWS_READ, MAX_RESULTS_CAP } from "../../constants";
 import {
-  latestOpenCloseTime,
+  lastDueLotNumber,
   lotCloseTime,
   scheduledLotCloseTime,
 } from "../../lib/lotClose";
@@ -260,16 +260,15 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
       .withIndex("by_status", (q) => q.eq("status", "published"))
       .collect();
     // Unstarted sales stay out of the database filter, or their lots would fill
-    // pages only to be dropped. So would a fully ended, unsettled sale's.
-    const open = await Promise.all(
-      published.map(
-        async (sale) =>
-          sale.startTime <= asOf &&
-          (sale.endTime > asOf || (await latestOpenCloseTime(ctx, sale)) > asOf)
-      )
-    );
+    // pages only to be dropped.
     openSales = new Map(
-      published.filter((_sale, i) => open[i]).map((sale) => [sale._id, sale])
+      published
+        .filter(
+          (sale) =>
+            sale.startTime <= asOf &&
+            (auctionId === undefined || sale._id === auctionId)
+        )
+        .map((sale) => [sale._id, sale])
     );
     if (openSales.size === 0) return emptyPage(wantsCount);
   }
@@ -414,10 +413,28 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
         expressions.push(f.gt(f.field("operatingHours"), 0));
         expressions.push(f.lte(f.field("operatingHours"), args.maxHours));
       }
+      // Lots that had closed by the list's start stay out too: a sale waiting
+      // to be settled, or kept going by one late bid, holds any number of them.
+      // These rules follow `lib/lotClose`.
       if (openSales !== null) {
         expressions.push(
           f.or(
-            ...[...openSales.keys()].map((id) => f.eq(f.field("auctionId"), id))
+            ...[...openSales.values()].map((sale) => {
+              const inSale = f.eq(f.field("auctionId"), sale._id);
+              if (sale.endTime > asOf) return inSale;
+              const extended = f.gt(f.field("extendedEndTime"), asOf);
+              if (sale.lotCloseGapSeconds === undefined) {
+                return f.and(inSale, extended);
+              }
+              const due = lastDueLotNumber(
+                { ...sale, lotCloseGapSeconds: sale.lotCloseGapSeconds },
+                asOf
+              );
+              return f.and(
+                inSale,
+                f.or(extended, f.gt(f.field("lotNumber"), due))
+              );
+            })
           )
         );
       }

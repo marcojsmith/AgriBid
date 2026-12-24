@@ -4,8 +4,15 @@ import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 
 // Every job targets a gated wrapper in convex/cronJobs.ts that returns early
-// when an admin has switched the job off (Settings -> Performance).
+// when an admin has switched the job off (Settings -> Performance), except
+// "announce sale openings", which lot lists depend on.
 const crons = cronJobs();
+
+crons.interval(
+  "announce sale openings",
+  { minutes: 1 },
+  internal.cronJobs.announceSaleOpenings
+);
 
 /**
  * Periodically check for auctions that have passed their end time
