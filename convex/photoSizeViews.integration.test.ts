@@ -406,7 +406,8 @@ describe("small fixed views", () => {
     expect(sized?.photos).toEqual([
       { url: w.urls.original, thumbUrl: w.urls.thumb },
     ]);
-    expect(sized?.images.front).toBe(w.urls.original);
+    // The lot page reads `photos`; a second list of the same URLs is not sent.
+    expect(sized).not.toHaveProperty("images");
     const plain = await t.query(api.auctions.getLotById, { lotId: w.plain });
     expect(plain?.photos).toEqual([{ url: w.plainUrl }]);
     expectNoRecord([sized, plain]);

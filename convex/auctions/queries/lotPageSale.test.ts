@@ -10,7 +10,7 @@ import { convexTest } from "convex-test";
 import { api } from "../../_generated/api";
 import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { QueryCtx } from "../../_generated/server";
+import { docsRead } from "../../lib/readCounter.testHelpers";
 import { getEventFacetsHandler, getEventLotsHandler } from "./eventLots";
 import { getPublishedAuctionHandler } from "./events";
 import { getLotSaleSummaryHandler, getMoreInSaleHandler } from "./lotPage";
@@ -158,64 +158,6 @@ async function todayMore(t: TestContext, auctionId: Id<"auctions">) {
     limit: 5,
   });
   return result.lots;
-}
-
-/**
- * Wraps a database reader so every document it hands back is counted.
- *
- * @param target - The reader or query builder
- * @param tally - Where to add the documents
- * @param tally.docs - Documents read so far
- * @returns The counting wrapper
- */
-function counting<T extends object>(target: T, tally: { docs: number }): T {
-  return new Proxy(target, {
-    get(obj, key) {
-      const value: unknown = Reflect.get(obj, key, obj);
-      if (typeof value !== "function") return value;
-      return (...args: unknown[]): unknown => {
-        const result: unknown = Reflect.apply(value, obj, args);
-        if (key === Symbol.asyncIterator) {
-          const iterator = result as AsyncIterator<unknown>;
-          return {
-            next: async () => {
-              const step = await iterator.next();
-              if (!step.done) tally.docs++;
-              return step;
-            },
-            return: async () =>
-              (await iterator.return?.()) ?? { done: true, value: undefined },
-          };
-        }
-        if (key === "query" || key === "withIndex" || key === "order") {
-          return counting(result as object, tally);
-        }
-        return (result as Promise<unknown>).then((found) => {
-          if (Array.isArray(found)) tally.docs += found.length;
-          else if (found) tally.docs++;
-          return found;
-        });
-      };
-    },
-  });
-}
-
-/**
- * Counts the documents one handler reads.
- *
- * @param t - The test backend
- * @param run - Calls the handler
- * @returns The number of documents
- */
-async function docsRead(
-  t: TestContext,
-  run: (ctx: QueryCtx) => Promise<unknown>
-): Promise<number> {
-  const tally = { docs: 0 };
-  await t.run(async (ctx) => {
-    await run({ ...ctx, db: counting(ctx.db, tally) });
-  });
-  return tally.docs;
 }
 
 describe("lot page sale reads", () => {

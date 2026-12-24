@@ -12,12 +12,17 @@ import {
 } from "@/components/lot/LotSections";
 import type { telLink } from "@/lib/homeSales";
 
+import { LOT_BID_PREVIEW_LIMIT } from "../../../convex/constants";
 import type { LotDetail } from "./types";
 
 /** Props for {@link LotDetailsColumn}. */
 interface LotDetailsColumnProps {
   lot: LotDetail;
   history: FunctionReturnType<typeof api.auctions.getLotBidHistory> | undefined;
+  /** `history` may be the short list: there are more bids than it lists. */
+  historyHasMore: boolean;
+  /** The full history was asked for and has not arrived yet. */
+  historyLoading: boolean;
   now: number;
   historyOpen: boolean;
   onToggleHistory: () => void;
@@ -44,6 +49,8 @@ interface LotDetailsColumnProps {
  * @param props - Component props
  * @param props.lot - The lot
  * @param props.history - The bid history, once loaded
+ * @param props.historyHasMore - There are more bids than the short list
+ * @param props.historyLoading - The full history is on its way
  * @param props.now - The current time
  * @param props.historyOpen - The full history is shown
  * @param props.onToggleHistory - Shows or hides the full history
@@ -63,6 +70,8 @@ interface LotDetailsColumnProps {
 export function LotDetailsColumn({
   lot,
   history,
+  historyHasMore,
+  historyLoading,
   now,
   historyOpen,
   onToggleHistory,
@@ -91,6 +100,9 @@ export function LotDetailsColumn({
       <LotSection title="Bid history">
         <BidHistory
           rows={historyRows}
+          hasMore={historyHasMore}
+          loading={historyLoading}
+          initialCount={LOT_BID_PREVIEW_LIMIT}
           total={history?.total ?? lot.bidCount}
           now={now}
           expanded={historyOpen}

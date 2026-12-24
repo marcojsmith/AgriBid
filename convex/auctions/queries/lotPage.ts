@@ -10,7 +10,11 @@ import {
   getBidCount,
   SALE_VISIBLE_STATUSES,
 } from "../../lib/lotCounters";
-import { MORE_IN_SALE_LIMIT, MORE_IN_SALE_SCAN_LIMIT } from "../../constants";
+import {
+  LOT_BID_PREVIEW_LIMIT,
+  MORE_IN_SALE_LIMIT,
+  MORE_IN_SALE_SCAN_LIMIT,
+} from "../../constants";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { resolveSizedUrl } from "../../lib/photoViews";
 import { canViewLot, visibleLots } from "../../lib/lotVisibility";
@@ -26,6 +30,9 @@ export const PUBLIC_STATUSES: readonly string[] = [
 
 /** Most bids the lot page lists; the rest are summarised as a count. */
 export const LOT_BID_HISTORY_LIMIT = 20;
+
+/** Newest bids looked through for the rows above, voided ones included. */
+const BID_HISTORY_SCAN_LIMIT = LOT_BID_HISTORY_LIMIT * 2;
 
 /** Bids read to find the caller's own highest bid on one lot. */
 const MY_BIDS_READ_CAP = 200;
@@ -82,39 +89,65 @@ function isPublicLot(lot: Doc<"lots"> | null): lot is Doc<"lots"> {
 }
 
 /**
+ * The newest bids that were not voided, newest first. Stops reading at one more
+ * than asked for, so the caller can tell whether there are others, and after
+ * {@link BID_HISTORY_SCAN_LIMIT} bids at most.
+ *
+ * @param ctx - Query context
+ * @param lotId - The lot
+ * @param limit - Most rows the caller will show
+ * @returns At most `limit + 1` bids
+ */
+async function newestValidBids(
+  ctx: QueryCtx,
+  lotId: Id<"lots">,
+  limit: number
+): Promise<Doc<"bids">[]> {
+  const newest = ctx.db
+    .query("bids")
+    .withIndex("by_lot", (q) => q.eq("lotId", lotId))
+    .order("desc");
+  const found: Doc<"bids">[] = [];
+  let scanned = 0;
+  for await (const bid of newest) {
+    scanned++;
+    if (bid.status !== "voided") found.push(bid);
+    if (found.length > limit || scanned === BID_HISTORY_SCAN_LIMIT) break;
+  }
+  return found;
+}
+
+/**
  * Public: the newest bids on a lot with masked bidder labels, "You" for the
  * caller's own bids, and the total count. Bounded to
- * {@link LOT_BID_HISTORY_LIMIT} rows. Bidder ids and names are never returned.
+ * {@link LOT_BID_HISTORY_LIMIT} rows, or {@link LOT_BID_PREVIEW_LIMIT} for the
+ * short list. Bidder ids and names are never returned.
  *
  * @param ctx - Query context
  * @param args - Query arguments
  * @param args.lotId - The lot
- * @returns Recent bids and the total number of bids
+ * @param args.preview - Send only the rows the page lists before "Show all".
+ *   Absent for pages loaded before the short list, which get up to 20.
+ * @returns Recent bids, whether there are more, and the total number of bids
  */
 export async function getLotBidHistoryHandler(
   ctx: QueryCtx,
-  args: { lotId: Id<"lots"> }
+  args: { lotId: Id<"lots">; preview?: boolean }
 ) {
   const lot = await ctx.db.get("lots", args.lotId);
   if (!isPublicLot(lot) || !(await canViewLot(ctx, lot))) {
-    return { bids: [], total: 0 };
+    return { bids: [], total: 0, hasMore: false };
   }
 
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
   const labels = await bidderLabels(ctx, lot._id);
 
-  const rows = await ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
-    .order("desc")
-    .take(LOT_BID_HISTORY_LIMIT * 2);
-  const valid = rows
-    .filter((bid) => bid.status !== "voided")
-    .slice(0, LOT_BID_HISTORY_LIMIT);
+  const limit = args.preview ? LOT_BID_PREVIEW_LIMIT : LOT_BID_HISTORY_LIMIT;
+  const found = await newestValidBids(ctx, lot._id, limit);
 
   return {
-    bids: valid.map((bid) => {
+    bids: found.slice(0, limit).map((bid) => {
       const isMine = myId !== null && bid.bidderId === myId;
       return {
         _id: bid._id,
@@ -125,15 +158,18 @@ export async function getLotBidHistoryHandler(
       };
     }),
     total: await getBidCount(ctx, lot._id),
+    hasMore: found.length > limit,
   };
 }
 
 /** Public query: masked bid history for the lot page. */
 export const getLotBidHistory = query({
-  args: { lotId: v.id("lots") },
+  args: { lotId: v.id("lots"), preview: v.optional(v.boolean()) },
   returns: v.object({
     bids: v.array(BidHistoryRowValidator),
     total: v.number(),
+    /** More bids than the rows returned. */
+    hasMore: v.boolean(),
   }),
   handler: getLotBidHistoryHandler,
 });

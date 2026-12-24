@@ -207,6 +207,19 @@ describe("public lot queries never leak reserve or account ids", () => {
       expectNoLeaks(result);
     });
 
+    it.each([false, true])(
+      "getLotBidHistory (short list: %s)",
+      async (preview) => {
+        const result = await as(t).query(api.auctions.getLotBidHistory, {
+          lotId: ids.lotId,
+          preview,
+        });
+        expect(result.bids.length).toBe(1);
+        expect(result.bids[0]?.label).toBe("Bidder 1");
+        expectNoLeaks(result);
+      }
+    );
+
     it("getLotById", async () => {
       const lot = await as(t).query(api.auctions.getLotById, {
         lotId: ids.lotId,

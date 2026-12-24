@@ -88,6 +88,7 @@ function LotPage({ id }: { id: string | undefined }) {
   const branding = useBranding();
   const now = useNow(5000);
   const [moreRef, moreNear] = useNearViewport();
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const {
     lot,
@@ -97,10 +98,12 @@ function LotPage({ id }: { id: string | undefined }) {
     neighbours,
     moreLots,
     history,
+    historyHasMore,
+    historyLoading,
     myBidState,
     bidEligibility,
     watchedIds,
-  } = useLotPageData(lotId, isAuthenticated, moreNear);
+  } = useLotPageData(lotId, isAuthenticated, moreNear, historyOpen);
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
   const recordLotView = useMutation(api.engagement.recordLotView);
 
@@ -117,7 +120,6 @@ function LotPage({ id }: { id: string | undefined }) {
   const [viewerAt, setViewerAt] = useState<number | null>(null);
   const [feesOpen, setFeesOpen] = useState(false);
   const transport = useTransportQuote(lot?._id);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [ctaRef, ctaGone] = useScrolledPast();
 
   useRecordLotView(lotId, recordLotView);
@@ -420,6 +422,8 @@ function LotPage({ id }: { id: string | undefined }) {
             <LotDetailsColumn
               lot={lot}
               history={history}
+              historyHasMore={historyHasMore}
+              historyLoading={historyLoading}
               now={now}
               historyOpen={historyOpen}
               onToggleHistory={() => {
