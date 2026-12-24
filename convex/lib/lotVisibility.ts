@@ -45,6 +45,37 @@ export async function isLotWithheld(
 }
 
 /**
+ * Reads each sale at most once.
+ *
+ * @param ctx - Query context
+ * @returns A caching sale reader
+ */
+function cachedSaleReader(ctx: QueryCtx): ReadSale {
+  const sales = new Map<Id<"auctions">, ReturnType<ReadSale>>();
+  return (id) => {
+    const sale = sales.get(id) ?? ctx.db.get("auctions", id);
+    sales.set(id, sale);
+    return sale;
+  };
+}
+
+/**
+ * Whether anyone, signed in or not, may see a lot: it has a public status and
+ * is not withheld (see {@link isLotWithheld}). Each sale is read once.
+ *
+ * @param ctx - Query context
+ * @returns The check for a lot
+ */
+export function publicLotCheck(
+  ctx: QueryCtx
+): (lot: Doc<"lots">) => Promise<boolean> {
+  const readSale = cachedSaleReader(ctx);
+  return async (lot) =>
+    SALE_VISIBLE_STATUSES.some((s) => s === lot.status) &&
+    !(await isWithheld(lot, readSale));
+}
+
+/**
  * The {@link canViewLot} rule for any number of lots: the caller is read at
  * most once, and each sale once.
  *
@@ -52,17 +83,11 @@ export async function isLotWithheld(
  * @returns Whether the caller may see a given lot
  */
 function lotCheck(ctx: QueryCtx): (lot: Doc<"lots">) => Promise<boolean> {
-  const sales = new Map<Id<"auctions">, ReturnType<ReadSale>>();
-  const readSale: ReadSale = (id) => {
-    const sale = sales.get(id) ?? ctx.db.get("auctions", id);
-    sales.set(id, sale);
-    return sale;
-  };
+  const isPublic = publicLotCheck(ctx);
   let caller: ReturnType<typeof getAuthenticatedProfile> | undefined;
 
   return async (lot) => {
-    const isPublicStatus = SALE_VISIBLE_STATUSES.some((s) => s === lot.status);
-    if (isPublicStatus && !(await isWithheld(lot, readSale))) return true;
+    if (await isPublic(lot)) return true;
 
     caller ??= getAuthenticatedProfile(ctx);
     const auth = await caller;

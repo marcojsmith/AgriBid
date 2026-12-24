@@ -39,6 +39,7 @@ beforeAll(async () => {
       output,
       "api/share.ts",
       "api/og.ts",
+      "api/sitemap.ts",
       "convex/_generated/api.js",
     ],
     { timeout: COMPILE_TIMEOUT_MS }
@@ -98,6 +99,53 @@ describe("Vercel function entries in Node ESM", () => {
       assert.match(html, /Summer &amp; Harvest is live · 3 lots/);
       assert.ok(html.includes('property="og:url" content="https://agribid.example/"'));
       assert.ok(html.includes('property="og:image" content="https://agribid.example/api/og?kind=home&amp;v=live-'));
+    `,
+        ],
+        {
+          cwd: output,
+          timeout: ENTRY_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            VITE_CONVEX_URL: "https://convex.example",
+            SITE_URL: "https://agribid.example",
+          },
+        }
+      );
+    },
+    ENTRY_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "serves the sitemap through the real entry",
+    async () => {
+      await run(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+      import assert from "node:assert/strict";
+      import { GET } from "./api/sitemap.js";
+
+      globalThis.fetch = async (url, init) => {
+        const { path, args } = JSON.parse(init.body);
+        assert.equal(path, "sitemap:getSitemapPage");
+        const [{ section }] = args;
+        return Response.json({
+          status: "success",
+          value: {
+            entries: [{ key: section + "-key" }],
+            isDone: true,
+            continueCursor: "",
+          },
+        });
+      };
+      const response = await GET(new Request("https://agribid.example/sitemap.xml"));
+      assert.equal(response.status, 200);
+      const xml = await response.text();
+      for (const loc of ["/auctions/sales-key", "/sellers/sellers-key", "/auction/lots-key"]) {
+        assert.ok(xml.includes("<loc>https://agribid.example" + loc + "</loc>"), loc);
+      }
     `,
         ],
         {

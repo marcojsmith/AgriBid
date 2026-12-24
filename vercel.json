@@ -24,6 +24,7 @@
       "headers": { "Cache-Control": "no-cache" },
       "continue": true
     },
+    { "src": "^/sitemap\\.xml$", "dest": "/api/sitemap" },
     { "handle": "filesystem" },
     { "src": "^/api(/.*)?$", "status": 404 },
     {
@@ -77,6 +78,9 @@
     }
   ],
   "functions": {
+    "api/sitemap.ts": {
+      "maxDuration": 30
+    },
     "api/og.ts": {
       "memory": 1024,
       "maxDuration": 15,
