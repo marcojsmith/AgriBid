@@ -6,6 +6,7 @@ import { BidPanel, type PanelEligibility } from "@/components/ds/BidPanel";
 import { CostBox } from "@/components/ds/CostBox";
 import { DepositLines } from "@/components/ds/DepositLines";
 import { Money } from "@/components/ds/Money";
+import { ReserveNote } from "@/components/ds/ReserveNote";
 import type { ReserveState } from "@/components/ds/ReservePill";
 import { ConsiderationActions } from "@/components/lot/ConsiderationActions";
 import { Button } from "@/components/ui/button";
@@ -179,7 +180,10 @@ export function LotBidSection({
     </div>
   ) : isUpcoming ? (
     <section aria-label="Bidding" className="flex flex-col gap-3">
-      <Money amount={lot.startingPrice} label="Opening bid" display />
+      <div>
+        <Money amount={lot.startingPrice} label="Opening bid" display />
+        <ReserveNote state={reserve} />
+      </div>
       <p className="text-body">
         <b className="font-bold">Opens {formatSastDate(opensAt ?? 0)}</b>
       </p>

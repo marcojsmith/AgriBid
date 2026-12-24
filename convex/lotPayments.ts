@@ -23,6 +23,7 @@ import { logActivity } from "./userActivity";
 import { resolveImageUrls } from "./auctions/helpers";
 import { cardPhotoValidator, resolveCardPhoto } from "./lib/photoViews";
 import { requireAuth, requireProfile, resolveUserId } from "./lib/auth";
+import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { decryptPII, encryptPII } from "./lib/encryption";
 import { resolveCollectionAddress } from "./lib/lotAddress";
 import { loadUnpaidPayments } from "./lib/depositRefund";
@@ -139,7 +140,7 @@ async function wonLotRow(ctx: QueryCtx, payment: Doc<"lotPayments">) {
     lotNumber: lot.lotNumber,
     imageUrl: images.front,
     ...(imageCard && { imageCard }),
-    auctionTitle: auction?.title,
+    auctionTitle: auction ? publicCatalogueSaleTitle(auction) : undefined,
     closedAt: lot.settledAt,
     paymentId: payment._id,
     reference: payment.reference,

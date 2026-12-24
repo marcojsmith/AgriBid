@@ -123,6 +123,17 @@ describe("EventHeader", () => {
     expect(screen.queryByText(/^e\.g\./)).toBeNull();
   });
 
+  it("shows the sale name and share link for an empty live sale", () => {
+    renderHeader({ sale: { ...live, bucket: "empty" } });
+    expect(
+      screen.getByRole("heading", { level: 1, name: live.title })
+    ).toBeVisible();
+    expect(screen.getByText("No lots in this sale yet.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
+    expect(screen.queryByText("Live")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+  });
+
   it("shows an upcoming sale with its opening, closing and Remind me", () => {
     const onRemind = vi.fn();
     renderHeader({

@@ -5,6 +5,7 @@ import type { PaginationOptions } from "convex/server";
 import { query, paginationOptsValidator, type QueryCtx } from "./shared";
 import { OwnerLotSummaryValidator, toOwnerLotSummaries } from "../helpers";
 import { requireAdmin } from "../../lib/auth";
+import { publicCatalogueSaleCopy } from "../../lib/catalogueSaleCopy";
 import {
   SALE_VISIBLE_STATUSES,
   getAuctionLotCount,
@@ -76,6 +77,8 @@ export const AuctionDetailValidator = v.object({
     v.literal("closed")
   ),
   effectiveEndTime: v.number(),
+  /** True only when there are definitely no buyer-visible lots. */
+  empty: v.optional(v.boolean()),
   /** This sale's own buyer's premium as a fraction (0.12 = 12%), when it sets one. */
   defaultBuyerPremiumPct: v.optional(v.number()),
 });
@@ -85,6 +88,7 @@ interface AuctionContainerDoc {
   _id: Id<"auctions">;
   _creationTime: number;
   title: string;
+  seedId?: string;
   description?: string;
   bannerImage?: Id<"_storage">;
   startTime: number;
@@ -456,7 +460,7 @@ export const getPublishedAuctionsHandler = async (
       const summary = await summarizeAuction(ctx, auction);
       // The buyer-visible lotCount replaces the all-lots index count.
       const view = await toPublicAuction(ctx, auction, summary.lotCount);
-      return { ...view, ...summary };
+      return { ...view, ...summary, ...publicCatalogueSaleCopy(auction) };
     })
   );
 
@@ -534,8 +538,7 @@ export const getPublishedAuctionHandler = async (
 
   return {
     _id: auction._id,
-    title: auction.title,
-    description: auction.description,
+    ...publicCatalogueSaleCopy(auction),
     bannerImageUrl,
     startTime: auction.startTime,
     endTime: auction.endTime,
@@ -545,10 +548,54 @@ export const getPublishedAuctionHandler = async (
   };
 };
 
+/**
+ * Confirm that the sale is empty from its visible-lot counter, or a bounded
+ * read for legacy sales without one. A capped read cannot establish emptiness.
+ *
+ * @param ctx - Query context
+ * @param auctionId - The sale to check
+ * @returns Whether there are definitely no buyer-visible lots
+ */
+export async function isKnownEmptySale(
+  ctx: QueryCtx,
+  auctionId: Id<"auctions">
+): Promise<boolean> {
+  const count = await getAuctionLotCount(ctx, auctionId);
+  if (count !== null) return count === 0;
+
+  const emptyByStatus = await Promise.all(
+    SALE_VISIBLE_STATUSES.map(async (status) => {
+      const rows = ctx.db
+        .query("lots")
+        .withIndex("by_status_auctionId", (q) =>
+          q.eq("status", status).eq("auctionId", auctionId)
+        );
+      let hidden = 0;
+      for await (const lot of rows) {
+        if (lot.hiddenByFlags !== true) return false;
+        hidden++;
+        if (hidden > AUCTION_SUMMARY_LOT_CAP) return false;
+      }
+      return true;
+    })
+  );
+  return emptyByStatus.every(Boolean);
+}
+
 export const getPublishedAuction = query({
   args: { auctionId: v.id("auctions") },
   returns: v.union(AuctionDetailValidator, v.null()),
-  handler: getPublishedAuctionHandler,
+  handler: async (ctx, args) => {
+    const header = await getPublishedAuctionHandler(ctx, args);
+    if (!header) return null;
+    return {
+      ...header,
+      empty:
+        header.status === "published"
+          ? await isKnownEmptySale(ctx, header._id)
+          : undefined,
+    };
+  },
 });
 
 /**

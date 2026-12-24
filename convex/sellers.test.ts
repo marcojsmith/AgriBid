@@ -509,10 +509,16 @@ describe("getSellerPageLots", () => {
     const t = makeContext();
     const slug = await addSeller(t);
     const later = await addSale(t, "Later Sale");
-    const sooner = await addSale(t, "Sooner Sale");
+    const sooner = await addSale(
+      t,
+      "Showroom stock: fixed-price tractors and implements"
+    );
     await t.run(async (ctx) => {
       await ctx.db.patch("auctions", later, { endTime: NOW + 30 * HOUR });
-      await ctx.db.patch("auctions", sooner, { endTime: NOW + 5 * HOUR });
+      await ctx.db.patch("auctions", sooner, {
+        endTime: NOW + 5 * HOUR,
+        seedId: "wbt:auction:listings",
+      });
     });
     const draftSale = await addSale(t, "Draft Sale", "draft");
     await addLot(t, { auctionId: later, lotNumber: 3, title: "Later 3" });
@@ -539,7 +545,7 @@ describe("getSellerPageLots", () => {
     expect(result.currentSales).toEqual([
       {
         auctionId: sooner,
-        title: "Sooner Sale",
+        title: "Showroom stock auction",
         endTime: NOW + 5 * HOUR,
         lotCount: 1,
         capped: false,

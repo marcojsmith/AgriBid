@@ -283,6 +283,12 @@ describe("selectSales", () => {
       sales.filter((s) => s.role === "closed").map((s) => s.closedOrder)
     ).toEqual([1, 2, 3, 4, 5]);
     expect(sales[0].title).toBe("Sale 1 Auction");
+    expect(sales[1]).toMatchObject({
+      seedId: "wbt:auction:listings",
+      title: "Showroom stock auction",
+      description:
+        "Bid on tractors and implements from We Buy Tractors. Each lot shows its opening bid.",
+    });
   });
 
   it("copes with no open sale and no listings", () => {

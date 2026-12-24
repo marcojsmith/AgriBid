@@ -19,6 +19,7 @@ import { getMinPhotosPerLot } from "./admin/platformSettings";
 import { countUpTo } from "./admin_utils";
 import { resolveFirstPhoto } from "./lib/photoViews";
 import { getAuthWithProfile } from "./lib/auth";
+import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { getBidCount, getWatcherCount } from "./lib/lotCounters";
 import { collectImageRefs } from "./lib/lotSpecs";
 import { reserveStateOf } from "./lib/reserve";
@@ -226,7 +227,7 @@ export async function toMyLotRows(
         photo,
         ...(lot.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
         ...(auction && {
-          auctionTitle: auction.title,
+          auctionTitle: publicCatalogueSaleTitle(auction),
           auctionStatus: auction.status,
           opensAt: auction.startTime,
           closesAt: lot.extendedEndTime ?? auction.endTime,

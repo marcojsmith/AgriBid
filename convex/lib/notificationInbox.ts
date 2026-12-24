@@ -12,6 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { resolveSizedUrl } from "./photoViews";
 import { getBiddingState } from "./bidGuard";
+import { publicCatalogueSaleTitle } from "./catalogueSaleCopy";
 import { collectImageRefs } from "./lotSpecs";
 import { canViewLot } from "./lotVisibility";
 import {
@@ -323,6 +324,8 @@ export interface ResolvedInboxRow {
   resolution: InboxResolution;
   card?: InboxCard;
   action?: InboxAction;
+  /** Replaces the stored title when its catalogue wording has gone out of date. */
+  title?: string;
   /** Replaces the stored message when that has gone out of date. */
   message?: string;
   /**
@@ -675,9 +678,17 @@ export async function resolveInboxRow(
     case "sale": {
       const auction = await ctx.db.get("auctions", target.auctionId);
       if (!auction) return removed(row.snapshot?.saleName);
+      const savedSaleName = row.snapshot?.saleName;
+      const title =
+        row.kind === "saleOpening" &&
+        savedSaleName !== undefined &&
+        row.title === `${savedSaleName} is open`
+          ? `${publicCatalogueSaleTitle({ seedId: auction.seedId, title: savedSaleName })} is open`
+          : row.title;
       return {
         resolution: "current",
-        card: { title: auction.title },
+        title,
+        card: { title: publicCatalogueSaleTitle(auction) },
         action: {
           label: "View sale",
           href: `/auctions/${String(target.auctionId)}`,

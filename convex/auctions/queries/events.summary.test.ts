@@ -118,6 +118,81 @@ describe("getPublishedAuctions event summary", () => {
     vi.useRealTimers();
   });
 
+  it("uses auction wording for known imported showroom copy in the feed and direct header", async () => {
+    const legacy = {
+      title: "Showroom stock: fixed-price tractors and implements",
+      description:
+        "Tractors and implements from We Buy Tractors that were listed at a fixed price. Bidding opens at the listed price.",
+    };
+    const sale = await insertAuction(t, {
+      ...legacy,
+      seedId: "wbt:auction:listings",
+    });
+    const unrelated = await insertAuction(t, legacy);
+    const assumed = {
+      title: "Showroom stock auction",
+      description:
+        "Bid on tractors and implements from We Buy Tractors. Each lot shows its opening bid.",
+    };
+    const { page } = await t.query(api.auctions.getPublishedAuctions, {
+      paginationOpts: PAGE,
+    });
+    expect(page.find((row) => row._id === sale)).toMatchObject(assumed);
+    expect(page.find((row) => row._id === unrelated)).toMatchObject(legacy);
+    const header = await t.query(api.auctions.getPublishedAuction, {
+      auctionId: sale,
+    });
+    expect(header).toMatchObject(assumed);
+    expect(header).not.toHaveProperty("seedId");
+    expect(
+      await t.query(api.share.getSaleShare, { auctionId: sale })
+    ).toMatchObject({ title: assumed.title });
+    expect(await t.run((ctx) => ctx.db.get("auctions", sale))).toMatchObject(
+      legacy
+    );
+  });
+
+  it("leaves edited showroom copy intact", async () => {
+    const edited = {
+      title: "Our Spring Tractor Sale",
+      description: "Come see the machinery in Paarl.",
+    };
+    const sale = await insertAuction(t, {
+      ...edited,
+      seedId: "wbt:auction:listings",
+    });
+    expect(await firstEvent(t)).toMatchObject(edited);
+    expect(
+      await t.query(api.auctions.getPublishedAuction, { auctionId: sale })
+    ).toMatchObject(edited);
+  });
+
+  it("reports a known empty direct sale even when it has an unpublished lot and no count row", async () => {
+    const sale = await insertAuction(t);
+    await insertLot(t, sale, { status: "approved" });
+    expect(
+      await t.query(api.auctions.getPublishedAuction, { auctionId: sale })
+    ).toMatchObject({ empty: true });
+    await insertLot(t, sale);
+    expect(
+      await t.query(api.auctions.getPublishedAuction, { auctionId: sale })
+    ).toMatchObject({ empty: false });
+  });
+
+  it("retains a sale when the zero visible lots came from a capped read", async () => {
+    const sale = await insertAuction(t);
+    for (let i = 0; i <= AUCTION_SUMMARY_LOT_CAP; i++) {
+      await insertLot(t, sale, { hiddenByFlags: true });
+    }
+    expect(await firstEvent(t)).toMatchObject({
+      lotCount: 0,
+      lotCountCapped: true,
+    });
+    expect(
+      await t.query(api.auctions.getPublishedAuction, { auctionId: sale })
+    ).toMatchObject({ empty: false });
+  });
+
   it("returns the scheduled end as effectiveEndTime without extensions", async () => {
     await insertAuction(t);
     expect((await firstEvent(t)).effectiveEndTime).toBe(NOW + HOUR);

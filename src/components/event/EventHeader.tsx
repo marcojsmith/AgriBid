@@ -35,7 +35,7 @@ export interface EventHeaderSale {
   endTime: number;
   /** End including soft-close extensions. */
   effectiveEndTime: number;
-  bucket: "live" | "upcoming" | "closed";
+  bucket: "live" | "upcoming" | "closed" | "empty";
 }
 
 /** The lot the cost box works through. */
@@ -146,12 +146,13 @@ export function EventHeader({
   const live = bucket === "live";
   const upcoming = bucket === "upcoming";
   const isClosed = bucket === "closed";
+  const hasBidding = live || upcoming;
   const ctaClass = "bg-hero-foreground text-hero hover:bg-hero-foreground/90";
   const dateText = formatSastDate(
     upcoming ? sale.startTime : live ? sale.effectiveEndTime : sale.endTime
   );
   const costBox = (className: string) => {
-    if (isClosed || example === null) return null;
+    if (!hasBidding || example === null) return null;
     return terms && example ? (
       <CostBox
         onDark
@@ -167,7 +168,7 @@ export function EventHeader({
     );
   };
   const depositLines = (className: string) => {
-    if (isClosed || signedIn || guestHeld) return null;
+    if (!hasBidding || signedIn || guestHeld) return null;
     if (!terms) return <DepositLinesSpace className={className} />;
     return terms.deposit.enabled ? (
       <DepositLines
@@ -188,27 +189,29 @@ export function EventHeader({
     >
       <div className="container mx-auto max-w-page px-4 pt-5 pb-6 lg:grid lg:grid-cols-2 lg:gap-12 lg:py-9">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <StatusBadge
-              variant="solid"
-              status={
-                live
-                  ? { kind: "live" }
-                  : upcoming
-                    ? {
-                        kind: "opens",
-                        startTime: sale.startTime,
-                        relative: formatRemaining(
-                          Math.max(sale.startTime - now, 1000)
-                        ),
-                      }
-                    : { kind: "closed" }
-              }
-            />
-            <span className="num text-body font-semibold">
-              {live ? formatClosesIn(sale.effectiveEndTime - now) : dateText}
-            </span>
-          </div>
+          {bucket === "empty" ? null : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <StatusBadge
+                variant="solid"
+                status={
+                  live
+                    ? { kind: "live" }
+                    : upcoming
+                      ? {
+                          kind: "opens",
+                          startTime: sale.startTime,
+                          relative: formatRemaining(
+                            Math.max(sale.startTime - now, 1000)
+                          ),
+                        }
+                      : { kind: "closed" }
+                }
+              />
+              <span className="num text-body font-semibold">
+                {live ? formatClosesIn(sale.effectiveEndTime - now) : dateText}
+              </span>
+            </div>
+          )}
           <h1
             id="event-title"
             className="mt-3 font-display text-title leading-[1.15] font-semibold text-balance md:text-4xl"
@@ -216,6 +219,11 @@ export function EventHeader({
             {sale.title}
           </h1>
           {live ? <p className="num mt-2 text-base">{dateText}</p> : null}
+          {bucket === "empty" ? (
+            <p className="mt-2 text-base text-hero-muted">
+              No lots in this sale yet.
+            </p>
+          ) : null}
           {upcoming ? (
             <p className="num mt-2 text-base">
               Closes {formatSastDate(sale.endTime)}
@@ -224,14 +232,14 @@ export function EventHeader({
           {isClosed && closed ? (
             <p className="num mt-2 text-base">{closedSummary(closed)}</p>
           ) : null}
-          {live || upcoming ? (
+          {hasBidding ? (
             <p className="mt-0.5 text-sm text-hero-muted">{softCloseRule()}.</p>
           ) : null}
 
           {/* Phone: the cost box sits above the actions. */}
           <div className="lg:hidden">
             {costBox("mt-4")}
-            {!isClosed ? (
+            {hasBidding ? (
               <p className="mt-3 text-sm text-hero-muted">
                 View &amp; collect where each lot stands ·{" "}
                 <button
@@ -247,9 +255,9 @@ export function EventHeader({
           </div>
 
           <div ref={ctaRef} className="mt-4 flex flex-wrap gap-3">
-            {isClosed ? (
+            {!hasBidding ? (
               <Button asChild className={`flex-1 sm:flex-none ${ctaClass}`}>
-                <Link to="/">
+                <Link to={isClosed ? "/" : "/auctions"}>
                   See current sales
                   <ArrowRight aria-hidden="true" />
                 </Link>
@@ -285,7 +293,11 @@ export function EventHeader({
             ) : null}
             <ShareButton
               title={sale.title}
-              text={`${sale.title} on AgriBid, ${dateText}`}
+              text={
+                bucket === "empty"
+                  ? `${sale.title} on AgriBid`
+                  : `${sale.title} on AgriBid, ${dateText}`
+              }
               url={shareUrl}
               onResult={onShareResult}
               className="border-hero-muted/60 bg-transparent text-hero-foreground"
@@ -296,7 +308,7 @@ export function EventHeader({
         </div>
 
         {/* Desktop: the facts column. */}
-        {!isClosed ? (
+        {hasBidding ? (
           <div className="hidden lg:block">
             {costBox("max-w-md")}
             <IconList className="mt-4">

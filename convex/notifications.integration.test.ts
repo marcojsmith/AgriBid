@@ -688,6 +688,10 @@ describe("emitters", () => {
     await t.run(async (ctx: MutationCtx) => {
       const { notifyLotApprovedInSale } =
         await import("./auctions/mutations/assignment");
+      await ctx.db.patch("auctions", world.auctionId, {
+        title: "Showroom stock: fixed-price tractors and implements",
+        seedId: "wbt:auction:listings",
+      });
       const auction = await ctx.db.get("auctions", world.auctionId);
       if (!auction) throw new Error("The sale is missing.");
       await notifyLotApprovedInSale(ctx, lot, auction);
@@ -695,7 +699,7 @@ describe("emitters", () => {
     });
     const rows = await rowsFor(t, SELLER, "lotApprovedInSale");
     expect(rows).toHaveLength(1);
-    expect(rows[0].message).toBe("John Deere 8R is in Year End Sale.");
+    expect(rows[0].message).toBe("John Deere 8R is in Showroom stock auction.");
   });
 });
 
@@ -2850,6 +2854,73 @@ describe("push tags, limits and payment rows (fix round)", () => {
 });
 
 describe("sale-opening pushes and quiet hours (fix round)", () => {
+  it("uses the showroom auction title in new pushes and in the old inbox notice", async () => {
+    const t = makeContext();
+    vi.useFakeTimers();
+    try {
+      const now = todayTenAm(Date.now());
+      vi.setSystemTime(now);
+      const { auctionId } = await seedMarket(t);
+      await subscribe(t, BIDDER_A);
+      const legacy = "Showroom stock: fixed-price tractors and implements";
+      const oldId = await t.run(async (ctx) => {
+        await ctx.db.patch("auctions", auctionId, {
+          title: legacy,
+          seedId: "wbt:auction:listings",
+          startTime: now,
+        });
+        await ctx.db.insert("settings", {
+          key: "push_reminders_enabled",
+          value: true,
+          updatedAt: now,
+        });
+        await ctx.db.insert("saleReminders", {
+          userId: BIDDER_A,
+          auctionId,
+          status: "pending",
+          startTime: now,
+          createdAt: now,
+        });
+        return await ctx.db.insert("notifications", {
+          recipientId: BIDDER_A,
+          type: "info",
+          title: `${legacy} is open`,
+          message: "Bidding has started.",
+          isRead: false,
+          createdAt: now - MINUTE,
+          kind: "saleOpening",
+          category: "bids",
+          target: { type: "sale", auctionId },
+          snapshot: { saleName: legacy },
+        });
+      });
+      const sent = await t.run((ctx) => sendDueSaleRemindersHandler(ctx, now));
+      expect(sent).toMatchObject({ sent: 1 });
+      expect(await queuedPushes(t)).toMatchObject([
+        { title: "Showroom stock auction is open" },
+      ]);
+      const rows = await rowsFor(t, BIDDER_A, "saleOpening");
+      expect(rows.find((row) => row._id !== oldId)?.title).toBe(
+        "Showroom stock auction is open"
+      );
+      const { page } = await t
+        .withIdentity({ subject: BIDDER_A })
+        .query(api.notifications.listInbox, {
+          filter: "all",
+          paginationOpts: { numItems: 10, cursor: null },
+        });
+      expect(page.find((row) => row._id === oldId)).toMatchObject({
+        title: "Showroom stock auction is open",
+        card: { title: "Showroom stock auction" },
+      });
+      expect(
+        await t.run((ctx) => ctx.db.get("notifications", oldId))
+      ).toMatchObject({ title: `${legacy} is open` });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("writes the sale-open notice but sends no push between 21:00 and 06:00 SAST", async () => {
     const t = makeContext();
     vi.useFakeTimers();

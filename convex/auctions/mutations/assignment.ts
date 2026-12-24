@@ -8,6 +8,7 @@ import {
 } from "../../admin/platformSettings";
 import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
+import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
@@ -45,7 +46,7 @@ async function preserveIssuedNumber(
 export async function notifyLotApprovedInSale(
   ctx: MutationCtx,
   lot: Pick<Doc<"lots">, "_id" | "sellerId" | "title"> & { lotNumber?: number },
-  auction: Pick<Doc<"auctions">, "_id" | "title">
+  auction: Pick<Doc<"auctions">, "_id" | "seedId" | "title">
 ): Promise<void> {
   await notify(ctx, {
     recipientId: lot.sellerId,
@@ -54,7 +55,7 @@ export async function notifyLotApprovedInSale(
     snapshot: {
       lotTitle: lot.title,
       lotNumber: lot.lotNumber,
-      saleName: auction.title,
+      saleName: publicCatalogueSaleTitle(auction),
     },
     eventKey: `in-sale:${lot._id}:${saleScope(auction._id)}`,
   });

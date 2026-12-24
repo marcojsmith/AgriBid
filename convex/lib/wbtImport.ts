@@ -5,6 +5,7 @@
  */
 import { MS_PER_DAY, MS_PER_HOUR } from "../constants";
 import type { Doc } from "../_generated/dataModel";
+import { SHOWROOM_SALE_COPY, SHOWROOM_SALE_SEED_ID } from "./catalogueSaleCopy";
 import { PROVINCE_LABELS, type Province } from "./provinces";
 
 /** Prefix on every `seedId` created by the import; resets only touch rows with it. */
@@ -495,10 +496,8 @@ export function selectSales(data: RawData, closedCount = 5): SelectedSale[] {
     sales.push({
       role: "upcoming",
       closedOrder: 0,
-      seedId: auctionSeedId("listings"),
-      title: "Showroom stock: fixed-price tractors and implements",
-      description:
-        "Tractors and implements from We Buy Tractors that were listed at a fixed price. Bidding opens at the listed price.",
+      seedId: SHOWROOM_SALE_SEED_ID,
+      ...SHOWROOM_SALE_COPY,
       lots: data.unassignedListings,
     });
   }

@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Buyer catalogue clarity (v0.73.25, `bugfix/catalogue-clarity`): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039); in review.
 - Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
 - Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.

@@ -50,14 +50,14 @@ describe("AuctionGallery Page", () => {
     });
   });
 
-  const renderPage = () =>
-    render(
-      <HelmetProvider>
-        <MemoryRouter>
-          <AuctionGallery />
-        </MemoryRouter>
-      </HelmetProvider>
-    );
+  const pageTree = () => (
+    <HelmetProvider>
+      <MemoryRouter>
+        <AuctionGallery />
+      </MemoryRouter>
+    </HelmetProvider>
+  );
+  const renderPage = () => render(pageTree());
 
   it("renders a loading state while the first page is loading", () => {
     (usePaginatedQuery as Mock).mockReturnValue({
@@ -71,9 +71,76 @@ describe("AuctionGallery Page", () => {
 
   it("renders an empty state when there are no published events", () => {
     renderPage();
+    expect(screen.getByText(/No sales to show right now/i)).toBeInTheDocument();
+  });
+
+  it("hides only an exactly empty live sale", () => {
+    const live = {
+      startTime: Date.now() - 1000,
+      endTime: Date.now() + 100000,
+      status: "published",
+    };
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        gallery({
+          ...live,
+          _id: "empty",
+          title: "Empty live sale",
+          lotCount: 0,
+        }),
+        gallery({
+          ...live,
+          _id: "capped",
+          title: "Uncertain live sale",
+          lotCount: 0,
+          lotCountCapped: true,
+        }),
+        gallery({
+          ...live,
+          _id: "upcoming",
+          title: "Upcoming sale",
+          lotCount: 0,
+          startTime: Date.now() + 10000,
+        }),
+        gallery({
+          ...live,
+          _id: "past",
+          title: "Past sale",
+          lotCount: 0,
+          status: "closed",
+        }),
+      ],
+      status: "Exhausted",
+      loadMore,
+    });
+    renderPage();
+    expect(screen.queryByRole("link", { name: "Empty live sale" })).toBeNull();
     expect(
-      screen.getByText(/No sales have been published yet/i)
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "Uncertain live sale" })
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Upcoming sale" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Past sale" })).toBeVisible();
+  });
+
+  it("loads past an entire page of empty live sales before showing an empty state", () => {
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        gallery({
+          _id: "empty",
+          title: "Empty live sale",
+          status: "published",
+          startTime: Date.now() - 1000,
+          endTime: Date.now() + 100000,
+          lotCount: 0,
+        }),
+      ],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    renderPage();
+    expect(loadMore).toHaveBeenCalledWith(PAGINATION_LOAD_MORE_ITEMS);
+    expect(screen.getByText(/Loading sales/)).toBeVisible();
+    expect(screen.queryByText(/No sales to show right now/i)).toBeNull();
   });
 
   it("renders event cards with title, window and lot count", async () => {
@@ -177,6 +244,64 @@ describe("AuctionGallery Page", () => {
     expect(
       screen.queryByRole("button", { name: /Load More Sales/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("continues past a wholly filtered page after Load More without clearing the cards", () => {
+    const live = {
+      status: "published",
+      startTime: Date.now() - 1000,
+      endTime: Date.now() + 100000,
+    };
+    const first = gallery({
+      ...live,
+      _id: "first",
+      title: "First sale",
+      lotCount: 1,
+    });
+    const empty = gallery({
+      ...live,
+      _id: "empty",
+      title: "Empty sale",
+      lotCount: 0,
+    });
+    const next = gallery({
+      ...live,
+      _id: "next",
+      title: "Next sale",
+      lotCount: 1,
+    });
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [first],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    const view = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load More Sales" }));
+    expect(loadMore).toHaveBeenCalledTimes(1);
+
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [first, empty],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    view.rerender(pageTree());
+    expect(loadMore).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("link", { name: "First sale" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeVisible();
+    view.rerender(pageTree());
+    expect(loadMore).toHaveBeenCalledTimes(2);
+
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [first, empty, next],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    view.rerender(pageTree());
+    expect(screen.getByRole("link", { name: "Next sale" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Load More Sales" })
+    ).toBeVisible();
+    expect(loadMore).toHaveBeenCalledTimes(2);
   });
 
   it("leaves horizontal spacing to the layout so cards align with other pages", () => {

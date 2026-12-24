@@ -386,6 +386,25 @@ describe("AuctionContainerDetail", () => {
     expect(screen.getByText("No lots in this sale yet.")).toBeVisible();
   });
 
+  it("keeps a live empty sale's direct link and share but gives no live bidding prompt while data loads", () => {
+    setup({
+      getPublishedAuction: { ...liveAuction, empty: true },
+      getMostEngagedLots: undefined,
+      getEventFacets: undefined,
+      getEventLots: undefined,
+    });
+    h.pastCta = true;
+    renderPage();
+    expect(
+      screen.getByRole("heading", { level: 1, name: liveAuction.title })
+    ).toBeVisible();
+    expect(screen.getByText("No lots in this sale yet.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
+    expect(screen.queryByText("Live")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    expect(screen.queryByText("Before you bid")).toBeNull();
+  });
+
   it("opens the Fees & rules sheet with both example totals", () => {
     renderPage();
     fireEvent.click(screen.getAllByRole("button", { name: "Fees & rules" })[0]);

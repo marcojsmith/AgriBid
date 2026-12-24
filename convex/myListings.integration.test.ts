@@ -209,6 +209,12 @@ describe("myListings", () => {
   it("shows lots in a sale with the sale window, bids and watchers", async () => {
     const t = makeContext();
     const auctionId = await seed(t);
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", auctionId, {
+        title: "Showroom stock: fixed-price tractors and implements",
+        seedId: "wbt:auction:listings",
+      })
+    );
     const live = await lot(t, {
       title: "John Deere 8335R",
       status: "assigned",
@@ -230,7 +236,7 @@ describe("myListings", () => {
     const row = list.rows[0];
     expect(row).toMatchObject({
       lotNumber: 2,
-      auctionTitle: "Year End Auction",
+      auctionTitle: "Showroom stock auction",
       auctionStatus: "published",
       reserveState: "met",
       bidCount: 7,

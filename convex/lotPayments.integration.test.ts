@@ -748,6 +748,12 @@ describe("getMyWonLot", () => {
   it("reads one owned payment regardless of its place in the list", async () => {
     const t = makeContext();
     const auctionId = await seedWorld(t);
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", auctionId, {
+        title: "Showroom stock: fixed-price tractors and implements",
+        seedId: "wbt:auction:listings",
+      })
+    );
     const lotId = await insertLot(t, auctionId, { lotNumber: 1 });
     const newer = await insertLot(t, auctionId, { lotNumber: 2 });
     const payment = await pay(t, lotId, 10_000, BUYER, FRIDAY - DAY);
@@ -766,6 +772,7 @@ describe("getMyWonLot", () => {
     const result = await buyer.query(api.lotPayments.getMyWonLot, { lotId });
     expect(result).toMatchObject({
       lotId,
+      auctionTitle: "Showroom stock auction",
       paymentId: payment._id,
       status: "paid_claimed",
       reference: payment.reference,
