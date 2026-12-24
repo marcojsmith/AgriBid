@@ -12,10 +12,11 @@ A seller needs the money for one payout on one page: hammer price, commission, V
 - **Amounts are the `sellerPayouts` row** (ADR 0021): sale price, commission, VAT rate, VAT, net, due date, and the transfer date and reference once paid. No current setting or rate is read.
 - **A statement, not a tax invoice.** It has no invoice wording, VAT number or number of its own. Its reference is the sale's payment reference (`lotPayments.reference`).
 - **Nothing about the buyer**, and no bank details, ID numbers or addresses.
-- **Fee lines** are the lot's seller rows in `lotFees` and always add up to the stored commission:
+- **Fee lines** are the lot's seller rows in `lotFees` written up to the payout row (a later row was not part of it) and always add up to the stored commission:
   - when the rows add up to it, they are shown as they are;
-  - when they are short and there is no percentage row, the difference is added as a derived "Seller Commission" line. Lots settled before snapshot commissions were written to the ledger (before 2026-11-23, #412) have this shape: the payout charged the lot's `resolvedSellerCommissionPct` with no row;
+  - when they are short and there is no percentage row, the difference is added as a derived commission line. Lots settled before snapshot commissions were written to the ledger (before 2026-11-23, #412) have this shape: the payout charged the lot's `resolvedSellerCommissionPct` with no row;
   - otherwise the rows cannot be reconciled with the payout, and the stored commission is shown alone as one line.
+  - A derived line is named as `admin/fees.ts` names it ("Auction Seller Commission" when the lot has a commission snapshot, else "Seller Commission") and has a rate only when that rate of the sale price is exactly its amount.
 
 ## Consequences
 

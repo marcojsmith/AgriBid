@@ -9,7 +9,11 @@ import { v, type Infer } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
-import { PLATFORM_SELLER_FEE_NAME } from "./auctions/settlement/fees";
+import {
+  AUCTION_SELLER_FEE_NAME,
+  PLATFORM_SELLER_FEE_NAME,
+} from "./auctions/settlement/fees";
+import { sellerPercentFee } from "./lib/buyerTotal";
 import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { toCents } from "./lib/money";
 import { getSellerPayoutByLot } from "./lib/sellerPayouts";
@@ -62,28 +66,62 @@ function line(name: string, amount: number, rate?: number): StatementLine {
 }
 
 /**
+ * The commission line for an amount the ledger does not itemise. It is named
+ * as `admin/fees.ts` names it, and carries a rate only when that rate of the
+ * sale price is exactly the amount.
+ *
+ * @param lot - The lot (its commission snapshot)
+ * @param payout - The payout row
+ * @param cents - The amount, in cents
+ * @returns The line
+ */
+function derivedLine(
+  lot: Doc<"lots">,
+  payout: Doc<"sellerPayouts">,
+  cents: number
+): StatementLine {
+  const snapshot = lot.resolvedSellerCommissionPct;
+  const rate = snapshot ?? payout.commissionRate;
+  const fits =
+    rate !== undefined &&
+    toCents(sellerPercentFee(payout.salePrice, rate, "fraction")) === cents;
+  return line(
+    snapshot === undefined ? PLATFORM_SELLER_FEE_NAME : AUCTION_SELLER_FEE_NAME,
+    cents / 100,
+    fits ? rate : undefined
+  );
+}
+
+/**
  * The fee lines behind a payout's commission, always adding up to it.
  *
- * The ledger's seller rows are shown when they add up to the stored amount. A
- * commission charged from the lot's own snapshot may have no row (lots settled
- * before snapshot commissions were written to the ledger): the difference is
- * then shown as a derived commission line. Rows that cannot be reconciled with
- * the stored amount are left out, and the stored amount is shown alone.
+ * The ledger's seller rows written up to the payout are shown when they add up
+ * to the stored amount; a row written later was not part of it. A commission
+ * charged from the lot's own snapshot may have no row (lots settled before
+ * snapshot commissions were written to the ledger): the difference is then
+ * shown as a derived commission line. Rows that cannot be reconciled with the
+ * stored amount are left out, and the stored amount is shown alone.
  *
  * @param ctx - Query context
+ * @param lot - The lot
  * @param payout - The payout row
  * @returns The lines
  */
 async function statementLines(
   ctx: QueryCtx,
+  lot: Doc<"lots">,
   payout: Doc<"sellerPayouts">
 ): Promise<StatementLine[]> {
-  const rows = await ctx.db
+  const seller = await ctx.db
     .query("lotFees")
     .withIndex("by_lot_and_appliedTo", (q) =>
       q.eq("lotId", payout.lotId).eq("appliedTo", "seller")
     )
     .take(FEE_ROWS_READ);
+  // The setting's row is inserted just before the payout, so it is included.
+  const rows = seller.filter(
+    (row) => row._creationTime <= payout._creationTime
+  );
   const lines = rows.map((row) =>
     line(
       row.feeName,
@@ -97,20 +135,11 @@ async function statementLines(
     rows.reduce((sum, row) => sum + toCents(row.calculatedAmount), 0);
   if (missing === 0) return lines;
   if (missing > 0 && !rows.some((row) => row.feeType === "percentage")) {
-    return [
-      ...lines,
-      line(PLATFORM_SELLER_FEE_NAME, missing / 100, payout.commissionRate),
-    ];
+    return [...lines, derivedLine(lot, payout, missing)];
   }
   return commissionCents === 0
     ? []
-    : [
-        line(
-          PLATFORM_SELLER_FEE_NAME,
-          payout.commission,
-          payout.commissionRate
-        ),
-      ];
+    : [derivedLine(lot, payout, commissionCents)];
 }
 
 /**
@@ -136,7 +165,7 @@ export const getMyPayoutStatement = query({
       lot.auctionId
         ? ctx.db.get("auctions", lot.auctionId)
         : Promise.resolve(null),
-      statementLines(ctx, row),
+      statementLines(ctx, lot, row),
     ]);
 
     return {

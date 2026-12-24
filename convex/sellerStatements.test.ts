@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   ADMIN,
   BUYER,
-  PRIVATE_VALUES,
   SELLER,
   as,
   makeContext,
@@ -27,16 +26,19 @@ import { createSellerPayout } from "./lib/sellerPayouts";
  * @param t - Test context
  * @param payout - Payout fields to change
  * @param lot - Lot fields to change
+ * @param rows - Seller fee rows in the ledger before the payout is written
  * @returns The sale, lot and payment ids
  */
 async function seedSale(
   t: Ctx,
   payout: Partial<Doc<"sellerPayouts">> = {},
-  lot: Partial<Doc<"lots">> = {}
+  lot: Partial<Doc<"lots">> = {},
+  rows: Partial<Doc<"lotFees">>[] = [{}]
 ) {
   const auctionId = await seedPeople(t);
   const lotId = await seedLot(t, auctionId, lot);
   const paymentId = await seedPayment(t, lotId);
+  for (const row of rows) await sellerRow(t, lotId, row);
   await seedPayout(t, lotId, paymentId, payout);
   return { auctionId, lotId, paymentId };
 }
@@ -62,6 +64,20 @@ const sellerRow = (
     ...overrides,
   });
 
+/**
+ * A fixed seller fee's ledger fields.
+ *
+ * @param amount - Rand
+ * @returns The fields
+ */
+const fixedFee = (amount: number): Partial<Doc<"lotFees">> => ({
+  source: "fee_row",
+  feeName: "Admin fee",
+  feeType: "fixed",
+  rate: amount,
+  calculatedAmount: amount,
+});
+
 const statement = (t: Ctx, lotId: Id<"lots">, user = SELLER) =>
   as(t, user).query(api.sellerStatements.getMyPayoutStatement, { lotId });
 
@@ -78,7 +94,6 @@ describe("getMyPayoutStatement", () => {
   it("returns a pending statement from the stored payout row", async () => {
     const t = makeContext();
     const { lotId } = await seedSale(t, { commissionRate: 0.08 });
-    await sellerRow(t, lotId);
     // Buyer rows never appear.
     await seedFee(t, lotId);
 
@@ -109,7 +124,6 @@ describe("getMyPayoutStatement", () => {
       paidReference: "EFT-778",
       paidBy: ADMIN,
     });
-    await sellerRow(t, lotId);
 
     const result = await statement(t, lotId);
 
@@ -123,19 +137,12 @@ describe("getMyPayoutStatement", () => {
 
   it("lists every ledger row, with a rate only for percentages", async () => {
     const t = makeContext();
-    const { lotId } = await seedSale(t, {
-      commission: 8_250.55,
-      vat: 1_237.58,
-      payout: 90_511.87,
-    });
-    await sellerRow(t, lotId);
-    await sellerRow(t, lotId, {
-      source: "fee_row",
-      feeName: "Admin fee",
-      feeType: "fixed",
-      rate: 250.55,
-      calculatedAmount: 250.55,
-    });
+    const { lotId } = await seedSale(
+      t,
+      { commission: 8_250.55, vat: 1_237.58, payout: 90_511.87 },
+      {},
+      [{}, fixedFee(250.55)]
+    );
 
     const result = await statement(t, lotId);
 
@@ -152,45 +159,61 @@ describe("getMyPayoutStatement", () => {
     const { lotId } = await seedSale(
       t,
       { commissionRate: 0.08 },
-      { resolvedSellerCommissionPct: 0.08 }
+      { resolvedSellerCommissionPct: 0.08 },
+      []
     );
 
     expect((await statement(t, lotId))?.lines).toEqual([
-      { name: "Seller Commission", rate: 0.08, amount: 8_000 },
+      { name: "Auction Seller Commission", rate: 0.08, amount: 8_000 },
     ]);
   });
 
-  it("derives it beside fixed rows, without a rate", async () => {
+  it.each([
+    ["with the snapshot's rate when it gives the amount", 0.08, 0.08],
+    ["without a rate when the snapshot's does not", 0.07, undefined],
+    ["without a rate when the lot has no snapshot", undefined, undefined],
+  ])("derives it beside fixed rows, %s", async (_case, snapshot, rate) => {
     const t = makeContext();
-    const { lotId } = await seedSale(t, {
-      commission: 8_100.1,
-      vat: 1_215.02,
-      payout: 90_684.88,
-    });
-    await sellerRow(t, lotId, {
-      source: "fee_row",
-      feeName: "Admin fee",
-      feeType: "fixed",
-      rate: 100.1,
-      calculatedAmount: 100.1,
-    });
+    const { lotId } = await seedSale(
+      t,
+      { commission: 8_100.1, vat: 1_215.02, payout: 90_684.88 },
+      { resolvedSellerCommissionPct: snapshot },
+      [fixedFee(100.1)]
+    );
 
     const result = await statement(t, lotId);
 
-    expect(result?.lines).toEqual([
+    expect(result?.lines).toStrictEqual([
       { name: "Admin fee", amount: 100.1 },
-      { name: "Seller Commission", amount: 8_000 },
+      {
+        name:
+          snapshot === undefined
+            ? "Seller Commission"
+            : "Auction Seller Commission",
+        ...(rate !== undefined && { rate }),
+        amount: 8_000,
+      },
     ]);
     expect(lineCents(result?.lines ?? [])).toBe(toCents(8_100.1));
   });
 
-  it.each([
-    ["rows add up to more than was charged", 9_000],
-    ["a percentage row adds up to less", 7_000],
-  ])("shows the stored commission alone when %s", async (_case, amount) => {
+  it("leaves out a fee row written after the payout", async () => {
     const t = makeContext();
-    const { lotId } = await seedSale(t, { commissionRate: 0.08 });
-    await sellerRow(t, lotId, { calculatedAmount: amount });
+    const { lotId } = await seedSale(t);
+    await sellerRow(t, lotId, fixedFee(500));
+
+    expect((await statement(t, lotId))?.lines).toEqual([
+      { name: "Auction Seller Commission", rate: 0.08, amount: 8_000 },
+    ]);
+  });
+
+  it.each([
+    ["rows add up to more than was charged", { calculatedAmount: 9_000 }],
+    ["a percentage row adds up to less", { calculatedAmount: 7_000 }],
+    ["fixed rows alone exceed it", fixedFee(8_500)],
+  ])("shows the stored commission alone when %s", async (_case, row) => {
+    const t = makeContext();
+    const { lotId } = await seedSale(t, { commissionRate: 0.08 }, {}, [row]);
 
     expect((await statement(t, lotId))?.lines).toEqual([
       { name: "Seller Commission", rate: 0.08, amount: 8_000 },
@@ -199,11 +222,16 @@ describe("getMyPayoutStatement", () => {
 
   it("has no lines when nothing was charged", async () => {
     const t = makeContext();
-    const { lotId } = await seedSale(t, {
-      commission: 0,
-      vat: 0,
-      payout: 100_000,
-    });
+    const { lotId } = await seedSale(
+      t,
+      {
+        commission: 0,
+        vat: 0,
+        payout: 100_000,
+      },
+      {},
+      []
+    );
 
     expect((await statement(t, lotId))?.lines).toEqual([]);
   });
@@ -231,6 +259,13 @@ describe("getMyPayoutStatement", () => {
         sast("2026-12-02T12:00:00")
       );
     });
+    // Marks the row the setting wrote, to tell it from a derived line.
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("lotFees").unique();
+      if (row) {
+        await ctx.db.patch("lotFees", row._id, { feeName: "Ledger row" });
+      }
+    });
     const before = await statement(t, lotId);
 
     await setSetting("seller_commission_pct", 12);
@@ -241,19 +276,26 @@ describe("getMyPayoutStatement", () => {
       vatRatePct: 15,
       vat: 37.48,
       payout: 2_835.68,
-      lines: [{ name: "Seller Commission", rate: 0.08, amount: 249.84 }],
+      lines: [{ name: "Ledger row", rate: 0.08, amount: 249.84 }],
     });
     expect(await statement(t, lotId)).toEqual(before);
   });
 
-  it("names nothing about the buyer and no private details", async () => {
+  it("names nothing about the buyer and no ID, contact or address", async () => {
     const t = makeContext();
     const { lotId } = await seedSale(t);
-    await sellerRow(t, lotId);
 
     const text = JSON.stringify(await statement(t, lotId));
 
-    for (const secret of [BUYER, "Thandi", ...PRIVATE_VALUES]) {
+    // What `seedPeople` puts on every profile. Profiles hold no bank details.
+    for (const secret of [
+      BUYER,
+      "Thandi",
+      "secret-id-number",
+      "secret-phone",
+      "secret-email@example.com",
+      "secret-collection-address",
+    ]) {
       expect(text).not.toContain(secret);
     }
   });
