@@ -124,6 +124,19 @@ describe("Layout", () => {
     expect(screen.getByTestId("child-content")).toBeInTheDocument();
   });
 
+  it.each(["/", "/faq", "/account"])(
+    "keeps %s at least a screen high, so the footer cannot shift in view",
+    (path) => {
+      renderLayout(path);
+      expect(screen.getByRole("main")).toHaveClass("min-h-dvh");
+    }
+  );
+
+  it("leaves admin pages, which have no footer, at their own height", () => {
+    renderLayout("/admin/fees");
+    expect(screen.getByRole("main")).not.toHaveClass("min-h-dvh");
+  });
+
   it("handles syncUser failure", async () => {
     const mockSyncUser = vi.fn().mockRejectedValue(new Error("Sync Fail"));
     mockUseAuth.mockReturnValue({ isSignedIn: true, isLoaded: true });

@@ -16,6 +16,17 @@ if (enabled)
   await as("deposit")
     .mutation(anyApi.registration.submitMyDocuments, {})
     .catch((e) => console.log("submit:", e.data ?? e.message));
+// Deposits cannot be switched on until buyers have an account to pay into.
+if (enabled)
+  await as("admin").mutation(
+    anyApi.admin.platformSettings.updateDepositBankDetails,
+    {
+      bank: "Test Bank",
+      accountName: "AgriBid Test",
+      accountNumber: "1234567890",
+      branchCode: "250655",
+    }
+  );
 await as("admin").mutation(
   anyApi.admin.platformSettings.updateRegistrationDeposit,
   { enabled, amount: 5000, refundDays: 3 }

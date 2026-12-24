@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/utils";
 import { parseVatRate } from "@/lib/vat";
 
@@ -82,7 +83,7 @@ function VatRateForm({ currentRate }: { currentRate: number }) {
 /**
  * Admin section for the platform VAT rate shown in buyer fee estimates.
  *
- * @returns The VAT rate form, or a loading line while the rate loads
+ * @returns The VAT rate form, or its placeholder while the rate loads
  */
 export function VatRateCard() {
   const rate = useQuery(api.admin.getVatRate);
@@ -93,7 +94,16 @@ export function VatRateCard() {
         Tax
       </h2>
       {rate === undefined ? (
-        <p className="text-sm text-muted-foreground">Loading VAT rate…</p>
+        // The shape of the form, so the settings below it do not move.
+        <div
+          role="status"
+          aria-label="Loading VAT rate"
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+        >
+          <Skeleton className="h-16.5 sm:h-14.5 sm:w-40" />
+          <Skeleton className="h-(--btn-h) sm:w-32" />
+          <Skeleton className="h-8 sm:h-4 sm:flex-1" />
+        </div>
       ) : (
         <VatRateForm key={rate.vatRatePct} currentRate={rate.vatRatePct} />
       )}

@@ -139,9 +139,18 @@ export default function AdminDashboard() {
       compact
       title="Today"
       titleDetail={
-        queueData && !(jobWarning && queueData.allClear) ? (
+        queueData === undefined ? (
+          // Holds the work count's line, so the page does not drop when it comes.
+          <p
+            aria-hidden="true"
+            data-testid="work-summary-space"
+            className="text-meta"
+          >
+            &nbsp;
+          </p>
+        ) : jobWarning && queueData.allClear ? null : (
           <TodayWorkSummary data={queueData} />
-        ) : null
+        )
       }
       headerAction={
         <time

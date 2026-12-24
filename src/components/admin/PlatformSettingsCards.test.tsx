@@ -115,7 +115,10 @@ describe("PlatformSettingsCards", () => {
   it("shows a loading line while settings load", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     render(<PlatformSettingsCards />);
-    expect(screen.getByText(/Loading platform settings/)).toBeInTheDocument();
+    // A screen high, so what follows the settings starts out of view.
+    expect(
+      screen.getByText(/Loading platform settings/).parentElement
+    ).toHaveClass("min-h-dvh");
   });
 
   it("shows a loading line while the bank details load", () => {

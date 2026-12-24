@@ -93,6 +93,8 @@ describe("Admin Today", () => {
 
   it("keeps the SAST date and section headings visible while all reads load", () => {
     showToday();
+    // The work count's line is held under the title.
+    expect(screen.getByTestId("work-summary-space")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByText("Wed 2 Dec")).toBeInTheDocument();
     for (const heading of ["Needs you", "Live now", "Business"]) {

@@ -109,7 +109,8 @@ export function CronJobsCard() {
       <CardContent className="space-y-2">
         <JobHealthAlert data={health} />
         {jobs === undefined ? (
-          <div className="h-24 flex items-center justify-center">
+          // A screen high, so the card below starts out of view, not moved.
+          <div className="flex min-h-dvh items-start justify-center pt-6">
             <LoadingIndicator />
           </div>
         ) : (

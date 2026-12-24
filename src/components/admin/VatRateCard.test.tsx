@@ -30,7 +30,11 @@ describe("VatRateCard", () => {
   it("shows a loading line while the rate loads", () => {
     (useQuery as Mock).mockReturnValue(undefined);
     render(<VatRateCard />);
-    expect(screen.getByText(/Loading VAT rate/)).toBeInTheDocument();
+    // The form's three rows are held, so nothing below moves when it arrives.
+    expect(
+      screen.getByRole("status", { name: "Loading VAT rate" }).children
+    ).toHaveLength(3);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("starts from the stored rate with Save disabled", () => {

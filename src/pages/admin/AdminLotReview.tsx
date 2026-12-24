@@ -182,6 +182,11 @@ function ReviewQueue({
   const loading =
     activePage.status === "LoadingFirstPage" ||
     activePage.status === "LoadingMore";
+  // Both first pages before anything is listed: whichever came second would
+  // push the other down the screen.
+  const firstLoad =
+    list.status === "LoadingFirstPage" ||
+    (view === "pending" && hidden.status === "LoadingFirstPage");
   const options = (
     [
       ["pending", "To review", settings.pending],
@@ -215,129 +220,139 @@ function ReviewQueue({
           <p>Oldest first</p>
         </div>
       )}
-      {view === "pending" && hidden.results.length > 0 && (
-        <section aria-labelledby="report-hidden-heading" className="mb-4">
-          <h2
-            id="report-hidden-heading"
-            className="border-y border-border py-2 font-sans text-sm font-semibold"
-          >
-            Hidden by reports
-          </h2>
-          <ul className="divide-y divide-border border-b border-border">
-            {hidden.results.map((row) => (
-              <QueueRow
-                key={row._id}
-                row={row}
-                view="pending"
-                settings={settings}
-                now={now}
-              />
-            ))}
-          </ul>
-          {hidden.status === "CanLoadMore" && (
-            <Button
-              variant="outline"
-              className="mt-3"
-              onClick={() => {
-                hidden.loadMore(PAGE_SIZE);
-              }}
-            >
-              Load more hidden lots
-            </Button>
-          )}
-        </section>
-      )}
-      {rows.length > 0 && (
-        <>
-          <div
-            aria-hidden="true"
-            className={cn(
-              rowLayout,
-              view === "pending" ? pendingColumns : historyColumns,
-              "hidden border-y border-border py-3 text-xs font-medium md:grid",
-              view !== "pending" && "mt-4"
-            )}
-          >
-            <span>Lot</span>
-            <span>
-              {view === "pending"
-                ? "Submitted"
-                : view === "returned"
-                  ? "Returned"
-                  : view === "approved"
-                    ? "Reviewed"
-                    : "Last saved"}
-            </span>
-            <span>
-              {view === "pending"
-                ? "Review deadline"
-                : view === "returned"
-                  ? "Reason sent to seller"
-                  : view === "approved"
-                    ? "Decision"
-                    : "Progress"}
-            </span>
-            {view === "pending" && (
-              <span className="invisible px-3">Review</span>
-            )}
-          </div>
-          <ul className="divide-y divide-border border-y border-border md:border-t-0">
-            {rows.map((row) => (
-              <QueueRow
-                key={row._id}
-                row={row}
-                view={view}
-                settings={settings}
-                now={now}
-              />
-            ))}
-          </ul>
-        </>
-      )}
-      {(loading ||
-        (view === "pending" &&
-          (hidden.status === "LoadingFirstPage" ||
-            hidden.status === "LoadingMore"))) && (
-        <div className="flex justify-center py-8">
+      {firstLoad ? (
+        // A screen high, so nothing is in view below it to be pushed down.
+        <div className="flex min-h-dvh items-start justify-center py-8">
           <LoadingIndicator />
         </div>
-      )}
-      {!loading &&
-        rows.length === 0 &&
-        (view !== "pending" ||
-          (hidden.status === "Exhausted" && hidden.results.length === 0)) && (
-          <div className="mt-4 grid h-40 place-content-center justify-items-center gap-3 border-y border-border text-sm text-muted-foreground">
-            <Check className="size-5" aria-hidden="true" />
-            <p>
-              {view === "pending"
-                ? "Nothing to review"
-                : view === "returned"
-                  ? "No returned lots"
-                  : view === "approved"
-                    ? "No approved lots"
-                    : "No drafts"}
-            </p>
+      ) : (
+        <>
+          {view === "pending" && hidden.results.length > 0 && (
+            <section aria-labelledby="report-hidden-heading" className="mb-4">
+              <h2
+                id="report-hidden-heading"
+                className="border-y border-border py-2 font-sans text-sm font-semibold"
+              >
+                Hidden by reports
+              </h2>
+              <ul className="divide-y divide-border border-b border-border">
+                {hidden.results.map((row) => (
+                  <QueueRow
+                    key={row._id}
+                    row={row}
+                    view="pending"
+                    settings={settings}
+                    now={now}
+                  />
+                ))}
+              </ul>
+              {hidden.status === "CanLoadMore" && (
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => {
+                    hidden.loadMore(PAGE_SIZE);
+                  }}
+                >
+                  Load more hidden lots
+                </Button>
+              )}
+            </section>
+          )}
+          {rows.length > 0 && (
+            <>
+              <div
+                aria-hidden="true"
+                className={cn(
+                  rowLayout,
+                  view === "pending" ? pendingColumns : historyColumns,
+                  "hidden border-y border-border py-3 text-xs font-medium md:grid",
+                  view !== "pending" && "mt-4"
+                )}
+              >
+                <span>Lot</span>
+                <span>
+                  {view === "pending"
+                    ? "Submitted"
+                    : view === "returned"
+                      ? "Returned"
+                      : view === "approved"
+                        ? "Reviewed"
+                        : "Last saved"}
+                </span>
+                <span>
+                  {view === "pending"
+                    ? "Review deadline"
+                    : view === "returned"
+                      ? "Reason sent to seller"
+                      : view === "approved"
+                        ? "Decision"
+                        : "Progress"}
+                </span>
+                {view === "pending" && (
+                  <span className="invisible px-3">Review</span>
+                )}
+              </div>
+              <ul className="divide-y divide-border border-y border-border md:border-t-0">
+                {rows.map((row) => (
+                  <QueueRow
+                    key={row._id}
+                    row={row}
+                    view={view}
+                    settings={settings}
+                    now={now}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+          {(loading ||
+            (view === "pending" &&
+              (hidden.status === "LoadingFirstPage" ||
+                hidden.status === "LoadingMore"))) && (
+            <div className="flex justify-center py-8">
+              <LoadingIndicator />
+            </div>
+          )}
+          {!loading &&
+            rows.length === 0 &&
+            (view !== "pending" ||
+              (hidden.status === "Exhausted" &&
+                hidden.results.length === 0)) && (
+              <div className="mt-4 grid h-40 place-content-center justify-items-center gap-3 border-y border-border text-sm text-muted-foreground">
+                <Check className="size-5" aria-hidden="true" />
+                <p>
+                  {view === "pending"
+                    ? "Nothing to review"
+                    : view === "returned"
+                      ? "No returned lots"
+                      : view === "approved"
+                        ? "No approved lots"
+                        : "No drafts"}
+                </p>
+              </div>
+            )}
+          {activePage.status === "CanLoadMore" && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  activePage.loadMore(PAGE_SIZE);
+                }}
+              >
+                Load more
+              </Button>
+            </div>
+          )}
+          <div className="mt-3 flex justify-end">
+            <Button asChild variant="ghost" className="text-primary">
+              <Link to="/admin/lots?view=all">
+                All lots <ChevronRight aria-hidden="true" />
+              </Link>
+            </Button>
           </div>
-        )}
-      {activePage.status === "CanLoadMore" && (
-        <div className="mt-4 flex justify-center">
-          <Button
-            variant="outline"
-            onClick={() => {
-              activePage.loadMore(PAGE_SIZE);
-            }}
-          >
-            Load more
-          </Button>
-        </div>
+        </>
       )}
-      <div className="mt-3 flex justify-end">
-        <Button asChild variant="ghost" className="text-primary">
-          <Link to="/admin/lots?view=all">
-            All lots <ChevronRight aria-hidden="true" />
-          </Link>
-        </Button>
-      </div>
     </section>
   );
 }
