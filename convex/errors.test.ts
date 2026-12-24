@@ -234,8 +234,29 @@ describe("Errors Backend", () => {
         patch: vi.fn().mockResolvedValue(undefined),
         query: vi.fn().mockReturnValue(queryMock),
       };
-      return createMockCtx(mockDb);
+      return Object.assign(createMockCtx(mockDb), { mockQ, queryMock });
     };
+
+    it("looks up duplicates with a by_fingerprint index range", async () => {
+      const mockCtx = setupMockCtx([]);
+
+      await submitErrorReportHandler(mockCtx, {
+        errorType: "Error",
+        errorMessage: "Indexed lookup",
+        breadcrumbs: [],
+        metadata: { url: "test", userAgent: "test", timestamp: now },
+      });
+
+      expect(mockCtx.queryMock.withIndex).toHaveBeenCalledWith(
+        "by_fingerprint",
+        expect.any(Function)
+      );
+      expect(mockCtx.mockQ.eq).toHaveBeenCalledWith(
+        "fingerprint",
+        generateFingerprint("Error", "Indexed lookup")
+      );
+      expect(mockCtx.queryMock.filter).not.toHaveBeenCalled();
+    });
 
     it("should create a new report if no duplicate exists", async () => {
       const mockCtx = setupMockCtx([]);
