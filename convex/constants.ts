@@ -436,6 +436,17 @@ export const REG_REFERENCE_PREFIX = "AB-";
 /** Upper bound for checking and editing a complete sale in one transaction. */
 export const MAX_SALE_LOTS = 100;
 
+/** Saved searches one user may keep (ADR 0050). */
+export const MAX_SAVED_SEARCHES = 20;
+/** Longest name of a saved search. */
+export const SAVED_SEARCH_MAX_NAME_LENGTH = 60;
+/** Longest search term or make a saved search keeps. */
+export const SAVED_SEARCH_MAX_TERM_LENGTH = 100;
+/** Saved searches one alert batch queues a check for. */
+export const SAVED_SEARCH_ALERT_BATCH = 50;
+/** Alert rows one batch of a deleted saved search removes. */
+export const SAVED_SEARCH_DELETE_BATCH = 100;
+
 /**
  * `settings` key holding when `profiles.registrationClearedAt` became complete
  * (epoch ms), written by `migrations:backfillRegistrationCleared`.

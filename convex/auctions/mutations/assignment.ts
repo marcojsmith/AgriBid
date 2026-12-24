@@ -11,6 +11,7 @@ import { requireAdmin } from "../../lib/auth";
 import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
 import { lotCloseTime } from "../../lib/lotClose";
 import { assertRatePrecision } from "../../lib/ratePrecision";
+import { scheduleSavedSearchAlerts } from "../../lib/savedSearchSchedule";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
   issueNextLotNumber,
@@ -208,6 +209,7 @@ export const assignLotToAuctionHandler = async (
   });
   if (mode === "published") {
     await notifyLotApprovedInSale(ctx, { ...lot, lotNumber }, auction);
+    await scheduleSavedSearchAlerts(ctx, args.auctionId, args.lotId);
   }
 
   await logAudit(ctx, {

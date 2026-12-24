@@ -2,6 +2,7 @@ import { v, ConvexError, type Infer } from "convex/values";
 
 import { mutation } from "../../_generated/server";
 import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
+import { scheduleSavedSearchAlerts } from "../../lib/savedSearchSchedule";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import {
@@ -450,6 +451,7 @@ export const publishAuctionContainerHandler = async (
     if (lot.hiddenByFlags) continue;
     await notifyLotApprovedInSale(ctx, lot, auction);
   }
+  await scheduleSavedSearchAlerts(ctx, args.auctionId);
   await logAudit(ctx, {
     action: "PUBLISH_SALE",
     targetType: "auction",
