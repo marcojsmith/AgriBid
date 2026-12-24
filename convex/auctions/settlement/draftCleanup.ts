@@ -1,5 +1,6 @@
 import { updateCounter, logAudit } from "../../admin_utils";
 import { deleteOwnedLotFiles } from "../../lib/uploads";
+import { clearBidderNumbers } from "../../lib/bidderNumbers";
 import { removeLotWatchData } from "../../lib/lotCounters";
 import {
   DRAFT_RETENTION_MS,
@@ -61,6 +62,7 @@ export const cleanupDraftsHandler = async (
       await deleteOwnedLotFiles(ctx, lot);
 
       await removeLotWatchData(ctx, lot._id);
+      await clearBidderNumbers(ctx, lot._id);
       await ctx.db.delete("lots", lot._id);
       deleted++;
     } catch (e) {

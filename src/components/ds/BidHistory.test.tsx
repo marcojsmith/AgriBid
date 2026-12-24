@@ -50,6 +50,46 @@ describe("BidHistory", () => {
     expect(screen.getByText("No bids yet.")).toBeInTheDocument();
   });
 
+  it.each([
+    [1, 1, false],
+    [3, 3, false],
+    [9, 3, true],
+  ])(
+    "holds the space of %i bids while they load, without saying there are none",
+    (pendingCount, held, button) => {
+      const { container } = render(
+        <BidHistory
+          rows={[]}
+          pendingCount={pendingCount}
+          total={pendingCount}
+          now={NOW}
+          expanded={false}
+          onToggle={vi.fn()}
+        />
+      );
+      expect(screen.queryByText("No bids yet.")).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("Loading bids");
+      expect(container.querySelectorAll("li")).toHaveLength(held);
+      expect(container.querySelector("[data-slot=button-space]") !== null).toBe(
+        button
+      );
+    }
+  );
+
+  it("says there are no bids at once when the lot has none", () => {
+    render(
+      <BidHistory
+        rows={[]}
+        pendingCount={0}
+        total={0}
+        now={NOW}
+        expanded={false}
+        onToggle={vi.fn()}
+      />
+    );
+    expect(screen.getByText("No bids yet.")).toBeInTheDocument();
+  });
+
   it("shows the newest three with masked labels, 'You' in bold and relative times", () => {
     render(
       <BidHistory

@@ -4,6 +4,7 @@ import { query, type QueryCtx } from "./shared";
 import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
+import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
 import {
   countedAuctionId,
   getAuctionLotCount,
@@ -44,7 +45,7 @@ const BIDDER_ORDINAL_READ_CAP = 500;
  * Numbers a lot's bidders in the order they first bid: "Bidder 1", "Bidder 2".
  * Per-lot, stable as bids arrive, collision-free, and carries nothing derived
  * from the user id, so it cannot be matched back to anyone. Bidders beyond the
- * read cap are labelled "Bidder".
+ * read cap are labelled "Bidder". Only for lots without stored numbers.
  *
  * @param ctx - Query context
  * @param lotId - The lot
@@ -66,6 +67,27 @@ async function bidderLabels(
     }
   }
   return labels;
+}
+
+/**
+ * Labels for the bidders of the rows shown: from their stored numbers, or, when
+ * any of them has none, numbered from the lot's bids.
+ *
+ * @param ctx - Query context
+ * @param lotId - The lot
+ * @param bidderIds - The bidders who need a label
+ * @returns Map of bidder id to label
+ */
+async function shownBidderLabels(
+  ctx: QueryCtx,
+  lotId: Id<"lots">,
+  bidderIds: Set<string>
+): Promise<Map<string, string>> {
+  const numbers = await getStoredBidderNumbers(ctx, lotId, bidderIds);
+  if (!numbers) return await bidderLabels(ctx, lotId);
+  return new Map(
+    [...numbers].map(([id, number]) => [id, `Bidder ${String(number)}`])
+  );
 }
 
 /** Validator for one row of the public bid history. */
@@ -141,13 +163,14 @@ export async function getLotBidHistoryHandler(
 
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
-  const labels = await bidderLabels(ctx, lot._id);
-
   const limit = args.preview ? LOT_BID_PREVIEW_LIMIT : LOT_BID_HISTORY_LIMIT;
   const found = await newestValidBids(ctx, lot._id, limit);
+  const shown = found.slice(0, limit);
+  const others = shown.map((bid) => bid.bidderId).filter((id) => id !== myId);
+  const labels = await shownBidderLabels(ctx, lot._id, new Set(others));
 
   return {
-    bids: found.slice(0, limit).map((bid) => {
+    bids: shown.map((bid) => {
       const isMine = myId !== null && bid.bidderId === myId;
       return {
         _id: bid._id,

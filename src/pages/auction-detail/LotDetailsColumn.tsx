@@ -95,11 +95,22 @@ export function LotDetailsColumn({
     isMine: row.isMine,
   }));
 
+  // A closed lot with no reserve decision pending lists one bid however many it
+  // counts when it was imported, so hold one row there.
+  const listsOne = lot.status === "sold" || lot.status === "unsold";
+  const pendingCount =
+    history === undefined
+      ? listsOne
+        ? Math.min(lot.bidCount, 1)
+        : lot.bidCount
+      : undefined;
+
   return (
     <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
       <LotSection title="Bid history">
         <BidHistory
           rows={historyRows}
+          pendingCount={pendingCount}
           hasMore={historyHasMore}
           loading={historyLoading}
           initialCount={LOT_BID_PREVIEW_LIMIT}

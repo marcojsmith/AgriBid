@@ -14,6 +14,7 @@ import {
   LOT_BID_HISTORY_LIMIT,
 } from "./auctions/queries/lotPage";
 import { LOT_BID_PREVIEW_LIMIT } from "./constants";
+import { insertBid } from "./lib/bidderNumbers";
 import { bidCounterName } from "./lib/lotCounters";
 import { docsRead } from "./lib/readCounter.testHelpers";
 import schema from "./schema";
@@ -67,22 +68,27 @@ async function insertLot(
  * @param t - Test context
  * @param lotId - The lot
  * @param bids - Bidder, amount and optional voided flag, oldest first
+ * @param numbered - Store bidder numbers as the bid path does; false leaves the
+ *   lot as bids from before them did
  */
 async function insertBids(
   t: TestContext,
   lotId: Id<"lots">,
-  bids: { bidderId: string; amount: number; voided?: boolean }[]
+  bids: { bidderId: string; amount: number; voided?: boolean }[],
+  numbered = false
 ): Promise<void> {
   await t.run(async (ctx) => {
     let timestamp = 1_000;
     for (const bid of bids) {
-      await ctx.db.insert("bids", {
+      const row = {
         lotId,
         bidderId: bid.bidderId,
         amount: bid.amount,
         timestamp: (timestamp += 1000),
-        status: bid.voided ? "voided" : "valid",
-      });
+        status: bid.voided ? ("voided" as const) : ("valid" as const),
+      };
+      if (numbered) await insertBid(ctx, row);
+      else await ctx.db.insert("bids", row);
     }
     await ctx.db.insert("counters", {
       name: bidCounterName(lotId),
@@ -230,37 +236,42 @@ describe("getLotBidHistory preview", () => {
     ["all newest forty voided", history(45, (i) => i >= 3)],
   ];
 
-  it.each(cases)(
-    "shows the same rows, labels and button as before: %s",
-    async (_name, bids) => {
-      const t = createTestContext();
-      const lotId = await insertLot(t);
-      await insertBids(t, lotId, bids);
+  describe.each([
+    ["stored numbers", true],
+    ["a lot without stored numbers", false],
+  ])("with %s", (_how, numbered) => {
+    it.each(cases)(
+      "shows the same rows, labels and button as before: %s",
+      async (_name, bids) => {
+        const t = createTestContext();
+        const lotId = await insertLot(t);
+        await insertBids(t, lotId, bids, numbered);
 
-      for (const viewer of [null, ALICE]) {
-        const caller = viewer ? t.withIdentity({ subject: viewer }) : t;
-        const today = await todayRows(t, lotId, viewer);
-        const total = bids.filter((bid) => !bid.voided).length;
+        for (const viewer of [null, ALICE]) {
+          const caller = viewer ? t.withIdentity({ subject: viewer }) : t;
+          const today = await todayRows(t, lotId, viewer);
+          const total = bids.filter((bid) => !bid.voided).length;
 
-        const full = await caller.query(api.auctions.getLotBidHistory, {
-          lotId,
-        });
-        const short = await caller.query(api.auctions.getLotBidHistory, {
-          lotId,
-          preview: true,
-        });
+          const full = await caller.query(api.auctions.getLotBidHistory, {
+            lotId,
+          });
+          const short = await caller.query(api.auctions.getLotBidHistory, {
+            lotId,
+            preview: true,
+          });
 
-        expect(full.bids).toEqual(today);
-        expect(full.total).toBe(total);
-        expect(short).toEqual({
-          bids: today.slice(0, LOT_BID_PREVIEW_LIMIT),
-          total,
-          // "Show all" appeared when the page held more rows than it listed.
-          hasMore: today.length > LOT_BID_PREVIEW_LIMIT,
-        });
+          expect(full.bids).toEqual(today);
+          expect(full.total).toBe(total);
+          expect(short).toEqual({
+            bids: today.slice(0, LOT_BID_PREVIEW_LIMIT),
+            total,
+            // "Show all" appeared when the page held more rows than it listed.
+            hasMore: today.length > LOT_BID_PREVIEW_LIMIT,
+          });
+        }
       }
-    }
-  );
+    );
+  });
 
   it("answers with the new bid once one is placed", async () => {
     const t = createTestContext();
@@ -289,6 +300,7 @@ describe("getLotBidHistory preview", () => {
     const t = createTestContext();
     const lotId = await insertLot(t);
     await insertBids(t, lotId, history(30));
+    // Without stored numbers, as a lot from before them.
     const count = (preview: boolean) =>
       docsRead(t, (ctx) => getLotBidHistoryHandler(ctx, { lotId, preview }));
 

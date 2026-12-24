@@ -86,6 +86,7 @@ import type * as legal from "../legal.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_bidEligibility from "../lib/bidEligibility.js";
 import type * as lib_bidGuard from "../lib/bidGuard.js";
+import type * as lib_bidderNumbers from "../lib/bidderNumbers.js";
 import type * as lib_buyerPremium from "../lib/buyerPremium.js";
 import type * as lib_buyerTotal from "../lib/buyerTotal.js";
 import type * as lib_businessDays from "../lib/businessDays.js";
@@ -266,6 +267,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/bidEligibility": typeof lib_bidEligibility;
   "lib/bidGuard": typeof lib_bidGuard;
+  "lib/bidderNumbers": typeof lib_bidderNumbers;
   "lib/buyerPremium": typeof lib_buyerPremium;
   "lib/buyerTotal": typeof lib_buyerTotal;
   "lib/businessDays": typeof lib_businessDays;

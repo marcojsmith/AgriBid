@@ -4,6 +4,7 @@ import { ConvexError, v } from "convex/values";
 import { query } from "../_generated/server";
 import { getAuthUser } from "../lib/auth";
 import { canUserBid } from "../lib/bidGuard";
+import { insertBid } from "../lib/bidderNumbers";
 import { adjustBidCount } from "../lib/lotCounters";
 import {
   AUTO_BID_TIMESTAMP_OFFSET,
@@ -38,7 +39,7 @@ async function insertValidBid(
     saleAssignedAt?: number;
   }
 ): Promise<void> {
-  await ctx.db.insert("bids", { ...bid, status: "valid" });
+  await insertBid(ctx, { ...bid, status: "valid" });
   await adjustBidCount(ctx, bid.lotId, 1);
 }
 

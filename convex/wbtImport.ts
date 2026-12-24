@@ -10,6 +10,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { updateCounter, getCounter } from "./admin_utils";
+import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
 import { recalculateCounters } from "./lib/seedCounters";
 import { ensureSellerSlug } from "./lib/sellerSlugs";
 import {
@@ -435,6 +436,7 @@ export async function upsertLotsHandler(
       for (const bid of existingBids) {
         await ctx.db.delete("bids", bid._id);
       }
+      await clearBidderNumbers(ctx, lotId);
     } else {
       lotId = await ctx.db.insert("lots", { ...fields, createdAt: now });
       await syncAuctionLotCount(ctx, null, {
@@ -446,7 +448,7 @@ export async function upsertLotsHandler(
     }
 
     if (input.status === "sold" && winnerId && settledAt !== undefined) {
-      await ctx.db.insert("bids", {
+      await insertBid(ctx, {
         lotId,
         bidderId: winnerId,
         amount: input.currentPrice,
@@ -630,6 +632,7 @@ async function deleteLotAndRelated(
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .take(200);
   for (const bid of bids) await ctx.db.delete("bids", bid._id);
+  await clearBidderNumbers(ctx, lot._id);
   const proxies = await ctx.db
     .query("proxy_bids")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))

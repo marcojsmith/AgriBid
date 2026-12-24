@@ -10,6 +10,7 @@ export type SeedTableNames =
   | "auctions"
   | "lots"
   | "bids"
+  | "lotBidders"
   | "profiles"
   | "watchlist"
   | "equipmentMetadata"

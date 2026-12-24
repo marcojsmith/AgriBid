@@ -914,6 +914,26 @@ describe("AuctionDetail (lot page)", () => {
       expect(showAll()).toHaveAttribute("aria-expanded", "false");
     });
 
+    it("does not say there are no bids while the history loads", () => {
+      setup({ bidCount: 5 }, { getLotBidHistory: () => undefined });
+      renderPage();
+      expect(screen.queryByText("No bids yet.")).toBeNull();
+      expect(screen.getByText("Loading bids")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["sold", 1],
+      ["unsold", 1],
+      ["assigned", 3],
+    ])("holds %s lot rows for the history that will arrive", (status, held) => {
+      // A closed imported lot counts its source's bids but lists one.
+      setup({ bidCount: 5, status }, { getLotBidHistory: () => undefined });
+      renderPage();
+      expect(
+        screen.getByText("Loading bids").parentElement?.querySelectorAll("li")
+      ).toHaveLength(held);
+    });
+
     it("has no button when the short list is the whole history", () => {
       setup(
         { bidCount: 3 },
