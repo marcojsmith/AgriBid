@@ -371,6 +371,7 @@ describe("WonRow", () => {
   });
 
   it("says a late payment is overdue on the step and in the sheet", () => {
+    branding.value = { businessInfo: { whatsapp: "083 700 0000" } };
     renderRow(makeWonRow(NOW, { payBy: NOW - 24 * 60 * 60 * 1000 }));
     expect(
       screen.getByRole("list", { name: "Payment steps" }).textContent
@@ -423,19 +424,27 @@ describe("WonRow", () => {
     }
   );
 
-  it("offers the phone when WhatsApp is not set up", () => {
-    branding.value = { businessInfo: { telephone: "021 555 0100" } };
-    renderRow(makeWonRow(NOW));
-    expect(
-      screen.getByRole("link", { name: "Call us for help" })
-    ).toHaveAttribute("href", "tel:0215550100");
-  });
+  it.each([undefined, "123"])(
+    "offers the phone when WhatsApp is unavailable (%s)",
+    (whatsapp) => {
+      branding.value = {
+        businessInfo: { whatsapp, telephone: "021 555 0100" },
+      };
+      renderRow(makeWonRow(NOW));
+      expect(
+        screen.getByRole("link", { name: "Call us for help" })
+      ).toHaveAttribute("href", "tel:+27215550100");
+    }
+  );
 
-  it("falls back to the support page when neither is set up", () => {
-    branding.value = { businessInfo: {} };
-    renderRow(makeWonRow(NOW));
-    expect(
-      screen.getByRole("link", { name: "Contact us for help" })
-    ).toHaveAttribute("href", "/support");
-  });
+  it.each([{}, { whatsapp: "123", telephone: "021" }])(
+    "falls back to the support page with unusable contacts (%o)",
+    (businessInfo) => {
+      branding.value = { businessInfo };
+      renderRow(makeWonRow(NOW));
+      expect(
+        screen.getByRole("link", { name: "Contact us for help" })
+      ).toHaveAttribute("href", "/support");
+    }
+  );
 });
