@@ -339,6 +339,7 @@ function LotPage({ id }: { id: string | undefined }) {
                 onToggle={() => {
                   void handleToggleWatch(lot._id);
                 }}
+                busy={authLoading}
                 closesAt={liveWindow.effectiveEndTime}
                 now={now}
                 url={canonical}

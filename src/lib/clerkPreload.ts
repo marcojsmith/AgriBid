@@ -37,7 +37,7 @@ export function clerkPreloadScript(url: string): string {
   var link = document.createElement("link");
   link.setAttribute("rel", "preload");
   link.setAttribute("as", "script");
-  link.setAttribute("href", ${JSON.stringify(url)});
+  link.setAttribute("href", ${JSON.stringify(url).replaceAll("<", "\\u003c")});
   link.setAttribute("crossorigin", "anonymous");
   link.setAttribute("fetchpriority", "low");
   document.head.appendChild(link);

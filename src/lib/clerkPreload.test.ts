@@ -67,6 +67,19 @@ describe("clerkPreloadScript", () => {
     expect(link?.getAttribute("fetchpriority")).toBe("low");
   });
 
+  it("cannot close its own script tag from the address", () => {
+    const hostile = "https://clerk.test/</script><b>";
+    expect(clerkPreloadScript(hostile)).not.toContain("<");
+
+    const script = document.createElement("script");
+    window.history.replaceState(null, "", "/login");
+    script.textContent = clerkPreloadScript(hostile);
+    document.head.append(script);
+    expect(
+      document.head.querySelector('link[rel="preload"]')?.getAttribute("href")
+    ).toBe(hostile);
+  });
+
   // An earlier Clerk makes Convex hold a public page's queries for the token.
   it.each([
     "/",

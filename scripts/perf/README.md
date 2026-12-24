@@ -8,7 +8,7 @@ Lab measurements of every screen and the main taps. Results: [`mobile-audit-2026
 
 ## Before you start
 
-Run everything from the repository root. The app is served over HTTPS and HTTP/2, as in production, with a self-signed certificate made once with `openssl` (on your `PATH`; Git for Windows has it) in `~/docker/agribid-perf`. You need Google Chrome, and `CLERK_SECRET_KEY` (test key) in `.env.local`.
+Run everything from the repository root. The app is served over HTTPS and HTTP/2, as in production, with a self-signed certificate made once with `openssl` (on your `PATH`; Git for Windows has it) in `~/docker/agribid-perf`. Saved sign-ins belong to one origin: run `auth.mjs` again if yours were saved when the app was served over HTTP. You need Google Chrome, and `CLERK_SECRET_KEY` (test key) in `.env.local`.
 
 ```bash
 # start the test backend (ports 3240 and 3241)
