@@ -29,7 +29,8 @@ export type SeedTableNames =
   | "lotFlags"
   | "profileFlags"
   | "lotFees"
-  | "lotPayments";
+  | "lotPayments"
+  | "settlementFailures";
 
 const BATCH_SIZE = 500;
 

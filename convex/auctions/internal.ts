@@ -2,6 +2,10 @@ import { v } from "convex/values";
 
 import { internalMutation } from "../_generated/server";
 import { formatNotificationRand, notify } from "../lib/notify";
+import {
+  recordSettlementFailure,
+  sweepSettlementFailures,
+} from "../lib/settlementFailures";
 import { expireConsiderationLotsHandler } from "./settlement/consideration";
 import { cleanupDraftsHandler } from "./settlement/draftCleanup";
 import {
@@ -86,6 +90,28 @@ export const settleDueLot = internalMutation({
   args: { lotId: v.id("lots"), now: v.number() },
   returns: v.boolean(),
   handler: settleDueLotHandler,
+});
+
+/**
+ * Internal mutation: record the lots that failed to settle and remove rows that
+ * are out of date. Nested by its callers, so a throw loses only the record.
+ */
+export const syncSettlementFailures = internalMutation({
+  args: {
+    failures: v.array(v.object({ lotId: v.id("lots"), error: v.string() })),
+    now: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { failures, now }) => {
+    for (const { lotId, error } of failures) {
+      const lot = await ctx.db.get("lots", lotId);
+      if (lot?.status === "assigned") {
+        await recordSettlementFailure(ctx, lot, error, now);
+      }
+    }
+    await sweepSettlementFailures(ctx);
+    return null;
+  },
 });
 
 /**

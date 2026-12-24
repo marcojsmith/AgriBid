@@ -36,6 +36,7 @@ This document describes the complete database schema for AgriBid, including all 
 | `platformFees`        | Platform fee configuration                               |
 | `lotFees`             | Fee ledger per lot at settlement                         |
 | `errorReports`        | Error reports queued for GitHub issues                   |
+| `settlementFailures`  | Lots that failed to settle, one row each                 |
 
 ---
 
@@ -312,6 +313,25 @@ Each bidder's "Bidder N" number on a lot, in first-bid order ([ADR 0038](../../d
 
 - `by_lotId_and_bidderId`: `["lotId", "bidderId"]`
 - `by_lotId_and_number`: `["lotId", "number"]`
+
+---
+
+## settlementFailures
+
+One row per lot that failed to settle ([ADR 0039](../../decisions/0039-record-failed-settlements.md)). Read by admins only.
+
+### Fields
+
+- `lotId` (`Id<"lots">`)
+- `firstFailedAt` (number)
+- `lastFailedAt` (number): last write, at most every 15 minutes for the same error
+- `attempts` (number): how often the row was written
+- `error` (string): up to 300 characters
+
+### Indexes
+
+- `by_lotId`: `["lotId"]`
+- `by_lastFailedAt`: `["lastFailedAt"]`
 
 ---
 

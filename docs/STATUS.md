@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only, the admin screen needs mockups first; in review.
 - Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
 - Stored bidder numbers (v0.73.23, `feature/perf-p7b-bidder-numbers`, performance P7 PR 2): the bid history reads only what it shows and no longer says "No bids yet." while loading; in review.
 - Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.
