@@ -9,6 +9,7 @@ import {
   SETTLEMENT_BATCH_SIZE,
   SETTLEMENT_MAX_ATTEMPTS,
 } from "../../constants";
+import { lastDueLotNumber, lotCloseTime } from "../../lib/lotClose";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enterConsideration } from "./consideration";
@@ -114,9 +115,9 @@ export async function settleLot(
 
 /**
  * Closes published auction containers whose window has elapsed and which have
- * no lots still awaiting settlement (`assigned`). Containers with a lot whose
- * anti-snipe `extendedEndTime` runs past the auction window are left open until
- * that lot settles.
+ * no lots still awaiting settlement (`assigned`). Containers with a lot that
+ * closes after the auction window (staggered, or soft-close extended) are left
+ * open until that lot settles.
  *
  * @param ctx - The mutation context.
  * @param now - The current timestamp.
@@ -151,9 +152,63 @@ async function closeCompletedAuctions(
 }
 
 /**
+ * Reads up to `limit` of one sale's due lots by index, at most two ranges.
+ *
+ * @param ctx - The query or mutation context.
+ * @param auction - A published sale.
+ * @param now - The time a lot must have closed by.
+ * @param limit - The most lots to return.
+ * @returns The due lots.
+ */
+async function findDueLotsInSale(
+  ctx: QueryCtx | MutationCtx,
+  auction: Doc<"auctions">,
+  now: number,
+  limit: number
+): Promise<Doc<"lots">[]> {
+  const gap = auction.lotCloseGapSeconds;
+  const ended = auction.endTime <= now;
+  const timed = await ctx.db
+    .query("lots")
+    .withIndex(
+      "by_status_and_auctionId_and_extendedEndTime_and_lotNumber",
+      (q) => {
+        const inSale = q.eq("status", "assigned").eq("auctionId", auction._id);
+        // A lot with no extension sorts before every number. Without a gap it
+        // is due once the sale itself has ended, so it joins this range. An
+        // extension can also pass while its sale is still open (the sale close
+        // was moved later).
+        return ended && gap === undefined
+          ? inSale.lte("extendedEndTime", now)
+          : inSale.gte("extendedEndTime", 0).lte("extendedEndTime", now);
+      }
+    )
+    .take(limit);
+  if (!ended || gap === undefined || timed.length === limit) return timed;
+
+  // Unextended lots of a staggered sale: due up to the number now closed.
+  const numbered = await ctx.db
+    .query("lots")
+    .withIndex(
+      "by_status_and_auctionId_and_extendedEndTime_and_lotNumber",
+      (q) =>
+        q
+          .eq("status", "assigned")
+          .eq("auctionId", auction._id)
+          .eq("extendedEndTime", undefined)
+          .lte(
+            "lotNumber",
+            lastDueLotNumber({ ...auction, lotCloseGapSeconds: gap }, now)
+          )
+    )
+    .take(limit - timed.length);
+  return [...timed, ...numbered];
+}
+
+/**
  * Reads up to `limit` assigned lots that are due: their sale is `published` and
- * `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are never
- * read, so they cannot fill a batch.
+ * their close time ({@link lotCloseTime}) is at or before `now`. Lots that are
+ * not due are never read, so they cannot fill a batch.
  *
  * @param ctx - The query or mutation context.
  * @param published - The published sales to look in, earliest-closing first.
@@ -170,19 +225,9 @@ export async function findDueLots(
   const due: Doc<"lots">[] = [];
   for (const auction of published) {
     if (due.length >= limit) break;
-    const lots = await ctx.db
-      .query("lots")
-      .withIndex("by_status_and_auctionId_and_extendedEndTime", (q) => {
-        const inSale = q.eq("status", "assigned").eq("auctionId", auction._id);
-        // A lot with no extension sorts before every number, so it is only in
-        // range once the sale itself has ended. An extension can also pass
-        // while its sale is still open (the sale close was moved later).
-        return auction.endTime <= now
-          ? inSale.lte("extendedEndTime", now)
-          : inSale.gte("extendedEndTime", 0).lte("extendedEndTime", now);
-      })
-      .take(limit - due.length);
-    due.push(...lots);
+    due.push(
+      ...(await findDueLotsInSale(ctx, auction, now, limit - due.length))
+    );
   }
   return due;
 }
@@ -204,7 +249,7 @@ export function isLotDue(
   return (
     lot.status === "assigned" &&
     sale.status === "published" &&
-    (lot.extendedEndTime ?? sale.endTime) <= now
+    lotCloseTime(lot, sale) <= now
   );
 }
 
@@ -230,8 +275,8 @@ export async function settleDueLotHandler(
 
 /**
  * Internal mutation to settle assigned lots whose effective end time has passed.
- * A lot is settled only while its parent auction is `published` and once
- * `extendedEndTime ?? auction.endTime <= now`. Transitions status to 'sold' if
+ * A lot is settled only while its parent auction is `published` and once its
+ * close time ({@link lotCloseTime}) has passed. Transitions status to 'sold' if
  * the reserve is met, or 'unsold' otherwise. Unsold lots clear their
  * `auctionId` so admins can filter `status === "unsold"` and re-approve/reassign.
  * Containers past their window with no remaining assigned lots are closed.

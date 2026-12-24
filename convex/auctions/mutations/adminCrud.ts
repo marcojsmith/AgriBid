@@ -10,6 +10,7 @@ import {
   validateIncrementTable,
   type IncrementTable,
 } from "../../lib/increment";
+import { scheduledLotCloseTime, validateLotCloseGap } from "../../lib/lotClose";
 import { getUploadRow, UPLOAD_NOT_CHECKED } from "../../lib/uploads";
 import { deleteAuctionEngagementScores } from "../../lib/lotCounters";
 import { settleLot } from "../internal";
@@ -42,6 +43,7 @@ const createAuctionArgs = v.object({
   defaultBuyerPremiumPct: v.optional(v.number()),
   defaultSellerCommissionPct: v.optional(v.number()),
   incrementTable: v.optional(incrementTableValidator),
+  lotCloseGapSeconds: v.optional(v.number()),
 });
 
 /**
@@ -57,17 +59,22 @@ export interface CreateAuctionArgs {
   defaultBuyerPremiumPct?: number;
   defaultSellerCommissionPct?: number;
   incrementTable?: IncrementTable;
+  lotCloseGapSeconds?: number;
 }
 
 type UpdateAuctionFields = Partial<
   Omit<
     CreateAuctionArgs,
-    "defaultBuyerPremiumPct" | "defaultSellerCommissionPct" | "incrementTable"
+    | "defaultBuyerPremiumPct"
+    | "defaultSellerCommissionPct"
+    | "incrementTable"
+    | "lotCloseGapSeconds"
   >
 > & {
   defaultBuyerPremiumPct?: number | null;
   defaultSellerCommissionPct?: number | null;
   incrementTable?: IncrementTable | null;
+  lotCloseGapSeconds?: number | null;
 };
 
 function validateSaleFields(
@@ -112,6 +119,9 @@ function validateSaleFields(
     assertRatePrecision(label, fee, "fraction");
   }
   if (args.incrementTable) validateIncrementTable(args.incrementTable);
+  if (typeof args.lotCloseGapSeconds === "number") {
+    validateLotCloseGap(args.lotCloseGapSeconds);
+  }
 }
 
 /**
@@ -171,6 +181,7 @@ export const createAuctionHandler = async (
     defaultBuyerPremiumPct: args.defaultBuyerPremiumPct,
     defaultSellerCommissionPct: args.defaultSellerCommissionPct,
     incrementTable: args.incrementTable,
+    lotCloseGapSeconds: args.lotCloseGapSeconds,
     createdBy: userId,
     createdAt: now,
     updatedAt: now,
@@ -220,17 +231,32 @@ export const updateAuctionHandler = async (
       args.incrementTable ?? undefined,
       auction.incrementTable
     );
-  if (
-    tableChanged &&
-    (auction.status === "closed" ||
-      (auction.status === "published" && auction.startTime <= now))
-  ) {
+  const biddingHasOpened =
+    auction.status === "closed" ||
+    (auction.status === "published" && auction.startTime <= now);
+  if (tableChanged && biddingHasOpened) {
     throw new ConvexError(
       "The increment table cannot change once bidding has opened."
     );
   }
 
-  if (startTime !== auction.startTime || endTime !== auction.endTime) {
+  // Buyers bid to each lot's close time, so the gap is fixed then too.
+  const lotCloseGapSeconds =
+    args.lotCloseGapSeconds === undefined
+      ? auction.lotCloseGapSeconds
+      : (args.lotCloseGapSeconds ?? undefined);
+  const gapChanged = lotCloseGapSeconds !== auction.lotCloseGapSeconds;
+  if (gapChanged && biddingHasOpened) {
+    throw new ConvexError(
+      "The closing gap cannot change once bidding has opened."
+    );
+  }
+
+  if (
+    startTime !== auction.startTime ||
+    endTime !== auction.endTime ||
+    gapChanged
+  ) {
     if (auction.status === "closed") {
       throw new ConvexError("Dates cannot change after a sale closes.");
     }
@@ -263,30 +289,35 @@ export const updateAuctionHandler = async (
         );
       }
       for (const lot of assignedLots) {
+        const oldClose = scheduledLotCloseTime(lot, auction);
+        const newClose = scheduledLotCloseTime(lot, {
+          endTime,
+          lotCloseGapSeconds,
+        });
         // A changed window cannot cut into a lot's anti-sniping extension.
         if (
           endTime !== auction.endTime &&
           lot.extendedEndTime !== undefined &&
-          endTime < lot.extendedEndTime
+          newClose < lot.extendedEndTime
         ) {
           throw new ConvexError(
             "Closing time cannot be before a lot's extended closing time."
           );
         }
-        const extendsClose = endTime > auction.endTime;
+        const extendsClose = newClose > oldClose;
         // An extension the later close overtakes (or meets) is dropped, so
-        // the lot inherits the sale deadline.
+        // the lot follows the sale again.
         const clearExtension =
           extendsClose &&
           lot.extendedEndTime !== undefined &&
-          lot.extendedEndTime <= endTime;
+          lot.extendedEndTime <= newClose;
         // A lot that now follows the later sale deadline gets a fresh alert,
-        // but only when that deadline is outside the closing-soon window;
+        // but only when its close is outside the closing-soon window;
         // otherwise watchers would get a second "closing soon" alert.
         const rearmAlert =
           extendsClose &&
           (lot.extendedEndTime === undefined || clearExtension) &&
-          endTime - now > CLOSING_SOON_WINDOW_MS &&
+          newClose - now > CLOSING_SOON_WINDOW_MS &&
           lot.closingSoonNotifiedAt !== undefined;
         if (clearExtension || rearmAlert) {
           await ctx.db.patch("lots", lot._id, {
@@ -319,6 +350,7 @@ export const updateAuctionHandler = async (
     ...(tableChanged && {
       incrementTable: args.incrementTable ?? undefined,
     }),
+    ...(gapChanged && { lotCloseGapSeconds }),
     updatedAt: Date.now(),
   });
 
@@ -339,6 +371,10 @@ export const updateAuctionHandler = async (
       ...(tableChanged && {
         previousIncrementTable: auction.incrementTable ?? null,
         incrementTable: args.incrementTable,
+      }),
+      ...(gapChanged && {
+        previousLotCloseGapSeconds: auction.lotCloseGapSeconds ?? null,
+        lotCloseGapSeconds: lotCloseGapSeconds ?? null,
       }),
     }),
   });
@@ -362,6 +398,8 @@ export const updateAuction = mutation({
     defaultSellerCommissionPct: v.optional(v.union(v.number(), v.null())),
     // `null` removes the table; lots then use their own `minIncrement`.
     incrementTable: v.optional(v.union(incrementTableValidator, v.null())),
+    // `null` removes the gap; every lot then closes at the sale's end time.
+    lotCloseGapSeconds: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.object({ success: v.boolean() }),
   handler: updateAuctionHandler,

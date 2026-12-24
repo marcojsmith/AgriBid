@@ -6,6 +6,7 @@ import { getAuthUser } from "../lib/auth";
 import { canUserBid } from "../lib/bidGuard";
 import { insertBid } from "../lib/bidderNumbers";
 import { adjustBidCount } from "../lib/lotCounters";
+import { lotCloseTime } from "../lib/lotClose";
 import {
   AUTO_BID_TIMESTAMP_OFFSET,
   SOFT_CLOSE_THRESHOLD_MS,
@@ -348,8 +349,7 @@ async function extendLotIfNeeded(
     return;
   }
 
-  const effectiveLotEndTime = lot.extendedEndTime ?? auction.endTime;
-  if (effectiveLotEndTime - now < SOFT_CLOSE_THRESHOLD_MS) {
+  if (lotCloseTime(lot, auction) - now < SOFT_CLOSE_THRESHOLD_MS) {
     await ctx.db.patch("lots", lot._id, {
       extendedEndTime: now + SOFT_CLOSE_THRESHOLD_MS,
       isExtended: true,

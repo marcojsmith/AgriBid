@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { canViewLot } from "./lotVisibility";
+import { lotCloseTime, type SaleCloseTiming } from "./lotClose";
 
 /** Where the buyer's lot stands: still to be had, or not any more. */
 export type ReturnLot =
@@ -41,14 +42,14 @@ export const returnLotValidator = v.union(
  * @returns True while the lot is assigned to a published sale that has not ended
  */
 export function isLotStillOn(
-  lot: Pick<Doc<"lots">, "status" | "extendedEndTime">,
-  sale: Pick<Doc<"auctions">, "status" | "endTime"> | null,
+  lot: Pick<Doc<"lots">, "status" | "extendedEndTime" | "lotNumber">,
+  sale: (SaleCloseTiming & Pick<Doc<"auctions">, "status">) | null,
   now: number
 ): boolean {
   return (
     lot.status === "assigned" &&
     sale?.status === "published" &&
-    now < (lot.extendedEndTime ?? sale.endTime)
+    now < lotCloseTime(lot, sale)
   );
 }
 

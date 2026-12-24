@@ -5,6 +5,7 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { requireCanBid } from "../../lib/bidGuard";
 import { ensureWatching } from "../../lib/watching";
+import { lotCloseTime } from "../../lib/lotClose";
 import { logActivity } from "../../userActivity";
 import { notifyOutbidWatcher } from "../../watchAlerts";
 import { notify, saleScope } from "../../lib/notify";
@@ -132,9 +133,9 @@ export const placeBidHandler = async (
     throw new ConvexError("Sellers cannot bid on their own lot");
   }
 
-  // Anti-snipe extensions push the lot's own end time past the auction window.
-  const effectiveLotEndTime = lot.extendedEndTime ?? auction.endTime;
-  if (effectiveLotEndTime <= Date.now()) {
+  // A staggered close or an anti-snipe extension puts the lot's own end past
+  // the auction window.
+  if (lotCloseTime(lot, auction) <= Date.now()) {
     throw new ConvexError("Auction ended");
   }
 

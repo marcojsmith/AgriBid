@@ -9,6 +9,7 @@ import {
   pushSwitchAllows,
   type PushPayload,
 } from "./pushToUser";
+import { lotCloseTime } from "./lotClose";
 
 /** A lot's watched-lot pushes are at least this far apart (ADR 0024). */
 export const LOT_PUSH_WINDOW_MS = 30 * 60 * 1000;
@@ -220,7 +221,7 @@ async function stillCurrent(
     ? await ctx.db.get("auctions", lot.auctionId)
     : null;
   if (sale === null) return false;
-  if ((lot.extendedEndTime ?? sale.endTime) <= Date.now()) return false;
+  if (lotCloseTime(lot, sale) <= Date.now()) return false;
   if (!(await pushSwitchAllows(ctx, userId, "notificationsWatchedLots"))) {
     return false;
   }

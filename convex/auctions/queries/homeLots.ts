@@ -19,6 +19,7 @@ import {
   PUBLISHED_AUCTIONS_STATUS_CAP,
 } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
+import { latestOpenCloseTime, lotCloseTime } from "../../lib/lotClose";
 
 /** Reserve state of a lot, computed on the server (the reserve amount is never sent). */
 export const reserveStateValidator = v.union(
@@ -50,7 +51,7 @@ export const HomeLotValidator = v.object({
   reserveState: reserveStateValidator,
   watchers: v.number(),
   bids: v.number(),
-  /** `extendedEndTime ?? auction.endTime`. */
+  /** When the lot closes (`lib/lotClose`). */
   effectiveEndTime: v.number(),
   /** When the sale opens (`auction.startTime`). */
   opensAt: v.number(),
@@ -192,7 +193,7 @@ async function readSaleLots(
     .filter((lot) => lot.hiddenByFlags !== true)
     .map((lot) => ({
       lot,
-      effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+      effectiveEndTime: lotCloseTime(lot, auction),
       opensAt: auction.startTime,
     }))
     .filter(({ effectiveEndTime }) => !started || effectiveEndTime > now);
@@ -406,9 +407,21 @@ async function loadPickedLots(ctx: QueryCtx): Promise<Candidate[]> {
     .take(PUBLISHED_AUCTIONS_STATUS_CAP);
   // The sorts below are stable, so this order settles their ties.
   const newest = published.sort((a, b) => b.startTime - a.startTime);
-  const live = newest
-    .filter((sale) => sale.startTime <= now)
-    .sort((a, b) => a.endTime - b.endTime);
+  // The page sorts live sales by their last close, which a gap moves.
+  const started = await Promise.all(
+    newest
+      .filter((sale) => sale.startTime <= now)
+      .map(async (sale) => ({
+        sale,
+        closesAt:
+          sale.lotCloseGapSeconds === undefined
+            ? sale.endTime
+            : await latestOpenCloseTime(ctx, sale),
+      }))
+  );
+  const live = started
+    .sort((a, b) => a.closesAt - b.closesAt)
+    .map((entry) => entry.sale);
   const upcoming = newest
     .filter((sale) => sale.startTime > now)
     .sort((a, b) => a.startTime - b.startTime);

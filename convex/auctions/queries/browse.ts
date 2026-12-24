@@ -17,6 +17,7 @@ import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { MAX_RESULTS_CAP } from "../../constants";
+import { lotCloseTime } from "../../lib/lotClose";
 
 type StatusFilter = "active" | "closed" | "all";
 
@@ -54,7 +55,7 @@ function statusesForFilter(
  *
  * @param ctx - Convex Query context used to resolve the parent auction
  * @param lot - The lot document to check
- * @returns `extendedEndTime ?? endTime`, or null when the sale has not opened
+ * @returns The lot's close time, or null when the sale has not opened
  */
 async function openedLotEnd(
   ctx: QueryCtx,
@@ -65,7 +66,7 @@ async function openedLotEnd(
   const auction = await ctx.db.get("auctions", lot.auctionId);
   if (auction?.status !== "published") return null;
   if (auction.startTime > Date.now()) return null;
-  return lot.extendedEndTime ?? auction.endTime;
+  return lotCloseTime(lot, auction);
 }
 
 /**

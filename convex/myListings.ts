@@ -24,6 +24,7 @@ import { getBidCount, getWatcherCount } from "./lib/lotCounters";
 import { collectImageRefs } from "./lib/lotSpecs";
 import { reserveStateOf } from "./lib/reserve";
 import { isReopenableRejectedLot } from "./lots/mutations/helpers";
+import { lotCloseTime } from "./lib/lotClose";
 
 /** Lot statuses, in the order My listings shows them ("needs attention"). */
 export const STATUS_ORDER = [
@@ -230,7 +231,7 @@ export async function toMyLotRows(
           auctionTitle: publicCatalogueSaleTitle(auction),
           auctionStatus: auction.status,
           opensAt: auction.startTime,
-          closesAt: lot.extendedEndTime ?? auction.endTime,
+          closesAt: lotCloseTime(lot, auction),
         }),
         currentPrice: lot.currentPrice,
         startingPrice: lot.startingPrice,

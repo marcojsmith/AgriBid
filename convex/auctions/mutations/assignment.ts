@@ -9,6 +9,7 @@ import {
 import { MAX_SALE_LOTS } from "../../constants";
 import { requireAdmin } from "../../lib/auth";
 import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
+import { lotCloseTime } from "../../lib/lotClose";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
@@ -302,8 +303,7 @@ export const unassignLotHandler = async (
   if (
     !auction ||
     auction.status === "closed" ||
-    (auction.status === "published" &&
-      (lot.extendedEndTime ?? auction.endTime) <= Date.now())
+    (auction.status === "published" && lotCloseTime(lot, auction) <= Date.now())
   ) {
     throw new ConvexError(
       "This lot has reached closing and cannot be removed."
