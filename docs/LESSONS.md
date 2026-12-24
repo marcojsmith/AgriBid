@@ -124,6 +124,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
 - 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause not proven: if it recurs, check that test's scheduled chain before calling it flaky.
 - 2026-12-24 - Faking only `Date` in a Convex test leaves scheduled push delivery on real timers. A delivery log can reach Vitest after worker teardown. Fake the scheduler timers when the test only inspects the queued push.
 - 2026-12-22 - axe in jsdom sees no CSS: a sidebar hidden by a breakpoint class still counts, and colour contrast cannot be computed. Hide what CSS would hide in the test, and check contrast from the tokens. `vitest-axe` is unmaintained; `src/test/axe.ts` calls `axe-core` directly.
