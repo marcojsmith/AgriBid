@@ -194,8 +194,11 @@ export function UserDropdown({
   const location = useLocation();
   const isPhone = useMediaQuery("(max-width: 767px)");
   const [sheetPath, setSheetPath] = useState<string | null>(null);
-  // Open for the page it was opened on, so it closes when the route changes.
-  const sheetOpen = sheetPath === location.pathname + location.search;
+  // Open for the page it was opened on, so it closes when the route changes,
+  // and is forgotten then, so going back does not open it again.
+  const here = location.pathname + location.search;
+  if (sheetPath !== null && sheetPath !== here) setSheetPath(null);
+  const sheetOpen = sheetPath === here;
   const summary = useQuery(api.lotPayments.getMyPaymentSummary);
   const eligibility = useQuery(api.registration.getMyBidEligibility);
   const name = userData?.name?.trim() ?? "";

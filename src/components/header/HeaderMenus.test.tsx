@@ -71,6 +71,14 @@ function Where() {
       >
         go elsewhere
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          void navigate(-1);
+        }}
+      >
+        go back
+      </button>
     </>
   );
 }
@@ -177,14 +185,105 @@ describe("HeaderMenus", () => {
     }
   );
 
-  it("stays put when the load fails untouched, and a later tap navigates", async () => {
-    renderMenus();
+  /** Fails the load in flight, and lets the next call make a new one. */
+  async function failLoad() {
+    const failing = load;
+    load = deferred();
+    menus.load.mockReturnValue(load.promise);
     await act(async () => {
-      load.reject(new Error("offline"));
-      await load.promise.catch(() => undefined);
+      failing.reject(new Error("offline"));
+      await failing.promise.catch(() => undefined);
     });
+  }
+
+  it("retries on a tap after a failed load, and opens the menu", async () => {
+    renderMenus();
+    await failLoad();
     expect(path()).toBe("/");
     fireEvent.click(account());
+    expect(path()).toBe("/");
+    expect(account()).toHaveAttribute("aria-busy", "true");
+    await act(async () => {
+      load.resolve(loadedModule);
+      await load.promise;
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "account loaded open=true focus=false",
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("goes to the page when the retry fails too", async () => {
+    renderMenus();
+    await failLoad();
+    fireEvent.click(bell());
+    await failLoad();
+    expect(path()).toBe("/notifications");
+  });
+
+  it("goes to the page at once when offline after a failure", async () => {
+    renderMenus();
+    await failLoad();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    fireEvent.click(account());
     expect(path()).toBe("/account");
+  });
+
+  it.each([
+    [
+      "ArrowDown",
+      () => {
+        fireEvent.keyDown(account(), { key: "ArrowDown" });
+      },
+    ],
+    [
+      "pointer down",
+      () => {
+        fireEvent.pointerDown(account(), { button: 0 });
+      },
+    ],
+  ])("counts %s as a tap", (_name, press) => {
+    renderMenus();
+    press();
+    expect(account()).toHaveAttribute("aria-busy", "true");
+    expect(account()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("drops a pointer down that turns into a scroll", () => {
+    renderMenus();
+    fireEvent.pointerDown(account(), { button: 0 });
+    fireEvent.pointerCancel(account());
+    expect(account()).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("says the account button opens a menu, or a dialog on a phone", () => {
+    const { unmount } = renderMenus();
+    expect(account()).toHaveAttribute("aria-haspopup", "menu");
+    unmount();
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) =>
+      Object.assign(original(query), { matches: true })
+    );
+    try {
+      renderMenus();
+      expect(account()).toHaveAttribute("aria-haspopup", "dialog");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("does not open a tapped menu after leaving the page and coming back", async () => {
+    renderMenus();
+    fireEvent.click(bell());
+    fireEvent.click(screen.getByRole("button", { name: "go elsewhere" }));
+    fireEvent.click(screen.getByRole("button", { name: "go back" }));
+    await act(async () => {
+      load.resolve(loadedModule);
+      await load.promise;
+    });
+    expect(
+      screen.getByRole("button", { name: "bell loaded open=false focus=false" })
+    ).toBeInTheDocument();
   });
 });
