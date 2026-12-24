@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mutationMock, resetConvexState } from "@/pages/register/testing";
+import { holdClosingSheets } from "@/test/holdClosingSheets";
 
 import { BidRow } from "./BidRow";
 import { fixtureLotId, makeBidRow } from "./fixtures";
@@ -233,6 +234,40 @@ describe("BidRow", () => {
     );
     if (extended) expect(note).toBeVisible();
     else expect(note).toBeNull();
+  });
+
+  it("keeps the accepted amount, disabled, while the sheet closes", async () => {
+    const placeBid = mutationMock(api.auctions.mutations.bidding.placeBid);
+    placeBid.mockResolvedValue(null);
+    const held = holdClosingSheets();
+    const row = makeBidRow(NOW);
+    const view = render(
+      <MemoryRouter>
+        <BidRow row={row} canBid vatRatePct={15} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Bid R.421.000/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm bid/ }));
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="bottom-sheet"]')
+      ).toHaveAttribute("data-state", "closed");
+    });
+    view.rerender(
+      <MemoryRouter>
+        <BidRow
+          row={{ ...row, currentPrice: 421_000, nextMinBid: 424_500 }}
+          canBid
+          vatRatePct={15}
+        />
+      </MemoryRouter>
+    );
+    const confirm = screen.getByText(/^Confirm bid/);
+    expect(confirm).toHaveTextContent(/Confirm bid R.421.000/);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(placeBid).toHaveBeenCalledTimes(1);
+    held.mockRestore();
   });
 
   it("tells the page when a bid from the row is placed", async () => {

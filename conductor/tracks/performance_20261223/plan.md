@@ -5,26 +5,30 @@ Spec: [spec.md](./spec.md)
 Models (owner, 2026-12-23): coordinator and workers Sonnet 5.6, Opus 5.6 reviews every diff.
 One worker at a time, shared with the other AgriBid coordinators. Each row is one PR.
 
-**Working order:** P1, P10, P8, P11, P3, P4 (with N4), P7, P5, P9, P2, P6. Buyer-facing data savings come first (Sol review, 2026-12-23). If P8 or P9 is still waiting on another track, take the next one. #424's counters were checked on production on 2026-12-23 and match, so P3 is not blocked.
+**Working order:** P1, P10, P8, P11, P3, P4 (with N4), P7 PR 1, then (owner, 2026-12-24) A, #553, B, C, the rest of P7, P5, P9, P2, P6. Buyer-facing data savings come first (Sol review, 2026-12-23). If P8 or P9 is still waiting on another track, take the next one. #424's counters were checked on production on 2026-12-23 and match, so P3 is not blocked.
 
 ## Tracker
 
-| WP   | Goal                                                                        | Review item | Tier                                 | Depends        | Status | PR              |
-| ---- | --------------------------------------------------------------------------- | ----------- | ------------------------------------ | -------------- | ------ | --------------- |
-| P1   | Hashed files cached for a year; right preconnect; self-hosted fonts         | 1, 2        | crucial (live routing)               | none           | done   | #542            |
-| P2   | Backend tests run in Node instead of jsdom                                  | 4           | standard                             | none           | todo   |                 |
-| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                | none           | done   | #552            |
-| P4   | Home loads in fewer steps and the hero photo gets priority                  | 6           | crucial (public data)                | P3             | done   | #554, #555 (N4) |
-| P5   | Smaller first load: stable library chunks, lazy toasts and header menus     | 9           | standard                             | P1             | todo   |                 |
-| P6   | Admin fee and error totals come from counters                               | 10          | crucial (money totals, schema)       | #537           | todo   |                 |
-| P7   | Bid history reads only the rows it shows                                    | 7           | crucial (bidding, schema)            | none           | PR 1/2 |                 |
-| P8a  | Make and keep small versions of new lot photos (nothing shows them yet)     | 5           | crucial (uploads, schema, live data) | #498           | done   | #545            |
-| P8b1 | The importer and a backfill make small versions                             | 5           | crucial (live data)                  | P8a            | done   | #550            |
-| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                | P8b1 run       | done   | #551            |
-| P9   | Browse and search page from an index instead of reading up to 1,001 lots    | 8           | crucial (public data, schema)        | platform WP5/6 | todo   |                 |
-| P10  | Gallery video loads on Play; sale search waits for a pause in typing        | N1, N2      | standard                             | none           | done   | #543            |
-| P11  | A retried photo upload reuses the uploaded file                             | N3          | crucial (uploads)                    | none           | done   | #547            |
-| M1   | Commit the mobile audit scripts and [results](./mobile-audit-2026-12-24.md) | none        | standard (tooling and docs)          | none           | done   | #548            |
+| WP   | Goal                                                                        | Review item | Tier                                  | Depends        | Status               | PR              |
+| ---- | --------------------------------------------------------------------------- | ----------- | ------------------------------------- | -------------- | -------------------- | --------------- |
+| P1   | Hashed files cached for a year; right preconnect; self-hosted fonts         | 1, 2        | crucial (live routing)                | none           | done                 | #542            |
+| P2   | Backend tests run in Node instead of jsdom                                  | 4           | standard                              | none           | todo                 |                 |
+| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                 | none           | done                 | #552            |
+| P4   | Home loads in fewer steps and the hero photo gets priority                  | 6           | crucial (public data)                 | P3             | done                 | #554, #555 (N4) |
+| P5   | Smaller first load: stable library chunks, lazy toasts and header menus     | 9           | standard                              | P1             | todo                 |                 |
+| P6   | Admin fee and error totals come from counters                               | 10          | crucial (money totals, schema)        | #537           | todo                 |                 |
+| P7   | Bid history reads only the rows it shows                                    | 7           | crucial (bidding, schema)             | none           | PR 1 done, PR 2 todo | #556            |
+| P8a  | Make and keep small versions of new lot photos (nothing shows them yet)     | 5           | crucial (uploads, schema, live data)  | #498           | done                 | #545            |
+| P8b1 | The importer and a backfill make small versions                             | 5           | crucial (live data)                   | P8a            | done                 | #550            |
+| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                 | P8b1 run       | done                 | #551            |
+| P9   | Browse and search page from an index instead of reading up to 1,001 lots    | 8           | crucial (public data, schema)         | platform WP5/6 | todo                 |                 |
+| P10  | Gallery video loads on Play; sale search waits for a pause in typing        | N1, N2      | standard                              | none           | done                 | #543            |
+| P11  | A retried photo upload reuses the uploaded file                             | N3          | crucial (uploads)                     | none           | done                 | #547            |
+| M1   | Commit the mobile audit scripts and [results](./mobile-audit-2026-12-24.md) | none        | standard (tooling and docs)           | none           | done                 | #548            |
+| A    | The closing bid sheet keeps the accepted amount and cannot submit again     | none        | crucial (bidding, money)              | none           | in review            |                 |
+| #553 | The sale page shows at most 100 lots per status                             | none        | crucial (public data, owner-approved) | A              | todo                 |                 |
+| B    | Clerk start-up: signed-in screens useful sooner, public pages do not wait   | none        | crucial (auth)                        | #553           | todo                 |                 |
+| C    | Layout shift: every audited screen at 0.25 or less, aim 0.1                 | none        | standard                              | B              | todo                 |                 |
 
 ## Decisions taken (owner, 2026-12-23)
 
@@ -66,15 +70,21 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - **N4, goes with P4** (its own PR if large). Sale and lot pages stay blank until settings and the VAT rate arrive: show the title and photos first. Prices, fees, deposit and bidding stay hidden until their values load. Check for layout shift.
 - **P9** is one brief and two PRs, owned by this track, and covers platform-improvements WP5 and WP6.
 
+## Approved additions (owner, 2026-12-24)
+
+From the [mobile audit](./mobile-audit-2026-12-24.md).
+
+- **A (crucial, bidding).** After an accepted or cancelled bid, the confirm sheet that is sliding out keeps the reviewed amount and cannot submit.
+- **#553 (crucial, public data).** The sale page shows at most 100 lots per status.
+- **B (crucial, auth).** Clerk start-up: signed-in screens are useful sooner on a first visit, and public pages do not wait for sign-in. First find why Home's own queries start about 4 s after the header's (7.9 s against 3.7 s on a throttled first visit, measured 2026-12-24, observed and not investigated).
+- **C (standard).** Layout shift: every audited screen at 0.25 or less, aim 0.1. Re-measure first.
+- **With P7 PR 2.** The bid history must not say "No bids yet." while it is still loading on a lot with bids.
+
 ## Follow-ups
 
-- The sale page reads at most 100 lots per status (#553).
-- Home's own queries start about 4 s after the header's on a throttled first visit (observed, not investigated): 7.9 s against 3.7 s, measured 2026-12-24 (from P4).
 - `useNow(5000)` re-renders whole pages (`Home`, `AuctionDetail`, `AuctionContainerDetail`, `SellerPage`, `LotBrowser`). Profile before changing it.
 - The bid path reads the most recent bid three times for each bid placed.
 - ESLint rule banning `Buffer` in `convex/` files without `"use node"`, tests excluded (after #546; standard, small).
-- `useLotBid.confirm` clears the typed amount as the sheet closes, so the closing sheet can show the next minimum with the button enabled (crucial, bidding; not yet scheduled).
-- New packages and a new working order from the [mobile audit](./mobile-audit-2026-12-24.md) are waiting for the owner.
 - Page the orphan sweep: it checks only the newest 500 files aged 1 to 8 days that have no upload record, so a large import or backfill can push older abandoned uploads out of that window. Its walk over all upload records is also slower since the backfill added about 6,600 rows (from P8b1; crucial, file deletion).
 - The seeding clear functions delete every lot in one transaction. With the backfilled photo versions that now exceeds the read limit, so they fail without deleting. Batch them before they are next needed (from P8b1).
 - Small versions are sized by their longest edge, so a tall photo's copy is narrower than a card on a 3x phone: 82 of 593 lead photos on the test data are upscaled by more than 1.2x. Sizing by width would need an ADR 0034 change and new copies (from P8b2; owner's call).
@@ -97,3 +107,4 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - 2026-12-24: P8b2 done (#551, merged as cd347a96, v0.73.11). P3 in review: a lot page load in a 100-lot sale reads 2 documents for the sale instead of 314, plus 16 when "More in this sale" is near (measured in a convex-test). One difference from the brief's "identical": with more than 100 lots in one status (imported sales only; the app caps a sale at 100) the old strip chose among the first 100 created, the new one takes the true lowest numbers.
 - 2026-12-24: P4 done (#554, merged as 06ddb28a, v0.73.13, deployed). N4 in review: on the test backend at 375 px, layout shift 0.160 to 0.002 on a lot page and 0.325 to 0.002 on a sale page; time to title, photo and price unchanged (measured).
 - 2026-12-24: N4 done (#555, merged as 5259a803, v0.73.14). P7's first PR in review: on a lot with 30 bids and 8 photos, each bid sends a viewer 1,613 bytes of history and lot detail instead of 4,292 (measured in convex-test).
+- 2026-12-24: P7's first PR done (#556, v0.73.15). Owner approved the order A, #553, B, C, then the rest. Asked to check the live site (notification bell, one photo and one video upload in Sell), the owner replied "Live site works" (not itemised). A in review.

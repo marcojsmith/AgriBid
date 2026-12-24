@@ -60,7 +60,7 @@ export function LotSheets({
   promptProps,
 }: LotSheetsProps) {
   const breakdown = confirmBreakdown({
-    bid: bid.amount,
+    bid: bid.confirmAmount,
     premiumFraction: lot.buyerPremiumFraction,
     fixedFees: lot.buyerFixedFees,
     vatRatePct,

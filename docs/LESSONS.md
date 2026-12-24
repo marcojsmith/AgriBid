@@ -10,6 +10,10 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-23 - In `vercel.json` `routes`, headers for existing files only go after `{ "handle": "hit" }` (with `continue: true`): a route before `filesystem` also matches missing files. A missing asset is not a hit, so its 404 route sets its own `no-store`.
 
+## Frontend
+
+- 2026-12-24 - A closing Radix sheet stays mounted and keeps re-rendering while it slides out, so state reset on close shows in it, with its buttons live. Keep what it displays until it reopens and disable its actions when `open` is false. jsdom runs no animations and removes it at once: use `holdClosingSheets` (`src/test/holdClosingSheets.ts`) to test it.
+
 ## Convex
 
 - 2026-12-24 - `useQuery` returns undefined as soon as its arguments change, so a page that moves from one query to another blanks what it was showing. Hold the last answer until the new one arrives, and test the move, not only the two ends (P4).

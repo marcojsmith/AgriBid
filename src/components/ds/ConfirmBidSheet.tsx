@@ -29,6 +29,8 @@ interface ConfirmBidSheetProps {
  * "Cancel". A failed attempt shows its reason above the buttons; when the
  * server named a new minimum (someone bid in the meantime, or the bid was too
  * low) the main button becomes "Bid R minimum" and updates the figures.
+ * Once `open` is false the confirm button is disabled, so a sheet that is
+ * still sliding out cannot submit.
  *
  * @param props - Component props
  * @param props.open - Whether the sheet is open
@@ -75,7 +77,7 @@ export function ConfirmBidSheet({
             <Button
               type="button"
               className="w-full"
-              disabled={busy || blocked}
+              disabled={!open || busy || blocked}
               onClick={onConfirm}
             >
               {busy ? "Placing your bid…" : `Confirm bid ${formatRand(bid)}`}
