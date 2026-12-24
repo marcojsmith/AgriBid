@@ -26,6 +26,8 @@ interface LotBidSectionProps {
   /** Closed but not settled: there is no outcome to show yet. */
   awaitingResult: boolean;
   isAuthenticated: boolean;
+  /** Sign-in is loading for a browser that was signed in: no guest prompts. */
+  guestHeld: boolean;
   hasBids: boolean;
   viewer: ReturnType<typeof viewerState>;
   opensAt: number | undefined;
@@ -62,6 +64,7 @@ interface LotBidSectionProps {
  * @param props.isConsidering - The seller is deciding on the top bid
  * @param props.awaitingResult - Closed but not settled
  * @param props.isAuthenticated - Whether the viewer is signed in
+ * @param props.guestHeld - Holds back guest prompts while sign-in loads
  * @param props.hasBids - At least one bid was placed
  * @param props.viewer - The viewer's position
  * @param props.opensAt - When bidding opens, if known
@@ -92,6 +95,7 @@ export function LotBidSection({
   isConsidering,
   awaitingResult,
   isAuthenticated,
+  guestHeld,
   hasBids,
   viewer,
   opensAt,
@@ -142,6 +146,7 @@ export function LotBidSection({
         closesAt={closesAt}
         extended={extended}
         positionPending={positionPending}
+        guestHeld={guestHeld}
         reserve={reserve}
         cost={{
           bid: minimum,
@@ -187,7 +192,7 @@ export function LotBidSection({
           onFeesClick();
         }}
       />
-      {deposit && !isAuthenticated ? (
+      {deposit && !isAuthenticated && !guestHeld ? (
         <DepositLines amount={deposit.amount} refundDays={deposit.refundDays} />
       ) : null}
     </section>

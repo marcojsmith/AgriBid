@@ -1373,6 +1373,86 @@ describe("AuctionDetail (lot page)", () => {
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
+
+  describe("a browser that was signed in, while sign-in loads", () => {
+    beforeEach(() => {
+      document.cookie = "__client_uat=1700000000; path=/";
+      h.authLoading = true;
+      h.pastCta = true;
+    });
+
+    afterEach(() => {
+      document.cookie = "__client_uat=; path=/; max-age=0";
+      // Later suites in this file do not reset these.
+      h.authLoading = false;
+      h.authed = false;
+      h.pastCta = false;
+    });
+
+    const guestLinks = () =>
+      screen.queryAllByRole("link", { name: "Register to bid" });
+
+    it("holds the panel button, the deposit lines and the sticky bar", () => {
+      renderPage();
+      expect(guestLinks()).toHaveLength(0);
+      expect(document.querySelector('[data-slot^="deposit-lines"]')).toBeNull();
+      expect(screen.getAllByRole("region", { name: "Bidding" })).toHaveLength(
+        1
+      );
+      // The panel's space is kept.
+      expect(
+        screen.getByText("Checking your sign-in\u2026").parentElement
+      ).toHaveAttribute("aria-busy", "true");
+    });
+
+    it("holds the deposit lines of a sale that has not opened", () => {
+      setup({ auctionStartTime: NOW + HOUR });
+      renderPage();
+      expect(screen.getByText(/^Opens /)).toBeInTheDocument();
+      expect(document.querySelector('[data-slot^="deposit-lines"]')).toBeNull();
+    });
+
+    it("shows the bid form once sign-in resolves", () => {
+      const view = renderPage();
+      h.authLoading = false;
+      h.authed = true;
+      view.rerender(pageTree());
+      expect(screen.getByLabelText("Your bid")).toBeInTheDocument();
+      expect(guestLinks()).toHaveLength(0);
+    });
+
+    it("shows the guest prompts if sign-in resolves signed out", () => {
+      const view = renderPage();
+      h.authLoading = false;
+      view.rerender(pageTree());
+      expect(guestLinks().length).toBeGreaterThan(1);
+    });
+
+    it("shows the guest prompts after a wait when Clerk never loads", () => {
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        expect(guestLinks().length).toBeGreaterThan(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([["no cookie"], ["a signed-out cookie"]])(
+      "does not make a guest with %s wait",
+      (which) => {
+        document.cookie =
+          which === "no cookie"
+            ? "__client_uat=; path=/; max-age=0"
+            : "__client_uat=0; path=/";
+        renderPage();
+        expect(guestLinks().length).toBeGreaterThan(1);
+      }
+    );
+  });
 });
 
 describe("watched-lot alerts", () => {
