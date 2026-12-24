@@ -39,7 +39,11 @@ export {
   getAssignmentCandidates,
 } from "./auctions/queries/events";
 
-export { getHomeLots, getHomeFacets } from "./auctions/queries/homeLots";
+export {
+  getHomeLots,
+  getHomeFacets,
+  getHomeShowcase,
+} from "./auctions/queries/homeLots";
 export { getEventLots, getEventFacets } from "./auctions/queries/eventLots";
 export {
   getLotBidHistory,

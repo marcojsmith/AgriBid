@@ -13,8 +13,8 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | ---- | --------------------------------------------------------------------------- | ----------- | ------------------------------------ | -------------- | --------- | ---- |
 | P1   | Hashed files cached for a year; right preconnect; self-hosted fonts         | 1, 2        | crucial (live routing)               | none           | done      | #542 |
 | P2   | Backend tests run in Node instead of jsdom                                  | 4           | standard                             | none           | todo      |      |
-| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                | none           | in review |      |
-| P4   | Home loads in fewer steps and the hero photo gets priority                  | 6           | crucial (public data)                | P3             | todo      |      |
+| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                | none           | done      | #552 |
+| P4   | Home loads in fewer steps and the hero photo gets priority                  | 6           | crucial (public data)                | P3             | in review |      |
 | P5   | Smaller first load: stable library chunks, lazy toasts and header menus     | 9           | standard                             | P1             | todo      |      |
 | P6   | Admin fee and error totals come from counters                               | 10          | crucial (money totals, schema)       | #537           | todo      |      |
 | P7   | Bid history reads only the rows it shows                                    | 7           | crucial (bidding, schema)            | none           | todo      |      |
@@ -68,6 +68,8 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 
 ## Follow-ups
 
+- The sale page reads at most 100 lots per status (#553).
+- Home's own queries start about 4 s after the header's on a throttled first visit (7.9 s against 3.7 s, measured 2026-12-24); the cause has not been looked at (from P4).
 - `useNow(5000)` re-renders whole pages (`Home`, `AuctionDetail`, `AuctionContainerDetail`, `SellerPage`, `LotBrowser`). Profile before changing it.
 - The bid path reads the most recent bid three times for each bid placed.
 - ESLint rule banning `Buffer` in `convex/` files without `"use node"`, tests excluded (after #546; standard, small).
@@ -77,6 +79,10 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - The seeding clear functions delete every lot in one transaction. With the backfilled photo versions that now exceeds the read limit, so they fail without deleting. Batch them before they are next needed (from P8b1).
 - Small versions are sized by their longest edge, so a tall photo's copy is narrower than a card on a 3x phone: 82 of 593 lead photos on the test data are upscaled by more than 1.2x. Sizing by width would need an ADR 0034 change and new copies (from P8b2; owner's call).
 - Card copies stop at 640 px, so two-up grids at 768 to 1023 px on 2x screens and wide desktop cards are up to about 1.5x stretched; accepted to keep the byte savings (from P8b2 review).
+
+## Deviations
+
+- **P4.** The server picks the sales so the lots can be asked for with them, and the page checks the pick (ADR 0035). The hero does not wait for a separate ranking request: the ranked lot comes in the same answer as the grid, so it is never swapped in afterwards.
 
 ## Run log
 

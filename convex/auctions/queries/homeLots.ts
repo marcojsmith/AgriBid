@@ -6,6 +6,7 @@ import { compareLotsInSale } from "./events";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { cardPhotoValidator, resolveCardPhoto } from "../../lib/photoViews";
 import { resolveUrlCached } from "../../image_cache";
+import { topEngagementRows } from "../../lib/engagementRows";
 import { isRealMake } from "../../lib/make";
 import { getBidCount, getWatcherCount } from "../../lib/lotCounters";
 import { provinceValidator } from "../../lib/provinces";
@@ -15,6 +16,7 @@ import {
   HOME_LOTS_MAX_AUCTIONS,
   HOME_LOTS_MAX_LIMIT,
   HOME_LOTS_READ_PER_AUCTION,
+  PUBLISHED_AUCTIONS_STATUS_CAP,
 } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
 
@@ -93,6 +95,24 @@ const homeLotsArgs = {
 
 type HomeLotsArgs = ObjectType<typeof homeLotsArgs>;
 
+/** Arguments of `getHomeShowcase`. */
+const homeShowcaseArgs = {
+  /** The sales to read; without it the server picks them. */
+  auctionIds: v.optional(v.array(v.id("auctions"))),
+  limit: v.optional(v.number()),
+};
+
+/** Validator for the `getHomeShowcase` result. */
+export const HomeShowcaseResultValidator = v.object({
+  /** The sales the open lots came from. */
+  saleIds: v.array(v.id("auctions")),
+  /** The open lots, as in `getHomeLots`. */
+  lots: v.array(HomeLotValidator),
+  categories: HomeFacetsResultValidator.fields.categories,
+  /** The most engaged open lot of those sales, or null when none is ranked. */
+  featured: v.union(v.null(), HomeLotValidator),
+});
+
 interface Candidate {
   lot: Doc<"lots">;
   effectiveEndTime: number;
@@ -144,18 +164,51 @@ export function tally(values: readonly string[]): [string, number][] {
 }
 
 /**
- * Reads the buyer-visible lots still open in the given published sales.
- *
- * At most {@link HOME_LOTS_MAX_AUCTIONS} ids are accepted (more throws; repeats
- * are ignored). Per sale: one `get` (draft and closed sales are skipped) and one
+ * Reads the buyer-visible lots still open in one published sale: one
  * `by_status_auctionId` read of at most {@link HOME_LOTS_READ_PER_AUCTION}+1
  * `assigned` lots. Hidden lots are dropped, and so are lots whose own close time
  * has passed in a sale that has started (a sale stays live while one lot is
  * soft-close extended, but its other lots are over).
  *
  * @param ctx - Query context.
+ * @param auction - The published sale.
+ * @param now - Current time (ms).
+ * @returns The open lots with their close time, and whether the sale was capped.
+ */
+async function readSaleLots(
+  ctx: QueryCtx,
+  auction: Doc<"auctions">,
+  now: number
+) {
+  const rows = await ctx.db
+    .query("lots")
+    .withIndex("by_status_auctionId", (q) =>
+      q.eq("status", "assigned").eq("auctionId", auction._id)
+    )
+    .take(HOME_LOTS_READ_PER_AUCTION + 1);
+  const started = auction.startTime <= now;
+  const candidates: Candidate[] = rows
+    .slice(0, HOME_LOTS_READ_PER_AUCTION)
+    .filter((lot) => lot.hiddenByFlags !== true)
+    .map((lot) => ({
+      lot,
+      effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
+      opensAt: auction.startTime,
+    }))
+    .filter(({ effectiveEndTime }) => !started || effectiveEndTime > now);
+  return { candidates, capped: rows.length > HOME_LOTS_READ_PER_AUCTION };
+}
+
+/**
+ * Reads the open lots of the given sales.
+ *
+ * At most {@link HOME_LOTS_MAX_AUCTIONS} ids are accepted (more throws; repeats
+ * are ignored). Per sale: one `get` (draft and closed sales are skipped) and
+ * {@link readSaleLots}.
+ *
+ * @param ctx - Query context.
  * @param auctionIds - The sales to read.
- * @returns The open lots with their close time, and whether any sale was capped.
+ * @returns The open lots, and whether any sale was capped.
  */
 async function loadOpenLots(ctx: QueryCtx, auctionIds: Id<"auctions">[]) {
   if (auctionIds.length > HOME_LOTS_MAX_AUCTIONS) {
@@ -167,34 +220,49 @@ async function loadOpenLots(ctx: QueryCtx, auctionIds: Id<"auctions">[]) {
   const perAuction = await Promise.all(
     [...new Set(auctionIds)].map(async (auctionId) => {
       const auction = await ctx.db.get("auctions", auctionId);
-      if (auction?.status !== "published") {
-        return { rows: [] as Candidate[], capped: false };
-      }
-      const rows = await ctx.db
-        .query("lots")
-        .withIndex("by_status_auctionId", (q) =>
-          q.eq("status", "assigned").eq("auctionId", auctionId)
-        )
-        .take(HOME_LOTS_READ_PER_AUCTION + 1);
-      const started = auction.startTime <= now;
-      return {
-        capped: rows.length > HOME_LOTS_READ_PER_AUCTION,
-        rows: rows
-          .slice(0, HOME_LOTS_READ_PER_AUCTION)
-          .filter((lot) => lot.hiddenByFlags !== true)
-          .map((lot) => ({
-            lot,
-            effectiveEndTime: lot.extendedEndTime ?? auction.endTime,
-            opensAt: auction.startTime,
-          }))
-          .filter(({ effectiveEndTime }) => !started || effectiveEndTime > now),
-      };
+      return auction?.status === "published"
+        ? await readSaleLots(ctx, auction, now)
+        : { candidates: [], capped: false };
     })
   );
   return {
-    candidates: perAuction.flatMap((entry) => entry.rows),
+    candidates: perAuction.flatMap((entry) => entry.candidates),
     capped: perAuction.some((entry) => entry.capped),
   };
+}
+
+/**
+ * Counts the lots per active category, largest first.
+ *
+ * @param ctx - Query context.
+ * @param candidates - The open lots.
+ * @returns One entry per active category with a lot.
+ */
+async function countCategories(ctx: QueryCtx, candidates: Candidate[]) {
+  const categoryNames = new Map<Id<"equipmentCategories">, string>();
+  const categoryIds = [
+    ...new Set(
+      candidates.flatMap(({ lot }) => (lot.categoryId ? [lot.categoryId] : []))
+    ),
+  ];
+  await Promise.all(
+    categoryIds.map(async (id) => {
+      const category = await ctx.db.get("equipmentCategories", id);
+      if (category?.isActive === true) categoryNames.set(id, category.name);
+    })
+  );
+
+  return tally(
+    candidates.flatMap(({ lot }) =>
+      lot.categoryId && categoryNames.has(lot.categoryId)
+        ? [lot.categoryId]
+        : []
+    )
+  ).map(([categoryId, count]) => ({
+    categoryId: categoryId as Id<"equipmentCategories">,
+    name: categoryNames.get(categoryId as Id<"equipmentCategories">) ?? "",
+    count,
+  }));
 }
 
 /**
@@ -214,30 +282,7 @@ export const getHomeFacetsHandler = async (
 ) => {
   const { candidates, capped } = await loadOpenLots(ctx, args.auctionIds);
 
-  const categoryNames = new Map<Id<"equipmentCategories">, string>();
-  const categoryIds = [
-    ...new Set(
-      candidates.flatMap(({ lot }) => (lot.categoryId ? [lot.categoryId] : []))
-    ),
-  ];
-  await Promise.all(
-    categoryIds.map(async (id) => {
-      const category = await ctx.db.get("equipmentCategories", id);
-      if (category?.isActive === true) categoryNames.set(id, category.name);
-    })
-  );
-
-  const categories = tally(
-    candidates.flatMap(({ lot }) =>
-      lot.categoryId && categoryNames.has(lot.categoryId)
-        ? [lot.categoryId]
-        : []
-    )
-  ).map(([categoryId, count]) => ({
-    categoryId: categoryId as Id<"equipmentCategories">,
-    name: categoryNames.get(categoryId as Id<"equipmentCategories">) ?? "",
-    count,
-  }));
+  const categories = await countCategories(ctx, candidates);
   const prices = candidates.map(({ lot }) => lot.currentPrice);
   return {
     total: candidates.length,
@@ -253,16 +298,60 @@ export const getHomeFacetsHandler = async (
 };
 
 /**
- * The Home grid: the open lots of the given sales that pass the filters,
- * ordered by their own close time then lot number, at most `limit` (clamped to
- * 1..{@link HOME_LOTS_MAX_LIMIT}). Only the returned lots cost an image resolve
- * and two counter reads. See {@link loadOpenLots} for the other reads.
+ * Turns an open lot into its Home card: an image resolve and two counter reads.
  *
  * @param ctx - Query context.
- * @param args - Handler arguments.
- * @returns The number of matching lots and the grid lots.
+ * @param candidate - The open lot.
+ * @returns The card.
  */
-export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
+async function toHomeLot(ctx: QueryCtx, candidate: Candidate) {
+  const { lot, effectiveEndTime, opensAt } = candidate;
+  const ref = pickLeadImageRef(lot.images);
+  const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
+    ref ? resolveUrlCached(ctx.storage, ref) : undefined,
+    resolveCardPhoto(ctx.storage, lot, ref),
+    getWatcherCount(ctx, lot._id),
+    getBidCount(ctx, lot._id),
+  ]);
+  const reserveState = reserveStateOf(lot, bids);
+  return {
+    _id: lot._id,
+    title: lot.title,
+    make: lot.make,
+    model: lot.model,
+    year: lot.year,
+    operatingHours: lot.operatingHours,
+    location: lot.location,
+    province: lot.province,
+    lotNumber: lot.lotNumber,
+    // Assigned lots always carry an auctionId (index equality above).
+    auctionId: lot.auctionId as Id<"auctions">,
+    startingPrice: lot.startingPrice,
+    currentPrice: lot.currentPrice,
+    reserveState,
+    watchers,
+    bids,
+    effectiveEndTime,
+    opensAt,
+    leadImageUrl: leadImageUrl ?? undefined,
+    ...(leadImageCard && { leadImageCard }),
+  };
+}
+
+/**
+ * The first `limit` open lots that pass the filters, by their own close time
+ * then lot number. `limit` is clamped to 1..{@link HOME_LOTS_MAX_LIMIT}.
+ *
+ * @param ctx - Query context.
+ * @param candidates - The open lots.
+ * @param args - The filters and limit.
+ * @returns The number of matching lots and their cards.
+ */
+async function gridLots(
+  ctx: QueryCtx,
+  candidates: Candidate[],
+  args: Omit<HomeLotsArgs, "auctionIds">
+) {
   const limit = Math.max(
     1,
     Math.min(
@@ -270,7 +359,6 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
       HOME_LOTS_MAX_LIMIT
     )
   );
-  const { candidates } = await loadOpenLots(ctx, args.auctionIds);
   const matched = candidates
     .filter(({ lot }) => passes(lot, args))
     .sort(
@@ -278,46 +366,120 @@ export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
         a.effectiveEndTime - b.effectiveEndTime ||
         compareLotsInSale(a.lot, b.lot)
     );
-
   const lots = await Promise.all(
-    matched.slice(0, limit).map(async ({ lot, effectiveEndTime, opensAt }) => {
-      const ref = pickLeadImageRef(lot.images);
-      const [leadImageUrl, leadImageCard, watchers, bids] = await Promise.all([
-        ref ? resolveUrlCached(ctx.storage, ref) : undefined,
-        resolveCardPhoto(ctx.storage, lot, ref),
-        getWatcherCount(ctx, lot._id),
-        getBidCount(ctx, lot._id),
-      ]);
-      const reserveState = reserveStateOf(lot, bids);
-      return {
-        _id: lot._id,
-        title: lot.title,
-        make: lot.make,
-        model: lot.model,
-        year: lot.year,
-        operatingHours: lot.operatingHours,
-        location: lot.location,
-        province: lot.province,
-        lotNumber: lot.lotNumber,
-        // Assigned lots always carry an auctionId (index equality above).
-        auctionId: lot.auctionId as Id<"auctions">,
-        startingPrice: lot.startingPrice,
-        currentPrice: lot.currentPrice,
-        reserveState,
-        watchers,
-        bids,
-        effectiveEndTime,
-        opensAt,
-        leadImageUrl: leadImageUrl ?? undefined,
-        ...(leadImageCard && { leadImageCard }),
-      };
-    })
+    matched.slice(0, limit).map((candidate) => toHomeLot(ctx, candidate))
   );
   return { matched: matched.length, lots };
+}
+
+/**
+ * The Home grid: the open lots of the given sales that pass the filters, as
+ * {@link gridLots} orders them. Only the returned lots cost an image resolve
+ * and two counter reads. See {@link loadOpenLots} for the other reads.
+ *
+ * @param ctx - Query context.
+ * @param args - Handler arguments.
+ * @returns The number of matching lots and the grid lots.
+ */
+export const getHomeLotsHandler = async (ctx: QueryCtx, args: HomeLotsArgs) => {
+  const { candidates } = await loadOpenLots(ctx, args.auctionIds);
+  return await gridLots(ctx, candidates, args);
 };
 
 /**
- * Public query behind the Home lot grid. See {@link getHomeLotsHandler}.
+ * Reads the open lots of the sales Home draws from, picking the sales as the
+ * page does (`pickHomeSales`): live ones by close time, else upcoming ones by
+ * opening, ties to the newest opening, and a sale with nothing open passed
+ * over. A started sale counts as live while it has an open lot, so an extended
+ * lot keeps it in past its scheduled end. The page compares the result's
+ * `saleIds` with its own pick and asks again with its ids when they differ.
+ *
+ * @param ctx - Query context.
+ * @returns The open lots of at most {@link HOME_LOTS_MAX_AUCTIONS} sales.
+ */
+async function loadPickedLots(ctx: QueryCtx): Promise<Candidate[]> {
+  const now = Date.now();
+  const published = await ctx.db
+    .query("auctions")
+    .withIndex("by_status", (q) => q.eq("status", "published"))
+    .order("desc")
+    .take(PUBLISHED_AUCTIONS_STATUS_CAP);
+  // The sorts below are stable, so this order settles their ties.
+  const newest = published.sort((a, b) => b.startTime - a.startTime);
+  const live = newest
+    .filter((sale) => sale.startTime <= now)
+    .sort((a, b) => a.endTime - b.endTime);
+  const upcoming = newest
+    .filter((sale) => sale.startTime > now)
+    .sort((a, b) => a.startTime - b.startTime);
+
+  for (const sales of [live, upcoming]) {
+    const picked: Candidate[][] = [];
+    for (const sale of sales) {
+      const { candidates } = await readSaleLots(ctx, sale, now);
+      if (candidates.length > 0) picked.push(candidates);
+      if (picked.length === HOME_LOTS_MAX_AUCTIONS) break;
+    }
+    if (picked.length > 0) return picked.flat();
+  }
+  return [];
+}
+
+/**
+ * Everything Home shows of open lots, in one query: the grid, the category
+ * counts and the most engaged lot, reading the open lots once. It can be asked
+ * without sale ids, at the same time as the sales themselves.
+ *
+ * @param ctx - Query context.
+ * @param args - Handler arguments.
+ * @param args.auctionIds - The sales to read, else {@link loadPickedLots}'s.
+ * @param args.limit - Grid size.
+ * @returns The sales read, the grid, the categories and the featured lot.
+ */
+export const getHomeShowcaseHandler = async (
+  ctx: QueryCtx,
+  args: ObjectType<typeof homeShowcaseArgs>
+) => {
+  const candidates = args.auctionIds
+    ? (await loadOpenLots(ctx, args.auctionIds)).candidates
+    : await loadPickedLots(ctx);
+  const saleIds = [
+    ...new Set(candidates.map(({ lot }) => lot.auctionId as Id<"auctions">)),
+  ];
+  const open = new Map(candidates.map((entry) => [entry.lot._id, entry]));
+  const [{ lots }, categories, rows] = await Promise.all([
+    gridLots(ctx, candidates, { limit: args.limit }),
+    countCategories(ctx, candidates),
+    topEngagementRows(ctx, saleIds),
+  ]);
+  // A ranked lot may have closed, left the sale or been hidden since.
+  const top = rows
+    .map((row) => {
+      const entry = open.get(row.lotId);
+      return entry?.lot.auctionId === row.auctionId ? entry : undefined;
+    })
+    .find((entry) => entry !== undefined);
+  return {
+    saleIds,
+    lots,
+    categories,
+    featured: top ? await toHomeLot(ctx, top) : null,
+  };
+};
+
+/**
+ * Public query behind Home's open lots. See {@link getHomeShowcaseHandler}.
+ */
+export const getHomeShowcase = query({
+  args: homeShowcaseArgs,
+  returns: HomeShowcaseResultValidator,
+  handler: getHomeShowcaseHandler,
+});
+
+/**
+ * The Home grid on its own. See {@link getHomeLotsHandler}. Home now uses
+ * `getHomeShowcase`; this and `getHomeFacets` are kept for clients loaded
+ * before it.
  */
 export const getHomeLots = query({
   args: homeLotsArgs,
@@ -326,7 +488,7 @@ export const getHomeLots = query({
 });
 
 /**
- * Public query behind the Home filter chips. See {@link getHomeFacetsHandler}.
+ * The Home filter chip data on its own. See {@link getHomeFacetsHandler}.
  */
 export const getHomeFacets = query({
   args: { auctionIds: v.array(v.id("auctions")) },

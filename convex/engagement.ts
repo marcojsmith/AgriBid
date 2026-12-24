@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { getCounter, updateCounter } from "./admin_utils";
 import { LotSummaryValidator, toLotSummaries } from "./auctions/helpers";
 import * as constants from "./constants";
+import { topEngagementRows } from "./lib/engagementRows";
 import { getAuthUser, resolveUserId } from "./lib/auth";
 import {
   anonViewCounterName,
@@ -517,15 +518,11 @@ export const getMostEngagedLots = query({
   },
 });
 
-/** The most sales `getMostEngagedLotAcrossSales` considers. */
-const FEATURED_MAX_SALES = 4;
-
 /**
  * Public: the single most engaged lot across several live sales (the multi-
- * sale Home hero). Reads the top precomputed `engagementScores` row of each
- * sale (at most {@link FEATURED_MAX_SALES}), takes the highest score (ties go
- * to the lower lot number, then the lower id) and returns that lot's summary,
- * or null when no sale has a ranked lot yet.
+ * sale Home hero). Takes the best of {@link topEngagementRows} and returns that
+ * lot's summary, or null when no sale has a ranked lot yet. Home now gets this
+ * from `getHomeShowcase`; kept for clients loaded before it.
  */
 export const getMostEngagedLotAcrossSales = query({
   args: { auctionIds: v.array(v.id("auctions")) },
@@ -540,25 +537,7 @@ export const getMostEngagedLotAcrossSales = query({
     })
   ),
   handler: async (ctx, args) => {
-    const rows: Doc<"engagementScores">[] = [];
-    for (const auctionId of args.auctionIds.slice(0, FEATURED_MAX_SALES)) {
-      const top = await ctx.db
-        .query("engagementScores")
-        .withIndex("by_auctionId_and_score", (q) =>
-          q.eq("auctionId", auctionId)
-        )
-        .order("desc")
-        .take(3);
-      rows.push(...top);
-    }
-    rows.sort(
-      (a, b) =>
-        b.score - a.score ||
-        (a.lotNumber ?? Number.MAX_SAFE_INTEGER) -
-          (b.lotNumber ?? Number.MAX_SAFE_INTEGER) ||
-        a.lotId.localeCompare(b.lotId)
-    );
-    for (const row of rows) {
+    for (const row of await topEngagementRows(ctx, args.auctionIds)) {
       const lot = await ctx.db.get("lots", row.lotId);
       if (
         lot?.status === "assigned" &&

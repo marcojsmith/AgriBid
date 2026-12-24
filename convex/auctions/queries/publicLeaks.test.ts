@@ -255,7 +255,8 @@ describe("public lot queries never leak reserve or account ids", () => {
     expectNoLeaks(result);
   });
 
-  it("getHomeLots and getEventLots stay clean", async () => {
+  it("getHomeShowcase, getHomeLots and getEventLots stay clean", async () => {
+    expectNoLeaks(await t.query(api.auctions.getHomeShowcase, {}));
     expectNoLeaks(
       await t.query(api.auctions.getHomeLots, { auctionIds: [ids.auctionId] })
     );

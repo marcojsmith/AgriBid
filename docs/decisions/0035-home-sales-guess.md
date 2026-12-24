@@ -1,0 +1,27 @@
+# 0035. The server guesses Home's sales and the page checks
+
+- Status: accepted
+- Date: 2026-12-24
+
+## Context
+
+Home's lot queries took sale ids, so they could only start once the sales had
+arrived. Which sales are live depends on the clock, and a cached Convex query
+does not re-run as time passes, so the page has to be the one that decides.
+
+## Decision
+
+- `getHomeShowcase` can be asked without sale ids. It picks the sales by the
+  page's rule (`pickHomeSales`) and returns their ids with the lots.
+- The page uses that answer only when the ids match its own pick, and otherwise
+  asks again with its ids.
+
+## Consequences
+
+- The usual visit needs one step instead of two.
+- The rule exists twice. `src/lib/homeSales.showcase.test.ts` holds the copies
+  together; a mismatch costs a second request, never a wrong list.
+- The guess can miss: more than 12 published sales (the page reads them 12 at a
+  time), or a soft close that reorders more than four live sales.
+- `getHomeLots`, `getHomeFacets` and `getMostEngagedLotAcrossSales` stay for
+  pages loaded before this change.

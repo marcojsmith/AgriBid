@@ -405,6 +405,172 @@ describe("getHomeLots and getHomeFacets", () => {
   });
 });
 
+describe("getHomeShowcase", () => {
+  let t: TestContext;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    t = convexTest(schema, modules);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Gives a lot a row in the precomputed ranking.
+   *
+   * @param auctionId - The lot's sale
+   * @param lotId - The lot
+   * @param score - Its score
+   * @param lotNumber - Its number, for ties
+   */
+  async function rank(
+    auctionId: Id<"auctions">,
+    lotId: Id<"lots">,
+    score: number,
+    lotNumber?: number
+  ) {
+    await t.run(async (ctx) => {
+      await ctx.db.insert("engagementScores", {
+        auctionId,
+        lotId,
+        lotNumber,
+        watchers: 0,
+        bids: 0,
+        views: 0,
+        score,
+        updatedAt: NOW,
+      });
+    });
+  }
+
+  it("returns empty when there is no open sale", async () => {
+    const closed = await insertAuction(t, { status: "closed" });
+    await insertLot(t, closed);
+    const draft = await insertAuction(t, { status: "draft" });
+    await insertLot(t, draft);
+    expect(await t.query(api.auctions.getHomeShowcase, {})).toEqual({
+      saleIds: [],
+      lots: [],
+      categories: [],
+      featured: null,
+    });
+  });
+
+  it("picks the live sales itself, with the same lots and categories as the separate queries", async () => {
+    const tractors = await insertCategory(t, "Tractors");
+    const later = await insertAuction(t, { endTime: NOW + 5 * HOUR });
+    const soon = await insertAuction(t, { endTime: NOW + HOUR });
+    const upcoming = await insertAuction(t, {
+      startTime: NOW + HOUR,
+      endTime: NOW + 9 * HOUR,
+    });
+    await insertLot(t, later, { lotNumber: 1, categoryId: tractors });
+    await insertLot(t, soon, { lotNumber: 2 });
+    await insertLot(t, soon, { lotNumber: 3, hiddenByFlags: true });
+    await insertLot(t, upcoming);
+
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+
+    const auctionIds = [soon, later];
+    expect(result.saleIds).toEqual(auctionIds);
+    const grid = await t.query(api.auctions.getHomeLots, { auctionIds });
+    const facets = await t.query(api.auctions.getHomeFacets, { auctionIds });
+    expect(result.lots).toEqual(grid.lots);
+    expect(result.categories).toEqual(facets.categories);
+  });
+
+  it("falls to the upcoming sales, soonest opening first, when none is live", async () => {
+    const ids: Id<"auctions">[] = [];
+    for (let i = HOME_LOTS_MAX_AUCTIONS + 1; i >= 1; i -= 1) {
+      const id = await insertAuction(t, {
+        startTime: NOW + i * HOUR,
+        endTime: NOW + (i + 1) * HOUR,
+      });
+      await insertLot(t, id);
+      ids.unshift(id);
+    }
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+    expect(result.saleIds).toEqual(ids.slice(0, HOME_LOTS_MAX_AUCTIONS));
+  });
+
+  it("keeps a sale running on for an extended lot and leaves out one with nothing open", async () => {
+    const overtime = await insertAuction(t, { endTime: NOW - HOUR });
+    const extended = await insertLot(t, overtime, {
+      extendedEndTime: NOW + HOUR,
+    });
+    await insertLot(t, overtime);
+    const running = await insertAuction(t);
+    await insertLot(t, running, { status: "sold" });
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+    expect(result.saleIds).toEqual([overtime]);
+    expect(result.lots.map((lot) => lot._id)).toEqual([extended]);
+  });
+
+  it("reads the sales it is given, clamps the grid and rejects too many", async () => {
+    const ids: Id<"auctions">[] = [];
+    for (let i = 0; i < HOME_LOTS_MAX_AUCTIONS + 1; i += 1) {
+      const id = await insertAuction(t);
+      await insertLot(t, id);
+      await insertLot(t, id);
+      ids.push(id);
+    }
+    const result = await t.query(api.auctions.getHomeShowcase, {
+      auctionIds: [ids[4]],
+      limit: 1,
+    });
+    expect(result.saleIds).toEqual([ids[4]]);
+    expect(result.lots).toHaveLength(1);
+    await expect(
+      t.query(api.auctions.getHomeShowcase, { auctionIds: ids })
+    ).rejects.toThrow(/At most 4 auctions/);
+  });
+
+  it("features nothing when no open lot is ranked", async () => {
+    const sale = await insertAuction(t);
+    const sold = await insertLot(t, sale, { status: "sold" });
+    await insertLot(t, sale);
+    await rank(sale, sold, 30);
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+    expect(result.featured).toBeNull();
+    expect(result.lots).toHaveLength(1);
+  });
+
+  it("breaks a ranking tie by lot number and shows a lot whose only photo is an extra", async () => {
+    const sale = await insertAuction(t);
+    const second = await insertLot(t, sale, { lotNumber: 2 });
+    const first = await insertLot(t, sale, {
+      lotNumber: 1,
+      currentPrice: 900,
+      images: { additional: ["https://img/only.jpg"] },
+    });
+    await rank(sale, second, 10, 2);
+    await rank(sale, first, 10, 1);
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+    expect(result.featured).toMatchObject({
+      _id: first,
+      currentPrice: 900,
+      leadImageUrl: "https://img/only.jpg",
+    });
+    expect(result.featured).not.toHaveProperty("reservePrice");
+  });
+
+  it("skips ranked lots that are hidden, closed or sold", async () => {
+    const sale = await insertAuction(t, { endTime: NOW - HOUR });
+    const open = { extendedEndTime: NOW + HOUR };
+    const hidden = await insertLot(t, sale, { ...open, hiddenByFlags: true });
+    const over = await insertLot(t, sale);
+    const good = await insertLot(t, sale, open);
+    await rank(sale, hidden, 50);
+    await rank(sale, over, 40);
+    await rank(sale, good, 10);
+    const result = await t.query(api.auctions.getHomeShowcase, {});
+    expect(result.featured?._id).toBe(good);
+  });
+});
+
 describe("isRealMake", () => {
   it("rejects blank and placeholder makes but keeps real ones", () => {
     for (const make of ["", "  ", "Other", "other", "Unknown", "N/A"]) {
