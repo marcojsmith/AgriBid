@@ -193,15 +193,11 @@ function EventPage({ id }: { id: string | undefined }) {
   }
   const lotsResult = latestLots ?? keptLots;
 
-  if (
-    auction === undefined ||
-    (auctionId && settings === undefined) ||
-    vatRatePct === undefined
-  ) {
-    return <LoadingPage message="Loading sale..." />;
+  if (auction === undefined) {
+    return <LoadingPage message="Loading sale..." className="min-h-dvh" />;
   }
 
-  if (auction === null || !auctionId || settings === undefined) {
+  if (auction === null || !auctionId) {
     return (
       <div className="mx-auto max-w-lg space-y-4 px-4 py-24 text-center">
         <h1 className="font-display text-2xl font-semibold">Sale not found</h1>
@@ -218,11 +214,20 @@ function EventPage({ id }: { id: string | undefined }) {
   const bucket = getEventBucket(auction, now);
   const closed = bucket === "closed";
   const upcoming = bucket === "upcoming";
-  // The sale's own premium is stored as a fraction, the setting as a percent.
-  const premiumPct =
-    auction.defaultBuyerPremiumPct !== undefined
-      ? Number((auction.defaultBuyerPremiumPct * 100).toFixed(4))
-      : settings.buyerPremiumPct;
+  // Fees, the deposit and bidding wait for both of these: nothing about them is
+  // shown from a default or a guess. The sale's own premium is stored as a
+  // fraction, the setting as a percent.
+  const terms =
+    settings && vatRatePct !== undefined
+      ? {
+          premiumPct:
+            auction.defaultBuyerPremiumPct !== undefined
+              ? Number((auction.defaultBuyerPremiumPct * 100).toFixed(4))
+              : settings.buyerPremiumPct,
+          vatRatePct,
+          deposit: settings.deposit,
+        }
+      : undefined;
   const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
   const canonical = buildCanonical(`/auctions/${auction._id}`);
   const pageTitle = buildTitle(auction.title);
@@ -253,6 +258,8 @@ function EventPage({ id }: { id: string | undefined }) {
     setPinnedExample(candidate);
   }
   const example = featuredRow ? candidate : pinnedExample;
+  // Until the ranking and the lots are in, the sale may yet have an example.
+  const exampleKnown = featuredRows !== undefined && lotsResult !== undefined;
 
   const outcomes = facets?.outcomes;
   const outcomeOptions = outcomes
@@ -351,7 +358,7 @@ function EventPage({ id }: { id: string | undefined }) {
     applied.price.max !== undefined ||
     searchText !== "";
 
-  const showSticky = ctaGone && !closed;
+  const showSticky = ctaGone && !closed && terms !== undefined;
   const stickyTitle = upcoming
     ? `Opens in ${formatRemaining(Math.max(auction.startTime - now, 1000))}`
     : formatClosesIn(auction.effectiveEndTime - now);
@@ -398,12 +405,10 @@ function EventPage({ id }: { id: string | undefined }) {
           bucket,
         }}
         now={now}
-        example={example}
-        premiumPct={premiumPct}
-        deposit={settings.deposit}
+        example={example ?? (exampleKnown ? null : undefined)}
+        terms={terms}
         signedIn={isAuthenticated}
         registerHref={registerHref}
-        vatRatePct={vatRatePct}
         closed={
           closed && facets
             ? {
@@ -416,7 +421,7 @@ function EventPage({ id }: { id: string | undefined }) {
         }
         onRemind={
           upcoming &&
-          settings.pushRemindersEnabled &&
+          settings?.pushRemindersEnabled &&
           reminders.availability !== "unavailable"
             ? () => {
                 void handleRemind();
@@ -440,7 +445,8 @@ function EventPage({ id }: { id: string | undefined }) {
         aria-label="Lots"
         className="container mx-auto max-w-page px-4 py-5 md:py-8"
       >
-        {facets ? (
+        {/* With the lots, not before: filters arriving first push them down. */}
+        {facets && lotsResult ? (
           <HomeFilters
             total={facets.total}
             totalCapped={facets.capped}
@@ -537,7 +543,7 @@ function EventPage({ id }: { id: string | undefined }) {
         )}
       </section>
 
-      {!closed && waHref ? (
+      {!closed && waHref && settings ? (
         <SellerStrip
           href={waHref}
           commissionPct={settings.sellerCosts.commissionPct}
@@ -545,7 +551,7 @@ function EventPage({ id }: { id: string | undefined }) {
         />
       ) : null}
 
-      {closed ? null : (
+      {closed || !settings ? null : (
         <BeforeYouBid
           className="mt-8"
           onTransportClick={() => {
@@ -557,14 +563,16 @@ function EventPage({ id }: { id: string | undefined }) {
       )}
 
       {showSticky ? <div className="h-[68px] md:hidden" /> : null}
-      <FeesRulesSheet
-        open={feesOpen}
-        onOpenChange={setFeesOpen}
-        premiumPct={premiumPct}
-        vatRatePct={vatRatePct}
-        deposit={settings.deposit}
-        exampleBid={example?.bid}
-      />
+      {terms ? (
+        <FeesRulesSheet
+          open={feesOpen}
+          onOpenChange={setFeesOpen}
+          premiumPct={terms.premiumPct}
+          vatRatePct={terms.vatRatePct}
+          deposit={terms.deposit}
+          exampleBid={example?.bid}
+        />
+      ) : null}
       <TransportQuoteSheet {...transport.sheetProps} />
       <AddToHomeScreenSheet
         open={sheet === "home-screen"}
@@ -581,7 +589,7 @@ function EventPage({ id }: { id: string | undefined }) {
         onAllow={handleAllow}
         description="So we can tell you when this sale opens."
       />
-      {closed ? null : (
+      {closed || !terms ? null : (
         <StickyBar
           hidden={!showSticky}
           title={stickyTitle}

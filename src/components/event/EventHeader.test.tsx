@@ -25,8 +25,11 @@ function renderHeader(
     sale: live,
     now: NOW,
     example: { title: "New Holland T6070", bid: 400_000 },
-    premiumPct: 12,
-    deposit: { enabled: true, amount: 5000, refundDays: 3 },
+    terms: {
+      premiumPct: 12,
+      vatRatePct: 15,
+      deposit: { enabled: true, amount: 5000, refundDays: 3 },
+    },
     signedIn: false,
     registerHref: "/login?callbackUrl=%2Fauctions%2Fa1",
     onFeesClick: vi.fn(),
@@ -71,7 +74,13 @@ describe("EventHeader", () => {
   });
 
   it("works the cost box through the admin VAT rate, not the 15% default", () => {
-    renderHeader({ vatRatePct: 17 });
+    renderHeader({
+      terms: {
+        premiumPct: 12,
+        vatRatePct: 17,
+        deposit: { enabled: true, amount: 5000, refundDays: 3 },
+      },
+    });
     expect(
       screen.getAllByText(/^12% premium \+ 17% VAT on the premium/).length
     ).toBeGreaterThan(0);
@@ -99,7 +108,13 @@ describe("EventHeader", () => {
   });
 
   it("hides the deposit lines when the deposit is off", () => {
-    renderHeader({ deposit: { enabled: false, amount: 0, refundDays: 3 } });
+    renderHeader({
+      terms: {
+        premiumPct: 12,
+        vatRatePct: 15,
+        deposit: { enabled: false, amount: 0, refundDays: 3 },
+      },
+    });
     expect(screen.queryByText(/deposit, refunded/)).toBeNull();
   });
 
@@ -174,6 +189,30 @@ describe("EventHeader", () => {
     expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
     expect(screen.queryByText(/^e\.g\./)).toBeNull();
     expect(screen.queryByText(/restarts a 2-minute/)).toBeNull();
+  });
+
+  it("states no money terms and offers no bidding until they are known", () => {
+    renderHeader({ terms: undefined });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Year End Auction" })
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/→ pay R\s*\d|\d% premium|\d deposit/)
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    for (const button of screen.getAllByRole("button", {
+      name: "Fees & rules",
+    })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  it("holds the cost box's place while the example lot is not known", () => {
+    renderHeader({ example: undefined });
+    expect(
+      document.querySelectorAll('[data-slot="cost-box-space"]')
+    ).toHaveLength(2);
+    expect(screen.queryByText(/→ pay R\s*\d/)).toBeNull();
   });
 
   it("opens the transport quote sheet from a button", () => {

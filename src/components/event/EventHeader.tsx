@@ -9,8 +9,8 @@ import {
   Wallet,
 } from "lucide-react";
 
-import { CostBox } from "@/components/ds/CostBox";
-import { DepositLines } from "@/components/ds/DepositLines";
+import { CostBox, CostBoxSpace } from "@/components/ds/CostBox";
+import { DepositLines, DepositLinesSpace } from "@/components/ds/DepositLines";
 import type { DepositSettings } from "@/components/ds/FeesRulesSheet";
 import { INLINE_TAP_TARGET, STACKED_TAP_TARGET } from "@/lib/tapTarget";
 import { IconList, IconRow } from "@/components/ds/IconRow";
@@ -44,14 +44,26 @@ export interface EventExample {
   bid: number;
 }
 
+/** The money terms the header states. */
+export interface EventTerms {
+  premiumPct: number;
+  vatRatePct: number;
+  deposit: DepositSettings;
+}
+
 interface EventHeaderProps {
   sale: EventHeaderSale;
   now: number;
-  /** The most-engaged lot of this sale, for the cost box. Left out when the sale has no lots. */
-  example: EventExample | null;
-  premiumPct: number;
-  vatRatePct?: number;
-  deposit: DepositSettings;
+  /**
+   * The most-engaged lot of this sale, for the cost box; null when the sale has
+   * no lots, undefined while that is not known.
+   */
+  example: EventExample | null | undefined;
+  /**
+   * Undefined until every one of them is known: no figure and no bid action is
+   * shown before then, only their space.
+   */
+  terms: EventTerms | undefined;
   signedIn: boolean;
   /** Where a guest's "Register to bid" goes: sign-up that returns to this sale. */
   registerHref: string;
@@ -80,17 +92,17 @@ interface EventHeaderProps {
  * the cost box worked on this sale's most-engaged lot, "View & collect where
  * each lot stands · Fees & rules", then the call to action beside the share
  * button, and the deposit lines for guests. On desktop the facts sit in a
- * second column. A closed sale shows its totals and "See current sales"
- * instead of the cost box and Register to bid. An upcoming sale adds a Remind
- * me button when the reminders feature is on.
+ * second column. Until the money terms are known the header keeps the space of
+ * the cost box, the bid action and the deposit lines, and shows none of them. A
+ * closed sale shows its totals and "See current sales" instead of the cost box
+ * and Register to bid. An upcoming sale adds a Remind me button when the
+ * reminders feature is on.
  *
  * @param props - Component props
  * @param props.sale - The sale to describe
  * @param props.now - Current time (ms)
  * @param props.example - The lot the cost box works through, or null to hide it
- * @param props.premiumPct - Buyer's premium percentage
- * @param props.vatRatePct - VAT percentage
- * @param props.deposit - Deposit settings
+ * @param props.terms - Premium, VAT and deposit, once all are known
  * @param props.signedIn - Whether the visitor is signed in
  * @param props.registerHref - Sign-up link for a guest's Register to bid
  * @param props.closed - Totals for a closed sale
@@ -109,9 +121,7 @@ export function EventHeader({
   sale,
   now,
   example,
-  premiumPct,
-  vatRatePct,
-  deposit,
+  terms,
   signedIn,
   registerHref,
   closed,
@@ -133,6 +143,35 @@ export function EventHeader({
   const dateText = formatSastDate(
     upcoming ? sale.startTime : live ? sale.effectiveEndTime : sale.endTime
   );
+  const costBox = (className: string) => {
+    if (isClosed || example === null) return null;
+    return terms && example ? (
+      <CostBox
+        onDark
+        bid={example.bid}
+        example={example.title}
+        premiumPct={terms.premiumPct}
+        vatRatePct={terms.vatRatePct}
+        onFeesClick={onFeesClick}
+        className={className}
+      />
+    ) : (
+      <CostBoxSpace className={className} />
+    );
+  };
+  const depositLines = (className: string) => {
+    if (isClosed || signedIn) return null;
+    if (!terms) return <DepositLinesSpace className={className} />;
+    return terms.deposit.enabled ? (
+      <DepositLines
+        onDark
+        amount={terms.deposit.amount}
+        refundDays={terms.deposit.refundDays}
+        className={className}
+      />
+    ) : null;
+  };
+  const ctaSize = `${upcoming && onRemind ? "w-full lg:w-auto" : "flex-1 sm:flex-none"} ${ctaClass}`;
 
   return (
     <section
@@ -184,17 +223,7 @@ export function EventHeader({
 
           {/* Phone: the cost box sits above the actions. */}
           <div className="lg:hidden">
-            {!isClosed && example ? (
-              <CostBox
-                onDark
-                bid={example.bid}
-                example={example.title}
-                premiumPct={premiumPct}
-                vatRatePct={vatRatePct}
-                onFeesClick={onFeesClick}
-                className="mt-4"
-              />
-            ) : null}
+            {costBox("mt-4")}
             {!isClosed ? (
               <p className="mt-3 text-sm text-hero-muted">
                 View &amp; collect where each lot stands ·{" "}
@@ -202,6 +231,7 @@ export function EventHeader({
                   type="button"
                   className={`text-hero-foreground underline underline-offset-2 ${INLINE_TAP_TARGET}`}
                   onClick={onFeesClick}
+                  disabled={!terms}
                 >
                   Fees &amp; rules
                 </button>
@@ -217,16 +247,17 @@ export function EventHeader({
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>
-            ) : (
-              <Button
-                asChild
-                className={`${upcoming && onRemind ? "w-full lg:w-auto" : "flex-1 sm:flex-none"} ${ctaClass}`}
-              >
+            ) : terms ? (
+              <Button asChild className={ctaSize}>
                 {signedIn ? (
                   <Link to="/dashboard/bids">My bids</Link>
                 ) : (
                   <Link to={registerHref}>Register to bid</Link>
                 )}
+              </Button>
+            ) : (
+              <Button asChild className={`invisible ${ctaSize}`}>
+                <span aria-hidden="true">Register to bid</span>
               </Button>
             )}
             {upcoming && onRemind ? (
@@ -254,30 +285,13 @@ export function EventHeader({
             />
           </div>
 
-          {!isClosed && !signedIn && deposit.enabled ? (
-            <DepositLines
-              onDark
-              amount={deposit.amount}
-              refundDays={deposit.refundDays}
-              className="mt-3 lg:hidden"
-            />
-          ) : null}
+          {depositLines("mt-3 lg:hidden")}
         </div>
 
         {/* Desktop: the facts column. */}
         {!isClosed ? (
           <div className="hidden lg:block">
-            {example ? (
-              <CostBox
-                onDark
-                bid={example.bid}
-                example={example.title}
-                premiumPct={premiumPct}
-                vatRatePct={vatRatePct}
-                onFeesClick={onFeesClick}
-                className="max-w-md"
-              />
-            ) : null}
+            {costBox("max-w-md")}
             <IconList className="mt-4">
               <IconRow onDark icon={MapPin}>
                 View &amp; collect where each lot stands ·{" "}
@@ -285,6 +299,7 @@ export function EventHeader({
                   type="button"
                   className={`text-hero-foreground underline underline-offset-2 ${STACKED_TAP_TARGET}`}
                   onClick={onFeesClick}
+                  disabled={!terms}
                 >
                   Fees &amp; rules
                 </button>
@@ -303,14 +318,7 @@ export function EventHeader({
                 Pay by EFT within {PAY_BY_WINDOW_TEXT}.
               </IconRow>
             </IconList>
-            {!signedIn && deposit.enabled ? (
-              <DepositLines
-                onDark
-                amount={deposit.amount}
-                refundDays={deposit.refundDays}
-                className="mt-4"
-              />
-            ) : null}
+            {depositLines("mt-4")}
           </div>
         ) : null}
       </div>
