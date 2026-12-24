@@ -139,7 +139,7 @@ const ALLOWLIST: AllowEntry[] = [
   {
     match: "text-[8px]",
     files: [
-      "src/components/header/UserDropdown.tsx",
+      "src/components/header/AccountTrigger.tsx",
       "src/pages/admin/lots/LotRow.tsx",
     ],
     reason: BELOW_FLOOR,

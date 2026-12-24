@@ -1,12 +1,11 @@
 // app/src/components/header/UserDropdown.tsx
-import { useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 import { toast } from "sonner";
 import {
   CheckCircle2,
-  ChevronDown,
   Clock,
   FileText,
   Heart,
@@ -15,14 +14,12 @@ import {
   MessageCircle,
   Search,
   ShieldAlert,
-  User,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,19 +27,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { initialsOf } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 import type { UserDataWithProfile } from "@/types/auth";
 
-interface UserDropdownProps {
+import { useMenuHandover, type MenuHandover } from "./menuHandover";
+import { AccountTrigger } from "./AccountTrigger";
+
+export interface UserDropdownProps {
   userData: UserDataWithProfile | null | undefined;
   isLoadingProfile: boolean;
   isVerified: boolean;
   kycStatus: string | undefined;
   role: string | undefined;
   onSignOut: () => Promise<void>;
+  /** What happened to the stand-in trigger while this loaded. */
+  handover?: MenuHandover;
 }
 
 /** One link in the account menu. */
@@ -178,6 +179,7 @@ function Count({ badge }: { badge: NonNullable<MenuLink["badge"]> }) {
  * @param props.kycStatus - Verification status string (for example `"pending"`); used for the badge label
  * @param props.role - User role (for example `"admin"`); admins see the Admin link, sellers see My listings
  * @param props.onSignOut - Callback invoked when the user selects "Sign out"; errors are caught and shown in a toast
+ * @param props.handover - What happened to the stand-in trigger while this loaded
  * @returns The account menu JSX
  */
 export function UserDropdown({
@@ -187,6 +189,7 @@ export function UserDropdown({
   kycStatus,
   role,
   onSignOut,
+  handover,
 }: UserDropdownProps) {
   const location = useLocation();
   const isPhone = useMediaQuery("(max-width: 767px)");
@@ -214,59 +217,6 @@ export function UserDropdown({
     setSheetPath(null);
   };
 
-  const trigger = (onClick?: () => void): ReactNode => (
-    <Button
-      variant="ghost"
-      className="gap-2 px-2 hover:bg-primary/5 h-12 rounded-md group"
-      disabled={isLoadingProfile}
-      onClick={onClick}
-      aria-haspopup={onClick ? "dialog" : undefined}
-      aria-expanded={onClick ? sheetOpen : undefined}
-    >
-      <div className="flex-col items-end hidden sm:flex">
-        <div className="flex items-center gap-1.5">
-          {isLoadingProfile ? (
-            <div className="h-4 w-12 bg-muted animate-pulse rounded" />
-          ) : isVerified ? (
-            <Badge
-              variant="secondary"
-              className="h-4 px-1 text-[8px] font-semibold bg-success/10 text-success border-success/20"
-            >
-              Verified
-            </Badge>
-          ) : (
-            <Badge
-              variant="secondary"
-              className="h-4 px-1 text-[8px] font-semibold bg-warning/10 text-warning border-warning/20"
-            >
-              {kycStatus === "pending" ? "Pending Review" : "Unverified"}
-            </Badge>
-          )}
-        </div>
-        <span className="text-sm font-bold text-primary leading-none mt-1">
-          {isLoadingProfile ? "Loading..." : displayName}
-        </span>
-      </div>
-      <span className="sr-only sm:hidden">Account menu</span>
-      <div
-        data-slot="avatar"
-        className="size-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold"
-      >
-        {isLoadingProfile ? (
-          <LoadingIndicator size="sm" />
-        ) : initials ? (
-          <span aria-hidden="true">{initials}</span>
-        ) : (
-          <User aria-hidden="true" className="h-4 w-4" />
-        )}
-      </div>
-      <ChevronDown
-        aria-hidden="true"
-        className="hidden sm:block h-4 w-4 text-muted-foreground group-data-[state=open]:rotate-180 transition-transform"
-      />
-    </Button>
-  );
-
   const registrationPrompt = isVerified ? null : (
     <Link
       to="/register"
@@ -285,12 +235,28 @@ export function UserDropdown({
     </Link>
   );
 
+  const openMenu = () => {
+    setSheetPath(location.pathname + location.search);
+  };
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useMenuHandover(triggerRef, handover, openMenu);
+  const triggerProps = {
+    ref: triggerRef,
+    userData,
+    isLoadingProfile,
+    isVerified,
+    kycStatus,
+  };
+
   if (isPhone) {
     return (
       <>
-        {trigger(() => {
-          setSheetPath(location.pathname + location.search);
-        })}
+        <AccountTrigger
+          {...triggerProps}
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          onClick={openMenu}
+        />
         <BottomSheet
           open={sheetOpen}
           onOpenChange={(open) => {
@@ -354,8 +320,15 @@ export function UserDropdown({
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger()}</DropdownMenuTrigger>
+    <DropdownMenu
+      open={sheetOpen}
+      onOpenChange={(open) => {
+        setSheetPath(open ? location.pathname + location.search : null);
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <AccountTrigger {...triggerProps} />
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         className="w-64 rounded-md border p-2 shadow-2xl"

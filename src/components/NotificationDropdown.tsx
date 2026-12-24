@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
-import { Bell } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import { BottomSheet } from "@/components/ds/BottomSheet";
-import { UnreadBadge } from "@/components/ds/UnreadBadge";
+import { BellButton } from "@/components/header/BellButton";
+import {
+  useMenuHandover,
+  type MenuHandover,
+} from "@/components/header/menuHandover";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,18 +29,6 @@ import { useNow } from "@/hooks/useNow";
 
 /** Rows the bell lists: the five newest. */
 const BELL_ROWS = 5;
-
-/**
- * The bell's accessible name: the unread count, "99+" when capped.
- *
- * @param count - The unread count
- * @param capped - Whether the count is at the cap
- * @returns The accessible name of the bell
- */
-function bellLabel(count: number, capped: boolean): string {
-  if (count <= 0 && !capped) return "Notifications";
-  return `Notifications, ${capped ? "99+" : String(count)} unread`;
-}
 
 interface PanelProps {
   /** The five newest rows, or undefined while loading. */
@@ -149,9 +140,15 @@ function BellPanel({
  * newest notifications. A popover on desktop, the bottom sheet on phones.
  * Opening a row marks it read and goes to its destination.
  *
+ * @param props - Component props
+ * @param props.handover - What happened to the stand-in bell while this loaded
  * @returns The bell button and its panel
  */
-export function NotificationDropdown() {
+export function NotificationDropdown({
+  handover,
+}: {
+  handover?: MenuHandover;
+}) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [open, setOpen] = useState(false);
   const now = useNow(60_000);
@@ -166,6 +163,11 @@ export function NotificationDropdown() {
   const count = unread?.count ?? 0;
   const capped = unread?.capped ?? false;
   const rows = inbox === undefined ? undefined : inbox.page;
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useMenuHandover(triggerRef, handover, () => {
+    setOpen(true);
+  });
 
   const handleMarkAll = async () => {
     try {
@@ -197,36 +199,19 @@ export function NotificationDropdown() {
     onMarkRead: handleMarkRead,
   };
 
-  /**
-   * The bell button. A popover trigger passes its own click handler through
-   * `asChild`; the phone button opens the sheet directly.
-   *
-   * @param onClick - Optional click handler
-   * @returns The button
-   */
-  const bellButton = (onClick?: () => void) => (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="relative h-11 w-11 rounded-full border transition-all hover:bg-muted"
-      aria-label={bellLabel(count, capped)}
-      onClick={onClick}
-    >
-      <Bell className="h-5 w-5" aria-hidden="true" />
-      <UnreadBadge
-        count={count}
-        capped={capped}
-        className="absolute -top-1 -right-1 border border-background"
-      />
-    </Button>
-  );
-
   if (!isDesktop) {
     return (
       <>
-        {bellButton(() => {
-          setOpen(true);
-        })}
+        <BellButton
+          ref={triggerRef}
+          count={count}
+          capped={capped}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(true);
+          }}
+        />
         <BottomSheet open={open} onOpenChange={setOpen} title="Notifications">
           <BellPanel {...panelProps} inSheet />
         </BottomSheet>
@@ -236,7 +221,9 @@ export function NotificationDropdown() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{bellButton()}</PopoverTrigger>
+      <PopoverTrigger asChild>
+        <BellButton ref={triggerRef} count={count} capped={capped} />
+      </PopoverTrigger>
       <PopoverContent
         align="end"
         aria-label="Notifications"
