@@ -1,0 +1,120 @@
+name: Release
+
+# Tags a new package.json version on main as vX.Y.Z and publishes a GitHub
+# release with that version's notes from docs/CHANGELOG.md, once CI has passed.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release
+    # A pull request from a fork's "main" also matches the branch filter, so
+    # only CI runs for pushes to this repository count.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.22.2"
+          package-manager-cache: false
+
+      - name: Decide what to publish
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json needs a version of the form X.Y.Z"
+            exit 1
+          fi
+
+          if draft=$(gh release view "v$version" --json isDraft --jq .isDraft 2> /dev/null); then
+            if [[ "$draft" == true ]]; then
+              echo "::error::The release for v$version is a draft. Publish or delete it, then run this workflow again."
+              exit 1
+            fi
+            echo "Release v$version exists; nothing to do."
+            exit 0
+          fi
+
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" \
+            --jq "map(select(.ref == \"refs/tags/v$version\")) | length")
+          if [[ "$tags" != 0 ]]; then
+            echo "Tag v$version has no release; publishing one for it."
+            {
+              echo "version=$version"
+              echo "tag_exists=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ci_state() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&event=push" \
+              --jq '.workflow_runs[0] | if . == null then "none" elif .status != "completed" then "running" else .conclusion end'
+          }
+
+          # Tag the commit that set this version, not a later merge.
+          head=$(git rev-parse HEAD)
+          target=$(git log -1 --first-parent --format=%H -G'^  "version":' -- package.json)
+          state=$(ci_state "$target")
+          if [[ "$state" == running ]]; then
+            echo "CI is still running for $target; its own completion publishes v$version."
+            exit 0
+          fi
+          if [[ "$state" != success ]]; then
+            # CI never passed there, so tag this later commit if it passed here.
+            echo "::warning::CI did not pass for $target ($state)."
+            target=$head
+            if [[ $(ci_state "$target") != success ]]; then
+              echo "::error::CI has not passed for $target, so v$version was not published."
+              exit 1
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "target=$target"
+          } >> "$GITHUB_OUTPUT"
+
+      # The notes come from the checked-out commit, which is the tagged one or
+      # later, so an entry fixed after the version bump is picked up.
+      - name: Write the notes
+        if: steps.check.outputs.version != ''
+        run: node scripts/release-notes.ts "$RUNNER_TEMP/notes.md"
+
+      - name: Publish the release
+        if: steps.check.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+          TAG_EXISTS: ${{ steps.check.outputs.tag_exists }}
+          TARGET: ${{ steps.check.outputs.target }}
+        run: |
+          if [[ "$TAG_EXISTS" == true ]]; then
+            from=(--verify-tag)
+          else
+            from=(--target "$TARGET")
+          fi
+          gh release create "v$VERSION" "${from[@]}" \
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

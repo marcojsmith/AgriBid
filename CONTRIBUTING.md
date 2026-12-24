@@ -101,3 +101,19 @@ The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.ke
 4. Open one pull request per feature or fix against `main`, reference the issue (for example `Closes #n`) and fill in the template checklist.
 
 The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers squash-merge pull requests.
+
+## Releases
+
+When CI passes on `main` for a `version` in `package.json` that has no release, the `Release` workflow tags the commit that set the version `vX.Y.Z` and publishes a GitHub release. If CI did not pass on that commit, it tags the first later one it can that did. The notes are that version's entries in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) as of the commit CI passed on, so every version bump needs one:
+
+```markdown
+- **What changed (vX.Y.Z, part of #n).** Details.
+  - **Upgrade notes.**
+    - Run `bunx convex run <module>:<backfill> '{}'` once.
+    - Set the new `SOME_VARIABLE` environment variable.
+```
+
+- The version goes in the bold title. A missing or empty entry fails the workflow.
+- **Upgrade notes** are optional. Add them only when someone running the app has to do something: a backfill, a new setting or environment variable, or another manual step. Indent the line by two spaces and its items by four. They appear under their own heading in the release.
+
+A version with a published release is left alone. A tag with no release gets one, on that tag. A draft release fails the workflow until you publish or delete it. If the workflow failed, fix the cause; the next push that passes CI, or a manual run of the workflow on `main`, publishes the current version.

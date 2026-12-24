@@ -91,6 +91,7 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 - A closed sale above 500 lots would show "x of 500 lots sold" without a "+", and a filtered count on any sale above 500 has none either (#553; needs wording, no such sale exists).
 - `useNow(5000)` re-renders whole pages (`Home`, `AuctionDetail`, `AuctionContainerDetail`, `SellerPage`, `LotBrowser`). Profile before changing it.
 - The bid path reads the most recent bid three times for each bid placed.
+- Browsing during a staggered sale's close passes its closed, unsettled lots through the database filter and drops them afterwards (ADR 0047). With 2,500 of them a list took 216 page subscriptions and 71 s on a real backend. It needs a settlement backlog (settlement off or stalled, or 1-second gaps), so automatic settlement should be on before a staggered sale runs (accepted in P9b review, #578).
 - ESLint rule banning `Buffer` in `convex/` files without `"use node"`, tests excluded (after #546; standard, small).
 - Page the orphan sweep: it checks only the newest 500 files aged 1 to 8 days that have no upload record, so a large import or backfill can push older abandoned uploads out of that window. Its walk over all upload records is also slower since the backfill added about 6,600 rows (from P8b1; crucial, file deletion).
 - The seeding clear functions delete every lot in one transaction. With the backfilled photo versions that now exceeds the read limit, so they fail without deleting. Batch them before they are next needed (from P8b1).

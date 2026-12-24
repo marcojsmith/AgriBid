@@ -13,3 +13,4 @@
 - [ ] ADR added in `docs/decisions/` if a real choice was made
 - [ ] `docs/CHANGELOG.md` updated if this ships a user-visible change
 - [ ] `package.json` version bumped
+- [ ] Upgrade notes in the CHANGELOG entry if there is a backfill, new setting, environment variable or manual step ([format](../blob/main/CONTRIBUTING.md#releases))
