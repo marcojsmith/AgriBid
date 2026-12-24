@@ -23,6 +23,7 @@ import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { resolveSizedUrl } from "../../lib/photoViews";
 import { canViewLot, visibleLots } from "../../lib/lotVisibility";
 import { isLotStillOn } from "../../lib/returnLot";
+import { lotCloseTime } from "../../lib/lotClose";
 
 /** Public lot statuses whose bid history may be shown. */
 export const PUBLIC_STATUSES: readonly string[] = [
@@ -328,7 +329,7 @@ export async function getLotHeadlineHandler(
   return {
     lotNumber: lot.lotNumber,
     title: lot.title,
-    closesAt: lot.extendedEndTime ?? auction.endTime,
+    closesAt: lotCloseTime(lot, auction),
     open: isLotStillOn(lot, auction, Date.now()),
     started: auction.startTime <= Date.now(),
     photoUrl,

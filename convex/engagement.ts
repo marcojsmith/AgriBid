@@ -17,6 +17,7 @@ import {
   viewCounterName,
 } from "./lib/lotCounters";
 import { isLotWithheld } from "./lib/lotVisibility";
+import { listStaggeredSalesPastEnd } from "./lib/lotClose";
 
 /** Accepted anonymous session ids: 8-64 chars of [A-Za-z0-9_-]. */
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -217,8 +218,9 @@ export function computeEngagementScore(signals: {
 }
 
 /**
- * Live (published, started, not ended) auctions that end soonest first.
- * Exported for the share-preview queries.
+ * Live (published, started, not ended) auctions that end soonest first. A
+ * staggered sale past its end time is live until its last lot closes. Exported
+ * for the share-preview queries.
  *
  * @param ctx - Query context
  * @param now - Current time in ms
@@ -234,7 +236,12 @@ export async function listLiveAuctions(
       q.eq("status", "published").gt("endTime", now)
     )
     .take(LIVE_AUCTION_SCAN_CAP);
-  return candidates.filter((auction) => auction.startTime <= now);
+  const live = candidates.filter((auction) => auction.startTime <= now);
+  const pastEnd = await listStaggeredSalesPastEnd(ctx, now);
+  if (pastEnd.length === 0) return live;
+  return [...pastEnd, ...live.map((sale) => ({ sale, closesAt: sale.endTime }))]
+    .sort((a, b) => a.closesAt - b.closesAt)
+    .map((entry) => entry.sale);
 }
 
 /**

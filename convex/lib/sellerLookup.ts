@@ -5,6 +5,7 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { lotCloseTime } from "./lotClose";
 
 /** Lots shown per sale on the page. */
 const CURRENT_LOTS_CAP = 24;
@@ -74,7 +75,7 @@ export async function recentPublicLots(
 /** One published sale holding some of a seller's current lots. */
 export interface CurrentSale {
   auction: Doc<"auctions">;
-  /** The sale's effective end: the latest of its end and any lot's extended end. */
+  /** The sale's effective end: the latest of its end and these lots' closes. */
   endTime: number;
   /** The seller's lots in this sale. Exact unless `capped`. */
   lotCount: number;
@@ -143,7 +144,7 @@ export async function currentLots(
       auction,
       endTime: Math.max(
         auction.endTime,
-        ...saleLots.map((lot) => lot.extendedEndTime ?? 0)
+        ...saleLots.map((lot) => lotCloseTime(lot, auction))
       ),
       lotCount: sorted.length,
       capped: readCapHit || sorted.length > shown.length,

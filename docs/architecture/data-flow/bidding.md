@@ -171,6 +171,8 @@ export const placeBid = mutation({
 
 ### Anti-Sniping Logic
 
+A lot closes at its sale's `endTime`, or later by its lot number when the sale sets `lotCloseGapSeconds` ([ADR 0043](../../decisions/0043-staggered-lot-closing.md)).
+
 The soft close feature restarts a lot's 2-minute countdown (end = now + 2 minutes) if a bid is placed in its final 2 minutes.
 
 ```text
@@ -349,7 +351,7 @@ sold   unsold
 
 `settleExpiredLotsHandler` in `convex/auctions/settlement/settle.ts`:
 
-1. Reads each `published` sale and takes its due `assigned` lots through `by_status_and_auctionId_and_extendedEndTime`. A lot is due once `extendedEndTime ?? auction.endTime <= now`. Lots that are not due are not read.
+1. Reads each `published` sale and takes its due `assigned` lots through `by_status_and_auctionId_and_extendedEndTime_and_lotNumber`. A lot is due once its close time has passed (`convex/lib/lotClose.ts`, [ADR 0043](../../decisions/0043-staggered-lot-closing.md)). Lots that are not due are not read.
 2. Settles up to `SETTLEMENT_BATCH_SIZE` of them, each in its own nested mutation (`settleDueLot`) running `settleLot`: highest valid bid, then `sold`, `under_consideration` or `unsold` (or `pending_review` when a legacy bid history cannot be verified). Each result takes the lot out of `assigned`. A lot that throws keeps none of its writes, stays `assigned` and is retried on the next run; the run attempts at most `SETTLEMENT_MAX_ATTEMPTS` lots and returns `failed`, and the cron job is recorded as failing (ADR 0033).
 3. Closes ended sales that have no assigned lots left.
 4. If due lots remain and at least one settled, continues at once. The cron path continues through `cronJobs.settleExpiredAuctions`, so the admin switch also stops a backlog. A manual run of `settleExpiredLots` continues ungated.

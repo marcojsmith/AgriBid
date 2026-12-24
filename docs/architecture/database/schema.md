@@ -96,6 +96,7 @@ Auction containers with time windows and default fee settings.
 | `defaultBuyerPremiumPct`     | `number` (optional)         | No       | Default buyer premium percentage       |
 | `defaultSellerCommissionPct` | `number` (optional)         | No       | Default seller commission percentage   |
 | `incrementTable`             | `array` (optional)          | No       | Bid increment bands (ADR 0042)         |
+| `lotCloseGapSeconds`         | `number` (optional)         | No       | Gap between lot closes (ADR 0043)      |
 | `createdBy`                  | `string`                    | Yes      | Admin userId who created the auction   |
 | `createdAt`                  | `number`                    | Yes      | Creation timestamp                     |
 | `updatedAt`                  | `number`                    | Yes      | Last update timestamp                  |
@@ -188,7 +189,7 @@ string[]  // array of storageIds
 - `by_auctionId`: Find lots by auction
 - `by_auctionId_lotNumber`: Lots of a sale in lot-number order
 - `by_status_auctionId`: Composite for status + auction
-- `by_status_and_auctionId_and_extendedEndTime`: Due lots of a sale, for expiry settlement
+- `by_status_and_auctionId_and_extendedEndTime_and_lotNumber`: Due lots of a sale, for expiry settlement
 - `search_title`: Full-text search on title with status filter
 - `search_title_simple`: Simple full-text search on title
 - `search_make_model`: Full-text search on make with status/model filters

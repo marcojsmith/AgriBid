@@ -182,8 +182,11 @@ export default function Home() {
         const count = sale.openLotCount ?? sale.lotCount;
         if (count === 0) return [];
         // In overtime only extended lots are still open, and the sale does not
-        // say how many: claim one.
-        const overtime = sale.bucket === "live" && sale.endTime <= now;
+        // say how many: claim one. A staggered sale is in overtime only after
+        // its last lot's scheduled close.
+        const overtime =
+          sale.bucket === "live" &&
+          (sale.lastLotCloseTime ?? sale.endTime) <= now;
         return [
           {
             ...sale,
