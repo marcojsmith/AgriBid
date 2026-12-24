@@ -972,10 +972,10 @@ describe("wbtDemo", () => {
         [photo, photo, photo, photo]
       )
     );
-    for (let i = 0; i < lots.length; i += 20) {
+    for (let i = 0; i < lots.length; i += 10) {
       await t.mutation(internal.wbtImport.upsertLots, {
         auctionId: sale,
-        lots: lots.slice(i, i + 20),
+        lots: lots.slice(i, i + 10),
       });
     }
     return sale;

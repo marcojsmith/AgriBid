@@ -10,6 +10,18 @@ import { PROVINCE_LABELS, type Province } from "./provinces";
 /** Prefix on every `seedId` created by the import; resets only touch rows with it. */
 export const WBT_SEED_PREFIX = "wbt:";
 
+/**
+ * Whether a lot belongs to the retired demo seed: it has a `seedId` that the
+ * import did not create. `wbtImport.retireOldDemo` deletes these.
+ *
+ * @param lot - The lot
+ * @param lot.seedId - Its seed key
+ * @returns True for a retired demo lot
+ */
+export function isRetiredDemoLot(lot: { seedId?: string }): boolean {
+  return lot.seedId !== undefined && !lot.seedId.startsWith(WBT_SEED_PREFIX);
+}
+
 /** The user id of the synthetic seller that owns every imported lot. */
 export const WBT_SELLER_USER_ID = "wbt-seller";
 

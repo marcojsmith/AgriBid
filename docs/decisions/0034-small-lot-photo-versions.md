@@ -21,6 +21,11 @@ no scanned table refers to.
 - A version is never attachable in its own right (`uploads.versionOf`).
 - After a lot can no longer be edited, versions can't be added to it, so a
   seller can't change what an approved lot will show.
+- Photos that never passed through a browser (imported and older ones) get
+  their versions from the importer or `scripts/backfill-photo-sizes.ts`, made
+  with sharp on the owner's PC. Their version rows carry `versionOf` (the
+  original's row, else the first version's) and no `checkedAs`, and no row is
+  ever added for an original, so cleanup still keeps it (P8b1).
 
 ## Consequences
 

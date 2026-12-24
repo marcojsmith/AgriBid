@@ -144,6 +144,7 @@ import type * as lotPayments from "../lotPayments.js";
 import type * as migrations from "../migrations.js";
 import type * as myListings from "../myListings.js";
 import type * as notifications from "../notifications.js";
+import type * as photoBackfill from "../photoBackfill.js";
 import type * as presence from "../presence.js";
 import type * as push from "../push.js";
 import type * as pushNode from "../pushNode.js";
@@ -321,6 +322,7 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   myListings: typeof myListings;
   notifications: typeof notifications;
+  photoBackfill: typeof photoBackfill;
   presence: typeof presence;
   push: typeof push;
   pushNode: typeof pushNode;
