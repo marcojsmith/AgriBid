@@ -13,6 +13,7 @@ import { Layout } from "./components/Layout";
 import { RoleProtectedRoute } from "./components/RoleProtectedRoute";
 import { LoadingIndicator } from "./components/LoadingIndicator";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
+import { ScrollToTop } from "./components/ScrollToTop";
 import { AdminRoute } from "./components/admin/AdminRoute";
 import { lazyPage, preloadRoute } from "./lib/lazyPage";
 
@@ -340,7 +341,12 @@ function AppRoutes() {
   useEffect(() => {
     preloadRoute(routeObjects, pathname);
   }, [pathname]);
-  return <Routes>{routeTree}</Routes>;
+  return (
+    <>
+      <ScrollToTop />
+      <Routes>{routeTree}</Routes>
+    </>
+  );
 }
 
 /**

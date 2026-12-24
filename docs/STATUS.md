@@ -70,6 +70,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
 - 2026-12-24 · Admin fee and error totals come from counters (v0.85.1, #591, performance P6, ADR 0051); its [backfill](runbooks/backfill-admin-totals.md) is owed.
 - 2026-12-24 · Backend tests run in Node instead of jsdom (v0.84.1, #589, performance P2).
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
@@ -79,7 +80,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
 - 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
-- 2026-12-24 · Accounting CSV exports and reconciliation check, backend only (v0.79.0, #577); the screen needs mockups first.
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
