@@ -24,6 +24,12 @@ import {
 } from "./lib/errorFingerprint";
 import { checkRateLimit } from "./lib/errorRateLimit";
 import {
+  areTotalsReady,
+  insertErrorReport,
+  patchErrorReport,
+  readTotals,
+} from "./lib/adminTotals";
+import {
   formatIssueBody,
   formatCommentBody,
 } from "./lib/githubIssueFormatting";
@@ -133,7 +139,7 @@ export async function submitErrorReportHandler(
     };
   }
 
-  await ctx.db.insert("errorReports", {
+  await insertErrorReport(ctx, {
     fingerprint,
     status: "pending",
     errorType: args.errorType,
@@ -217,7 +223,7 @@ export const getPendingReportsToProcess = internalMutation({
       .take(BATCH_SIZE);
 
     for (const report of pendingReports) {
-      await ctx.db.patch("errorReports", report._id, { status: "processing" });
+      await patchErrorReport(ctx, report._id, { status: "processing" });
     }
 
     return pendingReports;
@@ -239,7 +245,7 @@ export const updateReportStatus = internalMutation({
     githubIssueNumber: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch("errorReports", args.id, {
+    await patchErrorReport(ctx, args.id, {
       status: args.status,
       githubIssueUrl: args.githubIssueUrl,
       githubIssueNumber: args.githubIssueNumber,
@@ -310,7 +316,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
   };
 
   for (const report of pendingReports) {
-    await ctx.db.patch("errorReports", report._id, { status: "processing" });
+    await patchErrorReport(ctx, report._id, { status: "processing" });
 
     try {
       const isNewIssue = !report.githubIssueNumber;
@@ -330,7 +336,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
         if (!response.ok) {
           const errorText = await response.text();
           if (response.status === 403 || response.status === 429) {
-            await ctx.db.patch("errorReports", report._id, {
+            await patchErrorReport(ctx, report._id, {
               status: "pending",
             });
             failed++;
@@ -345,7 +351,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
           number: number;
           html_url: string;
         };
-        await ctx.db.patch("errorReports", report._id, {
+        await patchErrorReport(ctx, report._id, {
           status: "completed",
           githubIssueUrl: issueData.html_url,
           githubIssueNumber: issueData.number,
@@ -365,7 +371,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
         );
 
         if (response.status === 403 || response.status === 429) {
-          await ctx.db.patch("errorReports", report._id, { status: "pending" });
+          await patchErrorReport(ctx, report._id, { status: "pending" });
           failed++;
           continue;
         }
@@ -377,7 +383,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
           );
         }
 
-        await ctx.db.patch("errorReports", report._id, {
+        await patchErrorReport(ctx, report._id, {
           status: "completed",
         });
         commented++;
@@ -386,7 +392,7 @@ export async function processErrorReportsHandler(ctx: MutationCtx) {
       processed++;
     } catch (error) {
       console.error("Error processing GitHub issue:", error);
-      await ctx.db.patch("errorReports", report._id, { status: "failed" });
+      await patchErrorReport(ctx, report._id, { status: "failed" });
       failed++;
     }
   }
@@ -612,6 +618,20 @@ export const getErrorReports = query({
  */
 export async function getErrorReportStatsHandler(ctx: QueryCtx) {
   await requireAdmin(ctx);
+
+  // Until the backfill has finished the totals are partial: recount.
+  if (await areTotalsReady(ctx, "errorReports")) {
+    const totals = await readTotals(ctx, "errorReports");
+    const of = (status: string): number =>
+      totals.find((row) => row.key === status)?.count ?? 0;
+    return {
+      pending: of("pending"),
+      processing: of("processing"),
+      completed: of("completed"),
+      failed: of("failed"),
+      total: totals.reduce((sum, row) => sum + row.count, 0),
+    };
+  }
 
   const allReports = await ctx.db.query("errorReports").collect();
 

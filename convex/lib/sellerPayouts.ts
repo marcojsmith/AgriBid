@@ -20,6 +20,7 @@ import {
 import { getVatRateHandler } from "../admin/settings";
 import { updateCounter } from "../admin_utils";
 import { PLATFORM_SELLER_FEE_NAME } from "../auctions/settlement/fees";
+import { insertLotFee } from "./adminTotals";
 import { calculateSellerPayout, sellerPercentFee } from "./buyerTotal";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -201,7 +202,7 @@ export async function createSellerPayout(
     seller.commissionRate !== undefined &&
     breakdown.commission > 0
   ) {
-    await ctx.db.insert("lotFees", {
+    await insertLotFee(ctx, {
       lotId: payment.lotId,
       source: "platform",
       feeName: PLATFORM_SELLER_FEE_NAME,

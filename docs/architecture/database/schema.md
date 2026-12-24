@@ -38,6 +38,7 @@ This document describes the complete database schema for AgriBid, including all 
 | `platformFees`        | Platform fee configuration                               |
 | `lotFees`             | Fee ledger per lot at settlement                         |
 | `errorReports`        | Error reports queued for GitHub issues                   |
+| `adminTotals`         | Totals behind the admin fee and error screens            |
 | `settlementFailures`  | Lots that failed to settle, one row each                 |
 
 ---
@@ -862,6 +863,12 @@ Fee ledger per lot, written at settlement. The one exception is a seller commiss
 - `by_feeId`: Find fees by platform fee reference
 - `by_lot_fee_applied`: Composite for lot + fee + appliedTo
 - `by_createdAt`: Accounting export by the date written (ADR 0046)
+
+---
+
+## adminTotals
+
+Totals behind Admin > Fees and Admin > Error reports (ADR 0051): one `total` row per fee name and side or per report status (`count`, `amountCents`), and one `ready` row per screen once backfilled. Counted `lotFees` and `errorReports` rows carry `counted: true`. Index `by_scope_and_kind_and_key`. Written only through `convex/lib/adminTotals.ts`.
 
 ---
 

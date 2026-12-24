@@ -13,6 +13,7 @@ import {
 import { resolveBuyerPremium } from "../lib/buyerPremium";
 import { sellerPercentFee } from "../lib/buyerTotal";
 import { assertRatePrecision } from "../lib/ratePrecision";
+import { areTotalsReady, readTotals } from "../lib/adminTotals";
 import type { Doc, Id } from "../_generated/dataModel";
 
 const MIN_PERCENTAGE = 0.0001;
@@ -386,6 +387,40 @@ export const reorderPlatformFees = mutation({
   },
 });
 
+/**
+ * Builds the fee statistics from the maintained totals, in the order a recount
+ * of the ledger lists fee names (first row first).
+ *
+ * @param totals - The `lotFees` rows of `adminTotals`.
+ * @returns The statistics, in rands.
+ */
+function feeStatsFromTotals(totals: Doc<"adminTotals">[]) {
+  let buyerCents = 0;
+  let sellerCents = 0;
+  const feeMap = new Map<string, { cents: number; count: number }>();
+  const ordered = [...totals].sort(
+    (a, b) => (a.firstRowAt ?? 0) - (b.firstRowAt ?? 0)
+  );
+  for (const row of ordered) {
+    if (row.appliedTo === "buyer") buyerCents += row.amountCents;
+    else sellerCents += row.amountCents;
+    const entry = feeMap.get(row.key) ?? { cents: 0, count: 0 };
+    entry.cents += row.amountCents;
+    entry.count += row.count;
+    feeMap.set(row.key, entry);
+  }
+  return {
+    totalFeesCollected: (buyerCents + sellerCents) / 100,
+    buyerFeesTotal: buyerCents / 100,
+    sellerFeesTotal: sellerCents / 100,
+    feeBreakdown: Array.from(feeMap, ([feeName, data]) => ({
+      feeName,
+      totalAmount: data.cents / 100,
+      count: data.count,
+    })),
+  };
+}
+
 export const getFeeStats = query({
   args: {},
   returns: v.object({
@@ -402,6 +437,11 @@ export const getFeeStats = query({
   }),
   handler: async (ctx) => {
     await requireAdmin(ctx);
+
+    // Until the backfill has finished the totals are partial: recount.
+    if (await areTotalsReady(ctx, "lotFees")) {
+      return feeStatsFromTotals(await readTotals(ctx, "lotFees"));
+    }
 
     const allLotFees = await ctx.db.query("lotFees").collect();
 
@@ -483,7 +523,12 @@ export const getLotFees = query({
       .withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
       .collect();
 
-    return fees;
+    // The totals marker is bookkeeping, not part of the returned row.
+    return fees.map((fee) => {
+      const row = { ...fee };
+      delete row.counted;
+      return row;
+    });
   },
 });
 

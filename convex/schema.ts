@@ -1173,6 +1173,8 @@ export default defineSchema({
     salePrice: v.number(),
     calculatedAmount: v.number(),
     createdAt: v.number(),
+    /** True once the row is in `adminTotals` (ADR 0051). */
+    counted: v.optional(v.boolean()),
   })
     .index("by_lot", ["lotId"])
     .index("by_lot_and_appliedTo", ["lotId", "appliedTo"])
@@ -1181,6 +1183,20 @@ export default defineSchema({
     .index("by_lot_fee_applied", ["lotId", "feeId", "appliedTo"])
     /** Accounting export: ledger rows by the date written (ADR 0046). */
     .index("by_createdAt", ["createdAt"]),
+
+  // Totals behind the admin fee and error screens (ADR 0051). "total" rows
+  // hold one fee name and side, or one report status; the "ready" row says the
+  // backfill has finished. Kept apart from `counters`, which seeds wipe.
+  adminTotals: defineTable({
+    scope: v.union(v.literal("lotFees"), v.literal("errorReports")),
+    kind: v.union(v.literal("total"), v.literal("ready")),
+    key: v.string(),
+    appliedTo: v.optional(v.union(v.literal("buyer"), v.literal("seller"))),
+    count: v.number(),
+    amountCents: v.number(),
+    /** Creation time of the first fee row counted, for the breakdown order. */
+    firstRowAt: v.optional(v.number()),
+  }).index("by_scope_and_kind_and_key", ["scope", "kind", "key"]),
 
   // Error Reports Queue (captured errors sent to GitHub)
   errorReports: defineTable({
@@ -1220,6 +1236,8 @@ export default defineSchema({
     lastOccurredAt: v.number(),
     createdAt: v.number(),
     errorMessageNormalized: v.optional(v.string()),
+    /** True once the report is in `adminTotals` (ADR 0051). */
+    counted: v.optional(v.boolean()),
   })
     .index("by_fingerprint", ["fingerprint"])
     .index("by_status", ["status"])

@@ -124,6 +124,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
 - 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause not proven: if it recurs, check that test's scheduled chain before calling it flaky.
 - 2026-12-24 - Faking only `Date` in a Convex test leaves scheduled push delivery on real timers. A delivery log can reach Vitest after worker teardown. Fake the scheduler timers when the test only inspects the queued push.
 - 2026-12-22 - axe in jsdom sees no CSS: a sidebar hidden by a breakpoint class still counts, and colour contrast cannot be computed. Hide what CSS would hide in the test, and check contrast from the tokens. `vitest-axe` is unmaintained; `src/test/axe.ts` calls `axe-core` directly.
@@ -273,3 +274,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-24 - The scripts in `scripts/perf` have CRLF line endings, so a multi-line string replace written with `\n` matches nothing and says nothing. Assert that each replacement matched.
 - 2026-12-24 - `CostBox` and `DepositLines` default to sample numbers (a 400 000 bid, 15% VAT, a 5 000 deposit). Render them only with real values; hold their place with `CostBoxSpace` / `DepositLinesSpace`.
 - 2026-12-24 - Bidder numbers are stored (`lotBidders`), but the fallback numbers whatever bids are left. Anything that writes a bid must use `insertBid`, and anything that deletes bids or a lot must call `clearBidderNumbers`, or labels drift.
+- 2026-12-24 - Settlement's heaviest run sits close to the tested transaction headroom (`settlementLoop.integration.test.ts`, 75%): a `db.get` and a patch per ledger row went over it. Keep per-row work in settlement to what it needs.

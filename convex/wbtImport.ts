@@ -12,6 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { updateCounter, getCounter } from "./admin_utils";
 import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
 import { recalculateCounters } from "./lib/seedCounters";
+import { deleteLotFee } from "./lib/adminTotals";
 import { ensureSellerSlug } from "./lib/sellerSlugs";
 import {
   auctionLotCounterName,
@@ -644,7 +645,7 @@ async function deleteLotAndRelated(
     .query("lotFees")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .take(50);
-  for (const fee of fees) await ctx.db.delete("lotFees", fee._id);
+  for (const fee of fees) await deleteLotFee(ctx, fee);
   const flags = await ctx.db
     .query("lotFlags")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))

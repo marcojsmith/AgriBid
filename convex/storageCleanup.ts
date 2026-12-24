@@ -59,6 +59,7 @@ export const SWEEP_EXCLUDED_TABLES = {
     "The sweep's own list of files waiting to be deleted.",
   pushSubscriptions: "Push service endpoints, not stored files.",
   errorReports: "Page and issue URLs, informational only.",
+  adminTotals: "Fee names and statuses with their totals.",
   pushThrottle: "In-app paths of held push notifications.",
 } as const;
 

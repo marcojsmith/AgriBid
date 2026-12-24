@@ -49,16 +49,27 @@ interface MockDatabase {
 }
 
 const createMockCtx = (db: MockDatabase): MutationCtx => {
-  return { db: db as unknown as MutationCtx["db"] } as MutationCtx;
+  return {
+    db: { get: vi.fn(), ...db } as unknown as MutationCtx["db"],
+  } as MutationCtx;
 };
 
 const createMockQueryCtx = (db: MockDatabase): QueryCtx => {
   return { db: db as unknown as QueryCtx["db"] } as QueryCtx;
 };
 
-const createMockInternalCtx = (db: MockDatabase): MutationCtx => {
-  return { db: db as unknown as MutationCtx["db"] } as MutationCtx;
-};
+const createMockInternalCtx = createMockCtx;
+
+/**
+ * A query before the totals backfill: no marker, so the stats recount.
+ *
+ * @param reports - The rows the recount reads
+ * @returns The mock query
+ */
+const recountQuery = (reports: unknown[]) => ({
+  withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+  collect: vi.fn().mockResolvedValue(reports),
+});
 
 describe("Errors Backend", () => {
   const now = Date.now();
@@ -487,9 +498,7 @@ describe("Errors Backend", () => {
       const mockDb: MockDatabase = {
         insert: vi.fn(),
         patch: vi.fn(),
-        query: vi.fn(() => ({
-          collect: vi.fn().mockResolvedValue(mockReports),
-        })),
+        query: vi.fn(() => recountQuery(mockReports)),
       };
       const mockCtx = createMockQueryCtx(mockDb);
 
@@ -1206,14 +1215,9 @@ describe("Errors Backend", () => {
       const mockDb: MockDatabase = {
         insert: vi.fn(),
         patch: vi.fn(),
-        query: vi.fn(() => ({
-          collect: vi
-            .fn()
-            .mockResolvedValue([
-              { status: "pending" },
-              { status: "completed" },
-            ]),
-        })),
+        query: vi.fn(() =>
+          recountQuery([{ status: "pending" }, { status: "completed" }])
+        ),
       };
       const mockCtx = createMockQueryCtx(mockDb);
       const result = await getErrorReportStatsHandler(mockCtx);
