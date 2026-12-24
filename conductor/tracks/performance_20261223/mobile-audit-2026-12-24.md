@@ -2,6 +2,8 @@
 
 Lab test of the production build on a separate test backend, 375 x 812, 4x CPU slowdown, Lighthouse-style slow 4G. Medians of three runs. First visit = empty cache. Ready = real content shown, no loader. Finished = ready and the largest photo or text shown. Shift = cumulative layout shift (good is 0.1 or less, poor is over 0.25). Scripts: `scripts/perf/`.
 
+**Correction (2026-12-24, package B):** these runs served the app over HTTP/1.1; production uses HTTP/2. First-visit times here are too high by up to about 4 s. Over HTTP/2 the same build of main was ready in about 5 s on Home and the lot page. Re-measure before comparing with these numbers.
+
 ## Public
 
 | Screen         | First visit: ready | First visit: finished | Repeat visit: ready | Download | Shift | Blocked |

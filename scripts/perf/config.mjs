@@ -7,7 +7,7 @@ import path from "node:path";
 export const HOME =
   process.env.PERF_HOME ?? path.join(os.homedir(), "docker", "agribid-perf");
 export const CONVEX_URL = "http://127.0.0.1:3240";
-export const APP_URL = "http://localhost:4173";
+export const APP_URL = "https://localhost:4173";
 export const DIST = path.join(HOME, "dist");
 export const AUTH_DIR = path.join(HOME, "auth");
 export const RESULTS = path.join(HOME, "results");

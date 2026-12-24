@@ -244,6 +244,8 @@ function LotPage({ id }: { id: string | undefined }) {
   const hasBids = lot.bidCount > 0;
 
   const handleToggleWatch = async (targetId: Id<"lots">) => {
+    // Until sign-in has loaded, a signed-in viewer looks like a guest.
+    if (authLoading) return;
     if (!isAuthenticated) {
       toast.info("Please sign in to watch a lot");
       void navigate(signInHref(returnTo));
@@ -337,6 +339,7 @@ function LotPage({ id }: { id: string | undefined }) {
                 onToggle={() => {
                   void handleToggleWatch(lot._id);
                 }}
+                busy={authLoading}
                 closesAt={liveWindow.effectiveEndTime}
                 now={now}
                 url={canonical}

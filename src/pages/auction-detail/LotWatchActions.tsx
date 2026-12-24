@@ -15,6 +15,7 @@ import type { LotDetail } from "./types";
  * @param props.title - The lot's display title
  * @param props.watching - The viewer watches this lot
  * @param props.onToggle - Adds or removes the watch
+ * @param props.busy - Sign-in is still loading, so the heart cannot be used
  * @param props.closesAt - When bidding closes, if known
  * @param props.now - The current time
  * @param props.url - The link to share
@@ -25,6 +26,7 @@ export function LotWatchActions({
   title,
   watching,
   onToggle,
+  busy,
   closesAt,
   now,
   url,
@@ -33,6 +35,7 @@ export function LotWatchActions({
   title: string;
   watching: boolean;
   onToggle: () => void;
+  busy: boolean;
   closesAt: number | undefined;
   now: number;
   url: string;
@@ -51,6 +54,7 @@ export function LotWatchActions({
           "this lot, "
         )}
         onToggle={onToggle}
+        busy={busy}
       />
       <ShareButton
         title={title}

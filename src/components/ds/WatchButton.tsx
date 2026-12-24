@@ -7,6 +7,8 @@ interface WatchButtonProps {
   watching: boolean;
   /** Called when the user taps the heart. */
   onToggle: () => void;
+  /** Not ready to take a tap yet: disabled and marked busy. */
+  busy?: boolean;
   /** What is being watched, e.g. "lot 3, John Deere 8370RT". Defaults to "this lot". */
   subject?: string;
   className?: string;
@@ -21,6 +23,7 @@ interface WatchButtonProps {
  * @param props - Component props
  * @param props.watching - Whether the lot is being watched
  * @param props.onToggle - Called on tap
+ * @param props.busy - Whether a tap cannot be taken yet
  * @param props.subject - What is watched, used in the accessible name
  * @param props.className - Extra classes merged onto the button
  * @returns The watch button
@@ -28,6 +31,7 @@ interface WatchButtonProps {
 export function WatchButton({
   watching,
   onToggle,
+  busy = false,
   subject = "this lot",
   className,
 }: WatchButtonProps) {
@@ -38,8 +42,10 @@ export function WatchButton({
       data-watching={watching}
       aria-label={`${watching ? "Watching" : "Watch"} ${subject}`}
       onClick={onToggle}
+      disabled={busy}
+      aria-busy={busy || undefined}
       className={cn(
-        "flex size-12 items-center justify-center text-foreground",
+        "flex size-12 items-center justify-center text-foreground disabled:opacity-60",
         className
       )}
     >

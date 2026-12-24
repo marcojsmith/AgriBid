@@ -8,7 +8,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { APP_URL, AUTH_DIR, RESULTS } from "./config.mjs";
 import { SCREENS } from "./screens.mjs";
-import { serve, slowBackend } from "./server.mjs";
+import { serve, slowBackend, LAUNCH } from "./server.mjs";
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -158,7 +158,7 @@ async function load(page, cdp, screen, net) {
 
 async function measure(screen, run) {
   // A new browser each time: a true cold start, and Chrome crashed on a second context.
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch(LAUNCH);
   const context = await browser.newContext({
     viewport: { width: 375, height: 812 },
     deviceScaleFactor: 3,

@@ -3,14 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { APP_URL, AUTH_DIR, envLocal, USERS } from "./config.mjs";
-import { serve } from "./server.mjs";
+import { serve, LAUNCH } from "./server.mjs";
 
 fs.mkdirSync(AUTH_DIR, { recursive: true });
 const secret = envLocal("CLERK_SECRET_KEY");
 if (!secret.startsWith("sk_test_"))
   throw new Error("Refusing to run: CLERK_SECRET_KEY is not a test key");
 const server = await serve();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch(LAUNCH);
 async function signIn([key, userId]) {
   const res = await fetch("https://api.clerk.com/v1/sign_in_tokens", {
     method: "POST",

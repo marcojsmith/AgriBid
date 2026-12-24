@@ -3,14 +3,14 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { APP_URL, AUTH_DIR } from "./config.mjs";
 import { SCREENS } from "./screens.mjs";
-import { serve, slowBackend } from "./server.mjs";
+import { serve, slowBackend, LAUNCH } from "./server.mjs";
 
 const server = await serve();
 const proxy = await slowBackend();
 await Promise.all(
   process.argv.slice(2).map(async (name) => {
     const screen = SCREENS.find((s) => s.name === name);
-    const browser = await chromium.launch({ channel: "chrome" });
+    const browser = await chromium.launch(LAUNCH);
     const context = await browser.newContext({
       viewport: { width: 375, height: 812 },
       deviceScaleFactor: 3,

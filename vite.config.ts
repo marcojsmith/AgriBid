@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 import pkg from "./package.json" with { type: "json" };
+import { clerkPreloadScript, clerkScriptUrl } from "./src/lib/clerkPreload";
 import { convexOrigin } from "./src/lib/convexOrigin";
 
 export default defineConfig(({ mode }) => {
@@ -65,8 +66,31 @@ export default defineConfig(({ mode }) => {
         : [],
   };
 
+  // Fetch Clerk's script early where the page waits for it (clerkPreload.ts).
+  const clerkUrl = clerkScriptUrl(env.VITE_CLERK_PUBLISHABLE_KEY);
+  const clerkPreloadPlugin: Plugin = {
+    name: "agribid-clerk-preload",
+    transformIndexHtml: () =>
+      clerkUrl
+        ? [
+            {
+              tag: "script",
+              children: clerkPreloadScript(clerkUrl),
+              // Ahead of the stylesheet, which would otherwise hold it back.
+              injectTo: "head-prepend",
+            },
+          ]
+        : [],
+  };
+
   return {
-    plugins: [react(), tailwindcss(), siteUrlPlugin, preconnectPlugin],
+    plugins: [
+      react(),
+      tailwindcss(),
+      siteUrlPlugin,
+      preconnectPlugin,
+      clerkPreloadPlugin,
+    ],
     define: {
       "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
       "import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
