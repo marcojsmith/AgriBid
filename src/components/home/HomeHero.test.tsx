@@ -40,6 +40,12 @@ describe("HomeHero photo", () => {
     );
   });
 
+  it("asks for the photo ahead of the rest of the page", () => {
+    const { img } = renderHero({ ...PHOTO, card: CARD });
+    expect(img()).toHaveAttribute("fetchpriority", "high");
+    expect(img()).not.toHaveAttribute("loading", "lazy");
+  });
+
   it("uses the original alone without copies", () => {
     const { img } = renderHero(PHOTO);
     expect(img()).toHaveAttribute("src", "/o.jpg");

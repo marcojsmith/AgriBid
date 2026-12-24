@@ -95,6 +95,7 @@ import type * as lib_cors from "../lib/cors.js";
 import type * as lib_documentCrypto from "../lib/documentCrypto.js";
 import type * as lib_documentSniff from "../lib/documentSniff.js";
 import type * as lib_encryption from "../lib/encryption.js";
+import type * as lib_engagementRows from "../lib/engagementRows.js";
 import type * as lib_helpFaqs from "../lib/helpFaqs.js";
 import type * as lib_helpTopics from "../lib/helpTopics.js";
 import type * as lib_errorFingerprint from "../lib/errorFingerprint.js";
@@ -274,6 +275,7 @@ declare const fullApi: ApiFromModules<{
   "lib/documentCrypto": typeof lib_documentCrypto;
   "lib/documentSniff": typeof lib_documentSniff;
   "lib/encryption": typeof lib_encryption;
+  "lib/engagementRows": typeof lib_engagementRows;
   "lib/helpFaqs": typeof lib_helpFaqs;
   "lib/helpTopics": typeof lib_helpTopics;
   "lib/errorFingerprint": typeof lib_errorFingerprint;

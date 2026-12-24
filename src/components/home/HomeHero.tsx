@@ -113,6 +113,8 @@ export function HomeHero({
           className={`relative block overflow-hidden ${PHOTO_RING} ${PHOTO_BOX}`}
         >
           <img
+            // The page's largest picture: ahead of the grid and sale photos.
+            fetchPriority="high"
             sizes={copies ? PHOTO_SIZES : undefined}
             srcSet={copies}
             src={photo.imageUrl}

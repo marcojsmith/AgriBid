@@ -23,6 +23,12 @@ interface MockData {
   featuredAcross: unknown;
   home: unknown;
   facets: unknown;
+  /** The sales the server picked for the request without ids. */
+  guessIds: string[];
+  /** Replaces the answer to the request with ids, when set. */
+  own: unknown;
+  /** One object per distinct answer, as Convex keeps an unchanged result. */
+  answers: Map<string, unknown>;
   watched: string[];
   signedIn: boolean;
   authLoading: boolean;
@@ -30,8 +36,7 @@ interface MockData {
   businessInfo: unknown;
   navigationType: string;
   toggle: Mock;
-  featuredArgs: Mock;
-  homeArgs: Mock;
+  showcaseArgs: Mock;
   navigate: Mock;
 }
 
@@ -42,6 +47,9 @@ const data = vi.hoisted<MockData>(() => ({
   featuredAcross: null,
   home: undefined,
   facets: undefined,
+  guessIds: ["a"],
+  own: null,
+  answers: new Map(),
   watched: [],
   signedIn: false,
   authLoading: false,
@@ -49,8 +57,7 @@ const data = vi.hoisted<MockData>(() => ({
   businessInfo: undefined,
   navigationType: "PUSH",
   toggle: vi.fn(),
-  featuredArgs: vi.fn(),
-  homeArgs: vi.fn(),
+  showcaseArgs: vi.fn(),
   navigate: vi.fn(),
 }));
 
@@ -63,15 +70,21 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: string, args: unknown) => {
     if (args === "skip") return undefined;
     if (ref === "settings") return data.settings;
-    if (ref === "featuredAcross") {
-      data.featuredArgs(args);
-      return data.featuredAcross;
+    if (ref === "showcase") {
+      data.showcaseArgs(args);
+      const asked = (args as { auctionIds?: string[] }).auctionIds;
+      if (asked && data.own !== null) return data.own;
+      if (data.home === undefined) return undefined;
+      const answer = {
+        saleIds: asked ?? data.guessIds,
+        lots: (data.home as { lots: unknown[] }).lots,
+        categories: (data.facets as { categories: unknown[] }).categories,
+        featured: data.featuredAcross,
+      };
+      const key = JSON.stringify(answer);
+      if (!data.answers.has(key)) data.answers.set(key, answer);
+      return data.answers.get(key);
     }
-    if (ref === "homeLots") {
-      data.homeArgs(args);
-      return data.home;
-    }
-    if (ref === "facets") return data.facets;
     if (ref === "watched") return data.watched;
     return undefined;
   },
@@ -86,11 +99,9 @@ vi.mock("convex/_generated/api", () => ({
   api: {
     auctions: {
       getPublishedAuctions: "pub",
-      getHomeLots: "homeLots",
-      getHomeFacets: "facets",
+      getHomeShowcase: "showcase",
     },
     admin: { platformSettings: { getPlatformSettings: "settings" } },
-    engagement: { getMostEngagedLotAcrossSales: "featuredAcross" },
     watchlist: { getWatchedLotIds: "watched", toggleWatchlist: "toggle" },
     transport: { requestQuote: "requestQuote" },
     users: { getMyKYCDetails: "kyc" },
@@ -205,20 +216,16 @@ const lot = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const featured = {
+const featured = lot("l9", {
+  title: "x",
+  make: "John Deere",
+  model: "8370RT",
+  location: "Wolmaranstad",
+  startingPrice: 2000000,
+  currentPrice: 2100000,
   bids: 3,
-  lot: {
-    _id: "l9",
-    title: "x",
-    year: 2016,
-    make: "John Deere",
-    model: "8370RT",
-    location: "Wolmaranstad",
-    startingPrice: 2000000,
-    currentPrice: 2100000,
-    images: { front: "https://img/jd.jpg", additional: [] },
-  },
-};
+  leadImageUrl: "https://img/jd.jpg",
+});
 
 const settings = {
   buyerPremiumPct: 12,
@@ -265,6 +272,9 @@ beforeEach(() => {
   data.featuredAcross = featured;
   data.home = { matched: 85, lots: [lot("l1")] };
   data.facets = facets;
+  data.guessIds = ["a"];
+  data.own = null;
+  data.answers.clear();
   data.watched = [];
   data.signedIn = false;
   data.authLoading = false;
@@ -343,7 +353,6 @@ describe("Home for a visitor", () => {
       "src",
       "https://img/jd.jpg"
     );
-    expect(data.featuredArgs).toHaveBeenLastCalledWith({ auctionIds: ["a"] });
   });
 
   it("uses the first pictured grid lot when nothing is ranked yet", () => {
@@ -426,10 +435,6 @@ describe("Home for a visitor", () => {
     expect(
       screen.getByRole("link", { name: "See all 85 lots" })
     ).toHaveAttribute("href", "/?lots=all");
-    expect(data.homeArgs).toHaveBeenLastCalledWith({
-      auctionIds: ["a"],
-      limit: 4,
-    });
   });
 
   it("drops lots that have closed since the query ran", () => {
@@ -514,7 +519,6 @@ describe("Home without open lots", () => {
     expect(screen.getByRole("list", { name: "Sales" })).toHaveTextContent(
       /Opens \w{3} \d+ \w{3}, \d{2}:\d{2} · 4 lots/
     );
-    expect(data.featuredArgs).toHaveBeenLastCalledWith({ auctionIds: ["a"] });
   });
 
   it.each([
@@ -522,7 +526,7 @@ describe("Home without open lots", () => {
     ["only empty sales", [sale("a", { lotCount: 0 })]],
   ])("says so when there is %s", (_name, sales) => {
     data.sales = sales;
-    data.featuredAcross = undefined;
+    data.featuredAcross = null;
     data.home = undefined;
     renderHome();
     expect(h1()).toHaveTextContent("Buy farm machinery by online auction");
@@ -646,10 +650,10 @@ describe("Home open lot counts", () => {
     ).getAllByRole("link");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent("75 lots");
-    expect(data.homeArgs).toHaveBeenLastCalledWith({
-      auctionIds: ["a"],
-      limit: 4,
-    });
+    // The sale with none left is not one the server read either.
+    expect(data.showcaseArgs).not.toHaveBeenCalledWith(
+      expect.objectContaining({ auctionIds: expect.anything() })
+    );
   });
 
   it("claims only one lot of a sale running in overtime", () => {
@@ -707,18 +711,15 @@ describe("Home while it loads", () => {
     expect(screen.queryByRole("button", { name: "How it works" })).toBeNull();
   });
 
-  it("waits for the ranked lot instead of showing another first", () => {
-    data.featuredAcross = undefined;
+  it("shows no lot in the photo's place until the lots arrive", () => {
+    data.home = undefined;
     const { container } = renderHome();
     expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
     expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
   });
 
   it("drops a ranked lot that has since closed", () => {
-    data.featuredAcross = {
-      ...featured,
-      lot: { ...featured.lot, extendedEndTime: NOW - 1 },
-    };
+    data.featuredAcross = { ...featured, effectiveEndTime: NOW - 1 };
     const { container } = renderHome();
     expect(
       container.querySelector('a[data-slot="hero-photo"]')
@@ -752,6 +753,135 @@ describe("Home while it loads", () => {
     renderHome();
     expect(data.loadMore).not.toHaveBeenCalled();
     expect(screen.queryByText("No sales are open right now.")).toBeNull();
+  });
+});
+
+describe("Home loading its lots", () => {
+  const asked = (auctionIds: string[]) => {
+    expect(data.showcaseArgs).toHaveBeenCalledWith({ auctionIds, limit: 4 });
+  };
+
+  it("asks for them with the sales, not after them", () => {
+    data.sales = [];
+    data.salesStatus = "LoadingFirstPage";
+    renderHome();
+    expect(data.showcaseArgs).toHaveBeenCalledWith({ limit: 4 });
+  });
+
+  it("asks once when the server picked this page's sales", () => {
+    data.sales = [sale("a"), sale("b")];
+    data.guessIds = ["b", "a"];
+    renderHome();
+    expect(data.showcaseArgs).not.toHaveBeenCalledWith(
+      expect.objectContaining({ auctionIds: expect.anything() })
+    );
+  });
+
+  it.each([
+    ["more sales", ["a", "z"]],
+    ["fewer sales", []],
+    ["another sale", ["z"]],
+  ])(
+    "asks again with its own sales, and shows only that, when the server picked %s",
+    (_name, guessIds) => {
+      data.guessIds = guessIds;
+      data.own = {
+        saleIds: ["a"],
+        lots: [lot("mine")],
+        categories: [],
+        featured: null,
+      };
+      const { container } = renderHome();
+      asked(["a"]);
+      expect(
+        container.querySelector('a[data-slot="hero-photo"]')
+      ).toHaveAttribute("href", "/auction/mine");
+      expect(screen.queryByText("2016 John Deere 8370RT")).toBeNull();
+    }
+  );
+
+  it("holds the photo's place while it asks again, rather than show another lot", () => {
+    data.guessIds = ["z"];
+    data.own = undefined;
+    const { container } = renderHome();
+    expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
+    expect(container.querySelector('[data-slot="hero-photo"]')).not.toBeNull();
+  });
+
+  const hero = (container: HTMLElement) =>
+    container.querySelector('[data-slot="hero-photo"]');
+  const mine = () => ({
+    saleIds: ["a"],
+    lots: [lot("mine", { make: "Mine" })],
+    categories: [],
+    featured: null,
+  });
+
+  it("keeps what it shows while it asks again, when the pick stops matching", () => {
+    const { container, rerender } = renderHome();
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+
+    data.guessIds = ["z"];
+    data.own = undefined;
+    rerender(tree());
+    asked(["a"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+    expect(screen.getByText("New Holland T6070")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Categories" })).toBeVisible();
+
+    data.own = mine();
+    rerender(tree());
+    expect(hero(container)).toHaveAttribute("href", "/auction/mine");
+    expect(screen.queryByText("New Holland T6070")).toBeNull();
+  });
+
+  it("does not go back to the server's pick once it has missed", () => {
+    data.guessIds = ["z"];
+    const { rerender } = renderHome();
+    data.showcaseArgs.mockClear();
+    data.guessIds = ["a"];
+    rerender(tree());
+    expect(data.showcaseArgs).toHaveBeenCalled();
+    expect(data.showcaseArgs).not.toHaveBeenCalledWith({ limit: 4 });
+  });
+
+  it("keeps it too when the page's own sales change", () => {
+    data.guessIds = ["z"];
+    data.own = mine();
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("a"), sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    asked(["a", "b"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/mine");
+    expect(screen.getByText("Mine T6070")).toBeVisible();
+  });
+
+  it("keeps it even when none of the sales stay the same", () => {
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    asked(["b"]);
+    expect(hero(container)).toHaveAttribute("href", "/auction/l9");
+    expect(screen.getByText("New Holland T6070")).toBeVisible();
+  });
+
+  it("does not keep a lot that has closed", () => {
+    data.guessIds = ["z"];
+    data.own = {
+      ...mine(),
+      lots: [lot("over", { make: "Over", effectiveEndTime: NOW - 1 })],
+    };
+    const { container, rerender } = renderHome();
+
+    data.sales = [sale("b")];
+    data.own = undefined;
+    rerender(tree());
+    expect(screen.queryByText("Over T6070")).toBeNull();
+    expect(container.querySelector('a[data-slot="hero-photo"]')).toBeNull();
   });
 });
 

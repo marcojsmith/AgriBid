@@ -33,6 +33,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0028 | [Route home link previews before the static index](0028-home-link-preview-routing.md)  | 2026-12-19 |
 | 0029 | [Two-phase orphaned-upload sweep](0029-two-phase-upload-sweep.md)                      | 2026-12-22 |
 | 0033 | [Each due lot settles in its own nested mutation](0033-settle-each-lot-alone.md)       | 2026-12-23 |
+| 0035 | [The server guesses Home's sales and the page checks](0035-home-sales-guess.md)        | 2026-12-24 |
 
 ## Template
 

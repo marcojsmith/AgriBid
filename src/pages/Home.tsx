@@ -67,32 +67,6 @@ const MAX_SALES_READ = 60;
 const CONTAINER = "mx-auto max-w-page px-4";
 const HEADING = "font-display text-xl font-semibold md:text-2xl";
 
-/** The resolved image URLs of a lot. */
-interface LotImages {
-  front?: string;
-  engine?: string;
-  cabin?: string;
-  rear?: string;
-  additional: string[];
-}
-
-/**
- * Picks the lead photo of a lot: front, cabin, engine, rear, then the first
- * extra.
- *
- * @param images - The lot's resolved image URLs
- * @returns The URL, or undefined when there is none
- */
-function leadPhoto(images: LotImages): string | undefined {
-  return [
-    images.front,
-    images.cabin,
-    images.engine,
-    images.rear,
-    images.additional[0],
-  ].find((url): url is string => typeof url === "string" && url !== "");
-}
-
 /**
  * Says a lot's price as the cards do.
  *
@@ -105,6 +79,17 @@ function priceText(bids: number, current: number, opening: number): string {
   return bids > 0
     ? `Current bid ${formatRand(current)}`
     : `Opening bid ${formatRand(opening)}`;
+}
+
+/**
+ * Whether two lists hold the same sales, in any order. Neither repeats one.
+ *
+ * @param a - Sale ids
+ * @param b - Sale ids
+ * @returns True when they match
+ */
+function sameSales(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
 }
 
 /**
@@ -236,28 +221,44 @@ export default function Home() {
     api.admin.platformSettings.getPlatformSettings,
     results ? "skip" : {}
   );
-  const featured = useQuery(
-    api.engagement.getMostEngagedLotAcrossSales,
-    lotSaleIds.length > 0 ? { auctionIds: lotSaleIds } : "skip"
+  // Asked together with the sales, not after them: the server picks the sales
+  // itself. Its answer is used only while it picks the ones this page does. Once
+  // it does not (more live sales than it takes, say), the page keeps to asking
+  // with its own.
+  const [missed, setMissed] = useState(false);
+  const guess = useQuery(
+    api.auctions.getHomeShowcase,
+    results || missed ? "skip" : { limit: GRID_SIZE }
   );
-  const home = useQuery(
-    api.auctions.getHomeLots,
-    lotSaleIds.length > 0
-      ? {
-          auctionIds: lotSaleIds,
-          limit: GRID_SIZE,
-        }
+  const guessFits = guess !== undefined && sameSales(guess.saleIds, lotSaleIds);
+  if (guess !== undefined && lotSaleIds.length > 0 && !guessFits) {
+    setMissed(true);
+  }
+  const own = useQuery(
+    api.auctions.getHomeShowcase,
+    missed && lotSaleIds.length > 0
+      ? { auctionIds: lotSaleIds, limit: GRID_SIZE }
       : "skip"
   );
-  // Its categories feed the chips, which lead to open lots only.
-  const facets = useQuery(
-    api.auctions.getHomeFacets,
-    anyLive ? { auctionIds: lotSaleIds } : "skip"
-  );
+  let current: typeof own;
+  if (lotSaleIds.length > 0) {
+    if (missed) current = own;
+    else if (guessFits) current = guess;
+  }
+
+  // A new question starts with no answer. What was last shown stays until it
+  // has one, so the page never blanks under a reader.
+  const [held, setHeld] = useState(current);
+  if (held !== current && (current !== undefined || lotSaleIds.length === 0)) {
+    setHeld(current);
+  }
+  const pending = lotSaleIds.length > 0 && current === undefined;
+  const home = pending ? held : current;
 
   // A cached result cannot track time, so lots that have closed since the
   // query ran are dropped here.
   const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
+  const waiting = pending && lots.length === 0;
 
   // Counts are lower bounds when a sale was capped or not all are loaded.
   const allLoaded = salesStatus === "Exhausted";
@@ -277,52 +278,29 @@ export default function Home() {
   }
 
   // The most engaged lot still open, else the first pictured lot of the grid.
-  // Nothing is shown until the ranking is in, so a tap cannot open a lot that
-  // is about to be swapped out.
+  // The ranking arrives with the grid, so the photo is never swapped under a
+  // tap for want of it.
   const ranked =
-    featured &&
-    (featured.lot.extendedEndTime ??
-      featured.lot.auctionEndTime ??
-      Number.POSITIVE_INFINITY) > now
-      ? featured
-      : null;
-  const awaitingRank = lotSaleIds.length > 0 && featured === undefined;
-  const candidates: (HeroPhoto | null)[] = [
-    ranked
-      ? {
-          href: `/auction/${ranked.lot._id}`,
-          title: lotTitleWithYear(ranked.lot),
-          price: priceText(
-            ranked.bids,
-            ranked.lot.currentPrice,
-            ranked.lot.startingPrice
-          ),
-          imageUrl: leadPhoto(ranked.lot.images) ?? "",
-          card: ranked.lot.leadImageCard,
-        }
-      : null,
-    ...lots.map((lot) => ({
+    home?.featured && home.featured.effectiveEndTime > now
+      ? [home.featured]
+      : [];
+  const picked = [...ranked, ...lots]
+    .map((lot): HeroPhoto => ({
       href: `/auction/${lot._id}`,
       title: lotTitleWithYear(lot),
       price: priceText(lot.bids, lot.currentPrice, lot.startingPrice),
       imageUrl: lot.leadImageUrl ?? "",
       card: lot.leadImageCard,
-    })),
-  ];
-  const picked = awaitingRank
-    ? undefined
-    : candidates.find(
-        (photo): photo is HeroPhoto =>
-          photo !== null &&
-          photo.imageUrl !== "" &&
-          !failedPhotos.includes(photo.imageUrl)
-      );
-  const photoLoading =
-    loading || awaitingRank || (lotSaleIds.length > 0 && home === undefined);
+    }))
+    .find(
+      (photo) => photo.imageUrl !== "" && !failedPhotos.includes(photo.imageUrl)
+    );
+  const photoLoading = loading || pending;
 
   const waHref = whatsappLink(branding?.businessInfo?.whatsapp);
   // "Other" tells a visitor nothing.
-  const categories = (facets?.categories ?? [])
+  // The chips lead to open lots only.
+  const categories = ((anyLive ? home?.categories : undefined) ?? [])
     .filter((category) => category.name.trim().toLowerCase() !== "other")
     .slice(0, MAX_CATEGORIES);
   const salesTotal = `${String(open.length)}${allLoaded ? "" : "+"}`;
@@ -403,7 +381,7 @@ export default function Home() {
             </div>
           ) : null}
 
-          {lotSaleIds.length > 0 && (home === undefined || lots.length > 0) ? (
+          {lotSaleIds.length > 0 && (waiting || lots.length > 0) ? (
             <section
               aria-labelledby="home-lots"
               className={`${CONTAINER} pt-6 md:pt-8`}
@@ -411,7 +389,7 @@ export default function Home() {
               <h2 id="home-lots" className={`${HEADING} mb-3`}>
                 {anyLive ? "Open for bids" : "Opening soon"}
               </h2>
-              {home === undefined ? (
+              {waiting ? (
                 <Skeleton className="h-72 w-full rounded-md" />
               ) : (
                 <HomeLotGrid
