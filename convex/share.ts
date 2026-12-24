@@ -6,7 +6,7 @@ import {
   compareLotsInSale,
   getPublishedAuctionHandler,
 } from "./auctions/queries/events";
-import { EVENT_LOTS_READ_PER_STATUS } from "./constants";
+import { EVENT_LOTS_MAX_PER_SALE } from "./constants";
 import { listLiveAuctions, mostEngagedLotDocs } from "./engagement";
 import { resolveUrlCached } from "./image_cache";
 import { pickLeadImageRef } from "./lib/lotSpecs";
@@ -22,7 +22,7 @@ import { lotPlace } from "../src/lib/lotPlace";
 const SALE_SHARE_IMAGES = 3;
 
 /** Lots read when a sale's counter is missing or a closed sale is ranked. */
-const SHARE_LOT_READ_CAP = EVENT_LOTS_READ_PER_STATUS;
+const SHARE_LOT_READ_CAP = EVENT_LOTS_MAX_PER_SALE;
 
 /**
  * Resolves lead photos of lots in order, skipping lots with no usable photo.

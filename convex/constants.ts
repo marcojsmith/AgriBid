@@ -373,14 +373,16 @@ export const HOME_LOTS_MAX_LIMIT = 24;
 export const HOME_LOTS_DEFAULT_LIMIT = 6;
 
 // Auction event page (`getEventLots`, `getEventFacets`).
-// Lots read per public status (assigned, sold, unsold) of one sale; a larger
-// sale is flagged `capped`. At most 3 x (cap + 1) docs per call.
-export const EVENT_LOTS_READ_PER_STATUS = 100;
+// Buyer-visible lots read of one sale, over all four public statuses together;
+// a larger sale is flagged `capped`. At most cap + 1 lot docs per call. The
+// bound keeps a full page inside Convex's 4 096 index ranges per query (each
+// card costs up to two counter reads and three storage URLs, so about 2 500).
+// Admin assignment stops at MAX_SALE_LOTS; only imported sales are larger.
+export const EVENT_LOTS_MAX_PER_SALE = 500;
 
-// Largest page served ("Show 24 more" grows the limit; each returned lot costs
-// an image resolve and two counter reads). Equal to the three read caps together
+// Largest page served ("Show 24 more" grows the limit). Equal to the read cap
 // so "Show more" can reach every lot that was read.
-export const EVENT_LOTS_MAX_LIMIT = 3 * EVENT_LOTS_READ_PER_STATUS;
+export const EVENT_LOTS_MAX_LIMIT = EVENT_LOTS_MAX_PER_SALE;
 
 // Page size when the caller gives none.
 export const EVENT_LOTS_DEFAULT_LIMIT = 24;

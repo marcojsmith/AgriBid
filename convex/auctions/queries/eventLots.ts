@@ -14,25 +14,17 @@ import {
 } from "./homeLots";
 import { resolveUrlCached } from "../../image_cache";
 import {
-  getAuctionLotCount,
+  SALE_VISIBLE_STATUSES,
   getBidCount,
   getWatcherCount,
 } from "../../lib/lotCounters";
 import {
   EVENT_LOTS_DEFAULT_LIMIT,
   EVENT_LOTS_MAX_LIMIT,
+  EVENT_LOTS_MAX_PER_SALE,
   EVENT_LOTS_MAX_SEARCH_LENGTH,
-  EVENT_LOTS_READ_PER_STATUS,
 } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
-
-/** Lot statuses buyers can see on a sale page. */
-const EVENT_LOT_STATUSES = [
-  "assigned",
-  "under_consideration",
-  "sold",
-  "unsold",
-] as const;
 
 /** Validator for one lot card on the event page: the Home card plus its status. */
 export const EventLotValidator = HomeLotValidator.extend({
@@ -97,35 +89,40 @@ const eventLotsArgs = {
 type EventLotsArgs = ObjectType<typeof eventLotsArgs>;
 
 /**
- * Reads the buyer-visible lots of one published or closed sale: for each of
- * `assigned`, `sold` and `unsold`, one `by_status_auctionId` read of at most
- * {@link EVENT_LOTS_READ_PER_STATUS}+1 lots. Hidden (flagged) lots are dropped.
- * Draft and missing sales read nothing.
+ * Reads the buyer-visible lots of one published or closed sale, one
+ * `by_status_auctionId` range per status of {@link SALE_VISIBLE_STATUSES}, at
+ * most {@link EVENT_LOTS_MAX_PER_SALE}+1 lots in all. A larger sale keeps the
+ * statuses in that order, so open lots are kept first. Hidden (flagged) lots
+ * are dropped. Draft and missing sales read no lots.
  *
  * @param ctx - Query context.
  * @param auctionId - The sale.
- * @returns The lots and whether any status was capped.
+ * @returns The lots and whether the sale had more than were read.
  */
 export async function loadEventLots(ctx: QueryCtx, auctionId: Id<"auctions">) {
   const auction = await ctx.db.get("auctions", auctionId);
   if (!auction || auction.status === "draft") {
     return { auction: null, lots: [] as Doc<"lots">[], capped: false };
   }
-  const perStatus = await Promise.all(
-    EVENT_LOT_STATUSES.map((status) =>
-      ctx.db
+  // In turn, not in parallel: each range takes only the room the last one left.
+  const read: Doc<"lots">[] = [];
+  for (const status of SALE_VISIBLE_STATUSES) {
+    const room = EVENT_LOTS_MAX_PER_SALE + 1 - read.length;
+    if (room === 0) break;
+    read.push(
+      ...(await ctx.db
         .query("lots")
         .withIndex("by_status_auctionId", (q) =>
           q.eq("status", status).eq("auctionId", auctionId)
         )
-        .take(EVENT_LOTS_READ_PER_STATUS + 1)
-    )
-  );
+        .take(room))
+    );
+  }
   return {
     auction,
-    capped: perStatus.some((rows) => rows.length > EVENT_LOTS_READ_PER_STATUS),
-    lots: perStatus
-      .flatMap((rows) => rows.slice(0, EVENT_LOTS_READ_PER_STATUS))
+    capped: read.length > EVENT_LOTS_MAX_PER_SALE,
+    lots: read
+      .slice(0, EVENT_LOTS_MAX_PER_SALE)
       .filter((lot) => lot.hiddenByFlags !== true),
   };
 }
@@ -145,15 +142,7 @@ export const getEventFacetsHandler = async (
   ctx: QueryCtx,
   args: { auctionId: Id<"auctions"> }
 ) => {
-  const { auction, lots, capped } = await loadEventLots(ctx, args.auctionId);
-  // The chips tally the lots read (capped); the sale's total is exact, from its
-  // counter, whenever the backfill has created it. Only `total` is exact: the
-  // chip counts, price range and sold figures still come from the capped read.
-  // A draft or missing sale reads nothing, so its counter is never exposed.
-  const exactTotal = auction
-    ? await getAuctionLotCount(ctx, args.auctionId)
-    : null;
-
+  const { lots, capped } = await loadEventLots(ctx, args.auctionId);
   const categoryNames = new Map<Id<"equipmentCategories">, string>();
   const categoryIds = [
     ...new Set(lots.flatMap((lot) => (lot.categoryId ? [lot.categoryId] : []))),
@@ -167,8 +156,10 @@ export const getEventFacetsHandler = async (
   const prices = lots.map((lot) => lot.currentPrice);
   const sold = lots.filter((lot) => lot.status === "sold");
   return {
-    total: exactTotal ?? lots.length,
-    capped: exactTotal === null && capped,
+    // Every figure comes from the same lots; above the bound they are all
+    // lower bounds, so the page shows "500+ lots" and never a total it cannot list.
+    total: lots.length,
+    capped,
     categories: tally(
       lots.flatMap((lot) =>
         lot.categoryId && categoryNames.has(lot.categoryId)

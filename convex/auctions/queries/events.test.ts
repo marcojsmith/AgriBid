@@ -449,9 +449,10 @@ describe("Auction event queries", () => {
         { _id: "l1" as Id<"lots">, status: "assigned", extendedEndTime: 9e12 },
         { _id: "l2" as Id<"lots">, status: "assigned" },
       ];
+      // As the index returns them: the furthest extension first.
       const lotsQuery = {
         withIndex: vi.fn().mockReturnThis(),
-        take: vi.fn().mockResolvedValue(lots),
+        order: vi.fn().mockReturnValue(lots),
       };
       mockCtx.db.query.mockReturnValue(lotsQuery);
 

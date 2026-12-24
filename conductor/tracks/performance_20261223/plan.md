@@ -25,8 +25,8 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | P10  | Gallery video loads on Play; sale search waits for a pause in typing        | N1, N2      | standard                              | none           | done                 | #543            |
 | P11  | A retried photo upload reuses the uploaded file                             | N3          | crucial (uploads)                     | none           | done                 | #547            |
 | M1   | Commit the mobile audit scripts and [results](./mobile-audit-2026-12-24.md) | none        | standard (tooling and docs)           | none           | done                 | #548            |
-| A    | The closing bid sheet keeps the accepted amount and cannot submit again     | none        | crucial (bidding, money)              | none           | in review            |                 |
-| #553 | The sale page shows at most 100 lots per status                             | none        | crucial (public data, owner-approved) | A              | todo                 |                 |
+| A    | The closing bid sheet keeps the accepted amount and cannot submit again     | none        | crucial (bidding, money)              | none           | done                 | #557            |
+| #553 | The sale page shows at most 100 lots per status                             | none        | crucial (public data, owner-approved) | A              | in review            |                 |
 | B    | Clerk start-up: signed-in screens useful sooner, public pages do not wait   | none        | crucial (auth)                        | #553           | todo                 |                 |
 | C    | Layout shift: every audited screen at 0.25 or less, aim 0.1                 | none        | standard                              | B              | todo                 |                 |
 
@@ -82,6 +82,9 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 
 ## Follow-ups
 
+- Imported sales can exceed `MAX_SALE_LOTS` (100), and the admin cannot then close them by hand or change their dates (found in #553; crucial, state machine).
+- The sales list (`summarizeAuction`) takes a sale's closing time from at most 21 lots per status, so it can miss a soft-close extension that the sale page shows (found in #553; standard).
+- A closed sale above 500 lots would show "x of 500 lots sold" without a "+", and a filtered count on any sale above 500 has none either (#553; needs wording, no such sale exists).
 - `useNow(5000)` re-renders whole pages (`Home`, `AuctionDetail`, `AuctionContainerDetail`, `SellerPage`, `LotBrowser`). Profile before changing it.
 - The bid path reads the most recent bid three times for each bid placed.
 - ESLint rule banning `Buffer` in `convex/` files without `"use node"`, tests excluded (after #546; standard, small).
@@ -92,6 +95,7 @@ From the [mobile audit](./mobile-audit-2026-12-24.md).
 
 ## Deviations
 
+- **#553.** The bound is 500 lots per sale over all statuses, read in status order, not per status. Above it the facets' `total` is the number read (a true lower bound), no longer the exact counter, so the sale page cannot claim lots it cannot list. The sale header's closing time now comes from the extension index, so it has no lot bound. Documents read for a 140-lot sale, one bid and one watcher counter a lot (measured in convex-test): header 101 to 2, facets 103 to 141, first page of 24 150 to 189, all lots 302 (100 cards) to 421 (140 cards).
 - **P7, PR 1.** The short list is an optional `preview` argument rather than a second query. With "Show all" open the page keeps both lists subscribed, so opening and closing never blank the rows; that case reads the bidder numbering twice per bid until PR 2 stores the numbers. `images` is removed from `getLotById`: no build since #417 reads it, and a build older than that already fails on the lot page (it calls `getRelatedLots`, removed in #511).
 - **P4.** The server picks the sales so the lots can be asked for with them, and the page checks the pick (ADR 0035). The hero does not wait for a separate ranking request: the ranked lot comes in the same answer as the grid, so it is never swapped in afterwards.
 - **N4.** Showing the title and photos first gains no time on the test backend: the settings and VAT rate are answered together with the lot or sale. What a visitor did see was the page jumping, so the work also holds space for late parts. The sale page's deposit lines are held for a deposit that is on (the app's default); with it off, the header gets shorter if the settings ever arrive after the sale.

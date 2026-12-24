@@ -7,7 +7,9 @@ import { api } from "../../_generated/api";
 import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
 import {
+  EVENT_LOTS_DEFAULT_LIMIT,
   EVENT_LOTS_MAX_LIMIT,
+  EVENT_LOTS_MAX_PER_SALE,
   EVENT_LOTS_MAX_SEARCH_LENGTH,
 } from "../../constants";
 
@@ -71,6 +73,73 @@ async function insertLot(
       })
   );
 }
+
+/**
+ * Inserts numbered lots in one transaction; lot `i` (from 1) costs `i` rand.
+ *
+ * @param t - The test backend
+ * @param auctionId - The sale
+ * @param count - How many lots
+ * @param overrides - Fields to change, by lot number
+ */
+async function insertLots(
+  t: TestContext,
+  auctionId: Id<"auctions">,
+  count: number,
+  overrides: (lotNumber: number) => Partial<Doc<"lots">> = () => ({})
+): Promise<void> {
+  await t.run(async (ctx) => {
+    for (let i = 1; i <= count; i++) {
+      await ctx.db.insert("lots", {
+        title: "Lot",
+        make: "John Deere",
+        model: "8R",
+        year: 2020,
+        operatingHours: 100,
+        location: "Free State",
+        reservePrice: 1000,
+        startingPrice: 500,
+        currentPrice: i,
+        minIncrement: 10,
+        sellerId: "user_seller",
+        status: "assigned",
+        auctionId,
+        lotNumber: i,
+        images: { additional: [] },
+        ...overrides(i),
+      });
+    }
+  });
+}
+
+/**
+ * Writes a sale's exact lot counter, as the backfill would have.
+ *
+ * @param t - The test backend
+ * @param auctionId - The sale
+ * @param total - The count to store
+ */
+async function setLotCounter(
+  t: TestContext,
+  auctionId: Id<"auctions">,
+  total: number
+): Promise<void> {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counters", {
+      name: `lots:${auctionId}`,
+      total,
+      updatedAt: NOW,
+    });
+  });
+}
+
+/**
+ * The lot numbers from 1 to `count`.
+ *
+ * @param count - The last lot number
+ * @returns The numbers in order
+ */
+const upTo = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 
 describe("event page queries", () => {
   let t: TestContext;
@@ -387,6 +456,134 @@ describe("event page queries", () => {
       });
       expect(facets.total).toBe(0);
       expect(facets.priceRange).toBeNull();
+    });
+  });
+
+  describe("sales with more than 100 lots", () => {
+    it("reaches every lot exactly once through Show more", async () => {
+      const sale = await insertAuction(t);
+      await insertLots(t, sale, 140);
+      let seen: (number | undefined)[] = [];
+      for (let limit = EVENT_LOTS_DEFAULT_LIMIT; ; limit += 24) {
+        const page = await t.query(api.auctions.getEventLots, {
+          auctionId: sale,
+          limit,
+        });
+        expect(page.matched).toBe(140);
+        const numbers = page.lots.map((l) => l.lotNumber);
+        expect(numbers.slice(0, seen.length)).toEqual(seen);
+        seen = numbers;
+        if (page.lots.length >= page.matched) break;
+      }
+      expect(seen).toEqual(upTo(140));
+    });
+
+    it("counts chips, price range and filters over every lot", async () => {
+      const sale = await insertAuction(t);
+      await insertLots(t, sale, 140, (i) => ({
+        make: i > 120 ? "Case" : "John Deere",
+      }));
+      await setLotCounter(t, sale, 140);
+      const facets = await t.query(api.auctions.getEventFacets, {
+        auctionId: sale,
+      });
+      expect(facets).toMatchObject({
+        total: 140,
+        capped: false,
+        makes: [
+          { make: "John Deere", count: 120 },
+          { make: "Case", count: 20 },
+        ],
+        priceRange: { min: 1, max: 140 },
+      });
+      const cases = await t.query(api.auctions.getEventLots, {
+        auctionId: sale,
+        make: "Case",
+      });
+      expect(cases.matched).toBe(20);
+    });
+
+    it("counts the sold figures of a closed sale over every lot", async () => {
+      const sale = await insertAuction(t, {
+        status: "closed",
+        endTime: NOW - HOUR,
+      });
+      await insertLots(t, sale, 250, (i) => ({
+        status: i <= 130 ? "sold" : "unsold",
+        currentPrice: 1000,
+      }));
+      const { outcomes, total, capped } = await t.query(
+        api.auctions.getEventFacets,
+        { auctionId: sale }
+      );
+      expect({ total, capped }).toEqual({ total: 250, capped: false });
+      expect(outcomes).toEqual({
+        sold: 130,
+        notSold: 120,
+        underConsideration: 0,
+        soldTotal: 130_000,
+      });
+    });
+
+    it("says so above the bound, across statuses, and never overstates", async () => {
+      const sale = await insertAuction(t);
+      const count = EVENT_LOTS_MAX_PER_SALE + 40;
+      await insertLots(t, sale, count, (i) => ({
+        status: i <= 300 ? "assigned" : "sold",
+      }));
+      await setLotCounter(t, sale, count);
+      const facets = await t.query(api.auctions.getEventFacets, {
+        auctionId: sale,
+      });
+      // "500+ lots": a true lower bound, matching what the list can reach.
+      expect(facets).toMatchObject({
+        total: EVENT_LOTS_MAX_PER_SALE,
+        capped: true,
+      });
+      expect(facets.outcomes.sold).toBe(EVENT_LOTS_MAX_PER_SALE - 300);
+      const all = await t.query(api.auctions.getEventLots, {
+        auctionId: sale,
+        limit: count,
+      });
+      expect(all.matched).toBe(EVENT_LOTS_MAX_PER_SALE);
+      expect(all.lots).toHaveLength(EVENT_LOTS_MAX_PER_SALE);
+      expect(new Set(all.lots.map((l) => l._id)).size).toBe(
+        EVENT_LOTS_MAX_PER_SALE
+      );
+    });
+
+    it("is not capped at exactly the bound", async () => {
+      const sale = await insertAuction(t);
+      await insertLots(t, sale, EVENT_LOTS_MAX_PER_SALE);
+      const facets = await t.query(api.auctions.getEventFacets, {
+        auctionId: sale,
+      });
+      expect(facets).toMatchObject({
+        total: EVENT_LOTS_MAX_PER_SALE,
+        capped: false,
+      });
+    });
+
+    it("keeps a full page within Convex's transaction limits", () => {
+      // 4096 index ranges per query. A card costs at most two counter reads
+      // and three storage URLs; the sale, its lots and counter are a few more.
+      expect(EVENT_LOTS_MAX_PER_SALE * 5 + 10).toBeLessThan(4096);
+      expect(EVENT_LOTS_MAX_LIMIT).toBe(EVENT_LOTS_MAX_PER_SALE);
+    });
+
+    it("reports the latest soft-close end of a lot beyond the first 100", async () => {
+      const sale = await insertAuction(t);
+      await insertLots(t, sale, 140, (i) => ({
+        ...(i === 130 && { extendedEndTime: NOW + 3 * HOUR }),
+        ...(i === 135 && {
+          extendedEndTime: NOW + 9 * HOUR,
+          hiddenByFlags: true,
+        }),
+      }));
+      const header = await t.query(api.auctions.getPublishedAuction, {
+        auctionId: sale,
+      });
+      expect(header?.effectiveEndTime).toBe(NOW + 3 * HOUR);
     });
   });
 });

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api } from "../../_generated/api";
+import { EVENT_LOTS_MAX_PER_SALE } from "../../constants";
 import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { docsRead } from "../../lib/readCounter.testHelpers";
@@ -189,7 +190,6 @@ describe("lot page sale reads", () => {
         total: 85,
         capped: false,
       });
-      expect(summary).toEqual(await todaySummary(t, sale));
     });
 
     it("keeps today's number for a sale without a counter", async () => {
@@ -212,21 +212,31 @@ describe("lot page sale reads", () => {
       expect(summary).toEqual(await todaySummary(t, sale));
     });
 
-    it("stays capped like today without a counter in a large sale", async () => {
-      const sale = await insertAuction(t);
-      await insertLots(
-        t,
-        sale,
-        Array.from({ length: 101 }, (_, i) => ({ lotNumber: i + 1 }))
-      );
+    it.each([
+      { lots: 140, total: 140, capped: false },
+      {
+        lots: EVENT_LOTS_MAX_PER_SALE + 1,
+        total: EVENT_LOTS_MAX_PER_SALE,
+        capped: true,
+      },
+    ])(
+      "matches the sale page without a counter for $lots lots",
+      async ({ lots, total, capped }) => {
+        const sale = await insertAuction(t);
+        await insertLots(
+          t,
+          sale,
+          Array.from({ length: lots }, (_, i) => ({ lotNumber: i + 1 }))
+        );
 
-      const summary = await t.query(api.auctions.getLotSaleSummary, {
-        auctionId: sale,
-      });
+        const summary = await t.query(api.auctions.getLotSaleSummary, {
+          auctionId: sale,
+        });
 
-      expect(summary).toMatchObject({ total: 100, capped: true });
-      expect(summary).toEqual(await todaySummary(t, sale));
-    });
+        expect(summary).toMatchObject({ total, capped });
+        expect(summary).toEqual(await todaySummary(t, sale));
+      }
+    );
 
     it("is null for a draft or missing sale and reads no lots", async () => {
       const draft = await insertAuction(t, { status: "draft" });
@@ -403,8 +413,8 @@ describe("lot page sale reads", () => {
       getMoreInSaleHandler(ctx, { auctionId })
     );
 
-    // Sale + 100 lots; sale + 100 lots + counter; sale + 100 lots + 10 counters.
-    expect(before).toBe(314);
+    // Sale + 1 lot; sale + 100 lots; sale + 100 lots + 10 counters.
+    expect(before).toBe(214);
     // Sale + counter.
     expect(summary).toBe(2);
     // Sale + 5 lots + their 10 counters, and only once the section is near.
