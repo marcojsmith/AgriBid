@@ -26,6 +26,7 @@
     "vite.config.ts",
     "vitest.config.ts",
     "scripts/import-wbt.ts",
-    "scripts/backfill-photo-sizes.ts"
+    "scripts/backfill-photo-sizes.ts",
+    "scripts/release-notes.ts"
   ]
 }

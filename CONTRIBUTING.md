@@ -101,3 +101,19 @@ The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.ke
 4. Open one pull request per feature or fix against `main`, reference the issue (for example `Closes #n`) and fill in the template checklist.
 
 The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers squash-merge pull requests.
+
+## Releases
+
+When a `version` in `package.json` with no tag reaches `main`, the `Release` workflow tags that commit `vX.Y.Z` and publishes a GitHub release. The notes are that version's entries in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), so every version bump needs one:
+
+```markdown
+- **What changed (vX.Y.Z, part of #n).** Details.
+  - **Upgrade notes.**
+    - Run `bunx convex run <module>:<backfill> '{}'` once.
+    - Set the new `SOME_VARIABLE` environment variable.
+```
+
+- The version goes in the bold title. A missing or empty entry fails the workflow.
+- **Upgrade notes** are optional. Add them only when someone running the app has to do something: a backfill, a new setting or environment variable, or another manual step. Indent the line by two spaces and its items by four. They appear under their own heading in the release.
+
+The workflow skips a version that already has a tag or a release. If it failed, fix the cause on `main`; the next push, or a manual run of the workflow, publishes the current version.

@@ -1,0 +1,59 @@
+name: Release
+
+# Tags a new package.json version on main as vX.Y.Z and publishes a GitHub
+# release with that version's notes from docs/CHANGELOG.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.22.2"
+          package-manager-cache: false
+
+      - name: Check for an existing tag or release
+        id: check
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json needs a version of the form X.Y.Z"
+            exit 1
+          fi
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" \
+            --jq "map(select(.ref == \"refs/tags/v$version\")) | length")
+          if [[ "$tags" != 0 ]]; then
+            echo "Tag v$version exists; nothing to do."
+            gh release view "v$version" > /dev/null 2>&1 ||
+              echo "::warning::Tag v$version has no GitHub release."
+          elif gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version exists; nothing to do."
+          else
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish the release
+        if: steps.check.outputs.version != ''
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          node scripts/release-notes.ts "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" \
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" ||
+            # Another run for the same version may have published it first.
+            gh release view "v$VERSION" > /dev/null
