@@ -39,6 +39,7 @@ import {
   settledAtFor,
 } from "./lib/wbtImport";
 import { scheduleRetime } from "./wbtDemo";
+import { buildLotSearchText } from "./lib/lotSearchText";
 
 /** The sale timeline roles as a validator. */
 const roleValidator = v.union(
@@ -375,6 +376,7 @@ export async function upsertLotsHandler(
       province: input.province,
       categoryId: await categoryIdFor(ctx, input.category),
       description: input.description,
+      searchText: buildLotSearchText(input, input.category),
       reservePrice: input.reservePrice,
       startingPrice: input.startingPrice,
       currentPrice: input.currentPrice,

@@ -48,6 +48,17 @@ function statusesForFilter(
 }
 
 /**
+ * When a lot of a sale closes. The one place browse reads this from.
+ *
+ * @param lot - The lot
+ * @param auction - Its sale
+ * @returns The soft-close extension, else the sale's end
+ */
+function lotEndTime(lot: Doc<"lots">, auction: Doc<"auctions">): number {
+  return lot.extendedEndTime ?? auction.endTime;
+}
+
+/**
  * The close time of a lot whose sale has opened: an `assigned` lot of a
  * `published` sale with `startTime <= now`. The set of such lots does not
  * shrink as time passes, so page offsets can index it.
@@ -65,7 +76,7 @@ async function openedLotEnd(
   const auction = await ctx.db.get("auctions", lot.auctionId);
   if (auction?.status !== "published") return null;
   if (auction.startTime > Date.now()) return null;
-  return lot.extendedEndTime ?? auction.endTime;
+  return lotEndTime(lot, auction);
 }
 
 /**
@@ -107,7 +118,9 @@ function matchesLotFilter(
 }
 
 /**
- * Finds the lot documents of one page. Supports search, make, year range, price
+ * Finds the lot documents of one page. A search returns title matches first,
+ * then matches on the rest of `searchText`; Convex looks at no more than 1,024
+ * hits of each. Supports search, make, year range, price
  * range, and hours filtering. When `auctionId` is provided, results are scoped
  * to that auction's lots; a missing or draft auction yields an empty page.
  * Lots of draft sales and lots hidden by reports are never returned.
@@ -207,9 +220,28 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     return lotsQuery.order("desc");
   };
 
-  const getFilteredQuery = () => {
-    const q = getBaseQuery();
+  // Matches beyond the title (ADR 0044). Equality filters go into the index so
+  // Convex's cap on search hits applies after them.
+  const searchTextQuery = (search: string) =>
+    ctx.db.query("lots").withSearchIndex("search_text", (q) => {
+      let filtered = q.search("searchText", search);
+      if (statuses.length === 1) filtered = filtered.eq("status", statuses[0]);
+      if (args.make !== undefined) filtered = filtered.eq("make", args.make);
+      if (args.categoryId !== undefined) {
+        filtered = filtered.eq(
+          "categoryId",
+          args.categoryId as Id<"equipmentCategories">
+        );
+      }
+      if (auctionId !== undefined) {
+        filtered = filtered.eq("auctionId", auctionId);
+      }
+      return filtered;
+    });
 
+  const getFilteredQuery = (
+    q: ReturnType<typeof getBaseQuery> = getBaseQuery()
+  ) => {
     return q.filter((f) => {
       const expressions = [f.neq(f.field("hiddenByFlags"), true)];
       for (const sale of draftSales) {
@@ -262,6 +294,16 @@ const findLots = async (ctx: QueryCtx, args: ActiveAuctionsArgs) => {
     // filter them manually, so the derived liveness check and accurate
     // totalCount/non-empty pages are preserved when filters are combined.
     const allResults = await getFilteredQuery().take(MAX_RESULTS_CAP + 1);
+
+    // Title matches keep their order and come first; lots matching only on the
+    // rest of their search text follow, so offsets run across both.
+    if (args.search) {
+      const textHits = await getFilteredQuery(
+        searchTextQuery(args.search)
+      ).take(MAX_RESULTS_CAP + 1);
+      const titleIds = new Set(allResults.map((lot) => lot._id));
+      allResults.push(...textHits.filter((lot) => !titleIds.has(lot._id)));
+    }
 
     // `matched` is what offsets index; `isOpen` marks the part shown now.
     const matched: { lot: Doc<"lots">; isOpen: boolean }[] = [];

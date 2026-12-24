@@ -5,6 +5,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getCallerRole } from "../lib/auth";
 import type { Id } from "../_generated/dataModel";
 import { logAudit } from "../admin_utils";
+import { internal } from "../_generated/api";
+import { buildLotSearchText } from "../lib/lotSearchText";
 
 /**
  * Admin: List all equipment categories.
@@ -144,6 +146,14 @@ export const updateCategoryHandler = async (
   }
 
   await ctx.db.patch("equipmentCategories", args.id, { name: trimmedName });
+  // The category name is part of its lots' search text.
+  if (existing.name !== trimmedName) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.lotSearch.refreshCategorySearchText,
+      { categoryId: args.id }
+    );
+  }
   await logAudit(ctx, {
     action: "CATEGORY_UPDATE",
     targetId: args.id,
@@ -278,8 +288,12 @@ export const fixMetadataHandler = async (ctx: MutationCtx) => {
       }
 
       if (match?.categoryId) {
+        const categoryName = categories.find(
+          (c) => c._id === match.categoryId
+        )?.name;
         await ctx.db.patch("lots", lot._id, {
           categoryId: match.categoryId,
+          searchText: buildLotSearchText(lot, categoryName),
         });
         auctionsFixed++;
       }

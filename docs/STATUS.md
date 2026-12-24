@@ -14,7 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Smaller first load (v0.76.1, `feature/perf-p5-first-load`, performance P5): library files cached across deploys, header menus load after their buttons (ADR 0043); in review.
+- Search beyond the title (v0.77.0, `feature/perf-p9a-search-text`, performance P9 first of two, part of #534): make, model, year, category and description match, after the title matches (ADR 0044); in review. After merge, run the [backfill](runbooks/backfill-search-text.md). Paging and filtering (second PR) follows.
 - Per-sale bid increment tables (v0.76.0, `feature/increment-tables`, part of #532): backend only (ADR 0042), the editor needs mockups first; in review.
 - Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.

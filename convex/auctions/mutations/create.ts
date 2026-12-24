@@ -50,6 +50,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { limitCaller, rateLimited } from "../../lib/rateLimit";
+import { syncLotSearchText } from "../../lib/lotSearchText";
 
 /** Optional machine spec fields accepted by lot creation and draft saving. */
 type LotSpecArgs = ObjectType<typeof lotSpecFields>;
@@ -328,7 +329,10 @@ export const createLotHandler = async (
 
   // A draft isn't a real "listing" event yet; `sendLotForApproval` logs
   // `listing_created` and gives a first-time seller their slug.
-  if (!isDraft) {
+  // Sending it for approval refreshes the search text itself.
+  if (isDraft) {
+    await syncLotSearchText(ctx, lotId);
+  } else {
     const inserted = await ctx.db.get("lots", lotId);
     if (!inserted) throw new ConvexError("Lot not found");
     await sendLotForApproval(ctx, userId, inserted);
@@ -610,6 +614,7 @@ export const saveDraftHandler = async (
     }
 
     await ctx.db.patch("lots", validLotId, patchData);
+    await syncLotSearchText(ctx, validLotId);
     if (existing.status === "rejected") {
       await adjustLotStatusCounters(ctx, "rejected", "draft");
     }
@@ -673,6 +678,7 @@ export const saveDraftHandler = async (
     coldStartVideo: specs.coldStartVideo,
   });
   await syncLotPhotoSizes(ctx, newLotId);
+  await syncLotSearchText(ctx, newLotId);
   await updateCounter(ctx, "lots", "total", 1);
   await updateCounter(ctx, "lots", "draft", 1);
 

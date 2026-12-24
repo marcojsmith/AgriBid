@@ -42,6 +42,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0041 | [Generate the sitemap on request](0041-generated-sitemap.md)                                                  | 2026-12-24 |
 | 0042 | [Optional bid increment table per sale](0042-per-sale-increment-tables.md)                                    | 2026-12-24 |
 | 0043 | [What the first download is split into](0043-first-load-split.md)                                             | 2026-12-24 |
+| 0044 | [What public lot search matches](0044-lot-search-text.md)                                                     | 2026-12-24 |
 
 ## Template
 
