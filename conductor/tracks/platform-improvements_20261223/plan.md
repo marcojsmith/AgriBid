@@ -3,33 +3,35 @@
 Spec: [spec.md](./spec.md)
 
 Models (owner, 2026-12-23): coordinator and workers Sonnet 5.6, Opus 5.6 reviews every diff.
-One worker at a time. Each row is one PR. Tick the item in its GitHub issue when the PR merges, and close the issue when its list is complete.
+At most two workers in total across tracks (see Handoff). Each row is one PR. Tick the item in its GitHub issue when the PR merges, and close the issue when its list is complete.
 
 ## Tracker
 
-| WP  | Goal                                                              | Issue | Tier                                 | Depends | Status  | PR  |
-| --- | ----------------------------------------------------------------- | ----- | ------------------------------------ | ------- | ------- | --- |
-| 1   | Error report lookup uses its index range                          | #529  | standard                             | none    | todo    |     |
-| 2   | Contributing guide, security policy and code of conduct           | #536  | standard                             | none    | todo    |     |
-| 3   | Settlement on by default; admins see failed lots and can retry    | #529  | crucial (settlement)                 | #491    | todo    |     |
-| 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | todo    |     |
-| 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | todo    |     |
-| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | todo    |     |
-| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | todo    |     |
-| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | todo    |     |
-| 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | todo    |     |
-| 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | todo    |     |
-| 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |     |
-| 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | todo    |     |
-| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | todo    |     |
-| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | todo    |     |
-| 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | todo    |     |
-| 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |     |
-| 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |     |
-| 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |     |
-| 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |     |
-| 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |     |
-| 21  | Numbered VAT invoices                                             | #533  | crucial (money)                      | owner   | blocked |     |
+| WP  | Goal                                                              | Issue | Tier                                 | Depends | Status  | PR   |
+| --- | ----------------------------------------------------------------- | ----- | ------------------------------------ | ------- | ------- | ---- |
+| 1   | Error report lookup uses its index range                          | #529  | standard                             | none    | done    | #563 |
+| 2   | Contributing guide, security policy and code of conduct           | #536  | standard                             | none    | done    | #564 |
+| 3a  | Record failed lots and add an admin retry (backend)               | #529  | crucial (settlement, schema)         | #491    | done    | #566 |
+| 3b  | Admin screen for failed lots (mockup to the owner first)          | #529  | crucial (settlement)                 | 3a      | done    | #582 |
+| 3c  | Settlement on by default (ask the owner before merging)           | #529  | crucial (settlement)                 | 3a      | held    |      |
+| 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | done    | #569 |
+| 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576 |
+| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | perf P9 |      |
+| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | todo    |      |
+| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | todo    |      |
+| 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572 |
+| 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
+| 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
+| 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577 |
+| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | todo    |      |
+| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | todo    |      |
+| 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | todo    |      |
+| 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |      |
+| 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |      |
+| 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |      |
+| 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |      |
+| 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |      |
+| 21  | Numbered VAT invoices                                             | #533  | crucial (money)                      | owner   | blocked |      |
 
 ## Notes for the briefs
 
@@ -50,10 +52,13 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - Gap between lot closings: optional per sale, off by default.
 - Sold prices: an admin chooses between everyone (with SEO) and signed-in users (without SEO).
 - #501: recorded when the payout is created, so what sellers are paid does not change.
+- WP2: security and conduct reports use GitHub private vulnerability reporting (enabled).
+- WP3: merging may switch settlement on in production, on the condition that production is the self-hosted Convex on this machine (it is, checked).
+- #536: repository description, topics and good first issues are left for now (owner, 2026-12-24, via status thread 3f34dcdc). Do not apply or ask again. This replaces the earlier approval.
+- #535 and #506: also left for now (2026-12-24).
 
 ## Waiting on the owner
 
-- **WP2:** a private contact for security reports, or permission to enable GitHub's private vulnerability reporting.
 - **WP16:** a Clerk development instance with test users and a Convex deployment that is not production.
 - **WP17:** who decides a dispute, and the time limits.
 - **WP18:** which patterns flag a lot, and what happens next.
@@ -65,3 +70,42 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 ## Run log
 
 - 2026-12-23: issues #529 to #536 filed and this track written.
+- 2026-12-23: #538 merged; #537 merged (#491, #501 ticked). Owner put the performance track first, after #498/#514. WP5 and WP6 are done there as P9, in one brief built by that coordinator; this track ticks #534 when it merges.
+- 2026-12-24 (status thread 3f34dcdc relaying the owner): keep the demo lots and bids ("It is nice to be able to test the site with the demo lots"); do not clear them in WP3. `docs/STATUS.md` on main wants demo bids cleared before automatic settlement is on, and the owner has not said how to resolve that. **WP3 gate:** build it, but before merging anything that switches settlement on in production, ask the owner, showing what settlement would do to the demo lots (winners, fees, payment deadlines, notices). The earlier switch-on approval no longer covers this on its own. Sales close 2027-03-28.
+- 2026-12-24: owner approved starting WP1 now in the second worker slot (status thread, confirmed in its log). WP1 only; then back to the slot order, two workers at most. Worker: mcp:launch:ccd5de5624886e4f3b7c2d3d0d165ebf19dd9fa649462546526cdc28baa27afd.
+- 2026-12-24: WP1 merged (#563, v0.73.22), ticked in #529.
+- 2026-12-24 13:44 (owner, status thread, confirmed in its log): two Claude workers at once while Codex is paused; continue to the next WP on merge if fewer than two workers are running. When the Sol catalogue worker resumes it counts as one. WP2 started.
+- 2026-12-24: WP2 merged (#564), ticked in #536.
+- 2026-12-24 14:08: WP3 split into 3a, 3b, 3c so the owner gate covers only the default flip. WP3a started.
+- 2026-12-24: agreed with the performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) to send one line when WP3a's worker finishes, before launching another, so the slot alternates.
+- 2026-12-24 14:40: catalogue worker done; perf P5 has one slot, this track the other. WP3b mockup worker started (mockup only).
+- 2026-12-24: WP3a merged (#566, v0.74.0). The #529 item stays unticked until the admin screen (3b) ships.
+- 2026-12-24: WP3b mockups ready (conductor/opencode_tasks/mockups/wp3b/) and shown to the owner; build waits for approval.
+- 2026-12-24 15:16: Codex paused until 19:12 (status thread); WP4 started alongside perf P5.
+- 2026-12-24: WP4 merged (#569, v0.75.0); live /sitemap.xml lists 8 sales, 597 lots, 1 seller. Follow-ups #570, #571.
+- 2026-12-24 15:43: WP9 backend started (no default bands; editor UI is a later PR after mockups).
+- 2026-12-24: WP9 backend merged (#572, v0.76.0). The increment-table item in #532 stays unticked until an editor ships (mockup first). Proxy fault filed as #574, with the owner.
+- 2026-12-24 16:19: WP10 started (status-thread two-worker rule; perf P5 has the other slot).
+- 2026-12-24: WP10 reviewed (#575), nothing blocking. Carry into WP11: closed staggered sales show the last lot's scheduled close, not the real closing time (store `closedAt`); `Home.tsx` counts removed lot numbers in the last close; cap the `listStaggeredSalesPastEnd` read (`convex/lib/lotClose.ts`); mixed ranking keys for live sales (`homeLots.ts`, `engagement.ts`); `AdminAuctionDetail.tsx` hides Remove once lot 1 closes; staggered wording needs mockups.
+- 2026-12-24: WP10 merged (#575, v0.77.0).
+- 2026-12-24 16:53: WP12 backend started. WP11 (staggered closing screens) waits for a mockup and for the owner to clear the WP3b mockup.
+- 2026-12-24 16:56 owner answers (status thread 3f34dcdc, confirmed in its log). Next in order when a slot frees: (1) #574: automatic bids go up to the bidder's maximum, earlier bid wins a tie, manual bids still need a full step. (2) #570: hide report-hidden sold lots on seller pages ("Yes hide it"). (3) WP3b build, mockup approved with the five suggested changes (show "See failed lots" only when the list has lots; list above the jobs card; no Attempts; hide the section when nothing fails; "Settlement is off, so nothing retries these." when the job is off). (4) #570 admin option to show or hide sold lots on seller pages: scope not spelled out; show a mockup first stating the reading (site-wide setting, report-hidden lots stay hidden either way) and the default.
+- 2026-12-24: WP5 done by perf P9 (#576, v0.78.0, backfill run on production by that track); ticked in #534. WP6 (P9b) running there.
+- 2026-12-24 17:27: #574 fix started (with perf P9b in the other slot). WP12 reviewed and set to merge (#577).
+- 2026-12-24: WP12 backend merged (#577, v0.79.0). The export and reconciliation items in #533 stay unticked until an admin screen exists (WP12b, mockup first).
+- 2026-12-24: #574 merged (#579, v0.79.1). One tie case left (raised maximum keeps its old place, ADR 0026), told to the owner. #580 filed. The app does not let bidders set a maximum, so this was API-only.
+- 2026-12-24 17:51: #570 hiding fix started. Coordinator at about 460 items: hand off to a fresh coordinator after #570 and WP3b.
+- 2026-12-24 18:05: #581 (#570 hiding) reviewed and set to merge; WP3b build started.
+- 2026-12-24: #581 merged (#570 hiding done and deployed). #570 stays open for the admin show/hide option (mockup first).
+- 2026-12-24: WP3b merged (#582) and ticked in #529. Coordinator handed over.
+
+## Handoff
+
+Standing for the next coordinator:
+
+- **Workers:** Sonnet 5.6, Opus 5.6 reviews every diff. At most two workers running across all tracks while Codex is paused (owner, 2026-12-24); count them before each launch. The performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) has one slot.
+- **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site.
+- **Owner gates:** settlement on in production (3c); mockups before new screens; any other production write.
+- **Ready next:** WP12b (export and reconciliation screen) and WP11 (staggered closing screens), both mockup first; increment table editor, mockup first; the #570 show/hide sold lots setting, mockup first stating the reading above; WP13 (seller statement); WP14 (tagged releases). WP7 and WP8 wait for P9b (#578).
+- **Follow-up issues, unscheduled:** #567, #571, #580.
+- **Housekeeping:** `docs/STATUS.md` still says "in review" for some merged platform PRs.
