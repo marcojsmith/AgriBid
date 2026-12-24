@@ -5,8 +5,14 @@ items; this file is the complete record. Items are drawn from merged PRs on
 `main` (PR numbers in parentheses), completed conductor tracks and the original
 build checklist. Dates are merge dates.
 
+Each new entry is one bullet with the version in its bold title,
+`- **What changed (vX.Y.Z, part of #n).** Details`. It becomes the GitHub release
+notes for that version. See [Releases](../CONTRIBUTING.md#releases) for the
+format and for upgrade notes.
+
 ## Unreleased
 
+- **Each new version is tagged and released on GitHub (v0.82.1, part of #536).** When CI passes on `main` for a `package.json` version with no release, a workflow tags it `vX.Y.Z` and publishes a release with that version's changelog entry, with any upgrade notes under their own heading. It fails, and publishes nothing, when the entry is missing or empty. Earlier versions are not backfilled.
 - **A seller can fetch the statement for one of their payouts (v0.82.0, part of #533).** Backend only, no screen or PDF yet. `sellerStatements.getMyPayoutStatement` gives the lot and sale, the payment reference, hammer price, commission with its fee lines, VAT on the commission, net, due date and, once paid, the transfer date and reference. Amounts are the stored payout's. Only the lot's seller can read it and it says nothing about the buyer. It is not a tax invoice (ADR 0048). No schema change.
 - **Admins can see and retry lots that failed to settle (v0.80.0, part of #529).** Admin > Performance lists them above the background jobs, oldest first, with the error and when it first failed and was last tried. Retry asks for confirmation, settles the lot now and keeps the result on the row until the admin leaves. The list says when the settle job is off, and when it cannot be loaded. It is hidden when nothing is failing. The warning on Today reads "See failed lots" when there are some. No server or cron change.
 - **Sold lots hidden by reports are no longer on the public seller page (v0.79.2, part of #570).** They are left out of the sold list, the sold count and the shared province, and no longer on their own make a seller page, seller link or sitemap entry exist. Hidden lots also no longer use up the capped read of a seller's current lots. One new index, no backfill. There is no admin setting yet.

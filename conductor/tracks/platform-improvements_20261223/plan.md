@@ -23,8 +23,8 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
 | 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
 | 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577 |
-| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | review  | #584 |
-| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | todo    |      |
+| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | done    | #584 |
+| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | review  |      |
 | 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | todo    |      |
 | 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |      |
 | 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |      |
@@ -99,6 +99,8 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24: #581 merged (#570 hiding done and deployed). #570 stays open for the admin show/hide option (mockup first).
 - 2026-12-24: WP3b merged (#582) and ticked in #529. Coordinator handed over.
 - 2026-12-24: WP13 backend built (`sellerStatements.getMyPayoutStatement`, ADR 0048, v0.82.0), in review. The #533 item stays unticked until a statement screen exists (mockup first).
+- 2026-12-24: WP13 merged (#584).
+- 2026-12-24: WP14 built (release workflow on push to `main`, upgrade-notes convention, v0.82.1), in review. No history backfill. The #536 item stays unticked until the first release is published.
 
 ## Handoff
 
@@ -107,6 +109,6 @@ Standing for the next coordinator:
 - **Workers:** Sonnet 5.6, Opus 5.6 reviews every diff. At most two workers running across all tracks while Codex is paused (owner, 2026-12-24); count them before each launch. The performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) has one slot.
 - **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site.
 - **Owner gates:** settlement on in production (3c); mockups before new screens; any other production write.
-- **Ready next:** WP12b (export and reconciliation screen) and WP11 (staggered closing screens), both mockup first; increment table editor, mockup first; the #570 show/hide sold lots setting, mockup first stating the reading above; WP13 (seller statement); WP14 (tagged releases). WP7 and WP8 wait for P9b (#578).
+- **Ready next:** WP12b (export and reconciliation screen) and WP11 (staggered closing screens), both mockup first; increment table editor, mockup first; the #570 show/hide sold lots setting, mockup first stating the reading above; WP7 and WP8 wait for P9b (#578).
 - **Follow-up issues, unscheduled:** #567, #571, #580.
 - **Housekeeping:** `docs/STATUS.md` still says "in review" for some merged platform PRs.

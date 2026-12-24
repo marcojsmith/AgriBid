@@ -14,7 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Seller statement per payout (v0.82.0, `feature/seller-statement`, part of #533): backend only (ADR 0048), a screen needs a mockup first; in review.
+- Tagged releases with upgrade notes (v0.82.1, `chore/tagged-releases`, part of #536): a workflow tags and releases each new version on `main`; in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
 - Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off.
@@ -69,6 +69,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen needs a mockup first.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
 - 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
@@ -78,7 +79,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Optional per-sale bid increment tables, backend only (v0.76.0, #572); the editor needs mockups first.
 - 2026-12-24 · Generated sitemap for public sales, lots and seller pages (v0.75.0, #569).
 - 2026-12-24 · Contributing guide, security policy and code of conduct (#564); error report lookup uses its index range (v0.73.22, #563).
-- 2026-12-24 · Hotfix: the notification inbox query no longer throws for anyone with a notification, which broke every signed-in page (v0.73.6).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
