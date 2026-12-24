@@ -44,8 +44,49 @@ export async function resolveSlug(
 }
 
 /**
+ * A seller's lots of one status that reports have not hidden, in creation
+ * order. Never-flagged and restored lots are two index ranges, so each is read
+ * on its own and merged: at most `2 * take` documents, however many are hidden.
+ *
+ * @param ctx - Query context
+ * @param sellerId - The seller's user id
+ * @param status - Lot status
+ * @param order - Oldest or newest first
+ * @param take - How many to return
+ * @returns Up to `take` lots
+ */
+export async function unhiddenSellerLots(
+  ctx: QueryCtx,
+  sellerId: string,
+  status: "sold" | "assigned",
+  order: "asc" | "desc",
+  take: number
+): Promise<Doc<"lots">[]> {
+  const ranges = await Promise.all(
+    [undefined, false].map((hidden) =>
+      ctx.db
+        .query("lots")
+        .withIndex("by_sellerId_and_status_and_hiddenByFlags", (q) =>
+          q
+            .eq("sellerId", sellerId)
+            .eq("status", status)
+            .eq("hiddenByFlags", hidden)
+        )
+        .order(order)
+        .take(take)
+    )
+  );
+  const direction = order === "asc" ? 1 : -1;
+  return ranges
+    .flat()
+    .sort((a, b) => direction * (a._creationTime - b._creationTime))
+    .slice(0, take);
+}
+
+/**
  * A seller's newest public lots, newest first: sold lots and lots in a
- * published sale. A lot in a draft sale is not public yet.
+ * published sale, never one hidden by reports. A lot in a draft sale is not
+ * public yet.
  *
  * @param ctx - Query context
  * @param sellerId - The seller's user id
@@ -58,13 +99,7 @@ export async function recentPublicLots(
   take: number
 ): Promise<Doc<"lots">[]> {
   const [sold, current] = await Promise.all([
-    ctx.db
-      .query("lots")
-      .withIndex("by_seller_status", (q) =>
-        q.eq("sellerId", sellerId).eq("status", "sold")
-      )
-      .order("desc")
-      .take(take),
+    unhiddenSellerLots(ctx, sellerId, "sold", "desc", take),
     currentLots(ctx, sellerId),
   ]);
   return [...sold, ...current.lots]
@@ -96,12 +131,13 @@ export async function currentLots(
   ctx: QueryCtx,
   sellerId: string
 ): Promise<{ lots: Doc<"lots">[]; sales: CurrentSale[] }> {
-  const assigned = await ctx.db
-    .query("lots")
-    .withIndex("by_seller_status", (q) =>
-      q.eq("sellerId", sellerId).eq("status", "assigned")
-    )
-    .take(ASSIGNED_READ_CAP);
+  const assigned = await unhiddenSellerLots(
+    ctx,
+    sellerId,
+    "assigned",
+    "asc",
+    ASSIGNED_READ_CAP
+  );
   // The read was cut short: some lots are not seen, so no count is exact.
   const readCapHit = assigned.length >= ASSIGNED_READ_CAP;
 
@@ -119,11 +155,7 @@ export async function currentLots(
 
   const bySale = new Map<Id<"auctions">, Doc<"lots">[]>();
   for (const lot of assigned) {
-    if (
-      lot.hiddenByFlags === true ||
-      lot.auctionId === undefined ||
-      !auctions.has(lot.auctionId)
-    ) {
+    if (lot.auctionId === undefined || !auctions.has(lot.auctionId)) {
       continue;
     }
     bySale.set(lot.auctionId, [...(bySale.get(lot.auctionId) ?? []), lot]);

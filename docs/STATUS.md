@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Hidden sold lots on the public seller page (v0.79.2, `bugfix/hidden-sold-lots-seller-page`, part of #570): left out of the page, counts, seller links and sitemap; the admin option follows later; in review.
 - Proxy maximum can lose to a lower bid (v0.79.1, `bugfix/proxy-max-short-of-step`, #574): the maximum is bid in full and ties go to the earlier bidder (ADR 0042 amendment); in review.
 - Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
 - Search beyond the title (v0.78.0, `feature/perf-p9a-search-text`, performance P9 first of two, part of #534): make, model, year, category and description match, after the title matches (ADR 0045); in review. After merge, run the [backfill](runbooks/backfill-search-text.md). Paging and filtering (second PR) follows.
