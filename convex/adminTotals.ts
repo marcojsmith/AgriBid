@@ -1,5 +1,5 @@
 /**
- * Backfill and checks for the admin fee and error totals (ADR 0050, runbook
+ * Backfill and checks for the admin fee and error totals (ADR 0051, runbook
  * `docs/runbooks/backfill-admin-totals.md`). All internal.
  */
 

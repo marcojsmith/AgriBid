@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 /**
- * Admin fee and error totals served from maintained counters (ADR 0050).
+ * Admin fee and error totals served from maintained counters (ADR 0051).
  *
  * Every write path of `lotFees` and `errorReports` must leave the counters
  * equal to a full recount, before and after the backfill.

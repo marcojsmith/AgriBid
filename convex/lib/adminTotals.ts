@@ -1,5 +1,5 @@
 /**
- * Maintained totals behind the admin fee and error screens (ADR 0050).
+ * Maintained totals behind the admin fee and error screens (ADR 0051).
  *
  * Every `lotFees` and `errorReports` write that changes a total goes through
  * this module. A row that is included in the totals carries `counted: true`, so

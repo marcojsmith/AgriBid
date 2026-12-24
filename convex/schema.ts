@@ -1173,7 +1173,7 @@ export default defineSchema({
     salePrice: v.number(),
     calculatedAmount: v.number(),
     createdAt: v.number(),
-    /** True once the row is in `adminTotals` (ADR 0050). */
+    /** True once the row is in `adminTotals` (ADR 0051). */
     counted: v.optional(v.boolean()),
   })
     .index("by_lot", ["lotId"])
@@ -1184,7 +1184,7 @@ export default defineSchema({
     /** Accounting export: ledger rows by the date written (ADR 0046). */
     .index("by_createdAt", ["createdAt"]),
 
-  // Totals behind the admin fee and error screens (ADR 0050). "total" rows
+  // Totals behind the admin fee and error screens (ADR 0051). "total" rows
   // hold one fee name and side, or one report status; the "ready" row says the
   // backfill has finished. Kept apart from `counters`, which seeds wipe.
   adminTotals: defineTable({
@@ -1236,7 +1236,7 @@ export default defineSchema({
     lastOccurredAt: v.number(),
     createdAt: v.number(),
     errorMessageNormalized: v.optional(v.string()),
-    /** True once the report is in `adminTotals` (ADR 0050). */
+    /** True once the report is in `adminTotals` (ADR 0051). */
     counted: v.optional(v.boolean()),
   })
     .index("by_fingerprint", ["fingerprint"])

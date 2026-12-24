@@ -48,6 +48,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0047 | [Browsing pages straight from an index](0047-browse-paging.md)                                                | 2026-12-24 |
 | 0048 | [The seller statement is a view of the stored payout](0048-seller-payout-statement.md)                        | 2026-12-24 |
 | 0049 | [Sold-price history by make and model](0049-sold-price-history.md)                                            | 2026-12-24 |
+| 0051 | [Maintained totals for the admin fee and error screens](0051-admin-totals.md)                                 | 2026-12-24 |
 
 ## Template
 

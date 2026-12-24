@@ -272,3 +272,4 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-24 - The scripts in `scripts/perf` have CRLF line endings, so a multi-line string replace written with `\n` matches nothing and says nothing. Assert that each replacement matched.
 - 2026-12-24 - `CostBox` and `DepositLines` default to sample numbers (a 400 000 bid, 15% VAT, a 5 000 deposit). Render them only with real values; hold their place with `CostBoxSpace` / `DepositLinesSpace`.
 - 2026-12-24 - Bidder numbers are stored (`lotBidders`), but the fallback numbers whatever bids are left. Anything that writes a bid must use `insertBid`, and anything that deletes bids or a lot must call `clearBidderNumbers`, or labels drift.
+- 2026-12-24 - Settlement's heaviest run sits close to the tested transaction headroom (`settlementLoop.integration.test.ts`, 75%): a `db.get` and a patch per ledger row went over it. Keep per-row work in settlement to what it needs.
