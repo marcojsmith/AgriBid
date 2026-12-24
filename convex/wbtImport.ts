@@ -4,7 +4,7 @@
  * the deployment's admin key (the script) or from other Convex functions,
  * never from a browser. The photo upload path is `generateUploadUrl`.
  */
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -46,8 +46,12 @@ const roleValidator = v.union(
   v.literal("closed")
 );
 
-/** The most lots one `upsertLots` call may carry. */
-const MAX_LOTS_PER_CALL = 20;
+/**
+ * The most lots one `upsertLots` call may carry. Replacing a lot's photos
+ * deletes their small versions, about three index ranges per file, so a full
+ * batch must stay within one transaction's limits.
+ */
+export const MAX_LOTS_PER_CALL = 10;
 
 /** The titles the retired US/Cloud demo seed gave its sales (they had no seedId). */
 export const OLD_DEMO_AUCTION_TITLES: readonly string[] = [
@@ -304,6 +308,178 @@ async function categoryIdFor(
 }
 
 /**
+ * The body of {@link upsertLots}, apart so a test can count what it reads.
+ *
+ * @param ctx - Mutation context
+ * @param args - The sale and its lots
+ * @param args.auctionId - The imported sale
+ * @param args.lots - At most {@link MAX_LOTS_PER_CALL} lots
+ * @returns How many lots were created and updated
+ */
+export async function upsertLotsHandler(
+  ctx: MutationCtx,
+  args: { auctionId: Id<"auctions">; lots: Infer<typeof lotInput>[] }
+): Promise<{ created: number; updated: number }> {
+  if (args.lots.length > MAX_LOTS_PER_CALL) {
+    throw new Error(`At most ${MAX_LOTS_PER_CALL.toString()} lots per call`);
+  }
+  const auction = await ctx.db.get("auctions", args.auctionId);
+  if (!auction?.seedId?.startsWith(WBT_SEED_PREFIX)) {
+    throw new Error("Not an imported sale");
+  }
+  const seller = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", WBT_SELLER_USER_ID))
+    .unique();
+  if (!seller) throw new Error("Run ensureSeller first");
+
+  const now = Date.now();
+  let created = 0;
+  let updated = 0;
+  let maxNumber = 0;
+
+  for (const input of args.lots) {
+    if (!input.seedId.startsWith(WBT_SEED_PREFIX)) {
+      throw new Error("Lot seedId must start with the import prefix");
+    }
+    if (!WBT_CATEGORIES.some((name) => name === input.category)) {
+      throw new Error(`Unknown category ${input.category}`);
+    }
+    maxNumber = Math.max(maxNumber, input.lotNumber);
+    const closed = input.status !== "assigned";
+    const settledAt = closed
+      ? settledAtFor(auction.endTime, input.index, input.total)
+      : undefined;
+    const existing = await ctx.db
+      .query("lots")
+      .withIndex("by_seedId", (q) => q.eq("seedId", input.seedId))
+      .first();
+
+    const images =
+      input.photos.length > 0
+        ? { front: input.photos[0], additional: input.photos.slice(1) }
+        : (existing?.images ?? { additional: [] });
+    const winnerId =
+      input.status === "sold"
+        ? DEMO_BIDDER_IDS[input.index % DEMO_BIDDER_IDS.length]
+        : undefined;
+
+    const fields = {
+      title: input.title,
+      make: input.make,
+      model: input.model,
+      year: input.year,
+      operatingHours: input.operatingHours,
+      location: input.location,
+      province: input.province,
+      categoryId: await categoryIdFor(ctx, input.category),
+      description: input.description,
+      reservePrice: input.reservePrice,
+      startingPrice: input.startingPrice,
+      currentPrice: input.currentPrice,
+      minIncrement: input.minIncrement,
+      sellerId: WBT_SELLER_USER_ID,
+      status: input.status,
+      auctionId: args.auctionId,
+      lotNumber: input.lotNumber,
+      settledAt,
+      winnerId,
+      images,
+      resolvedBuyerPremiumPct: WBT_BUYER_PREMIUM_PCT / 100,
+      premiumSource: "auction" as const,
+      resolvedSellerCommissionPct: WBT_SELLER_COMMISSION_PCT / 100,
+      commissionSource: "auction" as const,
+      sellerVatRegistered: seller.vatRegistered ?? true,
+      sellerType: seller.sellerType ?? WBT_SELLER_TYPE,
+      seedId: input.seedId,
+    };
+
+    let lotId: Id<"lots">;
+    if (existing) {
+      lotId = existing._id;
+      updated++;
+      const existingBids = await ctx.db
+        .query("bids")
+        .withIndex("by_lot", (q) => q.eq("lotId", lotId))
+        .take(500);
+      const hasRealBid = existingBids.some(
+        (bid) => !isDemoBidder(bid.bidderId) && bid.status !== "voided"
+      );
+      if (hasRealBid) {
+        // A real person has bid: refresh the descriptive fields only, never
+        // the price, status, winner or bid history.
+        await ctx.db.patch("lots", existing._id, {
+          ...fields,
+          currentPrice: existing.currentPrice,
+          status: existing.status,
+          winnerId: existing.winnerId,
+          settledAt: existing.settledAt,
+        });
+        await syncLotPhotoSizes(ctx, lotId);
+        await syncAuctionLotCount(ctx, existing, {
+          status: existing.status,
+          auctionId: fields.auctionId,
+          hiddenByFlags: existing.hiddenByFlags,
+        });
+        continue;
+      }
+      await ctx.db.patch("lots", existing._id, fields);
+      await syncLotPhotoSizes(ctx, lotId);
+      await syncAuctionLotCount(ctx, existing, {
+        status: fields.status,
+        auctionId: fields.auctionId,
+        hiddenByFlags: existing.hiddenByFlags,
+      });
+      // Only demo bids are left: clear them so the bid history matches the
+      // refreshed outcome (a sold lot gets its one winning bid below).
+      for (const bid of existingBids) {
+        await ctx.db.delete("bids", bid._id);
+      }
+    } else {
+      lotId = await ctx.db.insert("lots", { ...fields, createdAt: now });
+      await syncAuctionLotCount(ctx, null, {
+        status: fields.status,
+        auctionId: fields.auctionId,
+        hiddenByFlags: undefined,
+      });
+      created++;
+    }
+
+    if (input.status === "sold" && winnerId && settledAt !== undefined) {
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: winnerId,
+        amount: input.currentPrice,
+        timestamp: settledAt - 60_000,
+        status: "valid",
+        // Same assignment as the lot it belongs to (undefined for a new lot).
+        saleAssignedAt: existing?.saleAssignedAt,
+      });
+    }
+    if (existing && !closed) {
+      await updateCounter(ctx, bidCounterName(lotId), "total", 0, true);
+    }
+    if (closed) {
+      await updateCounter(
+        ctx,
+        bidCounterName(lotId),
+        "total",
+        input.bidCount,
+        true
+      );
+    }
+  }
+
+  // The sale's lot-number counter must never trail the numbers we assigned.
+  const counterName = lotNumberCounterName(args.auctionId);
+  const counter = await getCounter(ctx, counterName);
+  if ((counter?.total ?? 0) < maxNumber) {
+    await updateCounter(ctx, counterName, "total", maxNumber, true);
+  }
+  return { created, updated };
+}
+
+/**
  * Creates or updates a batch of lots in one imported sale, keyed on `seedId`.
  * Re-running with the same input changes nothing but `updatedAt`-style fields.
  *
@@ -319,165 +495,7 @@ export const upsertLots = internalMutation({
     lots: v.array(lotInput),
   },
   returns: v.object({ created: v.number(), updated: v.number() }),
-  handler: async (ctx, args) => {
-    if (args.lots.length > MAX_LOTS_PER_CALL) {
-      throw new Error(`At most ${MAX_LOTS_PER_CALL.toString()} lots per call`);
-    }
-    const auction = await ctx.db.get("auctions", args.auctionId);
-    if (!auction?.seedId?.startsWith(WBT_SEED_PREFIX)) {
-      throw new Error("Not an imported sale");
-    }
-    const seller = await ctx.db
-      .query("profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", WBT_SELLER_USER_ID))
-      .unique();
-    if (!seller) throw new Error("Run ensureSeller first");
-
-    const now = Date.now();
-    let created = 0;
-    let updated = 0;
-    let maxNumber = 0;
-
-    for (const input of args.lots) {
-      if (!input.seedId.startsWith(WBT_SEED_PREFIX)) {
-        throw new Error("Lot seedId must start with the import prefix");
-      }
-      if (!WBT_CATEGORIES.some((name) => name === input.category)) {
-        throw new Error(`Unknown category ${input.category}`);
-      }
-      maxNumber = Math.max(maxNumber, input.lotNumber);
-      const closed = input.status !== "assigned";
-      const settledAt = closed
-        ? settledAtFor(auction.endTime, input.index, input.total)
-        : undefined;
-      const existing = await ctx.db
-        .query("lots")
-        .withIndex("by_seedId", (q) => q.eq("seedId", input.seedId))
-        .first();
-
-      const images =
-        input.photos.length > 0
-          ? { front: input.photos[0], additional: input.photos.slice(1) }
-          : (existing?.images ?? { additional: [] });
-      const winnerId =
-        input.status === "sold"
-          ? DEMO_BIDDER_IDS[input.index % DEMO_BIDDER_IDS.length]
-          : undefined;
-
-      const fields = {
-        title: input.title,
-        make: input.make,
-        model: input.model,
-        year: input.year,
-        operatingHours: input.operatingHours,
-        location: input.location,
-        province: input.province,
-        categoryId: await categoryIdFor(ctx, input.category),
-        description: input.description,
-        reservePrice: input.reservePrice,
-        startingPrice: input.startingPrice,
-        currentPrice: input.currentPrice,
-        minIncrement: input.minIncrement,
-        sellerId: WBT_SELLER_USER_ID,
-        status: input.status,
-        auctionId: args.auctionId,
-        lotNumber: input.lotNumber,
-        settledAt,
-        winnerId,
-        images,
-        resolvedBuyerPremiumPct: WBT_BUYER_PREMIUM_PCT / 100,
-        premiumSource: "auction" as const,
-        resolvedSellerCommissionPct: WBT_SELLER_COMMISSION_PCT / 100,
-        commissionSource: "auction" as const,
-        sellerVatRegistered: seller.vatRegistered ?? true,
-        sellerType: seller.sellerType ?? WBT_SELLER_TYPE,
-        seedId: input.seedId,
-      };
-
-      let lotId: Id<"lots">;
-      if (existing) {
-        lotId = existing._id;
-        updated++;
-        const existingBids = await ctx.db
-          .query("bids")
-          .withIndex("by_lot", (q) => q.eq("lotId", lotId))
-          .take(500);
-        const hasRealBid = existingBids.some(
-          (bid) => !isDemoBidder(bid.bidderId) && bid.status !== "voided"
-        );
-        if (hasRealBid) {
-          // A real person has bid: refresh the descriptive fields only, never
-          // the price, status, winner or bid history.
-          await ctx.db.patch("lots", existing._id, {
-            ...fields,
-            currentPrice: existing.currentPrice,
-            status: existing.status,
-            winnerId: existing.winnerId,
-            settledAt: existing.settledAt,
-          });
-          await syncLotPhotoSizes(ctx, lotId);
-          await syncAuctionLotCount(ctx, existing, {
-            status: existing.status,
-            auctionId: fields.auctionId,
-            hiddenByFlags: existing.hiddenByFlags,
-          });
-          continue;
-        }
-        await ctx.db.patch("lots", existing._id, fields);
-        await syncLotPhotoSizes(ctx, lotId);
-        await syncAuctionLotCount(ctx, existing, {
-          status: fields.status,
-          auctionId: fields.auctionId,
-          hiddenByFlags: existing.hiddenByFlags,
-        });
-        // Only demo bids are left: clear them so the bid history matches the
-        // refreshed outcome (a sold lot gets its one winning bid below).
-        for (const bid of existingBids) {
-          await ctx.db.delete("bids", bid._id);
-        }
-      } else {
-        lotId = await ctx.db.insert("lots", { ...fields, createdAt: now });
-        await syncAuctionLotCount(ctx, null, {
-          status: fields.status,
-          auctionId: fields.auctionId,
-          hiddenByFlags: undefined,
-        });
-        created++;
-      }
-
-      if (input.status === "sold" && winnerId && settledAt !== undefined) {
-        await ctx.db.insert("bids", {
-          lotId,
-          bidderId: winnerId,
-          amount: input.currentPrice,
-          timestamp: settledAt - 60_000,
-          status: "valid",
-          // Same assignment as the lot it belongs to (undefined for a new lot).
-          saleAssignedAt: existing?.saleAssignedAt,
-        });
-      }
-      if (existing && !closed) {
-        await updateCounter(ctx, bidCounterName(lotId), "total", 0, true);
-      }
-      if (closed) {
-        await updateCounter(
-          ctx,
-          bidCounterName(lotId),
-          "total",
-          input.bidCount,
-          true
-        );
-      }
-    }
-
-    // The sale's lot-number counter must never trail the numbers we assigned.
-    const counterName = lotNumberCounterName(args.auctionId);
-    const counter = await getCounter(ctx, counterName);
-    if ((counter?.total ?? 0) < maxNumber) {
-      await updateCounter(ctx, counterName, "total", maxNumber, true);
-    }
-    return { created, updated };
-  },
+  handler: upsertLotsHandler,
 });
 
 /**

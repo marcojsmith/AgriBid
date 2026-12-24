@@ -25,6 +25,16 @@ import type { MutationCtx } from "../_generated/server";
 const FIELD_NAME = /^(?![$_])[\x20-\x7e]{1,1024}$/;
 
 /**
+ * Whether a photo ref can be a key of `lots.photoSizes`.
+ *
+ * @param ref - The ref.
+ * @returns True when it can.
+ */
+export function isSizesKey(ref: string): boolean {
+  return FIELD_NAME.test(ref);
+}
+
+/**
  * The version rows of an original, when all three can still be used: the file
  * exists, and the row is the owner's, made for this original, and unbound or on
  * the given lot.
@@ -118,7 +128,7 @@ export async function syncLotPhotoSizes(
   const removed = current.filter(([ref]) => !refs.has(ref));
   const next = new Map(kept);
   for (const ref of refs) {
-    if (next.has(ref) || !FIELD_NAME.test(ref)) continue;
+    if (next.has(ref) || !isSizesKey(ref)) continue;
     const sizes = await claimSizes(ctx, lot, ref);
     if (sizes) next.set(ref, sizes);
   }

@@ -13,7 +13,8 @@
  * It calls only `internal` functions in `convex/wbtImport.ts`, which are
  * reachable with the admin key and nothing else. It is idempotent: sales and
  * lots are keyed on `seedId`, and photos are only downloaded and uploaded for
- * lots that do not already have them. See docs/runbooks/import-wbt.md.
+ * lots that do not already have them. Each new photo also gets its small WebP
+ * versions. See docs/runbooks/import-wbt.md.
  */
 import { readFile } from "node:fs/promises";
 
@@ -32,11 +33,20 @@ import {
   type SelectedSale,
 } from "../convex/lib/wbtImport.ts";
 
+import {
+  ConvexAdmin,
+  downloadBytes,
+  requireEnv,
+  safeMessage,
+} from "./lib/convexAdmin";
+import { attachImportedSizes, pool, type SizeBytes } from "./lib/photoBackfill";
+import { makePhotoSizes } from "./lib/photoSizes";
+
 /** The longest edge of a stored photo (px). */
 const MAX_EDGE_PX = 1600;
 
-/** Lots per `upsertLots` call (the backend caps it at 20). */
-const LOTS_PER_CALL = 20;
+/** Lots per `upsertLots` call (the backend caps it at 10). */
+const LOTS_PER_CALL = 10;
 
 /** Photos downloaded and uploaded in parallel. */
 const PHOTO_CONCURRENCY = 6;
@@ -50,83 +60,10 @@ interface Stats {
   filteredOut: number;
   photosUploaded: number;
   photosFailed: number;
+  photosSized: number;
+  /** Photos imported without small versions: the backfill can add them. */
+  sizesFailed: number;
   lotsWithExistingPhotos: number;
-}
-
-/** Calls an internal Convex function over HTTP with the admin key. */
-class ConvexAdmin {
-  private readonly url: string;
-  private readonly adminKey: string;
-
-  /**
-   * Creates the client.
-   *
-   * @param url - The deployment URL
-   * @param adminKey - The deployment's admin key (never logged)
-   */
-  constructor(url: string, adminKey: string) {
-    this.url = url;
-    this.adminKey = adminKey;
-  }
-
-  /**
-   * Calls a function and returns its value.
-   *
-   * @param kind - "query" or "mutation"
-   * @param path - `file:function`
-   * @param args - JSON arguments
-   * @returns The function's return value
-   */
-  async call<T>(
-    kind: "query" | "mutation",
-    path: string,
-    args: Record<string, unknown>
-  ): Promise<T> {
-    const response = await fetch(`${this.url}/api/${kind}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Convex ${this.adminKey}`,
-      },
-      body: JSON.stringify({ path, args, format: "json" }),
-    });
-    const text = await response.text();
-    let body: { status: string; value?: T; errorMessage?: string };
-    try {
-      body = JSON.parse(text) as typeof body;
-    } catch {
-      throw new Error(`${path} failed: HTTP ${response.status.toString()}`);
-    }
-    if (body.status !== "success") {
-      throw new Error(
-        `${path} failed: ${body.errorMessage ?? response.statusText}`
-      );
-    }
-    return body.value as T;
-  }
-
-  /**
-   * Uploads image bytes through a one-time upload URL.
-   *
-   * @param bytes - JPEG bytes
-   * @returns The Convex storage id
-   */
-  async uploadJpeg(bytes: Uint8Array): Promise<string> {
-    const uploadUrl = await this.call<string>(
-      "mutation",
-      "wbtImport:generateUploadUrl",
-      {}
-    );
-    const response = await fetch(uploadUrl, {
-      method: "POST",
-      headers: { "Content-Type": "image/jpeg" },
-      body: bytes,
-    });
-    if (!response.ok)
-      throw new Error(`upload failed: ${response.status.toString()}`);
-    const body = (await response.json()) as { storageId: string };
-    return body.storageId;
-  }
 }
 
 /**
@@ -136,11 +73,7 @@ class ConvexAdmin {
  * @returns The JPEG bytes
  */
 async function fetchResized(url: string): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok)
-    throw new Error(`download failed: ${response.status.toString()}`);
-  const input = Buffer.from(await response.arrayBuffer());
-  return await sharp(input, { failOn: "none" })
+  return await sharp(await downloadBytes(url), { failOn: "none" })
     .rotate()
     .resize({
       width: MAX_EDGE_PX,
@@ -150,48 +83,6 @@ async function fetchResized(url: string): Promise<Uint8Array> {
     })
     .jpeg({ quality: 80, mozjpeg: true })
     .toBuffer();
-}
-
-/**
- * Runs `task` over `items` with at most `limit` in flight.
- *
- * @param items - Work items
- * @param limit - Concurrency
- * @param task - The async task
- * @returns Results in item order
- */
-async function pool<T, R>(
-  items: readonly T[],
-  limit: number,
-  task: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let cursor = 0;
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      while (cursor < items.length) {
-        const index = cursor++;
-        results[index] = await task(items[index], index);
-      }
-    }
-  );
-  await Promise.all(workers);
-  return results;
-}
-
-/**
- * Reads a required environment variable.
- *
- * @param names - Names to try, in order
- * @returns The value
- */
-function requireEnv(...names: string[]): string {
-  for (const name of names) {
-    const value = process.env[name];
-    if (value) return value;
-  }
-  throw new Error(`Set ${names[0]} (never commit it)`);
 }
 
 /**
@@ -210,19 +101,16 @@ async function importSale(
 ): Promise<void> {
   const raws = sale.lots.filter(isEquipmentLot);
   stats.filteredOut += sale.lots.length - raws.length;
-  const auctionId = await admin.call<string>(
-    "mutation",
-    "wbtImport:upsertSale",
-    {
-      seedId: sale.seedId,
-      role: sale.role,
-      closedOrder: sale.closedOrder,
-      title: sale.title,
-      description: sale.description,
-    }
-  );
+  const auctionId = await admin.mutation<string>("wbtImport:upsertSale", {
+    seedId: sale.seedId,
+    role: sale.role,
+    closedOrder: sale.closedOrder,
+    title: sale.title,
+    description: sale.description,
+  });
   stats.sales++;
   const numbers = assignLotNumbers(raws);
+  const sizes = new Map<string, SizeBytes>();
 
   const inputs = await pool(raws, PHOTO_CONCURRENCY, async (raw, index) => {
     const seedId = lotSeedId(raw, sale.seedId);
@@ -235,13 +123,21 @@ async function importSale(
     } else {
       for (const url of urls) {
         try {
-          photos.push(await admin.uploadJpeg(await fetchResized(url)));
+          const photo = await fetchResized(url);
+          const ref = await admin.uploadFile(photo, "image/jpeg");
+          photos.push(ref);
           stats.photosUploaded++;
+          try {
+            sizes.set(ref, await makePhotoSizes(photo));
+          } catch (error) {
+            stats.sizesFailed++;
+            console.warn(
+              `  no small versions (${raw.title}): ${safeMessage(error)}`
+            );
+          }
         } catch (error) {
           stats.photosFailed++;
-          console.warn(
-            `  photo skipped (${raw.title}): ${(error as Error).message}`
-          );
+          console.warn(`  photo skipped (${raw.title}): ${safeMessage(error)}`);
         }
       }
       if (photos.length === 0 && stored === 0) {
@@ -255,13 +151,23 @@ async function importSale(
 
   const ready = inputs.filter((input): input is LotInput => input !== null);
   for (let i = 0; i < ready.length; i += LOTS_PER_CALL) {
-    const result = await admin.call<{ created: number; updated: number }>(
-      "mutation",
+    const chunk = ready.slice(i, i + LOTS_PER_CALL);
+    const result = await admin.mutation<{ created: number; updated: number }>(
       "wbtImport:upsertLots",
-      { auctionId, lots: ready.slice(i, i + LOTS_PER_CALL) }
+      { auctionId, lots: chunk }
     );
     stats.lotsCreated += result.created;
     stats.lotsUpdated += result.updated;
+    const sized = await attachImportedSizes(
+      admin,
+      chunk.map((lot) => lot.seedId),
+      sizes,
+      (message) => {
+        console.warn(`  ${safeMessage(message)}`);
+      }
+    );
+    stats.photosSized += sized.done;
+    stats.sizesFailed += sized.failed;
   }
   console.log(
     `${sale.role} sale "${sale.title}": ${ready.length.toString()} lots`
@@ -276,14 +182,16 @@ async function main(): Promise<void> {
   const apply = args.includes("--apply");
   // Required explicitly: bun auto-loads .env.local, whose VITE_CONVEX_URL is a
   // dev deployment and must never silently pair with a production admin key.
-  const url = requireEnv("CONVEX_URL");
-  const admin = new ConvexAdmin(url, requireEnv("CONVEX_ADMIN_KEY"));
+  const admin = new ConvexAdmin(
+    requireEnv("CONVEX_URL"),
+    requireEnv("CONVEX_ADMIN_KEY")
+  );
 
   if (retire) {
-    const report = await admin.call<{
+    const report = await admin.mutation<{
       applied: boolean;
       rows: { kind: string; id: string; title: string; seedId?: string }[];
-    }>("mutation", "wbtImport:retireOldDemo", { apply });
+    }>("wbtImport:retireOldDemo", { apply });
     for (const row of report.rows) {
       console.log(
         `${report.applied ? "deleted" : "would delete"} ${row.kind}: ${row.title}${row.seedId ? ` [${row.seedId}]` : ""}`
@@ -309,12 +217,13 @@ async function main(): Promise<void> {
     filteredOut: 0,
     photosUploaded: 0,
     photosFailed: 0,
+    photosSized: 0,
+    sizesFailed: 0,
     lotsWithExistingPhotos: 0,
   };
 
-  await admin.call<string>("mutation", "wbtImport:ensureSeller", {});
-  const rows = await admin.call<{ seedId: string; photoCount: number }[]>(
-    "query",
+  await admin.mutation<string>("wbtImport:ensureSeller", {});
+  const rows = await admin.query<{ seedId: string; photoCount: number }[]>(
     "wbtImport:listImportedLots",
     {}
   );
@@ -323,11 +232,11 @@ async function main(): Promise<void> {
   for (const sale of sales) {
     await importSale(admin, sale, existing, stats);
   }
-  await admin.call<null>("mutation", "wbtImport:finalizeImport", {});
+  await admin.mutation<null>("wbtImport:finalizeImport", {});
   console.log(JSON.stringify(stats, null, 2));
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(safeMessage(error));
   process.exit(1);
 });
