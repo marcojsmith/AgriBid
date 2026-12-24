@@ -11,14 +11,18 @@ import { jobWarnings, type JobHealth } from "@/lib/jobHealth";
  * @param props - Component props
  * @param props.data - The health result, or the error from reading it
  * @param props.showLink - Whether to link to the background jobs page
+ * @param props.hasFailedLots - Whether that page lists failed lots, which
+ *   changes the link text
  * @returns The warning, or null
  */
 export function JobHealthAlert({
   data,
   showLink = false,
+  hasFailedLots = false,
 }: {
   data: JobHealth | Error | undefined;
   showLink?: boolean;
+  hasFailedLots?: boolean;
 }) {
   const lines = jobWarnings(data);
   if (lines.length === 0) return null;
@@ -42,7 +46,7 @@ export function JobHealthAlert({
             className="min-h-11 px-0 text-warn-fg underline"
           >
             <Link to="/admin/performance">
-              Background jobs
+              {hasFailedLots ? "See failed lots" : "Background jobs"}
               <ChevronRight aria-hidden="true" className="size-4" />
             </Link>
           </Button>

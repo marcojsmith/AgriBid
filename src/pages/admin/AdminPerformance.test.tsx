@@ -33,6 +33,10 @@ vi.mock("@/components/admin/CronJobsCard", () => ({
   CronJobsCard: () => <div data-testid="cron-jobs-card" />,
 }));
 
+vi.mock("@/components/admin/FailedLotsSection", () => ({
+  FailedLotsSection: () => <div data-testid="failed-lots" />,
+}));
+
 vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
@@ -172,5 +176,9 @@ describe("AdminPerformance", () => {
     render(<AdminPerformance />);
 
     expect(screen.getByTestId("cron-jobs-card")).toBeInTheDocument();
+    // The failed lots sit above the jobs card.
+    expect(screen.getByTestId("failed-lots").nextElementSibling).toBe(
+      screen.getByTestId("cron-jobs-card")
+    );
   });
 });
