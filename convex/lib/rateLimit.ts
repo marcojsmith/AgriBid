@@ -57,6 +57,12 @@ export const RATE_LIMITS = {
   registration_lot: { max: 120, windowMs: MS_PER_HOUR, what: "visits" },
   // Four documents at most per registration, with room for retakes.
   document_upload: { max: 30, windowMs: MS_PER_HOUR, what: "uploads" },
+  // Saving, renaming, switching alerts and deleting a saved search.
+  saved_search_edit: {
+    max: 60,
+    windowMs: MS_PER_HOUR,
+    what: "saved search changes",
+  },
   // Each request notifies every admin (cancel and ask again is a loop).
   deposit_refund: { max: 10, windowMs: MS_PER_DAY, what: "refund requests" },
 } as const;

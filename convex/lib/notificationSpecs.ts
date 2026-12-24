@@ -29,6 +29,7 @@ export const notificationKindValidator = v.union(
   v.literal("lotLost"),
   v.literal("bidNotSold"),
   v.literal("saleOpening"),
+  v.literal("savedSearchMatch"),
   // Seller: selling (inbox category "selling").
   v.literal("reserveDecisionNeeded"),
   v.literal("lotSold"),
@@ -71,6 +72,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   "lotLost",
   "bidNotSold",
   "saleOpening",
+  "savedSearchMatch",
   "reserveDecisionNeeded",
   "lotSold",
   "lotNotSold",
@@ -169,6 +171,9 @@ export const notificationSnapshotValidator = v.object({
   decideBy: v.optional(v.number()),
   /** Support ticket subject. */
   subject: v.optional(v.string()),
+  /** Name of the saved search that matched, and how many lots of the sale. */
+  searchName: v.optional(v.string()),
+  count: v.optional(v.number()),
 });
 
 /** The historical values a row keeps. */
@@ -189,6 +194,7 @@ const CATEGORY: Record<NotificationKind, NotificationCategory> = {
   lotLost: "bids",
   bidNotSold: "bids",
   saleOpening: "bids",
+  savedSearchMatch: "bids",
   reserveDecisionNeeded: "selling",
   lotSold: "selling",
   lotNotSold: "selling",
@@ -236,6 +242,7 @@ const PUSH_POLICY: Record<NotificationKind, PushPolicy> = {
   payByExtended: "lotsWon",
   supportReply: "anySupportSwitch",
   saleOpening: "inAppOnly",
+  savedSearchMatch: "inAppOnly",
   bidWithSeller: "inAppOnly",
   lotLost: "inAppOnly",
   bidNotSold: "inAppOnly",
@@ -283,6 +290,7 @@ const SEVERITY: Record<NotificationKind, NotificationSeverity | "support"> = {
   lotLost: "info",
   bidNotSold: "info",
   saleOpening: "info",
+  savedSearchMatch: "info",
   reserveDecisionNeeded: "warning",
   lotSold: "success",
   lotNotSold: "info",
@@ -522,6 +530,13 @@ export function defaultTextFor(
         title: `${snapshot.saleName ?? "A sale"} is open`,
         message: "Bidding has started. Tap to see the lots.",
       };
+    case "savedSearchMatch": {
+      const count = snapshot.count ?? 1;
+      return {
+        title: `${String(count)} ${count === 1 ? "lot matches" : "lots match"} “${snapshot.searchName ?? "your search"}”`,
+        message: `In ${snapshot.saleName ?? "a sale"}. Tap to see the sale.`,
+      };
+    }
     case "reserveDecisionNeeded":
       return {
         title: "Decide on the top bid",
@@ -684,6 +699,7 @@ export function defaultLinkFor(
         ? `/dashboard/listings/${String(target.lotId)}/sale`
         : "/dashboard/listings";
     case "saleOpening":
+    case "savedSearchMatch":
       return target?.type === "sale"
         ? `/auctions/${String(target.auctionId)}`
         : "/auctions";
