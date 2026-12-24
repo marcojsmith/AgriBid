@@ -46,6 +46,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0045 | [What public lot search matches](0045-lot-search-text.md)                                                     | 2026-12-24 |
 | 0046 | [Accounting CSV exports and reconciliation check](0046-accounting-exports-and-reconciliation.md)              | 2026-12-24 |
 | 0047 | [Browsing pages straight from an index](0047-browse-paging.md)                                                | 2026-12-24 |
+| 0048 | [The seller statement is a view of the stored payout](0048-seller-payout-statement.md)                        | 2026-12-24 |
 
 ## Template
 

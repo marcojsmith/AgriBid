@@ -23,7 +23,7 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
 | 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
 | 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577 |
-| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | todo    |      |
+| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | review  | #584 |
 | 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | todo    |      |
 | 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | todo    |      |
 | 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |      |
@@ -98,6 +98,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24 18:05: #581 (#570 hiding) reviewed and set to merge; WP3b build started.
 - 2026-12-24: #581 merged (#570 hiding done and deployed). #570 stays open for the admin show/hide option (mockup first).
 - 2026-12-24: WP3b merged (#582) and ticked in #529. Coordinator handed over.
+- 2026-12-24: WP13 backend built (`sellerStatements.getMyPayoutStatement`, ADR 0048, v0.82.0), in review. The #533 item stays unticked until a statement screen exists (mockup first).
 
 ## Handoff
 
