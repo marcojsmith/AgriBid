@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Failed lots admin screen (v0.80.0, `feature/failed-lots-screen`, part of #529): list and retry on Admin > Performance, link from Today; in review.
 - Hidden sold lots on the public seller page (v0.79.2, `bugfix/hidden-sold-lots-seller-page`, part of #570): left out of the page, counts, seller links and sitemap; the admin option follows later; in review.
 - Proxy maximum can lose to a lower bid (v0.79.1, `bugfix/proxy-max-short-of-step`, #574): the maximum is bid in full and ties go to the earlier bidder (ADR 0042 amendment); in review.
 - Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
@@ -22,7 +23,7 @@ Last updated: 2026-12-24
 - Per-sale bid increment tables (v0.76.0, `feature/increment-tables`, part of #532): backend only (ADR 0042), the editor needs mockups first; in review.
 - Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
-- Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only, the admin screen needs mockups first; in review.
+- Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only; the screen is the v0.80.0 item above.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
 - Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
 - Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.

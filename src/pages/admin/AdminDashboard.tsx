@@ -128,11 +128,14 @@ export default function AdminDashboard() {
     businessData,
     health,
     healthData,
+    failures,
     now,
     visible,
   } = dashboard;
   const jobHealth = health instanceof Error ? health : healthData;
   const jobWarning = jobWarnings(jobHealth).length > 0;
+  const hasFailedLots =
+    !(failures instanceof Error) && (failures?.failures.length ?? 0) > 0;
 
   return (
     <AdminLayout
@@ -164,7 +167,11 @@ export default function AdminDashboard() {
       }
     >
       <div className="mb-4 empty:hidden">
-        <JobHealthAlert data={jobHealth} showLink />
+        <JobHealthAlert
+          data={jobHealth}
+          showLink
+          hasFailedLots={hasFailedLots}
+        />
       </div>
       <div className="grid gap-6 text-sm lg:grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] lg:gap-8">
         <section aria-labelledby="today-work">

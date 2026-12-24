@@ -19,6 +19,7 @@ interface TodayReads {
   bids: FunctionReturnType<typeof dashboard.getBidsToday>;
   business: FunctionReturnType<typeof dashboard.getBusinessComparison>;
   health: FunctionReturnType<typeof api.cronJobs.getJobHealth>;
+  failures: FunctionReturnType<typeof api.admin.settlementFailures.list>;
 }
 
 /** The response from the bounded work queue read. */
@@ -88,6 +89,7 @@ export function useTodayDashboard(liveRef: RefObject<HTMLElement | null>) {
         query: api.cronJobs.getJobHealth,
         args: { tick: workRequestTick },
       },
+      failures: { query: api.admin.settlementFailures.list, args: {} },
       ...(liveActive && {
         sales: {
           query: dashboard.getLiveNow,

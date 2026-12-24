@@ -23,10 +23,14 @@ function job(
   };
 }
 
-function show(data: JobHealth | Error | undefined, link?: boolean) {
+function show(
+  data: JobHealth | Error | undefined,
+  link?: boolean,
+  failedLots?: boolean
+) {
   return render(
     <MemoryRouter>
-      <JobHealthAlert data={data} showLink={link} />
+      <JobHealthAlert data={data} showLink={link} hasFailedLots={failedLots} />
     </MemoryRouter>
   );
 }
@@ -108,6 +112,17 @@ describe("JobHealthAlert", () => {
     expect(alert).toHaveTextContent("Only failed has stalled. Last failed");
     expect(alert).toHaveTextContent("Job failing failed");
     expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      "/admin/performance"
+    );
+  });
+
+  it.each([
+    [false, "Background jobs"],
+    [true, "See failed lots"],
+  ])("labels the link when failed lots are %s", (failedLots, name) => {
+    show(new Error("x"), true, failedLots);
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
       "href",
       "/admin/performance"
     );
