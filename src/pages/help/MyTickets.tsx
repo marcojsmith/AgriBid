@@ -44,15 +44,19 @@ function useTickets(status: ReadStatus, show: boolean) {
 function TicketRow({
   ticket,
   selected,
+  beside,
 }: {
   ticket: Ticket;
   selected: boolean;
+  beside: boolean;
 }) {
   const { _id, lot, newReply, status, subject, topic, updatedAt } = ticket;
   return (
     <li className="border-b border-border">
       <Link
         to={`/support/tickets/${_id}`}
+        // The thread opens beside the list, so the list keeps its place.
+        state={beside ? { keepScroll: true } : undefined}
         aria-current={selected ? "page" : undefined}
         className={cn(
           "grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-start gap-2.5 py-3 hover:bg-primary-soft",
@@ -98,10 +102,12 @@ function TicketGroup({
   label,
   tickets,
   selected,
+  beside,
 }: {
   label: string;
   tickets: ReturnType<typeof useTickets>[];
   selected?: string;
+  beside: boolean;
 }) {
   const rows = tickets
     .flatMap(({ results }) => results)
@@ -115,6 +121,7 @@ function TicketGroup({
               key={ticket._id}
               ticket={ticket}
               selected={ticket._id === selected}
+              beside={beside}
             />
           ))}
         </ul>
@@ -406,11 +413,13 @@ export default function MyTickets() {
                   label="Open tickets"
                   tickets={[open]}
                   selected={selected}
+                  beside={wide}
                 />
                 <TicketGroup
                   label="Closed tickets"
                   tickets={[closed, legacy]}
                   selected={selected}
+                  beside={wide}
                 />
               </>
             )}

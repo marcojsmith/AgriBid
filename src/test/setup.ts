@@ -20,6 +20,13 @@ if (typeof window !== "undefined") {
       dispatchEvent: vi.fn(),
     })),
   });
+
+  // jsdom cannot scroll and says so on every call; a change of page calls this.
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    writable: true,
+    value: () => undefined,
+  });
 }
 
 // jsdom has no ResizeObserver; Radix primitives (e.g. Switch inside a form) need one.
