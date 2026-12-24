@@ -1,13 +1,47 @@
-/** Serves the audit build like production: brotli, immutable assets, SPA fallback. */
+/** Serves the audit build like production: HTTP/2, brotli, immutable assets, SPA fallback. */
+import { execFileSync } from "node:child_process";
+import { createHash, createPublicKey } from "node:crypto";
 import fs from "node:fs";
-import http from "node:http";
+import http2 from "node:http2";
 import net from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
-import { APP_URL, DIST } from "./config.mjs";
+import { APP_URL, DIST, HOME } from "./config.mjs";
 import { assertPerfBuild } from "./guard.mjs";
 
 assertPerfBuild(DIST);
+
+/**
+ * A throwaway certificate for localhost, made once with openssl. HTTP/2 needs
+ * TLS: over HTTP/1.1 a page's many small files queue six at a time, which
+ * production (HTTP/2) does not do.
+ */
+const KEY = path.join(HOME, "tls.key");
+const CERT = path.join(HOME, "tls.crt");
+if (!fs.existsSync(KEY) || !fs.existsSync(CERT))
+  execFileSync(
+    "openssl",
+    [
+      ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650"],
+      ...["-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"],
+      ...["-keyout", KEY, "-out", CERT],
+    ],
+    { stdio: "ignore", env: { ...process.env, MSYS_NO_PATHCONV: "1" } }
+  );
+const tls = { key: fs.readFileSync(KEY), cert: fs.readFileSync(CERT) };
+
+/**
+ * Chrome options that trust exactly that certificate. Ignoring certificate
+ * errors altogether would also turn off the HTTP cache of the repeat visit.
+ */
+export const LAUNCH = {
+  channel: "chrome",
+  args: [
+    `--ignore-certificate-errors-spki-list=${createHash("sha256")
+      .update(createPublicKey(tls.cert).export({ type: "spki", format: "der" }))
+      .digest("base64")}`,
+  ],
+};
 
 const TYPES = {
   ".html": "text/html",
@@ -52,7 +86,8 @@ for (const entry of fs.readdirSync(DIST, {
 /** Starts the server and resolves with it. */
 export const serve = () =>
   new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
+    const server = http2.createSecureServer({ ...tls, allowHTTP1: true });
+    server.on("request", (req, res) => {
       const url = new URL(req.url, APP_URL).pathname;
       let file = files.get(url);
       if (!file && (url.startsWith("/assets/") || url.startsWith("/_vercel/")))

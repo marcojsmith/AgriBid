@@ -8,7 +8,7 @@ Lab measurements of every screen and the main taps. Results: [`mobile-audit-2026
 
 ## Before you start
 
-Run everything from the repository root. You need Google Chrome, and `CLERK_SECRET_KEY` (test key) in `.env.local`.
+Run everything from the repository root. The app is served over HTTPS and HTTP/2, as in production, with a self-signed certificate made once with `openssl` (on your `PATH`; Git for Windows has it) in `~/docker/agribid-perf`. You need Google Chrome, and `CLERK_SECRET_KEY` (test key) in `.env.local`.
 
 ```bash
 # start the test backend (ports 3240 and 3241)
@@ -33,6 +33,7 @@ node scripts/perf/deposit.mjs off
 node scripts/perf/actions.mjs                                 # places real bids on the test backend
 node scripts/perf/breakdown.mjs "Home" "Sales list"           # bytes and time for named screens
 node scripts/perf/report.mjs out.md out.html
+node scripts/perf/timeline.mjs /dashboard/bids buyer          # requests and queries in order
 ```
 
 - `fixtures.mjs` takes an unzipped backup with `lots`, `bids`, `watchlist` and `profiles`. It expects the two sales whose ids are at the top of the script.

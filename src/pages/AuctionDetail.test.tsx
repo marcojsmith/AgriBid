@@ -23,6 +23,7 @@ const clean = (s: string | null) => (s ?? "").replace(/[\u202f\u00a0]/g, " ");
 interface Mock {
   results: Record<string, unknown>;
   authed: boolean;
+  authLoading: boolean;
   pastCta: boolean;
   /** The VAT rate; undefined while it loads. */
   vat: number | undefined;
@@ -34,6 +35,7 @@ const h = vi.hoisted(() => {
   const state: Mock = {
     results: {},
     authed: false,
+    authLoading: false,
     pastCta: false,
     vat: 15,
     mutations: {},
@@ -69,7 +71,10 @@ vi.mock("convex/react", () => ({
     h.mutations[name] ??= vi.fn().mockResolvedValue(undefined);
     return h.mutations[name];
   },
-  useConvexAuth: () => ({ isAuthenticated: h.authed }),
+  useConvexAuth: () => ({
+    isAuthenticated: h.authed,
+    isLoading: h.authLoading,
+  }),
 }));
 vi.mock("@/hooks/useNow", () => ({ useNow: () => NOW }));
 vi.mock("@/hooks/useScrolledPast", () => ({
@@ -277,6 +282,7 @@ describe("AuctionDetail (lot page)", () => {
     h.mutations = {};
     h.calls = [];
     h.authed = false;
+    h.authLoading = false;
     h.pastCta = false;
     h.vat = 15;
     setup();
@@ -1194,6 +1200,15 @@ describe("AuctionDetail (lot page)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
     expect(toast.info).toHaveBeenCalledWith("Please sign in to watch a lot");
     expect(screen.getByText("login page")).toBeInTheDocument();
+  });
+
+  it("the heart does nothing while sign-in is still loading", () => {
+    h.authLoading = true;
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Watch lot 3/ }));
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(screen.queryByText("login page")).toBeNull();
+    expect(h.mutations.toggleWatchlist).not.toHaveBeenCalled();
   });
 
   it("watching shows the honest message; unwatching confirms", async () => {

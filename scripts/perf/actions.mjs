@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { APP_URL, AUTH_DIR, HOME, RESULTS } from "./config.mjs";
-import { serve, slowBackend } from "./server.mjs";
+import { serve, slowBackend, LAUNCH } from "./server.mjs";
 
 const at = process.argv.indexOf("--runs");
 const RUNS = at < 0 ? 3 : Number(process.argv[at + 1]);
@@ -177,7 +177,7 @@ const server = await serve();
 const proxy = await slowBackend();
 const rows = [];
 async function once(action, run) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch(LAUNCH);
   try {
     const context = await browser.newContext({
       viewport: { width: 375, height: 812 },

@@ -28,6 +28,7 @@
         "web-push": "^4.0.0",
       },
       "devDependencies": {
+        "@clerk/shared": "^3.48.1",
         "@convex-dev/eslint-plugin": "^5.0.1",
         "@eslint/js": "^10.0.1",
         "@testing-library/jest-dom": "^7.0.1",

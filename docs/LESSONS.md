@@ -8,6 +8,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Deploys
 
+- 2026-12-24 - Loading Clerk earlier on every page made a signed-in visitor's Home 1.2 s slower: `ConvexProviderWithClerk` calls `setAuth` as soon as Clerk has loaded, and the Convex client then holds every new query until the token arrives, public ones included → judge an auth speed-up on public pages while signed in, not only on the guarded page it helps (ADR 0037).
+- 2026-12-24 - The mobile audit served the build over HTTP/1.1, while production is HTTP/2. Six connections per host queued Home's 60 small chunks, so Home's queries seemed to start 4 s after the header's and every first visit looked seconds slower (Home ready 8.6 s, 5 s over HTTP/2) → a load test must use the protocol production uses; check it (ALPN) before reading a waterfall.
+
 - 2026-12-23 - In `vercel.json` `routes`, headers for existing files only go after `{ "handle": "hit" }` (with `continue: true`): a route before `filesystem` also matches missing files. A missing asset is not a hit, so its 404 route sets its own `no-store`.
 
 ## Frontend
