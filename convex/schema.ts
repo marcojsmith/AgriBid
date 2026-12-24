@@ -187,6 +187,10 @@ export default defineSchema({
     // Fixed-shot-list angle per photo, keyed by the photo's storage id / URL.
     imageAngles: v.optional(imageAnglesValidator),
     description: v.optional(v.string()),
+    // What search matches: title, make, model, year, category name and
+    // description, all public (`lib/lotSearchText`, ADR 0045). Unset on rows
+    // from before the backfill.
+    searchText: v.optional(v.string()),
     conditionReportUrl: v.optional(v.id("_storage")), // PDF storage ID
     isExtended: v.optional(v.boolean()),
     hiddenByFlags: v.optional(v.boolean()),
@@ -284,6 +288,11 @@ export default defineSchema({
     })
     .searchIndex("search_title_simple", {
       searchField: "title",
+    })
+    // Public lot search beyond the title (ADR 0045).
+    .searchIndex("search_text", {
+      searchField: "searchText",
+      filterFields: ["status", "categoryId", "make", "auctionId"],
     })
     .searchIndex("search_make_model", {
       searchField: "make",

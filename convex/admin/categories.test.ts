@@ -201,6 +201,7 @@ describe("updateCategory", () => {
     };
     return {
       db: mockDb as unknown as MutationCtx["db"],
+      scheduler: { runAfter: vi.fn() },
     } as unknown as MutationCtx;
   };
 
@@ -236,6 +237,12 @@ describe("updateCategory", () => {
       {
         name: "New Name",
       }
+    );
+    // Its lots' search text carries the name, so it is refreshed.
+    expect(mockCtx.scheduler.runAfter).toHaveBeenCalledWith(
+      0,
+      expect.anything(),
+      { categoryId: "cat_123" }
     );
     expect(logAudit).toHaveBeenCalledWith(
       mockCtx,
@@ -735,9 +742,11 @@ describe("fixMetadata", () => {
     const result = await fixMetadataHandler(mockCtx);
 
     expect(result.auctionsFixed).toBe(1);
-    expect(mockCtx.db.patch).toHaveBeenCalledWith("lots", "auction_1", {
-      categoryId: "cat_1",
-    });
+    expect(mockCtx.db.patch).toHaveBeenCalledWith(
+      "lots",
+      "auction_1",
+      expect.objectContaining({ categoryId: "cat_1" })
+    );
   });
 
   it("should handle auction category inference with multiple metadata matches", async () => {

@@ -33,6 +33,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { rateLimited } from "../../lib/rateLimit";
+import { syncLotSearchText } from "../../lib/lotSearchText";
 
 /** Statuses a seller can send for approval from. */
 const SUBMITTABLE_STATUSES: readonly Doc<"lots">["status"][] = [
@@ -156,6 +157,7 @@ export async function sendLotForApproval(
     updatedAt: now,
     submittedAt: Math.max(now, (lot.submittedAt ?? 0) + 1),
   });
+  await syncLotSearchText(ctx, lot._id);
   await adjustLotStatusCounters(ctx, lot.status, "pending_review");
   await notifyLotReviewRequested(
     ctx,
