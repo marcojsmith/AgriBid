@@ -13,14 +13,14 @@ One worker at a time, shared with the other AgriBid coordinators. Each row is on
 | ---- | --------------------------------------------------------------------------- | ----------- | ------------------------------------ | -------------- | --------- | ---- |
 | P1   | Hashed files cached for a year; right preconnect; self-hosted fonts         | 1, 2        | crucial (live routing)               | none           | done      | #542 |
 | P2   | Backend tests run in Node instead of jsdom                                  | 4           | standard                             | none           | todo      |      |
-| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                | none           | todo      |      |
+| P3   | Lot page stops reading the whole sale for a total and neighbouring lots     | 3           | crucial (public data)                | none           | in review |      |
 | P4   | Home loads in fewer steps and the hero photo gets priority                  | 6           | crucial (public data)                | P3             | todo      |      |
 | P5   | Smaller first load: stable library chunks, lazy toasts and header menus     | 9           | standard                             | P1             | todo      |      |
 | P6   | Admin fee and error totals come from counters                               | 10          | crucial (money totals, schema)       | #537           | todo      |      |
 | P7   | Bid history reads only the rows it shows                                    | 7           | crucial (bidding, schema)            | none           | todo      |      |
 | P8a  | Make and keep small versions of new lot photos (nothing shows them yet)     | 5           | crucial (uploads, schema, live data) | #498           | done      | #545 |
 | P8b1 | The importer and a backfill make small versions                             | 5           | crucial (live data)                  | P8a            | done      | #550 |
-| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                | P8b1 run       | in review | #551 |
+| P8b2 | Pages show the small versions                                               | 5           | crucial (public data)                | P8b1 run       | done      | #551 |
 | P9   | Browse and search page from an index instead of reading up to 1,001 lots    | 8           | crucial (public data, schema)        | platform WP5/6 | todo      |      |
 | P10  | Gallery video loads on Play; sale search waits for a pause in typing        | N1, N2      | standard                             | none           | done      | #543 |
 | P11  | A retried photo upload reuses the uploaded file                             | N3          | crucial (uploads)                    | none           | done      | #547 |
@@ -86,3 +86,4 @@ Focused on user benefit and data transfer. Its code claims were checked against 
 - 2026-12-23: P8a done (#545, v0.73.5, merged and deployed; measured on one production photo, 242 kB original: thumb 5.6 kB, small 18 kB, large 66 kB, all WebP). P11 in review.
 - 2026-12-24: P8b split into P8b1 (backfill and importer) and P8b2 (show the versions). P8b1 in review.
 - 2026-12-24: P8b1 done (#550, merged as 07733f67, v0.73.10, deployed). The backfill ran on production: 2,152 of 2,152 photos, 0 failed, 164.6 MB added, lot records otherwise unchanged. P8b2 in review: on the test backend at 375 px, Home images 1,275 to 608 kB, a sale page's first 12 cards 3,149 to 735 kB, a lot page 2,112 to 1,200 kB (measured).
+- 2026-12-24: P8b2 done (#551, merged as cd347a96, v0.73.11). P3 in review: a lot page load in a 100-lot sale reads 2 documents for the sale instead of 314, plus 16 when "More in this sale" is near (measured in a convex-test). One difference from the brief's "identical": with more than 100 lots in one status (imported sales only; the app caps a sale at 100) the old strip chose among the first 100 created, the new one takes the true lowest numbers.
