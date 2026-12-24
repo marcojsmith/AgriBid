@@ -15,7 +15,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { decryptPII, encryptPII, logAudit, updateCounter } from "./admin_utils";
-import { getDepositSetting } from "./admin/platformSettings";
+import { getDepositSetting, isDepositEnabled } from "./admin/platformSettings";
 import {
   MAX_COUNTRY_OF_ISSUE_LENGTH,
   MAX_PROFILE_FIELD_LENGTH,
@@ -545,8 +545,9 @@ export const startMyDeposit = mutation({
 });
 
 /**
- * Buyer: "I've paid". Moves an awaiting (or refunded) deposit to
- * `paid_claimed` so admins see it in their queue. Safe to repeat.
+ * Buyer: "I've paid". Moves an awaiting deposit to `paid_claimed` so admins
+ * see it in their queue, even if deposits were switched off. A refunded deposit
+ * can be paid again while deposits are required. Safe to repeat.
  */
 export const claimMyDepositPaid = mutation({
   args: {},
@@ -559,6 +560,9 @@ export const claimMyDepositPaid = mutation({
       .unique();
     if (!deposit) throw new ConvexError("Get your payment reference first.");
 
+    if (deposit.status === "refunded" && !(await isDepositEnabled(ctx))) {
+      throw new ConvexError("A deposit isn't required right now.");
+    }
     if (deposit.status === "awaiting" || deposit.status === "refunded") {
       const now = Date.now();
       await ctx.db.patch("registrationDeposits", deposit._id, {

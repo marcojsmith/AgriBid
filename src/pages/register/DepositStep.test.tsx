@@ -14,7 +14,9 @@ import {
 
 const showToast = vi.hoisted(() => vi.fn());
 const branding = vi.hoisted(
-  (): { value: { businessInfo: { whatsapp?: string } } } => ({
+  (): {
+    value: { businessInfo: { whatsapp?: string; telephone?: string } };
+  } => ({
     value: { businessInfo: { whatsapp: "+27 83 700 0000" } },
   })
 );
@@ -190,6 +192,7 @@ describe("DepositStep", () => {
   });
 
   it("builds the WhatsApp link from the business number and the reference", () => {
+    branding.value = { businessInfo: { whatsapp: "083 700 0000" } };
     renderStep();
     const link = screen.getByRole("link", {
       name: /Send proof of payment on WhatsApp/,
@@ -202,23 +205,25 @@ describe("DepositStep", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("hides the WhatsApp button when no number is set", () => {
-    branding.value = { businessInfo: {} };
-    renderStep();
-    expect(
-      screen.queryByRole("link", { name: /Send proof of payment/ })
-    ).toBeNull();
-  });
+  it.each([undefined, "123"])(
+    "hides the WhatsApp button for an absent or unusable number (%s)",
+    (whatsapp) => {
+      branding.value = { businessInfo: { whatsapp } };
+      renderStep();
+      expect(
+        screen.queryByRole("link", { name: /Send proof of payment/ })
+      ).toBeNull();
+    }
+  );
 
   it("replaces the bank rows with a warning when any field is missing, keeping the reference", () => {
+    branding.value = { businessInfo: { whatsapp: "083 700 0000" } };
     setQuery(api.admin.platformSettings.getDepositBankDetails, {
       ...BANK,
       branchCode: null,
     });
     renderStep();
-    const banner = screen.getByText(
-      "Bank details aren't set up yet. WhatsApp us and we'll send them."
-    );
+    const banner = screen.getByRole("alert");
     expect(banner.closest("[data-slot=banner]")).toHaveAttribute(
       "data-kind",
       "warn"
@@ -227,8 +232,51 @@ describe("DepositStep", () => {
     expect(screen.queryByRole("button", { name: "Copy Bank" })).toBeNull();
     expect(screen.getByText("AB-7K3F2")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Send proof of payment/ })
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "Ask for bank details on WhatsApp" })
+    ).toHaveAttribute(
+      "href",
+      `https://wa.me/27837000000?text=${encodeURIComponent("Please confirm the bank details for my payment, reference AB-7K3F2")}`
+    );
+    expect(
+      screen.queryByRole("link", { name: /Send proof of payment/ })
+    ).toBeNull();
+  });
+
+  it("offers a configured phone when EFT details and WhatsApp are unusable", () => {
+    branding.value = {
+      businessInfo: { whatsapp: "+", telephone: "021 555 0100" },
+    };
+    setQuery(api.admin.platformSettings.getDepositBankDetails, {
+      ...BANK,
+      bank: "  ",
+    });
+    renderStep();
+    expect(
+      screen.getByRole("link", { name: "Call us for bank details" })
+    ).toHaveAttribute("href", "tel:+27215550100");
+    expect(screen.queryByText(BANK.accountNumber)).toBeNull();
+  });
+
+  it("offers Help and still lets a buyer report a deposit already paid", async () => {
+    branding.value = { businessInfo: { whatsapp: "123", telephone: "+" } };
+    setQuery(api.admin.platformSettings.getDepositBankDetails, {
+      ...BANK,
+      accountNumber: "broken",
+    });
+    renderStep("/register/deposit?callbackUrl=%2Fauction%2Fabc");
+    expect(
+      screen.getByRole("link", { name: "Get payment help" })
+    ).toHaveAttribute("href", "/support");
+    expect(screen.queryByText("broken")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "I've paid" }));
+    await waitFor(() => {
+      expect(
+        mutationMock(api.registration.claimMyDepositPaid)
+      ).toHaveBeenCalledOnce();
+      expect(screen.getByTestId("loc")).toHaveTextContent(
+        "/register/status?callbackUrl=%2Fauction%2Fabc"
+      );
+    });
   });
 
   it("I've paid calls the mutation and goes to the status page", async () => {
@@ -273,6 +321,71 @@ describe("DepositStep", () => {
     );
     renderStep();
     expect(screen.getByTestId("loc")).toHaveTextContent("/register/status");
+  });
+
+  it("only lets a buyer report an existing awaiting deposit after deposits are switched off", async () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: { kind: "ok" },
+        deposit: { reference: "AB-7K3F2", status: "awaiting", amount: 5000 },
+        depositSettings: { enabled: false, amount: 5000, refundDays: 3 },
+      })
+    );
+    renderStep();
+    expect(
+      screen.getByText(/A deposit is no longer required to bid/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("AB-7K3F2")).toBeInTheDocument();
+    expect(screen.queryByText(BANK.accountNumber)).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Ask for bank details on WhatsApp" })
+    ).toBeNull();
+    expect(
+      mutationMock(api.registration.startMyDeposit)
+    ).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "I've paid" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("loc")).toHaveTextContent("/register/status")
+    );
+    expect(
+      mutationMock(api.registration.claimMyDepositPaid)
+    ).toHaveBeenCalledOnce();
+  });
+
+  it("redirects a refunded deposit when deposits are off", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: { kind: "ok" },
+        deposit: { reference: "AB-7K3F2", status: "refunded", amount: 5000 },
+        depositSettings: { enabled: false, amount: 5000, refundDays: 3 },
+      })
+    );
+    renderStep();
+    expect(screen.getByTestId("loc")).toHaveTextContent("/register/status");
+  });
+
+  it("keeps the claimed reference and confirmation text available while deposits are off", () => {
+    setQuery(
+      api.registration.getMyRegistration,
+      makeRegistration({
+        eligibility: { kind: "ok" },
+        deposit: {
+          reference: "AB-7K3F2",
+          status: "paid_claimed",
+          amount: 5000,
+        },
+        depositSettings: { enabled: false, amount: 5000, refundDays: 3 },
+      })
+    );
+    renderStep();
+    expect(
+      screen.getByText(/We're checking your deposit payment/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("AB-7K3F2")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "I've paid" })).toBeNull();
+    expect(screen.queryByText(BANK.accountNumber)).toBeNull();
   });
 
   it("redirects to status once the deposit is received", () => {

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import { WhatsAppGlyph } from "@/components/ds/WhatsAppButton";
 import { useBranding } from "@/hooks/useBranding";
-import { telLink, whatsappLink } from "@/lib/homeSales";
+import { paymentPhoneLink, paymentWhatsAppLink } from "@/lib/paymentContact";
 
 const LINK_CLASS =
   "inline-flex min-h-11 items-center gap-2 text-body font-semibold text-primary underline";
@@ -42,11 +42,14 @@ export function WonHelp({
 }) {
   const businessInfo = useBranding()?.businessInfo;
   const words = WORDING[purpose];
-  const waBase = whatsappLink(businessInfo?.whatsapp);
-  if (waBase) {
+  const whatsapp = paymentWhatsAppLink(
+    businessInfo?.whatsapp,
+    `${words.message}, reference ${reference}`
+  );
+  if (whatsapp) {
     return (
       <a
-        href={`${waBase}?text=${encodeURIComponent(`${words.message}, reference ${reference}`)}`}
+        href={whatsapp}
         target="_blank"
         rel="noopener noreferrer"
         className={LINK_CLASS}
@@ -56,7 +59,7 @@ export function WonHelp({
       </a>
     );
   }
-  const tel = telLink(businessInfo?.telephone);
+  const tel = paymentPhoneLink(businessInfo?.telephone);
   if (tel) {
     return (
       <a href={tel} className={LINK_CLASS}>

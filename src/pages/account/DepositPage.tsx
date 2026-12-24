@@ -125,6 +125,19 @@ export default function DepositPage() {
     case "off":
       body = <p className="text-base">No deposit is needed right now.</p>;
       break;
+    case "report_only":
+      body = (
+        <>
+          <p className="text-base">
+            A deposit is no longer required to bid. If you already paid, you can
+            still report it.
+          </p>
+          <Button asChild className="w-full">
+            <Link to={payLink}>Report a payment</Link>
+          </Button>
+        </>
+      );
+      break;
     case "not_started":
     case "awaiting":
     case "checking":
@@ -205,8 +218,10 @@ export default function DepositPage() {
           )}
           <p className="text-base text-muted-foreground">
             We refund within {refundDays} working{" "}
-            {refundDays === 1 ? "day" : "days"} to the account you paid from. To
-            bid again you pay the deposit again.
+            {refundDays === 1 ? "day" : "days"} to the account you paid from.
+            {registration.depositSettings.enabled
+              ? " To bid again you pay the deposit again."
+              : ""}
           </p>
           <Button
             type="button"
@@ -233,11 +248,16 @@ export default function DepositPage() {
           <p className="text-base">
             {depositDated("refunded", view.amount, view.refundedAt)}
           </p>
-          <Button asChild className="w-full">
-            <Link to={payLink}>Pay deposit</Link>
-          </Button>
+          {registration.depositSettings.enabled ? (
+            <Button asChild className="w-full">
+              <Link to={payLink}>Pay deposit</Link>
+            </Button>
+          ) : null}
           <p className="text-base text-muted-foreground">
-            Refunded to the account you paid from. Pay the deposit to bid again.
+            Refunded to the account you paid from.
+            {registration.depositSettings.enabled
+              ? " Pay the deposit to bid again."
+              : ""}
           </p>
         </>
       );

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "convex/_generated/api";
 
-import { Banner } from "@/components/ds/Banner";
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { CopyRow } from "@/components/ds/CopyRow";
+import { EftBankDetails } from "@/components/ds/EftBankDetails";
 import { showToast } from "@/components/ds/showToast";
 import { WhatsAppGlyph } from "@/components/ds/WhatsAppButton";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { formatRand } from "@/lib/currency";
 import { formatSastWeekday } from "@/lib/dates";
-import { whatsappLink } from "@/lib/homeSales";
+import { paymentWhatsAppLink } from "@/lib/paymentContact";
 import { getErrorMessage } from "@/lib/utils";
 
 import { PAYMENT_CONFIRMATION_WAIT_TEXT } from "../../../convex/constants";
+import { usableDepositBankDetails } from "../../../convex/lib/depositBankDetails";
 import type { WonLotRow } from "./types";
 import { WonHelp } from "./WonHelp";
 
@@ -54,41 +55,26 @@ function PayDetails({
   if (bank === undefined) {
     return <Skeleton className="mt-3 h-64 w-full rounded-md" />;
   }
-  const bankRows = [
-    { label: "Bank", value: bank.bank },
-    { label: "Account name", value: bank.accountName },
-    { label: "Account number", value: bank.accountNumber },
-    { label: "Branch code", value: bank.branchCode },
-  ];
-  const bankReady = bankRows.every((row) => row.value !== null);
-  const waBase = whatsappLink(branding?.businessInfo?.whatsapp);
-  const waHref = waBase
-    ? `${waBase}?text=${encodeURIComponent(`Proof of payment ${reference}`)}`
-    : undefined;
+  const bankDetails = usableDepositBankDetails(bank);
+  const waHref = paymentWhatsAppLink(
+    branding?.businessInfo?.whatsapp,
+    `Proof of payment ${reference}`
+  );
   return (
     <>
       <div className="mt-3">
-        {bankReady ? (
-          bankRows.map((row) => (
-            <CopyRow
-              key={row.label}
-              label={row.label}
-              value={row.value ?? ""}
-            />
-          ))
-        ) : (
-          <Banner kind="warn" className="mb-2">
-            Bank details aren&apos;t set up yet. WhatsApp us and we&apos;ll send
-            them.
-          </Banner>
-        )}
+        <EftBankDetails
+          details={bankDetails}
+          reference={reference}
+          claimed={claimed}
+        />
         <CopyRow
           label={claimed ? "Payment reference" : "Reference. Use exactly"}
           value={reference}
           highlight
         />
       </div>
-      {waHref ? (
+      {bankDetails && waHref ? (
         <Button asChild variant="outline" className="mt-4 w-full">
           <a href={waHref} target="_blank" rel="noopener noreferrer">
             <WhatsAppGlyph className="size-5" />

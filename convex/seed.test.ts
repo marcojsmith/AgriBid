@@ -443,7 +443,7 @@ describe("Seed Coverage", () => {
         "DEMO"
       );
       expect(row("buyer_premium_pct")?.value).toBe(9);
-      expect(row("deposit_enabled")?.value).toBe(true);
+      expect(row("deposit_enabled")).toBeUndefined();
       expect(row("deposit_amount")?.value).toBe(5000);
       expect(row("deposit_refund_days")?.value).toBe(3);
       expect(row("seller_commission_pct")?.value).toBe(8);
@@ -452,6 +452,25 @@ describe("Seed Coverage", () => {
       expect(row("min_photos_per_lot")?.value).toBe(8);
       expect(new Set(settings.map((s) => s.key)).size).toBe(settings.length);
     });
+
+    it.each([false, true])(
+      "leaves the saved deposit policy (%s) alone",
+      async (value) => {
+        vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+        seedExistingProfiles();
+        mockDb.db.insert("settings", {
+          key: "deposit_enabled",
+          value,
+          updatedAt: 1,
+        });
+
+        await handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {});
+
+        expect(
+          mockDb.rows("settings").filter((row) => row.key === "deposit_enabled")
+        ).toMatchObject([{ value, updatedAt: 1 }]);
+      }
+    );
 
     it("does not duplicate synthetic records when run twice without clearing", async () => {
       vi.mocked(auth.getCallerRole).mockResolvedValue("admin");

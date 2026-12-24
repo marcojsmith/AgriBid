@@ -350,10 +350,13 @@ function documentRow(
  * The rows of the "Your registration" list.
  *
  * @param registration - The buyer's registration
- * @returns Details, ID or passport, proof of address, and the deposit row
- *   when the deposit is on
+ * @param selling - Whether the buyer came to register for selling
+ * @returns Details, ID or passport, proof of address, and relevant deposit information
  */
-export function buildStatusRows(registration: Registration): StatusRowData[] {
+export function buildStatusRows(
+  registration: Registration,
+  selling = false
+): StatusRowData[] {
   const rows: StatusRowData[] = [
     { key: "details", title: "Your details", sub: "Saved", tone: "ok" },
     documentRow(
@@ -371,7 +374,10 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
   ];
 
   const { depositSettings, deposit } = registration;
-  if (depositSettings.enabled) {
+  const showDeposit =
+    depositSettings.enabled &&
+    (!selling || (deposit && DEPOSIT_ON_RECORD.has(deposit.status)));
+  if (showDeposit || deposit?.status === "paid_claimed") {
     const amount = formatRand(deposit?.amount ?? depositSettings.amount);
     if (deposit?.status === "refund_requested") {
       rows.push({
@@ -408,6 +414,14 @@ export function buildStatusRows(registration: Registration): StatusRowData[] {
         action: { label: "Pay now", step: "deposit" },
       });
     }
+  } else if (!depositSettings.enabled && deposit?.status === "awaiting") {
+    rows.push({
+      key: "deposit",
+      title: "Deposit",
+      sub: "No deposit required",
+      tone: "neutral",
+      action: { label: "Report a payment", step: "deposit" },
+    });
   }
   return rows;
 }

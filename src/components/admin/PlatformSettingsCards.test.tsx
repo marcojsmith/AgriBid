@@ -316,6 +316,11 @@ describe("PlatformSettingsCards", () => {
 
   it("saves the registration deposit", async () => {
     render(<PlatformSettingsCards />);
+    expect(
+      screen.getByText(
+        /Save all four fields under Deposit bank details before turning on the deposit requirement/
+      )
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: "Deposit required" }));
     fill("Deposit amount (R)", "7500");
     fill("Refund within (working days)", "3");

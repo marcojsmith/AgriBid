@@ -758,6 +758,65 @@ describe("deposit", () => {
     );
     expect(row?.status).toBe("received");
   });
+
+  it("lets only the owner report an awaiting reference after disable without changing bid eligibility", async () => {
+    const t = makeContext();
+    await seed(t);
+    const buyer = asBuyer(t);
+    const { reference } = await buyer.mutation(
+      api.registration.startMyDeposit,
+      {}
+    );
+    await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", BUYER))
+        .unique();
+      if (!row) throw new Error("Missing buyer profile");
+      await ctx.db.patch("profiles", row._id, { isVerified: true });
+    });
+    await setDeposit(t, false);
+    await expect(
+      t
+        .withIdentity({ subject: OTHER })
+        .mutation(api.registration.claimMyDepositPaid, {})
+    ).rejects.toThrow("Get your payment reference first");
+    await buyer.mutation(api.registration.claimMyDepositPaid, {});
+    await buyer.mutation(api.registration.claimMyDepositPaid, {});
+    expect(
+      await buyer.query(api.registration.getMyRegistration, {})
+    ).toMatchObject({
+      eligibility: { kind: "ok" },
+      deposit: { reference, status: "paid_claimed", amount: 5000 },
+    });
+    const audits = await t.run((ctx) => ctx.db.query("auditLogs").collect());
+    expect(
+      audits.filter((row) => row.action === "DEPOSIT_PAID_CLAIMED")
+    ).toHaveLength(1);
+  });
+
+  it("does not reopen a refunded deposit when deposits are off", async () => {
+    const t = makeContext();
+    await seed(t);
+    const buyer = asBuyer(t);
+    await buyer.mutation(api.registration.startMyDeposit, {});
+    const row = await t.run(async (ctx) => {
+      const deposit = await ctx.db.query("registrationDeposits").unique();
+      if (!deposit) throw new Error("Missing deposit");
+      await ctx.db.patch("registrationDeposits", deposit._id, {
+        status: "refunded",
+        refundedAt: 1,
+      });
+      return deposit;
+    });
+    await setDeposit(t, false);
+    await expect(
+      buyer.mutation(api.registration.claimMyDepositPaid, {})
+    ).rejects.toThrow("A deposit isn't required right now.");
+    expect(
+      await t.run((ctx) => ctx.db.get("registrationDeposits", row._id))
+    ).toMatchObject({ status: "refunded", refundedAt: 1 });
+  });
 });
 
 /**

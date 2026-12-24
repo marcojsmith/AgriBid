@@ -93,36 +93,40 @@ export default function RegistrationStatus() {
 
   const selling = isSellPath(callbackUrl);
   const shown = forReturnPath(registration, callbackUrl);
-  const rows = buildStatusRows(shown).map(({ action, ...row }) => ({
-    ...row,
-    action: action ? (
-      action.command === "cancel_refund" ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="min-h-11"
-          onClick={() => {
-            cancelRefund({}).catch((err: unknown) => {
-              showToast(
-                getErrorMessage(err, "Couldn't cancel your refund request."),
-                "error"
-              );
-            });
-          }}
-        >
-          {action.label}
-        </Button>
-      ) : action.command === "deposit_page" ? (
-        <Link to="/account/deposit">{action.label}</Link>
-      ) : action.replace ? (
-        <Button asChild size="sm" className="min-h-11 no-underline">
-          <Link to={path(action.step, { replace: true })}>{action.label}</Link>
-        </Button>
-      ) : (
-        <Link to={path(action.step)}>{action.label}</Link>
-      )
-    ) : undefined,
-  }));
+  const rows = buildStatusRows(registration, selling).map(
+    ({ action, ...row }) => ({
+      ...row,
+      action: action ? (
+        action.command === "cancel_refund" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => {
+              cancelRefund({}).catch((err: unknown) => {
+                showToast(
+                  getErrorMessage(err, "Couldn't cancel your refund request."),
+                  "error"
+                );
+              });
+            }}
+          >
+            {action.label}
+          </Button>
+        ) : action.command === "deposit_page" ? (
+          <Link to="/account/deposit">{action.label}</Link>
+        ) : action.replace ? (
+          <Button asChild size="sm" className="min-h-11 no-underline">
+            <Link to={path(action.step, { replace: true })}>
+              {action.label}
+            </Link>
+          </Button>
+        ) : (
+          <Link to={path(action.step)}>{action.label}</Link>
+        )
+      ) : undefined,
+    })
+  );
   const banners = buildStatusBanners(shown, selling);
   const footnote = statusFootnote(registration);
   const rejected = rejectedDocuments(registration);
