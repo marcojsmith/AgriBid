@@ -96,7 +96,7 @@ Auction containers with time windows and default fee settings.
 | `defaultBuyerPremiumPct`     | `number` (optional)         | No       | Default buyer premium percentage       |
 | `defaultSellerCommissionPct` | `number` (optional)         | No       | Default seller commission percentage   |
 | `incrementTable`             | `array` (optional)          | No       | Bid increment bands (ADR 0042)         |
-| `lotCloseGapSeconds`         | `number` (optional)         | No       | Gap between lot closes (ADR 0043)      |
+| `lotCloseGapSeconds`         | `number` (optional)         | No       | Gap between lot closes (ADR 0044)      |
 | `createdBy`                  | `string`                    | Yes      | Admin userId who created the auction   |
 | `createdAt`                  | `number`                    | Yes      | Creation timestamp                     |
 | `updatedAt`                  | `number`                    | Yes      | Last update timestamp                  |

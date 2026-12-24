@@ -58,18 +58,13 @@ vi.mock("./SearchBar", () => ({
   ),
 }));
 
-vi.mock("./UserDropdown", () => ({
-  UserDropdown: ({ onSignOut }: { onSignOut: () => void }) => (
+vi.mock("./HeaderMenus", () => ({
+  AccountMenu: ({ onSignOut }: { onSignOut: () => void }) => (
     <div data-testid="user-dropdown">
       <button onClick={onSignOut}>Sign Out</button>
     </div>
   ),
-}));
-
-vi.mock("@/components/NotificationDropdown", () => ({
-  NotificationDropdown: () => (
-    <div data-testid="notifications">Notifications</div>
-  ),
+  NotificationBell: () => <div data-testid="notifications">Notifications</div>,
 }));
 
 vi.mock("@/hooks/useBranding", () => ({

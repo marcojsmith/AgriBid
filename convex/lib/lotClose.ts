@@ -3,7 +3,7 @@
  * lots then close in lot-number order, lot 1 at the sale's end time and each
  * later number one gap after the one before. A soft-close extension on a lot
  * (`lots.extendedEndTime`) replaces its scheduled time and moves no other lot.
- * Every reader of a lot's close time goes through here (ADR 0043).
+ * Every reader of a lot's close time goes through here (ADR 0044).
  *
  * @module lotClose
  */

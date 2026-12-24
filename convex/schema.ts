@@ -65,7 +65,7 @@ export default defineSchema({
     // Bid increments by price band (`lib/increment`, ADR 0042). Unset: every
     // lot uses its own `minIncrement`. Frozen once bidding opens.
     incrementTable: v.optional(incrementTableValidator),
-    // Gap between lot closes, in lot-number order (`lib/lotClose`, ADR 0043).
+    // Gap between lot closes, in lot-number order (`lib/lotClose`, ADR 0044).
     // Unset: every lot closes at `endTime`. Frozen once bidding opens.
     lotCloseGapSeconds: v.optional(v.number()),
     createdBy: v.string(), // admin userId

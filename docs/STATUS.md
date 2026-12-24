@@ -14,12 +14,13 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Staggered lot closing (v0.77.0, `feature/staggered-closing`, part of #532): backend only (ADR 0043), off by default; the sale builder needs mockups first; in review.
+- Staggered lot closing (v0.77.0, `feature/staggered-closing`, part of #532): backend only (ADR 0044), off by default; the sale builder needs mockups first; in review.
+- Smaller first load (v0.76.1, `feature/perf-p5-first-load`, performance P5): library files cached across deploys, header menus load after their buttons (ADR 0043); in review.
 - Per-sale bid increment tables (v0.76.0, `feature/increment-tables`, part of #532): backend only (ADR 0042), the editor needs mockups first; in review.
 - Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only, the admin screen needs mockups first; in review.
-- No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039); in review.
+- No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
 - Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
 - Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.
 - Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off.

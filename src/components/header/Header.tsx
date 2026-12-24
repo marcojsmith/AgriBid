@@ -10,10 +10,9 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { Button } from "@/components/ui/button";
 import { cn, signInHref, signUpHref } from "@/lib/utils";
 import { telLink } from "@/lib/homeSales";
-import { NotificationDropdown } from "@/components/NotificationDropdown";
 
 import { SearchBar } from "./SearchBar";
-import { UserDropdown } from "./UserDropdown";
+import { AccountMenu, NotificationBell } from "./HeaderMenus";
 
 const NAV_LINKS: readonly { name: string; href: string }[] = [
   { name: "Sales", href: "/auctions" },
@@ -127,7 +126,7 @@ export const Header = () => {
         <div className="ml-auto flex items-center gap-2">
           {/* The admin Lots list has the bell too, like every other admin page. */}
           <Authenticated>
-            <NotificationDropdown />
+            <NotificationBell />
           </Authenticated>
           <Link
             to="/"
@@ -191,7 +190,7 @@ export const Header = () => {
             </a>
           ) : null}
           <Authenticated>
-            <NotificationDropdown />
+            <NotificationBell />
             {/* Below 400 px the account menu lists My bids, so the header has room for its controls. */}
             <Link
               to="/dashboard/bids"
@@ -199,7 +198,7 @@ export const Header = () => {
             >
               My bids
             </Link>
-            <UserDropdown
+            <AccountMenu
               userData={userData}
               isLoadingProfile={isLoadingProfile}
               isVerified={isVerified ?? false}

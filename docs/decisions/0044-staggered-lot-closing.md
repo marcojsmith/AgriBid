@@ -1,4 +1,4 @@
-# 0043 - A staggered lot's close is derived from its lot number
+# 0044 - A staggered lot's close is derived from its lot number
 
 Date: 2026-12-24 | Status: Accepted
 
