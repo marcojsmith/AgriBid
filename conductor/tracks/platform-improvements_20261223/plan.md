@@ -18,7 +18,7 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576 |
 | 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | done    | #578 |
 | 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | done    | #587 |
-| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | review  |      |
+| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | done    | #588 |
 | 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572 |
 | 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
 | 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
@@ -103,14 +103,16 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24: WP14 built (release workflow on push to `main`, upgrade-notes convention, v0.82.1), in review. No history backfill. The #536 item stays unticked until the first release is published.
 - 2026-12-24: WP6 (#578, performance track) and WP14 (#585, v0.82.1) merged. WP7 backend built (`convex/soldPrices.ts`, ADR 0049, v0.84.0), in review. The #534 item stays unticked until a history screen exists (mockup first).
 - 2026-12-24: WP7 merged (#587, v0.84.0). WP8 backend built (`convex/savedSearches.ts`, `convex/savedSearchAlerts.ts`, ADR 0050, v0.85.0), in review. The #534 item stays unticked until the screens exist (mockup first).
+- 2026-12-24: WP8 merged (#588, v0.85.0), deployed and released. The #570 show/hide mockup was shown to the owner; approval pending. WP15 design question put to the owner.
 
 ## Handoff
 
 Standing for the next coordinator:
 
 - **Workers:** Sonnet 5.6, Opus 5.6 reviews every diff. At most two workers running across all tracks while Codex is paused (owner, 2026-12-24); count them before each launch. The performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) has one slot.
-- **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site.
+- **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site; a new version is also published as a GitHub release.
 - **Owner gates:** settlement on in production (3c); mockups before new screens; any other production write.
-- **Ready next:** WP12b (export and reconciliation screen) and WP11 (staggered closing screens), both mockup first; increment table editor, mockup first; the #570 show/hide sold lots setting, mockup first stating the reading above; WP7 and WP8 wait for P9b (#578).
+- **With the owner:** approval of the #570 show/hide sold lots mockup (boards in the gitignored `conductor/opencode_tasks/mockups/sold-lots-setting/` of the `mockup-sold-lots-settin-*` worktree; shown as one site-wide setting, shown by default, seller pages only, the sold count hidden too, a seller with only sold lots keeps the page). WP15: who gets API keys (recommended: admin-issued, public data only, webhooks for sale published, lot sold, payment confirmed).
+- **Owner may change (defaults picked by the coordinator):** sold-price history is signed-in only and leaves out demo sales (ADR 0049); saved-search alerts are in-app only, one per search per sale, 20 searches per user (ADR 0050).
+- **Screens still to mock up:** export and reconciliation (WP12b), seller statement, staggered closing (WP11, see its carry-over notes above), increment table editor, sold-price history, saved searches.
 - **Follow-up issues, unscheduled:** #567, #571, #580.
-- **Housekeeping:** `docs/STATUS.md` still says "in review" for some merged platform PRs.
