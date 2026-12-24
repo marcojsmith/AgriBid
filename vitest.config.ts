@@ -4,19 +4,42 @@ import path from "path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+/** Backend tests need no DOM; every other test runs in jsdom. */
+const BACKEND_DIRS = "{convex,api}/**";
+
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: "jsdom",
     globals: true,
     exclude: ["**/node_modules/**", ".claude/worktrees/**"],
-    setupFiles: ["./src/test/setup.ts"],
     env: {
       ALLOW_DOCUMENT_DEV_FALLBACK: "true",
       ALLOW_PII_DEV_FALLBACK: "true",
       CONVEX_SITE_URL: "http://localhost:3000",
       PII_ENCRYPTION_KEY: "12345678901234567890123456789012",
     },
+    // `extends: true` merges arrays with the root ones, so set `setupFiles`
+    // only here.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: [`${BACKEND_DIRS}/*.{test,spec}.?(c|m)[jt]s?(x)`],
+          setupFiles: ["./src/test/setup.shared.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          exclude: [BACKEND_DIRS],
+          setupFiles: ["./src/test/setup.shared.ts", "./src/test/setup.ts"],
+        },
+      },
+    ],
     typecheck: {
       tsconfig: "./tsconfig.vitest.json",
     },
