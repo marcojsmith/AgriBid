@@ -65,6 +65,11 @@ interface EventHeaderProps {
    */
   terms: EventTerms | undefined;
   signedIn: boolean;
+  /**
+   * Sign-in is loading for a browser that was signed in: the call to action's
+   * place is kept empty and the guest's deposit lines are left out.
+   */
+  guestHeld?: boolean;
   /** Where a guest's "Register to bid" goes: sign-up that returns to this sale. */
   registerHref: string;
   /** Totals for a closed sale's header line. */
@@ -104,6 +109,7 @@ interface EventHeaderProps {
  * @param props.example - The lot the cost box works through, or null to hide it
  * @param props.terms - Premium, VAT and deposit, once all are known
  * @param props.signedIn - Whether the visitor is signed in
+ * @param props.guestHeld - Holds back guest prompts while sign-in loads
  * @param props.registerHref - Sign-up link for a guest's Register to bid
  * @param props.closed - Totals for a closed sale
  * @param props.onRemind - Called by Remind me; the button is hidden without it
@@ -123,6 +129,7 @@ export function EventHeader({
   example,
   terms,
   signedIn,
+  guestHeld = false,
   registerHref,
   closed,
   onRemind,
@@ -160,7 +167,7 @@ export function EventHeader({
     );
   };
   const depositLines = (className: string) => {
-    if (isClosed || signedIn) return null;
+    if (isClosed || signedIn || guestHeld) return null;
     if (!terms) return <DepositLinesSpace className={className} />;
     return terms.deposit.enabled ? (
       <DepositLines
@@ -247,7 +254,7 @@ export function EventHeader({
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>
-            ) : terms ? (
+            ) : terms && !guestHeld ? (
               <Button asChild className={ctaSize}>
                 {signedIn ? (
                   <Link to="/dashboard/bids">My bids</Link>

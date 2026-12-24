@@ -33,6 +33,7 @@ import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { useVatRate } from "@/hooks/useVatRate";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { useGuestHold } from "@/hooks/useGuestHold";
 import { useDebouncedText } from "@/hooks/useDebouncedText";
 import { URGENT_MS } from "@/lib/auction-badges";
 import { getEventBucket } from "@/lib/auction-utils";
@@ -102,7 +103,8 @@ export default function AuctionContainerDetail() {
 function EventPage({ id }: { id: string | undefined }) {
   const auctionId = id as Id<"auctions"> | undefined;
   const navigate = useNavigate();
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const guestHeld = useGuestHold(authLoading);
   const watch = useCardWatch(signInHref(`/auctions/${auctionId ?? ""}`));
   const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
@@ -330,6 +332,9 @@ function EventPage({ id }: { id: string | undefined }) {
       }
     } else if (step === "home-screen") {
       setSheet("home-screen");
+    } else if (step === "sign-in" && authLoading) {
+      // Past the hold, a signed-in viewer can still look like a guest.
+      toast.info("Still checking your sign-in. Try again in a moment.");
     } else if (step === "sign-in") {
       toast.info("Please sign in to get reminders");
       void navigate(loginHref);
@@ -408,6 +413,7 @@ function EventPage({ id }: { id: string | undefined }) {
         example={example ?? (exampleKnown ? null : undefined)}
         terms={terms}
         signedIn={isAuthenticated}
+        guestHeld={guestHeld}
         registerHref={registerHref}
         closed={
           closed && facets
@@ -429,7 +435,8 @@ function EventPage({ id }: { id: string | undefined }) {
             : undefined
         }
         reminded={reminders.reminded}
-        remindDisabled={reminders.availability === "loading"}
+        // A tap before sign-in loads would send this viewer to sign in.
+        remindDisabled={reminders.availability === "loading" || guestHeld}
         onFeesClick={() => {
           setFeesOpen(true);
         }}
@@ -591,7 +598,7 @@ function EventPage({ id }: { id: string | undefined }) {
       />
       {closed || !terms ? null : (
         <StickyBar
-          hidden={!showSticky}
+          hidden={!showSticky || guestHeld}
           title={stickyTitle}
           sub={stickySub}
           urgent={!upcoming && auction.effectiveEndTime - now < URGENT_MS}

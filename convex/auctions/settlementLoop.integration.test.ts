@@ -417,6 +417,54 @@ describe("expiry settlement job", () => {
     expect(await statuses(t, bad)).toEqual(["assigned"]);
   }, 60_000);
 
+  it("fits a run of failures and a full clean-up inside the limits", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      // expected: every failing lot is logged
+    });
+    const t = await setup({ transactionLimits: true });
+    await addHeavyFees(t);
+    await breakBidder(t);
+    const ended = await createSale(t, -HOUR);
+    await createLots(t, ended, SETTLEMENT_MAX_ATTEMPTS, {
+      withBid: true,
+      bidder: BROKEN,
+    });
+    const gone = await createLots(t, await createSale(t, HOUR), 100);
+    await t.run(async (ctx) => {
+      for (const lotId of gone) {
+        await ctx.db.patch("lots", lotId, { status: "unsold" });
+        await ctx.db.insert("settlementFailures", {
+          lotId,
+          firstFailedAt: 1,
+          lastFailedAt: 1,
+          checkedAt: 1,
+          attempts: 1,
+          error: "x",
+        });
+      }
+    });
+    vi.advanceTimersByTime(HOUR);
+
+    const { result, used } = await t.run(async (ctx) => {
+      const run: { settled: number; failed: number; hasMore: boolean } =
+        await ctx.runMutation(internal.cronJobs.settleExpiredAuctions, {});
+      return { result: run, used: await ctx.meta.getTransactionMetrics() };
+    });
+
+    expect(result).toEqual({
+      settled: 0,
+      failed: SETTLEMENT_MAX_ATTEMPTS,
+      hasMore: false,
+    });
+    for (const metric of Object.values(used)) {
+      expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
+    }
+    const left = await t.run(async (ctx) =>
+      ctx.db.query("settlementFailures").collect()
+    );
+    expect(left).toHaveLength(SETTLEMENT_MAX_ATTEMPTS);
+  }, 60_000);
+
   it("counts a failed lot in the admin overdue warning", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {
       // expected: the failing lot is logged

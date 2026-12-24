@@ -318,20 +318,22 @@ Each bidder's "Bidder N" number on a lot, in first-bid order ([ADR 0038](../../d
 
 ## settlementFailures
 
-One row per lot that failed to settle ([ADR 0039](../../decisions/0039-record-failed-settlements.md)). Read by admins only.
+One row per lot that failed to settle ([ADR 0040](../../decisions/0040-record-failed-settlements.md)). Read by admins only.
 
 ### Fields
 
 - `lotId` (`Id<"lots">`)
 - `firstFailedAt` (number)
-- `lastFailedAt` (number): last write, at most every 15 minutes for the same error
+- `lastFailedAt` (number): last write of the failure, at most every 15 minutes from the job
+- `checkedAt` (number): last time the row was seen to still count
 - `attempts` (number): how often the row was written
-- `error` (string): up to 300 characters
+- `error` (string): first line without the request id, up to 300 characters
 
 ### Indexes
 
 - `by_lotId`: `["lotId"]`
 - `by_lastFailedAt`: `["lastFailedAt"]`
+- `by_checkedAt`: `["checkedAt"]`
 
 ---
 

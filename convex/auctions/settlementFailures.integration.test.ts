@@ -11,6 +11,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
   ADMIN,
+  ASSIGNED_AT,
   BIDDER,
   BROKEN,
   HOUR,
@@ -27,6 +28,27 @@ import {
 import type { TestContext } from "./settlement.helpers";
 
 const MINUTE = 60_000;
+
+/**
+ * Inserts a failure row directly.
+ *
+ * @param t - Test context
+ * @param lotId - The lot
+ * @param at - When it was first and last written and last checked
+ * @returns The row id
+ */
+async function insertRow(t: TestContext, lotId: Id<"lots">, at = Date.now()) {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("settlementFailures", {
+      lotId,
+      firstFailedAt: at,
+      lastFailedAt: at,
+      checkedAt: at,
+      attempts: 1,
+      error: "x",
+    })
+  );
+}
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {
@@ -110,30 +132,49 @@ describe("recording failed settlements", () => {
     );
   });
 
-  it("rewrites the row only after 15 minutes or a new error", async () => {
+  it("rewrites the row only after 15 minutes, whatever the error", async () => {
     const t = await setup();
     await failingLot(t);
     await runCron(t);
     const [first] = await rows(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("settlementFailures", first._id, { error: "old" });
+    });
 
     vi.advanceTimersByTime(14 * MINUTE);
     await runCron(t);
-    expect(await rows(t)).toEqual([first]);
+    expect(await rows(t)).toMatchObject([
+      { attempts: 1, error: "old", lastFailedAt: first.lastFailedAt },
+    ]);
 
     vi.advanceTimersByTime(MINUTE);
     await runCron(t);
-    const [second] = await rows(t);
-    expect(second).toMatchObject({
-      attempts: 2,
-      firstFailedAt: first.firstFailedAt,
-      lastFailedAt: first.lastFailedAt + 15 * MINUTE,
+    expect(await rows(t)).toMatchObject([
+      {
+        attempts: 2,
+        error: first.error,
+        firstFailedAt: first.firstFailedAt,
+        lastFailedAt: first.lastFailedAt + 15 * MINUTE,
+      },
+    ]);
+  });
+
+  it("stores the first line without the request id, up to 300 characters", async () => {
+    const t = await setup();
+    const sale = await createSale(t, -HOUR);
+    const [lotId] = await createLots(t, sale, 1);
+
+    await t.mutation(internal.auctions.internal.syncSettlementFailures, {
+      failures: [
+        {
+          lotId,
+          error: `[Request ID: abc123] ${"e".repeat(400)}\n    at handler`,
+        },
+      ],
+      now: Date.now(),
     });
 
-    await t.run(async (ctx) => {
-      await ctx.db.patch("settlementFailures", second._id, { error: "old" });
-    });
-    await runCron(t);
-    expect(await rows(t)).toMatchObject([{ attempts: 3, error: first.error }]);
+    expect((await rows(t))[0].error).toBe("e".repeat(300));
   });
 
   it("removes the row once a later run settles the lot", async () => {
@@ -141,6 +182,7 @@ describe("recording failed settlements", () => {
     const { lotId, repair } = await failingLot(t);
     await runCron(t);
     await repair();
+    vi.advanceTimersByTime(16 * MINUTE);
 
     await runCron(t);
     await drain(t);
@@ -156,6 +198,7 @@ describe("recording failed settlements", () => {
     await t.run(async (ctx) => {
       await ctx.db.delete("lots", lotId);
     });
+    vi.advanceTimersByTime(16 * MINUTE);
 
     await runCron(t);
 
@@ -164,19 +207,45 @@ describe("recording failed settlements", () => {
 
   it("starts afresh when the lot was assigned again since", async () => {
     const t = await setup();
-    await addAdmin(t);
     const { lotId } = await failingLot(t);
     await runCron(t);
-    await setCron(t, false);
+    const [old] = await rows(t);
     vi.advanceTimersByTime(MINUTE);
+    const assignedAt = Date.now();
     await t.run(async (ctx) => {
-      await ctx.db.patch("lots", lotId, { saleAssignedAt: Date.now() });
+      await ctx.db.patch("lots", lotId, { saleAssignedAt: assignedAt });
+      for (const bid of await ctx.db.query("bids").collect()) {
+        await ctx.db.patch("bids", bid._id, { saleAssignedAt: assignedAt });
+      }
     });
 
-    expect(await list(t)).toEqual({ failures: [], capped: false });
+    expect(await runCron(t)).toEqual({ settled: 0, failed: 1, hasMore: false });
 
-    await t.mutation(internal.auctions.internal.settleExpiredLots, {});
-    expect(await rows(t)).toEqual([]);
+    expect(await rows(t)).toMatchObject([
+      { lotId, attempts: 1, firstFailedAt: assignedAt },
+    ]);
+    expect(assignedAt).toBeGreaterThan(old.firstFailedAt);
+  });
+
+  it("removes a stale row behind more than 100 current ones", async () => {
+    const t = await setup();
+    const live = await createSale(t, HOUR);
+    const current = await createLots(t, live, 120);
+    for (const lotId of current) await insertRow(t, lotId);
+    vi.advanceTimersByTime(MINUTE);
+    const [done] = await createLots(t, live, 1);
+    await insertRow(t, done);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", done, { status: "unsold" });
+    });
+
+    vi.advanceTimersByTime(16 * MINUTE);
+    await runCron(t);
+    expect(await rows(t)).toHaveLength(121);
+    await runCron(t);
+
+    const left = await rows(t);
+    expect(left.map((row) => row.lotId).sort()).toEqual([...current].sort());
   });
 
   it("keeps the settled lots when the record cannot be written", async () => {
@@ -189,6 +258,7 @@ describe("recording failed settlements", () => {
         lotId,
         firstFailedAt: Date.now(),
         lastFailedAt: Date.now(),
+        checkedAt: Date.now(),
         attempts: 1,
         error: "x",
       };
@@ -234,17 +304,9 @@ describe("admin settlement failures", () => {
     await addAdmin(t);
     const sale = await createSale(t, -HOUR);
     const lots = await createLots(t, sale, 101);
-    await t.run(async (ctx) => {
-      for (const [index, lotId] of lots.entries()) {
-        await ctx.db.insert("settlementFailures", {
-          lotId,
-          firstFailedAt: Date.now(),
-          lastFailedAt: Date.now() + index,
-          attempts: 1,
-          error: "x",
-        });
-      }
-    });
+    for (const [index, lotId] of lots.entries()) {
+      await insertRow(t, lotId, Date.now() + index);
+    }
 
     const result = await list(t);
 
@@ -252,6 +314,32 @@ describe("admin settlement failures", () => {
     expect(result.failures).toHaveLength(100);
     expect(result.failures[0].lotId).toBe(lots[100]);
   });
+
+  it.each([
+    [150, false],
+    [300, true],
+  ])(
+    "looks past %i newer stale rows (more may be hidden: %s)",
+    async (staleCount, hidden) => {
+      const t = await setup();
+      await addAdmin(t);
+      const sale = await createSale(t, -HOUR);
+      const [real] = await createLots(t, sale, 1);
+      await insertRow(t, real);
+      const stale = await createLots(t, sale, staleCount);
+      for (const [index, lotId] of stale.entries()) {
+        await insertRow(t, lotId, Date.now() + index + 1);
+        await t.run(async (ctx) => {
+          await ctx.db.patch("lots", lotId, { status: "unsold" });
+        });
+      }
+
+      const result = await list(t);
+
+      expect(result.capped).toBe(hidden);
+      expect(result.failures.map((f) => f.lotId)).toEqual(hidden ? [] : [real]);
+    }
+  );
 
   it("retries a repaired lot once, however often it is asked", async () => {
     const t = await setup();
@@ -292,12 +380,24 @@ describe("admin settlement failures", () => {
     const t = await setup();
     await addAdmin(t);
     const { lotId } = await failingLot(t);
+    await runCron(t);
+    const [first] = await rows(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("settlementFailures", first._id, { error: "old" });
+    });
+    await setCron(t, false);
+    vi.advanceTimersByTime(MINUTE);
 
     const result = await retry(t, lotId);
 
-    expect(result.outcome).toBe("failed");
+    expect(result).toEqual({ outcome: "failed", error: first.error });
     expect(await rows(t)).toMatchObject([
-      { lotId, attempts: 1, error: "error" in result ? result.error : "" },
+      {
+        lotId,
+        attempts: 2,
+        error: first.error,
+        lastFailedAt: first.lastFailedAt + MINUTE,
+      },
     ]);
     expect(await statuses(t, [lotId])).toEqual(["assigned"]);
     expect((await written(t)).payments).toEqual([]);
@@ -318,11 +418,28 @@ describe("admin settlement failures", () => {
         bidder: BIDDER,
         extendsInMs,
       });
+      await insertRow(t, lotId);
 
       expect(await retry(t, lotId)).toEqual({ outcome: "not_due" });
       expect(await statuses(t, [lotId])).toEqual(["assigned"]);
+      expect(await rows(t)).toHaveLength(1);
     }
   );
+
+  it.each([
+    ["no failure row", undefined],
+    ["only a row from an earlier assignment", ASSIGNED_AT - 1],
+  ])("does not settle a due lot with %s", async (_case, rowAt) => {
+    const t = await setup();
+    await addAdmin(t);
+    const sale = await createSale(t, -HOUR);
+    const [lotId] = await createLots(t, sale, 1, { withBid: true });
+    if (rowAt !== undefined) await insertRow(t, lotId, rowAt);
+
+    expect(await retry(t, lotId)).toEqual({ outcome: "not_due" });
+    expect(await statuses(t, [lotId])).toEqual(["assigned"]);
+    expect(await rows(t)).toEqual([]);
+  });
 
   it("rejects a caller who is not an admin", async () => {
     const t = await setup();

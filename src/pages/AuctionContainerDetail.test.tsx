@@ -28,6 +28,7 @@ interface MockState {
   results: Record<string, unknown>;
   calls: { name: string; args: unknown }[];
   authed: boolean;
+  authLoading: boolean;
   pastCta: boolean;
   toggle: ReturnType<typeof vi.fn>;
   push: {
@@ -45,6 +46,7 @@ const h = vi.hoisted(() => {
     results: {},
     calls: [],
     authed: false,
+    authLoading: false,
     pastCta: false,
     toggle: vi.fn(),
     push: {
@@ -66,7 +68,10 @@ vi.mock("convex/react", () => ({
     return h.results[ref.name];
   },
   useMutation: () => h.toggle,
-  useConvexAuth: () => ({ isAuthenticated: h.authed }),
+  useConvexAuth: () => ({
+    isAuthenticated: h.authed,
+    isLoading: h.authLoading,
+  }),
 }));
 vi.mock("convex/_generated/api", () => {
   const ref = (name: string) => ({ name });
@@ -296,6 +301,7 @@ describe("AuctionContainerDetail", () => {
     vi.clearAllMocks();
     h.calls = [];
     h.authed = false;
+    h.authLoading = false;
     h.pastCta = false;
     h.push.reminded = false;
     h.push.availability = "ready";
@@ -915,6 +921,106 @@ describe("AuctionContainerDetail", () => {
       );
       expect(lastLotsArgs()).toMatchObject({ outcome: "under_consideration" });
       expect(screen.getByText(/1 under consideration/)).toBeVisible();
+    });
+  });
+
+  describe("a browser that was signed in, while sign-in loads", () => {
+    beforeEach(() => {
+      document.cookie = "__client_uat=1700000000; path=/";
+      h.authLoading = true;
+      h.pastCta = true;
+    });
+
+    afterEach(() => {
+      document.cookie = "__client_uat=; path=/; max-age=0";
+      // Later suites in this file do not reset these.
+      h.authLoading = false;
+      h.authed = false;
+      h.pastCta = false;
+    });
+
+    const guestControls = () => [
+      ...screen.queryAllByRole("link", { name: "Register to bid" }),
+      ...screen.queryAllByRole("button", { name: "Register to bid" }),
+    ];
+
+    it("holds the header button, deposit lines and sticky bar", () => {
+      const { container } = renderPage();
+      expect(guestControls()).toHaveLength(0);
+      expect(document.querySelector('[data-slot^="deposit-lines"]')).toBeNull();
+      expect(
+        container.querySelector('[data-slot="sticky-action-bar"]')
+      ).toBeNull();
+      // The header keeps the button's place.
+      expect(
+        container.querySelector('[data-slot="event-header"] .invisible')
+      ).not.toBeNull();
+    });
+
+    it("disables Remind me, so a tap cannot send them to sign in", () => {
+      setup({
+        getPublishedAuction: { ...liveAuction, startTime: NOW + HOUR },
+        getPlatformSettings: { ...settings, pushRemindersEnabled: true },
+      });
+      renderPage();
+      expect(screen.getByRole("button", { name: "Remind me" })).toBeDisabled();
+    });
+
+    it("never redirects from Remind me while sign-in still loads after the wait", () => {
+      setup({
+        getPublishedAuction: { ...liveAuction, startTime: NOW + HOUR },
+        getPlatformSettings: { ...settings, pushRemindersEnabled: true },
+      });
+      h.push.step = "sign-in";
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Remind me" }));
+        expect(screen.queryByText("login page")).toBeNull();
+        expect(toast.info).toHaveBeenCalledWith(
+          "Still checking your sign-in. Try again in a moment."
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("shows My bids once sign-in resolves", () => {
+      const view = renderPage();
+      h.authLoading = false;
+      h.authed = true;
+      view.rerender(pageTree());
+      expect(screen.getByRole("link", { name: "My bids" })).toBeInTheDocument();
+      expect(guestControls()).toHaveLength(0);
+    });
+
+    it("shows the guest prompts if sign-in resolves signed out", () => {
+      const view = renderPage();
+      h.authLoading = false;
+      view.rerender(pageTree());
+      expect(guestControls().length).toBeGreaterThan(1);
+    });
+
+    it("shows the guest prompts after a wait when Clerk never loads", () => {
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        expect(guestControls().length).toBeGreaterThan(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("does not make a guest wait", () => {
+      document.cookie = "__client_uat=0; path=/";
+      renderPage();
+      expect(guestControls().length).toBeGreaterThan(1);
     });
   });
 });

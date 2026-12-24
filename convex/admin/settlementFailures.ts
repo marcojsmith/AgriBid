@@ -1,5 +1,5 @@
 /**
- * Admin view of lots that failed to settle, and the retry of one (ADR 0039).
+ * Admin view of lots that failed to settle, and the retry of one (ADR 0040).
  */
 import { v } from "convex/values";
 
@@ -12,13 +12,19 @@ import { requireAdmin } from "../lib/auth";
 import {
   MAX_SETTLEMENT_FAILURE_ROWS,
   clearSettlementFailure,
+  findSettlementFailure,
   isCurrentFailure,
+  normaliseSettlementError,
 } from "../lib/settlementFailures";
+
+/** The most rows `list` looks at, to get past rows not yet cleaned up. */
+const LIST_SCAN_LIMIT = 300;
 
 /**
  * Admin: the lots that failed to settle and are still `assigned`, newest
- * failure first. Reads at most 101 rows with their lots and sales; `capped` is
- * true when there are more rows than were looked at.
+ * write first, at most 100. Looks at up to 300 rows, so rows waiting to be
+ * cleaned up do not hide failures; `capped` is true when there are, or may be,
+ * more.
  */
 export const list = query({
   args: {},
@@ -43,38 +49,50 @@ export const list = query({
       .query("settlementFailures")
       .withIndex("by_lastFailedAt")
       .order("desc")
-      .take(MAX_SETTLEMENT_FAILURE_ROWS + 1);
+      .take(LIST_SCAN_LIMIT + 1);
+
+    const current: { row: Doc<"settlementFailures">; lot: Doc<"lots"> }[] = [];
+    for (const row of rows.slice(0, LIST_SCAN_LIMIT)) {
+      if (current.length > MAX_SETTLEMENT_FAILURE_ROWS) break;
+      const lot = await ctx.db.get("lots", row.lotId);
+      if (isCurrentFailure(row, lot)) current.push({ row, lot });
+    }
+
     const failures = await Promise.all(
-      rows.slice(0, MAX_SETTLEMENT_FAILURE_ROWS).map(async (row) => {
-        const lot = await ctx.db.get("lots", row.lotId);
-        if (!isCurrentFailure(row, lot)) return null;
-        const sale = lot.auctionId
-          ? await ctx.db.get("auctions", lot.auctionId)
-          : null;
-        return {
-          lotId: lot._id,
-          title: lot.title,
-          lotNumber: lot.lotNumber ?? null,
-          saleTitle: sale?.title ?? null,
-          error: row.error,
-          attempts: row.attempts,
-          firstFailedAt: row.firstFailedAt,
-          lastFailedAt: row.lastFailedAt,
-        };
-      })
+      current
+        .slice(0, MAX_SETTLEMENT_FAILURE_ROWS)
+        .map(async ({ row, lot }) => {
+          const sale = lot.auctionId
+            ? await ctx.db.get("auctions", lot.auctionId)
+            : null;
+          return {
+            lotId: lot._id,
+            title: lot.title,
+            lotNumber: lot.lotNumber ?? null,
+            saleTitle: sale?.title ?? null,
+            error: row.error,
+            attempts: row.attempts,
+            firstFailedAt: row.firstFailedAt,
+            lastFailedAt: row.lastFailedAt,
+          };
+        })
     );
     return {
-      failures: failures.filter((failure) => failure !== null),
-      capped: rows.length > MAX_SETTLEMENT_FAILURE_ROWS,
+      failures,
+      capped:
+        current.length > MAX_SETTLEMENT_FAILURE_ROWS ||
+        rows.length > LIST_SCAN_LIMIT,
     };
   },
 });
 
 /**
- * Admin: try to settle one lot now. Only a lot the settlement job would pick up
- * is tried (`assigned`, in a published sale, past its close); the job being
- * switched off does not block it. The settlement is a nested mutation, so a
- * throw undoes all of it. Audit-logged.
+ * Admin: try to settle one failed lot now. It needs a failure record under its
+ * present assignment, and the settlement job must be able to pick it up
+ * (`assigned`, in a published sale, past its close); otherwise the answer is
+ * `not_due`. The job being switched off does not block it. The settlement is a
+ * nested mutation, so a throw undoes all of it. The sale is not closed.
+ * Audit-logged.
  */
 export const retry = mutation({
   args: { lotId: v.id("lots") },
@@ -103,11 +121,13 @@ export const retry = mutation({
       });
 
     const lot = await ctx.db.get("lots", lotId);
+    const row = await findSettlementFailure(ctx, lotId);
+    const failedLot = row !== null && isCurrentFailure(row, lot);
     const sale = lot?.auctionId
       ? await ctx.db.get("auctions", lot.auctionId)
       : null;
-    if (!lot || !sale || !isLotDue(lot, sale, now)) {
-      if (lot?.status !== "assigned") await clearSettlementFailure(ctx, lotId);
+    if (!failedLot || !lot || !sale || !isLotDue(lot, sale, now)) {
+      if (row && !failedLot) await clearSettlementFailure(ctx, lotId);
       await audit("not due");
       return { outcome: "not_due" as const };
     }
@@ -119,8 +139,9 @@ export const retry = mutation({
         now,
       });
     } catch (thrown) {
-      error = thrown instanceof Error ? thrown.message : String(thrown);
-      console.error(`Could not settle lot ${lotId}: ${error}`);
+      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      console.error(`Could not settle lot ${lotId}: ${message}`);
+      error = normaliseSettlementError(message);
     }
 
     if (error !== undefined) {
@@ -130,6 +151,7 @@ export const retry = mutation({
           {
             failures: [{ lotId, error }],
             now,
+            force: true,
           }
         );
       } catch (recordError) {

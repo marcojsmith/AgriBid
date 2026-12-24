@@ -100,16 +100,18 @@ export const syncSettlementFailures = internalMutation({
   args: {
     failures: v.array(v.object({ lotId: v.id("lots"), error: v.string() })),
     now: v.number(),
+    // True for an admin's retry: rewrite even a recently written row.
+    force: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: async (ctx, { failures, now }) => {
+  handler: async (ctx, { failures, now, force }) => {
     for (const { lotId, error } of failures) {
       const lot = await ctx.db.get("lots", lotId);
       if (lot?.status === "assigned") {
-        await recordSettlementFailure(ctx, lot, error, now);
+        await recordSettlementFailure(ctx, lot, error, now, force);
       }
     }
-    await sweepSettlementFailures(ctx);
+    await sweepSettlementFailures(ctx, now);
     return null;
   },
 });
