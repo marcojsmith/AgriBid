@@ -300,7 +300,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
         open={payOpen && row.status !== "confirmed"}
         onOpenChange={setPayOpen}
         row={row}
-        claimed={claimed}
+        claimed={row.status !== "awaiting"}
         overdue={overdue}
       />
       <TransportQuoteSheet

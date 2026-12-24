@@ -113,6 +113,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-24 - Radix keeps a closing sheet mounted during its exit animation, so a live payment update can still change visible controls. Keep the payment sheet read-only for both reported and confirmed payments (#549).
 - 2026-12-23 - A link to My Bids can open Bidding while a buyer has a live bid. Use `tab=won` for payment notices and look up the linked lot through the buyer's own payment, since the lot can be outside the first page of wins.
 - 2026-12-22 - A deploy replaces the hashed `/assets/*` chunks, so an open tab fails on the next lazy route, and "Try again" cannot fix it because `React.lazy` keeps the rejected import → reload on that error, at most once in ten minutes (`src/lib/chunkReload.ts`). Never reload from `componentDidCatch` itself: unmount effects, where a form saves what is left, have not run yet.
 - 2026-12-22 - Clerk's injected styles outrank Tailwind utilities here despite `cssLayerName` (seen in dev: `max-w-full` and the 52px input height in `appearance` had no effect) → use style objects in `appearance.elements` when a rule must win, and check it in the browser.
