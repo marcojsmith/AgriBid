@@ -474,6 +474,41 @@ describe("alerts", () => {
     expect(await notices("ann")).toHaveLength(1);
   });
 
+  it("treats the searcher's auth id as the seller too", async () => {
+    const id = await save("ann");
+    await t.run((ctx) =>
+      ctx.db.patch("savedSearches", id, { authId: "seller" })
+    );
+    const sale = await addSale();
+    const lotId = await addLot(sale);
+    await alertSale(sale);
+    await alertSale(sale, lotId);
+    expect(await notices("ann")).toEqual([]);
+  });
+
+  it("queues a check only for searches an added lot can match", async () => {
+    const wanted = await save("ann");
+    await save("ben", { make: "Ford" });
+    await save("seller");
+    const sale = await addSale();
+    const lotId = await addLot(sale);
+    await t.mutation(internal.savedSearchAlerts.matchSale, {
+      auctionId: sale,
+      lotId,
+      eventAt: Date.now(),
+      cursor: null,
+    });
+    const queued = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("matchSearch")
+      )
+    );
+    expect(queued.map((job) => job.args[0] as unknown)).toEqual([
+      { searchId: wanted, auctionId: sale, lotId },
+    ]);
+    await runJobs();
+  });
+
   it.each<[string, Partial<Doc<"auctions">>, Partial<Doc<"lots">>]>([
     ["a lot of a draft sale", { status: "draft" }, {}],
     ["a lot of a closed sale", { status: "closed" }, {}],
@@ -525,6 +560,7 @@ describe("alerts", () => {
       for (let i = 0; i < total; i++) {
         await ctx.db.insert("savedSearches", {
           userId: `user${String(i)}`,
+          authId: `user${String(i)}`,
           name: "n",
           make: "John Deere",
           alertsEnabled: true,

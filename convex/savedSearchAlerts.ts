@@ -17,7 +17,22 @@ import { matchesLotFilter, searchLotText } from "./lib/lotMatch";
 import { publicLotCheck } from "./lib/lotVisibility";
 import { notify } from "./lib/notify";
 
-/** Queues a check of each saved search that had alerts on at `eventAt`. */
+/**
+ * Whether the searcher is the lot's seller, who may be recorded under either of
+ * their ids (as in `lib/lotVisibility`).
+ *
+ * @param lot - The lot
+ * @param search - The saved search
+ * @returns True for the searcher's own lot
+ */
+function isOwnLot(lot: Doc<"lots">, search: Doc<"savedSearches">): boolean {
+  return lot.sellerId === search.userId || lot.sellerId === search.authId;
+}
+
+/**
+ * Queues a check of each saved search that had alerts on at `eventAt`. For one
+ * added lot, searches its filters or seller rule out are not queued.
+ */
 export const matchSale = internalMutation({
   args: {
     auctionId: v.id("auctions"),
@@ -31,6 +46,9 @@ export const matchSale = internalMutation({
   handler: async (ctx, args) => {
     const sale = await ctx.db.get("auctions", args.auctionId);
     if (sale?.status !== "published") return null;
+    const added =
+      args.lotId === undefined ? null : await ctx.db.get("lots", args.lotId);
+    if (args.lotId !== undefined && !added) return null;
 
     const { page, isDone, continueCursor } = await ctx.db
       .query("savedSearches")
@@ -40,6 +58,12 @@ export const matchSale = internalMutation({
       .paginate({ cursor: args.cursor, numItems: SAVED_SEARCH_ALERT_BATCH });
 
     for (const search of page) {
+      if (
+        added &&
+        (isOwnLot(added, search) || !matchesLotFilter(added, search))
+      ) {
+        continue;
+      }
       await ctx.scheduler.runAfter(0, internal.savedSearchAlerts.matchSearch, {
         searchId: search._id,
         auctionId: args.auctionId,
@@ -125,7 +149,7 @@ export const matchSearch = internalMutation({
         !seen.has(lot._id) &&
         lot.status === "assigned" &&
         lot.auctionId === auctionId &&
-        lot.sellerId !== search.userId &&
+        !isOwnLot(lot, search) &&
         lotCloseTime(lot, sale) > now &&
         matchesLotFilter(lot, search) &&
         (await isPublic(lot))

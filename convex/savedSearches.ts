@@ -19,7 +19,12 @@ import {
   SAVED_SEARCH_MAX_NAME_LENGTH,
   SAVED_SEARCH_MAX_TERM_LENGTH,
 } from "./constants";
-import { getAuthUser, getAuthenticatedUserId, resolveUserId } from "./lib/auth";
+import {
+  getAuthUser,
+  getAuthenticatedUserId,
+  requireAuth,
+  resolveUserId,
+} from "./lib/auth";
 import { enforceRateLimit } from "./lib/rateLimit";
 
 /** What browsing can be narrowed by, as a saved search keeps it. */
@@ -234,6 +239,7 @@ export const createSavedSearch = mutation({
     return await ctx.db.insert("savedSearches", {
       ...filters,
       userId,
+      authId: (await requireAuth(ctx))._id,
       name,
       alertsEnabled: true,
       createdAt: now,

@@ -328,7 +328,7 @@ A signed-in user's saved browse search ([ADR 0050](../../decisions/0050-saved-se
 
 ### Fields
 
-- `userId` (string), `name` (string)
+- `userId` (string), `authId` (string, the owner's auth id), `name` (string)
 - `search`, `make` (string, optional), `categoryId` (`Id<"equipmentCategories">`, optional)
 - `minYear`, `maxYear`, `minPrice`, `maxPrice`, `maxHours` (number, optional)
 - `alertsEnabled` (boolean)

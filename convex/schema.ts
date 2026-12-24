@@ -1259,6 +1259,8 @@ export default defineSchema({
   // a sale (ADR 0050). Owner-only.
   savedSearches: defineTable({
     userId: v.string(),
+    // The owner's `authUser._id`: a lot's seller may be recorded as either.
+    authId: v.string(),
     name: v.string(),
     search: v.optional(v.string()),
     make: v.optional(v.string()),

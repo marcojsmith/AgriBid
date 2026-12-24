@@ -23,3 +23,4 @@ Buyers can search and filter lots but must come back to look. They should be abl
 - Lots written straight into a published sale by the demo import do not alert.
 - Editing a lot or a price inside a published sale does not alert: it did not become public.
 - A notice keeps the count and name it was written with, even if lots are later withdrawn or the search is renamed or deleted.
+- For the screen PR: the notice's "View sale" link opens the whole sale. It does not apply the saved search's term or filters.
