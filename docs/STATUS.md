@@ -14,19 +14,9 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Failed lots admin screen (v0.80.0, `feature/failed-lots-screen`, part of #529): list and retry on Admin > Performance, link from Today; in review.
-- Hidden sold lots on the public seller page (v0.79.2, `bugfix/hidden-sold-lots-seller-page`, part of #570): left out of the page, counts, seller links and sitemap; the admin option follows later; in review.
-- Proxy maximum can lose to a lower bid (v0.79.1, `bugfix/proxy-max-short-of-step`, #574): the maximum is bid in full and ties go to the earlier bidder (ADR 0042 amendment); in review.
-- Accounting CSV exports and reconciliation check (v0.79.0, `feature/accounting-exports`, part of #533): backend only (ADR 0046), the screen needs mockups first; in review.
-- Search beyond the title (v0.78.0, `feature/perf-p9a-search-text`, performance P9 first of two, part of #534): make, model, year, category and description match, after the title matches (ADR 0045); in review. After merge, run the [backfill](runbooks/backfill-search-text.md). Paging and filtering (second PR) follows.
-- Staggered lot closing (v0.77.0, `feature/staggered-closing`, part of #532): backend only (ADR 0044), off by default; the sale builder needs mockups first; in review.
-- Per-sale bid increment tables (v0.76.0, `feature/increment-tables`, part of #532): backend only (ADR 0042), the editor needs mockups first; in review.
-- Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.
+- Seller statement per payout (v0.82.0, `feature/seller-statement`, part of #533): backend only (ADR 0048), a screen needs a mockup first; in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
-- Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only; the screen is the v0.80.0 item above.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
-- Community files (`docs/community-files`, part of #536): contributing guide, security policy and code of conduct; in review.
-- Error report lookup (v0.73.22, `bugfix/error-report-index-range`, part of #529): the duplicate check uses its index range; in review.
 - Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off.
 - Buyer payment handoff (v0.73.9, `bugfix/buyer-payment-handoff`): payment notices open the linked lot in Won, with clear confirmation and collection states. Merged (#549).
 - Track [`platform-improvements`](../conductor/tracks/platform-improvements_20261223/plan.md): reliability, fraud controls, auction formats, money trail, discovery and community (#529 to #534, #536). #535 (fork and run, plan in #506) waits for owner approval.
@@ -39,6 +29,7 @@ Last updated: 2026-12-24
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- Deploys: on 2026-12-24 Vercel was rate limited ("retry in 24 hours"), so merges after #582 may not be deployed until a later successful production build.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
@@ -78,17 +69,16 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
+- 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
+- 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
+- 2026-12-24 · Accounting CSV exports and reconciliation check, backend only (v0.79.0, #577); the screen needs mockups first.
+- 2026-12-24 · Search matches make, model, year, category and description (v0.78.0, #576); its backfill has run on production.
+- 2026-12-24 · A sale can close its lots one by one, backend only and off by default (v0.77.0, #575); the sale builder needs mockups first.
+- 2026-12-24 · Optional per-sale bid increment tables, backend only (v0.76.0, #572); the editor needs mockups first.
+- 2026-12-24 · Generated sitemap for public sales, lots and seller pages (v0.75.0, #569).
+- 2026-12-24 · Contributing guide, security policy and code of conduct (#564); error report lookup uses its index range (v0.73.22, #563).
 - 2026-12-24 · Hotfix: the notification inbox query no longer throws for anyone with a notification, which broke every signed-in page (v0.73.6).
-- 2026-12-23 · Agent instructions audited: `AGENTS.md` and `.claude/rules/` match the repo again, the delegation rule says when to delegate, and the generic Convex chat-app example is gone.
-- 2026-12-23 · The two older delete paths check references before deleting a file, and two flaky tests are steadier (v0.73.2, #498, #514).
-- 2026-12-23 · A lot that fails to settle no longer stops the others, and setting-based seller commission is in the fee ledger (v0.73.1, #491, #501).
-- 2026-12-23 · Buying made simple for first-time buyers: track `buyer-simplicity`, WP1 to WP6 (v0.65.1 to v0.73.0, #507, #510, #511, #515, #517, #520, #524, #527).
-- 2026-12-22 · Unattached uploads expire after 7 days (v0.62.17, #500).
-- 2026-12-22 · Pay-by dates skip public holidays (v0.62.16, #499).
-- 2026-12-22 · Orphan upload sweep made safe (v0.62.15, #497, #395).
-- 2026-12-22 · Proclaimed one-off holidays (v0.62.14, #496, #458).
-- 2026-12-22 · Sell and admin lot gaps (v0.62.13, #495, #414).
-- 2026-12-22 · Dependency bundle and removal of the unused `@convex-dev/aggregate` (v0.62.12, #493, closes #308).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
