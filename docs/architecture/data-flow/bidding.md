@@ -39,6 +39,10 @@ This document describes the bidding system architecture, data flows, and process
 
 ---
 
+## Minimum next bid
+
+The first bid may equal the opening price. Later bids must beat the current price by the increment: the lot's `minIncrement`, or, when its sale has an `incrementTable`, the band holding the current price (`convex/lib/increment.ts`, [ADR 0042](../../decisions/0042-per-sale-increment-tables.md)). Proxy bids use the same function. The mutation code below is a simplified sketch.
+
 ## Bid Placement Flow
 
 ### Manual Bidding

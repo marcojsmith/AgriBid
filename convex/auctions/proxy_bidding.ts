@@ -9,13 +9,17 @@ import { adjustBidCount } from "../lib/lotCounters";
 import {
   AUTO_BID_TIMESTAMP_OFFSET,
   SOFT_CLOSE_THRESHOLD_MS,
-  PRICE_THRESHOLD_FOR_INCREMENT,
-  SMALL_INCREMENT_AMOUNT,
-  LARGE_INCREMENT_AMOUNT,
 } from "../constants";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { canViewLot } from "../lib/lotVisibility";
+import {
+  getMinIncrement,
+  incrementAt,
+  type IncrementTable,
+} from "../lib/increment";
+
+export { getMinIncrement };
 
 /**
  * Inserts a valid bid and bumps the lot's `bids:<lotId>` counter in the same
@@ -188,23 +192,6 @@ export const getMyProxyBid = query({
 });
 
 /**
- * Calculates the minimum increment for a lot based on its price.
- *
- * @param lot - The lot document
- * @returns The minimum increment amount
- */
-export function getMinIncrement(
-  lot: Pick<Doc<"lots">, "minIncrement" | "startingPrice">
-): number {
-  return (
-    lot.minIncrement ||
-    (lot.startingPrice < PRICE_THRESHOLD_FOR_INCREMENT
-      ? SMALL_INCREMENT_AMOUNT
-      : LARGE_INCREMENT_AMOUNT)
-  );
-}
-
-/**
  * Gets the most recent valid bid for a lot by timestamp.
  * In a valid bidding sequence, the most recent bid is also the highest bid.
  *
@@ -254,15 +241,17 @@ export async function getCurrentHighestBidAmount(
  * @param lot - The lot document.
  * @param bidAmount - The amount of the bid.
  * @param maxBid - Optional maximum bid for proxy bidding.
+ * @param table - The increment table of the lot's sale, if it has one.
  */
 async function validateBid(
   ctx: MutationCtx,
   lot: Doc<"lots">,
   bidAmount: number,
-  maxBid?: number
+  maxBid?: number,
+  table?: IncrementTable
 ) {
   const mostRecentBid = await getMostRecentBid(ctx, lot._id);
-  const minIncrement = getMinIncrement(lot);
+  const minIncrement = incrementAt(lot.currentPrice, lot, table);
 
   // 1. Basic Price Validation
   if (!mostRecentBid) {
@@ -403,13 +392,15 @@ function getValidatedAutoBid(
  * @param lotId - The ID of the lot.
  * @param bidderId - The ID of the bidder.
  * @param bidAmount - The amount of the new bid.
+ * @param table - The increment table of the lot's sale, if it has one.
  * @returns Result of the proxy bid resolution or null if no proxies are active.
  */
 async function resolveProxyBids(
   ctx: MutationCtx,
   lotId: Id<"lots">,
   bidderId: string,
-  bidAmount: number
+  bidAmount: number,
+  table?: IncrementTable
 ): Promise<HandleNewBidResult | null> {
   const lot = await ctx.db.get("lots", lotId);
   if (!lot) {
@@ -418,7 +409,10 @@ async function resolveProxyBids(
     );
     return null;
   }
-  const minIncrement = getMinIncrement(lot);
+  // The step depends on the price being beaten, so a proxy war that crosses
+  // bands reads it again for each amount (ADR 0042).
+  const stepAt = (price: number) => incrementAt(price, lot, table);
+  const minIncrement = stepAt(bidAmount);
 
   // Bounded reads: we only need top 2 by maxBid, but read 10 to handle ties.
   // The bound is documented above and defends against unbounded scans. Rows
@@ -470,7 +464,8 @@ async function resolveProxyBids(
   if (highestProxy.bidderId !== bidderId && highestProxy.maxBid > bidAmount) {
     let targetAmount = bidAmount + minIncrement;
     if (secondHighestProxy) {
-      const secondMaxPlusIncrement = secondHighestProxy.maxBid + minIncrement;
+      const secondMaxPlusIncrement =
+        secondHighestProxy.maxBid + stepAt(secondHighestProxy.maxBid);
       if (secondMaxPlusIncrement > targetAmount) {
         targetAmount = secondMaxPlusIncrement;
       }
@@ -516,7 +511,8 @@ async function resolveProxyBids(
     secondHighestProxy !== null &&
     secondHighestProxy.maxBid >= bidAmount
   ) {
-    const secondMaxPlusIncrement = secondHighestProxy.maxBid + minIncrement;
+    const secondMaxPlusIncrement =
+      secondHighestProxy.maxBid + stepAt(secondHighestProxy.maxBid);
     let targetAmount = highestProxy.maxBid;
     if (secondMaxPlusIncrement < targetAmount) {
       targetAmount = secondMaxPlusIncrement;
@@ -543,7 +539,7 @@ async function resolveProxyBids(
 
       let nextBidAmountResult: number | null = null;
       if (highestProxy.maxBid > validatedAmount) {
-        nextBidAmountResult = validatedAmount + minIncrement;
+        nextBidAmountResult = validatedAmount + stepAt(validatedAmount);
       }
 
       return {
@@ -580,9 +576,12 @@ export async function handleNewBid(
   const lot = await ctx.db.get("lots", lotId);
   if (!lot) throw new Error("Lot not found");
 
-  // 1. Validation
-  await validateBid(ctx, lot, bidAmount, maxBid);
-  const minIncrement = getMinIncrement(lot);
+  // 1. Validation. The table is the one of the sale the lot is in now.
+  const sale = lot.auctionId
+    ? await ctx.db.get("auctions", lot.auctionId)
+    : null;
+  const table = sale?.incrementTable;
+  await validateBid(ctx, lot, bidAmount, maxBid, table);
 
   // 2. Proxy Bid Update
   if (maxBid !== undefined) {
@@ -607,12 +606,18 @@ export async function handleNewBid(
   await extendLotIfNeeded(ctx, lot, now);
 
   // 5. Proxy Resolution
-  const proxyResult = await resolveProxyBids(ctx, lotId, bidderId, bidAmount);
+  const proxyResult = await resolveProxyBids(
+    ctx,
+    lotId,
+    bidderId,
+    bidAmount,
+    table
+  );
   if (proxyResult) return proxyResult;
 
   let finalNextBid: number | null = null;
   if (maxBid !== undefined && maxBid > bidAmount) {
-    finalNextBid = bidAmount + minIncrement;
+    finalNextBid = bidAmount + incrementAt(bidAmount, lot, table);
   }
 
   return {

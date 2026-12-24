@@ -27,6 +27,10 @@ import {
   PUBLISHED_AUCTIONS_STATUS_CAP,
 } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
+import {
+  incrementTableValidator,
+  type IncrementTable,
+} from "../../lib/increment";
 
 /**
  * Validator for an auction (scheduled sale container) with a resolved banner
@@ -47,16 +51,21 @@ export const AuctionValidator = v.object({
   ),
   defaultBuyerPremiumPct: v.optional(v.number()),
   defaultSellerCommissionPct: v.optional(v.number()),
+  incrementTable: v.optional(incrementTableValidator),
   createdBy: v.string(),
   createdAt: v.number(),
   updatedAt: v.number(),
   lotCount: v.number(),
 });
 
-/** An auction as the public sees it: no creator and no seller commission. */
+/**
+ * An auction as the public sees it: no creator, seller commission or increment
+ * table.
+ */
 const PublicAuctionValidator = AuctionValidator.omit(
   "createdBy",
-  "defaultSellerCommissionPct"
+  "defaultSellerCommissionPct",
+  "incrementTable"
 );
 
 /**
@@ -96,6 +105,7 @@ interface AuctionContainerDoc {
   status: "draft" | "published" | "closed";
   defaultBuyerPremiumPct?: number;
   defaultSellerCommissionPct?: number;
+  incrementTable?: IncrementTable;
   createdBy: string;
   createdAt: number;
   updatedAt: number;
@@ -158,6 +168,7 @@ async function toAdminAuction(ctx: QueryCtx, auction: AuctionContainerDoc) {
     ...(await toPublicAuction(ctx, auction)),
     createdBy: auction.createdBy,
     defaultSellerCommissionPct: auction.defaultSellerCommissionPct,
+    incrementTable: auction.incrementTable,
   };
 }
 

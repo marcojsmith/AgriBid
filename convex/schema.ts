@@ -7,6 +7,7 @@ import {
   ticketTopicValidator,
   ticketPhotoTypeValidator,
 } from "./lib/helpTopics";
+import { incrementTableValidator } from "./lib/increment";
 import {
   driveValidator,
   imageAnglesValidator,
@@ -61,6 +62,9 @@ export default defineSchema({
     // Auction-wide defaults, inherited by lots unless a lot overrides at assignment time (see task 5 / fees rework)
     defaultBuyerPremiumPct: v.optional(v.number()),
     defaultSellerCommissionPct: v.optional(v.number()),
+    // Bid increments by price band (`lib/increment`, ADR 0042). Unset: every
+    // lot uses its own `minIncrement`. Frozen once bidding opens.
+    incrementTable: v.optional(incrementTableValidator),
     createdBy: v.string(), // admin userId
     // Stable import key (`wbt:auction:<source id>`) set only by the webuytractors.shop
     // demo import; `seed:weeklyReset` re-times and resets only sales that have one.

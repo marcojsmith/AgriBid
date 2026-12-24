@@ -340,7 +340,8 @@ export const seedLiveDemo = internalMutation({
         lot.startingPrice,
         lot.minIncrement,
         featured ? 2 : position,
-        featured ? FEATURED_DEMO_BID_COUNT : undefined
+        featured ? FEATURED_DEMO_BID_COUNT : undefined,
+        auction.incrementTable
       );
       for (const bid of plan) {
         await insertBid(ctx, {

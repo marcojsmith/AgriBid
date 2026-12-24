@@ -40,7 +40,8 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0039 | [Hold guest prompts on a sign-in hint](0039-hold-guest-prompts-on-a-sign-in-hint.md)                          | 2026-12-24 |
 | 0040 | [Failed settlements are recorded and can be retried](0040-record-failed-settlements.md)                       | 2026-12-24 |
 | 0041 | [Generate the sitemap on request](0041-generated-sitemap.md)                                                  | 2026-12-24 |
-| 0042 | [What the first download is split into](0042-first-load-split.md)                                             | 2026-12-24 |
+| 0042 | [Optional bid increment table per sale](0042-per-sale-increment-tables.md)                                    | 2026-12-24 |
+| 0043 | [What the first download is split into](0043-first-load-split.md)                                             | 2026-12-24 |
 
 ## Template
 
