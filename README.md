@@ -83,31 +83,7 @@ The stack with versions, the repository map and how a request flows through the 
 
 ### Installation
 
-1. **Clone & Install**:
-   ```bash
-   git clone https://github.com/marcojsmith/AgriBid.git
-   cd AgriBid
-   bun install
-   ```
-2. **Setup Environment**:
-   Create a `.env.local` file (see `.env.example`):
-   ```bash
-   VITE_CONVEX_URL=your_convex_url
-   VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-   ```
-   Then set the JWT issuer domain server-side on your Convex deployment (not in
-   `.env.local` — Convex reads this from its own deployment environment):
-   ```bash
-   bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-instance.clerk.accounts.dev
-   ```
-3. **Launch Backend**:
-   ```bash
-   bunx convex dev
-   ```
-4. **Launch Frontend**:
-   ```bash
-   bun run dev
-   ```
+Follow the [setup steps in `CONTRIBUTING.md`](CONTRIBUTING.md#setup): clone, create the Convex deployment, connect Clerk, set the variables and start the app.
 
 ### Seeding Data
 
@@ -165,10 +141,12 @@ See [`docs/product/roadmap.md`](docs/product/roadmap.md). Open work and bugs are
 
 ## 🤝 Contributing
 
+Setup, commands and the pull request flow are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as set out in the [security policy](SECURITY.md), never in a public issue.
+
 1. Pick or open a [GitHub issue](https://github.com/marcojsmith/AgriBid/issues).
 2. Read [`AGENTS.md`](AGENTS.md) (rules, workflow, commit format) and [`docs/STATUS.md`](docs/STATUS.md).
 3. Create a branch (`feature/description` or `bugfix/description`); never commit to `main`.
-4. Ensure `bun run lint`, `bun run test` and `bun run build` pass.
+4. Ensure `bun run lint`, `bun run test --run` and `bun run build` pass.
 5. Open a Pull Request referencing the issue and complete the docs checklist.
 
 ---
