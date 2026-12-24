@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { useGuestHold } from "@/hooks/useGuestHold";
 import { useNow } from "@/hooks/useNow";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { PAGINATION_INITIAL_ITEMS } from "@/lib/constants";
@@ -146,6 +147,7 @@ export default function Home() {
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const guestHeld = useGuestHold(authLoading);
   const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
@@ -348,7 +350,9 @@ export default function Home() {
               setFailedPhotos((failed) => [...failed, url]);
             }}
             line={line}
-            signedIn={authLoading ? undefined : isAuthenticated}
+            // While sign-in loads, a guest is shown as one; only a likely
+            // sign-in is waited for (ADR 0039).
+            signedIn={guestHeld ? undefined : !authLoading && isAuthenticated}
             deposit={settings?.deposit}
             onHowItWorks={() => {
               setHowOpen(true);

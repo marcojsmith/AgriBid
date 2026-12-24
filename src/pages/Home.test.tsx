@@ -1,17 +1,27 @@
 import {
+  act,
   render,
   screen,
   fireEvent,
   waitFor,
   within,
 } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  type Mock,
+} from "vitest";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { expectNoA11yViolations } from "@/test/axe";
 import { showToast } from "@/components/ds/showToast";
+import { GUEST_HOLD_LIMIT_MS } from "@/hooks/useGuestHold";
 
 import Home from "./Home";
 
@@ -704,15 +714,65 @@ describe("Home with a server from before the open count", () => {
 });
 
 describe("Home while it loads", () => {
-  it("shows neither hero action until it knows who is looking", () => {
+  const register = () =>
+    screen.queryByRole("link", { name: "Register to bid" });
+  const cookie = (value: string) => {
+    document.cookie = `__client_uat=${value}; path=/`;
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.cookie = "__client_uat=; path=/; max-age=0";
+  });
+
+  it.each([
+    ["no sign-in cookie", null],
+    ["a signed-out cookie", "0"],
+  ])("offers a guest with %s registration at once", (_name, value) => {
     data.authLoading = true;
+    if (value !== null) cookie(value);
     renderHome();
-    expect(screen.queryByRole("link", { name: "Register to bid" })).toBeNull();
+    expect(register()).toHaveAttribute("href", "/sign-up");
+    expect(register()).toBeVisible();
+  });
+
+  it("shows neither hero action while a likely sign-in loads", () => {
+    data.authLoading = true;
+    cookie("1700000000");
+    renderHome();
+    expect(register()).toBeNull();
     expect(screen.queryByRole("link", { name: "My bids" })).toBeNull();
     // The space is held, hidden.
     expect(screen.getByText("Register to bid").closest(".invisible")).not.toBe(
       null
     );
+  });
+
+  it.each([
+    [true, "My bids"],
+    [false, "Register to bid"],
+  ])(
+    "shows the right action once sign-in resolves (signed in: %s)",
+    (signedIn, name) => {
+      data.authLoading = true;
+      cookie("1700000000");
+      const { rerender } = renderHome();
+      data.authLoading = false;
+      data.signedIn = signedIn;
+      rerender(tree());
+      expect(screen.getByRole("link", { name })).toBeVisible();
+    }
+  );
+
+  it("offers registration after the limit when sign-in never loads", () => {
+    vi.useFakeTimers();
+    data.authLoading = true;
+    cookie("1700000000");
+    renderHome();
+    act(() => {
+      vi.advanceTimersByTime(GUEST_HOLD_LIMIT_MS);
+    });
+    expect(register()).toBeVisible();
   });
 
   it("holds the deposit lines' place until the setting is known", () => {
