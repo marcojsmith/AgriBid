@@ -372,21 +372,6 @@ describe("proxy bids with a table", () => {
 
     expect(result.nextBidAmount).toBe(1250);
   });
-
-  it("ignores a maximum already passed when a lower band steps higher", async () => {
-    const t = makeContext();
-    const { lotId } = await world(t, [
-      { from: 0, increment: 500 },
-      { from: 1000, increment: 100 },
-    ]);
-    await bid(t, ALICE, lotId, 500, 900);
-    await bid(t, CAROL, lotId, 1000, 5000);
-
-    await bid(t, BOB, lotId, 1100);
-
-    // One R100 step above Bob, not R500 above Alice's passed maximum.
-    expect(await leader(t, lotId)).toEqual({ price: 1200, winner: CAROL });
-  });
 });
 
 describe("next-bid values sent to buyers", () => {
@@ -580,5 +565,33 @@ describe("setting a sale's table", () => {
     await update(t, await insertSale(t), null);
 
     expect(await stored(t, auctionId)).toEqual(TABLE);
+  });
+});
+
+describe("reading a sale's table back", () => {
+  it("gives it to admins only", async () => {
+    const t = makeContext();
+    const { auctionId } = await world(t, TABLE);
+    const plain = await insertSale(t);
+    const admin = as(t, ADMIN);
+
+    const one = await admin.query(api.auctions.getAuctionById, { auctionId });
+    const all = await admin.query(api.auctions.getAllAuctions, {});
+    const sale = await t.query(api.auctions.getPublishedAuction, { auctionId });
+    const gallery = await t.query(api.auctions.getPublishedAuctions, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+
+    expect(one?.incrementTable).toEqual(TABLE);
+    expect(all.find((a) => a._id === auctionId)?.incrementTable).toEqual(TABLE);
+    expect(all.find((a) => a._id === plain)?.incrementTable).toBeUndefined();
+    expect(sale).not.toHaveProperty("incrementTable");
+    expect(gallery.page).toHaveLength(2);
+    for (const row of gallery.page) {
+      expect(row).not.toHaveProperty("incrementTable");
+    }
+    await expect(
+      as(t, ALICE).query(api.auctions.getAuctionById, { auctionId })
+    ).rejects.toThrow();
   });
 });

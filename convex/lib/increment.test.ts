@@ -64,10 +64,10 @@ describe("validateIncrementTable", () => {
     }).not.toThrow();
   });
 
-  it("accepts increments that fall in a higher band", () => {
+  it("accepts an increment that stays the same in a higher band", () => {
     expect(() => {
       validateIncrementTable([
-        { from: 0, increment: 500 },
+        { from: 0, increment: 100 },
         { from: 1000, increment: 100 },
       ]);
     }).not.toThrow();
@@ -76,6 +76,14 @@ describe("validateIncrementTable", () => {
   it.each<[string, IncrementBand[], RegExp]>([
     ["an empty table", [], /at least one band/],
     ["a first band above 0", [{ from: 100, increment: 10 }], /start at R0/],
+    [
+      "an increment that falls as the price rises",
+      [
+        { from: 0, increment: 500 },
+        { from: 1000, increment: 100 },
+      ],
+      /cannot be smaller/,
+    ],
     [
       "a repeated price",
       [

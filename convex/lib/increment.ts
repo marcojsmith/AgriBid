@@ -120,6 +120,13 @@ export function validateIncrementTable(table: IncrementTable): void {
         "Each band must start higher than the one before it."
       );
     }
+    // A falling step leaves prices where a higher proxy maximum cannot reply
+    // to a bid that a lower one can still beat (ADR 0042).
+    if (index > 0 && increment < table[index - 1].increment) {
+      throw new ConvexError(
+        "A band's increment cannot be smaller than the one before it."
+      );
+    }
   });
 }
 

@@ -463,9 +463,7 @@ async function resolveProxyBids(
   // Case A: Someone else has a proxy that outbids the current manual bid
   if (highestProxy.bidderId !== bidderId && highestProxy.maxBid > bidAmount) {
     let targetAmount = bidAmount + minIncrement;
-    // A maximum the price has already reached sets no floor: with a table, a
-    // lower band can step further than the current one.
-    if (secondHighestProxy && secondHighestProxy.maxBid > bidAmount) {
+    if (secondHighestProxy) {
       const secondMaxPlusIncrement =
         secondHighestProxy.maxBid + stepAt(secondHighestProxy.maxBid);
       if (secondMaxPlusIncrement > targetAmount) {
