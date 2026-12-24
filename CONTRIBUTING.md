@@ -104,7 +104,7 @@ The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers sq
 
 ## Releases
 
-When a `version` in `package.json` with no tag reaches `main`, the `Release` workflow tags that commit `vX.Y.Z` and publishes a GitHub release. The notes are that version's entries in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), so every version bump needs one:
+When CI passes on `main` for a `version` in `package.json` that has no release, the `Release` workflow tags the commit that set the version `vX.Y.Z` and publishes a GitHub release. If CI did not pass on that commit, it tags the first later one it can that did. The notes are that version's entries in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) as of the commit CI passed on, so every version bump needs one:
 
 ```markdown
 - **What changed (vX.Y.Z, part of #n).** Details.
@@ -116,4 +116,4 @@ When a `version` in `package.json` with no tag reaches `main`, the `Release` wor
 - The version goes in the bold title. A missing or empty entry fails the workflow.
 - **Upgrade notes** are optional. Add them only when someone running the app has to do something: a backfill, a new setting or environment variable, or another manual step. Indent the line by two spaces and its items by four. They appear under their own heading in the release.
 
-The workflow skips a version that already has a tag or a release. If it failed, fix the cause on `main`; the next push, or a manual run of the workflow, publishes the current version.
+A version with a published release is left alone. A tag with no release gets one, on that tag. A draft release fails the workflow until you publish or delete it. If the workflow failed, fix the cause; the next push that passes CI, or a manual run of the workflow on `main`, publishes the current version.
