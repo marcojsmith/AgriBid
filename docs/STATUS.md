@@ -14,6 +14,7 @@ Last updated: 2026-12-24
 
 ## In progress
 
+- Generated sitemap (v0.75.0, `feature/generated-sitemap`, part of #534): `/sitemap.xml` lists public sales, lots and seller pages (ADR 0041); in review.
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - Failed settlement records and retry (v0.74.0, `feature/settlement-failures-backend`, part of #529): backend only, the admin screen needs mockups first; in review.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039); in review.
