@@ -65,6 +65,8 @@ export const RATE_LIMITS = {
   },
   // Each request notifies every admin (cancel and ask again is a loop).
   deposit_refund: { max: 10, windowMs: MS_PER_DAY, what: "refund requests" },
+  // Per API key, not per user (ADR 0053).
+  public_api: { max: 120, windowMs: MS_PER_MINUTE, what: "API requests" },
 } as const;
 
 /** A limited action. */

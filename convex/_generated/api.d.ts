@@ -42,6 +42,7 @@ import type * as admin_suspension from "../admin/suspension.js";
 import type * as adminTotals from "../adminTotals.js";
 import type * as admin_debug from "../admin_debug.js";
 import type * as admin_utils from "../admin_utils.js";
+import type * as apiKeys from "../apiKeys.js";
 import type * as auctions from "../auctions.js";
 import type * as auctions_helpers from "../auctions/helpers.js";
 import type * as auctions_internal from "../auctions/internal.js";
@@ -134,6 +135,7 @@ import type * as lib_photoViews from "../lib/photoViews.js";
 import type * as lib_pushDelivery from "../lib/pushDelivery.js";
 import type * as lib_pushToUser from "../lib/pushToUser.js";
 import type * as lib_savedSearchSchedule from "../lib/savedSearchSchedule.js";
+import type * as lib_secrets from "../lib/secrets.js";
 import type * as lib_settlementFailures from "../lib/settlementFailures.js";
 import type * as lib_watching from "../lib/watching.js";
 import type * as lib_registration from "../lib/registration.js";
@@ -154,6 +156,10 @@ import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_userNames from "../lib/userNames.js";
 import type * as lib_viewer from "../lib/viewer.js";
 import type * as lib_wbtImport from "../lib/wbtImport.js";
+import type * as lib_webhookEvents from "../lib/webhookEvents.js";
+import type * as lib_webhookSend from "../lib/webhookSend.js";
+import type * as lib_webhookTarget from "../lib/webhookTarget.js";
+import type * as lib_webhookValidators from "../lib/webhookValidators.js";
 import type * as lotSearch from "../lotSearch.js";
 import type * as lots_mutations_helpers from "../lots/mutations/helpers.js";
 import type * as lots_mutations_lifecycle from "../lots/mutations/lifecycle.js";
@@ -164,6 +170,8 @@ import type * as myListings from "../myListings.js";
 import type * as notifications from "../notifications.js";
 import type * as photoBackfill from "../photoBackfill.js";
 import type * as presence from "../presence.js";
+import type * as publicApi from "../publicApi.js";
+import type * as publicApiHttp from "../publicApiHttp.js";
 import type * as push from "../push.js";
 import type * as pushNode from "../pushNode.js";
 import type * as profileFlags from "../profileFlags.js";
@@ -201,6 +209,8 @@ import type * as watchlist from "../watchlist.js";
 import type * as watchAlerts from "../watchAlerts.js";
 import type * as wbtDemo from "../wbtDemo.js";
 import type * as wbtImport from "../wbtImport.js";
+import type * as webhooks from "../webhooks.js";
+import type * as webhooksNode from "../webhooksNode.js";
 
 import type {
   ApiFromModules,
@@ -243,6 +253,7 @@ declare const fullApi: ApiFromModules<{
   adminTotals: typeof adminTotals;
   admin_debug: typeof admin_debug;
   admin_utils: typeof admin_utils;
+  apiKeys: typeof apiKeys;
   auctions: typeof auctions;
   "auctions/helpers": typeof auctions_helpers;
   "auctions/internal": typeof auctions_internal;
@@ -335,6 +346,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pushDelivery": typeof lib_pushDelivery;
   "lib/pushToUser": typeof lib_pushToUser;
   "lib/savedSearchSchedule": typeof lib_savedSearchSchedule;
+  "lib/secrets": typeof lib_secrets;
   "lib/settlementFailures": typeof lib_settlementFailures;
   "lib/watching": typeof lib_watching;
   "lib/registration": typeof lib_registration;
@@ -355,6 +367,10 @@ declare const fullApi: ApiFromModules<{
   "lib/userNames": typeof lib_userNames;
   "lib/viewer": typeof lib_viewer;
   "lib/wbtImport": typeof lib_wbtImport;
+  "lib/webhookEvents": typeof lib_webhookEvents;
+  "lib/webhookSend": typeof lib_webhookSend;
+  "lib/webhookTarget": typeof lib_webhookTarget;
+  "lib/webhookValidators": typeof lib_webhookValidators;
   lotSearch: typeof lotSearch;
   "lots/mutations/helpers": typeof lots_mutations_helpers;
   "lots/mutations/lifecycle": typeof lots_mutations_lifecycle;
@@ -365,6 +381,8 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   photoBackfill: typeof photoBackfill;
   presence: typeof presence;
+  publicApi: typeof publicApi;
+  publicApiHttp: typeof publicApiHttp;
   push: typeof push;
   pushNode: typeof pushNode;
   profileFlags: typeof profileFlags;
@@ -402,6 +420,8 @@ declare const fullApi: ApiFromModules<{
   watchAlerts: typeof watchAlerts;
   wbtDemo: typeof wbtDemo;
   wbtImport: typeof wbtImport;
+  webhooks: typeof webhooks;
+  webhooksNode: typeof webhooksNode;
 }>;
 
 /**

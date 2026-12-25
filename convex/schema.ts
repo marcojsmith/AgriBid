@@ -27,6 +27,10 @@ import {
 import { profileFlagReasonValidator } from "./lib/reportReasons";
 import { photoSizesValidator } from "./lib/uploads";
 import { reserveChoiceValidator } from "./lib/reserve";
+import {
+  webhookEventArgs,
+  webhookEventTypeValidator,
+} from "./lib/webhookValidators";
 
 export default defineSchema({
   // AgriBid Tables
@@ -1302,6 +1306,48 @@ export default defineSchema({
     auctionId: v.id("auctions"),
     lotIds: v.array(v.id("lots")),
   }).index("by_searchId_and_auctionId", ["searchId", "auctionId"]),
+
+  // Keys for the read API (ADR 0053). Only the hash of a key is stored.
+  apiKeys: defineTable({
+    name: v.string(),
+    keyHash: v.string(),
+    // The first characters of the key, to tell keys apart.
+    prefix: v.string(),
+    createdBy: v.string(),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_keyHash", ["keyHash"])
+    .index("by_revokedAt", ["revokedAt"]),
+
+  webhookEndpoints: defineTable({
+    url: v.string(),
+    events: v.array(webhookEventTypeValidator),
+    // The signing secret, encrypted with the PII key.
+    secretEncrypted: v.string(),
+    createdBy: v.string(),
+    createdAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  }).index("by_revokedAt", ["revokedAt"]),
+
+  // One row per event and endpoint, kept for 30 days.
+  webhookDeliveries: defineTable({
+    ...webhookEventArgs,
+    endpointId: v.id("webhookEndpoints"),
+    eventId: v.string(),
+    // The exact JSON sent on every attempt.
+    body: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("delivered"),
+      v.literal("failed"),
+      v.literal("cancelled")
+    ),
+    attempts: v.number(),
+    lastStatus: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+  }),
 
   // "Remind me" requests for upcoming sales; sent once when the sale opens.
   saleReminders: defineTable({

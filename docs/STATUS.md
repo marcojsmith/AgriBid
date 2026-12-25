@@ -14,6 +14,7 @@ Last updated: 2026-12-25
 
 ## In progress
 
+- Read API and signed webhooks (v0.88.0, `feat/public-api-webhooks`, platform WP15, part of #536, ADR 0053), backend only: [docs](features/public-api.md). In review.
 - Accounting screen (v0.87.0, `feat/accounting-exports-screen`, platform WP12b, part of #533): Admin → Finance → Accounting, the CSV downloads and reconciliation check of #577. In review.
 - Admin setting to hide sold lots on seller pages (v0.86.0, `feat/seller-sold-lots-setting`, #570, ADR 0052).
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
@@ -32,6 +33,7 @@ Last updated: 2026-12-25
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- WP15 (read API and webhooks, 0.88.0): after it deploys, make one key and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - P6 (#591): after it deploys, run the [admin totals backfill](runbooks/backfill-admin-totals.md) on production, after a backup, and verify.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
