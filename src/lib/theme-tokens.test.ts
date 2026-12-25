@@ -68,6 +68,18 @@ const BELOW_FLOOR =
 const ALLOWLIST: AllowEntry[] = [
   // Colours that are not theme colours.
   {
+    match: "#2D533B",
+    files: ["src/lib/theme.ts"],
+    reason:
+      "Light `theme-color` meta value: browser chrome cannot read CSS variables.",
+  },
+  {
+    match: "#111312",
+    files: ["src/lib/theme.ts"],
+    reason:
+      "Dark `theme-color` meta value; theme.test.ts checks it equals the dark --background.",
+  },
+  {
     match: "#0a84ff",
     files: ["src/components/ds/AddToHomeScreenSheet.tsx"],
     reason:
