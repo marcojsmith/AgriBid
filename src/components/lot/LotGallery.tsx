@@ -113,7 +113,7 @@ function SlideMedia({
             )
           : undefined
       }
-      sizes="(min-width: 1200px) 756px, (min-width: 1024px) calc(100vw - 444px), (min-width: 768px) calc(100vw - 32px), 92vw"
+      sizes="(min-width: 1280px) 756px, (min-width: 1024px) 516px, (min-width: 768px) 672px, (min-width: 640px) 559px, calc(92vw - 29px)"
       alt={alt}
       priority={priority}
       ratio="4:3"
@@ -300,7 +300,7 @@ export function LotGallery({
       <GalleryViewer
         slides={slides}
         title={title}
-        poster={poster}
+        poster={originalPoster}
         at={viewerAt}
         onChange={(next) => {
           if (next !== null) goTo(next);

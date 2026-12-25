@@ -31,7 +31,7 @@ describe("gallery lead media", () => {
     expect(images[0]).toHaveAttribute("src", "original.jpg");
     expect(images[0]).toHaveAttribute(
       "sizes",
-      "(min-width: 1200px) 756px, (min-width: 1024px) calc(100vw - 444px), (min-width: 768px) calc(100vw - 32px), 92vw"
+      "(min-width: 1280px) 756px, (min-width: 1024px) 516px, (min-width: 768px) 672px, (min-width: 640px) 559px, calc(92vw - 29px)"
     );
     expect(images[1]).not.toHaveAttribute("fetchpriority", "high");
     expect(images).toHaveLength(2);
@@ -76,6 +76,23 @@ describe("gallery lead media", () => {
       "poster",
       "large.webp"
     );
+    const viewer = render(
+      <LotGallery
+        slides={buildSlides(
+          [{ url: "original.jpg", displayUrl: "large.webp" }],
+          "video.mp4"
+        )}
+        title="Tractor"
+        viewerAt={0}
+        onViewerChange={vi.fn()}
+      />
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByLabelText(
+        "Tractor, Cold-start video"
+      )
+    ).toHaveAttribute("poster", "original.jpg");
+    viewer.unmount();
     const probe = container.querySelector('[data-slot="poster-fallback"]');
     if (!probe) throw new Error("Poster probe missing");
     fireEvent.error(probe);
