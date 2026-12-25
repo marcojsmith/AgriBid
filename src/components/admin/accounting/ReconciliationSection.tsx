@@ -43,7 +43,7 @@ function ProblemLotEntry({ lot }: { lot: ProblemLot }) {
           ) : null}
         </div>
         <Link
-          to={`/admin/lots?${new URLSearchParams({ view: "all", lotId: lot.lotId }).toString()}`}
+          to={`/auction/${lot.lotId}`}
           aria-label={`Open lot ${number ? `${number}, ` : ""}${lot.lotTitle}`}
           className="-my-2.5 inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-primary underline"
         >

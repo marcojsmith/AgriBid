@@ -58,7 +58,7 @@ export function AccountingPanel() {
         className="min-w-0 border-b border-border pb-1.5 disabled:opacity-60"
       >
         <legend className="mb-2.5 text-base font-bold">Dates</legend>
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-6">
+        <div className="flex flex-col gap-2.5 xl:flex-row xl:flex-wrap xl:items-start xl:gap-x-6">
           <SegmentedControl
             ariaLabel="Period"
             value={period.preset}
@@ -70,7 +70,7 @@ export function AccountingPanel() {
               );
             }}
             options={PRESETS}
-            className="flex lg:mt-6 [&>button]:flex-1 lg:[&>button]:px-5"
+            className="flex lg:self-start xl:mt-6 [&>button]:flex-1 [&>button]:whitespace-nowrap lg:[&>button]:px-5"
           />
           <div className="grid grid-cols-2 gap-2 lg:w-96">
             <TextField
@@ -96,7 +96,7 @@ export function AccountingPanel() {
               className="min-w-0"
             />
           </div>
-          <p className="mb-3.5 text-sm text-muted-foreground lg:mt-9">
+          <p className="mb-3.5 text-sm text-muted-foreground xl:mt-9">
             Both days included, South African time.
           </p>
         </div>

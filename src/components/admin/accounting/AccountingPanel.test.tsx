@@ -374,7 +374,7 @@ describe("AccountingPanel reconciliation check", () => {
     expect(screen.getByText("100+")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open lot 14, John Deere 6120M" })
-    ).toHaveAttribute("href", "/admin/lots?view=all&lotId=lot14");
+    ).toHaveAttribute("href", "/auction/lot14");
     expect(button("Run check again")).toBeEnabled();
   });
 
