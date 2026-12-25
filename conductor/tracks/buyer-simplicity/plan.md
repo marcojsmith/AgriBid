@@ -41,5 +41,4 @@ A second review of the buyer journey led to three fixes, all merged:
 
 Left, and tracked elsewhere:
 
-- Automatic settlement is still off by default; switching it on waits for the owner (#529, [platform improvements](../platform-improvements_20261223/plan.md) WP3c).
 - The signed-in journey from sign-up to collection is untested. It needs a Clerk development instance and a non-production Convex deployment (#530, platform improvements WP16).
