@@ -22,7 +22,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
-- 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests ? run `bun install --frozen-lockfile` before diagnosing the failures.
+- 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests; run `bun install --frozen-lockfile` before diagnosing the failures.
 
 - 2026-12-25 - On the `agribid-perf` test container every `"use node"` action fails with `ECONNREFUSED` when it calls a query or mutation: the action calls back on `CONVEX_CLOUD_ORIGIN`, which is the host's port 3240 → override it to `http://127.0.0.1:3210` with a second compose file while testing Node actions.
 - 2026-12-25 - `convex/schema.ts` is type-checked by `tsconfig.node.json` (no DOM types) through the scripts, so a schema import that reaches `_generated/api` drags every module in and the build fails on unrelated files → keep validators the schema needs in a module with no other imports (`lib/webhookValidators.ts`).

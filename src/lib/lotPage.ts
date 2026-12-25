@@ -132,6 +132,7 @@ export interface GalleryPhoto {
   url: string;
   angle?: PhotoAngle;
   thumbUrl?: string;
+  /** The resized copy for the gallery, when available. */
   displayUrl?: string;
 }
 

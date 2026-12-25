@@ -1,6 +1,6 @@
 # Plan: efficiency review
 
-Spec: [spec.md](./spec.md) ? Branch: `perf/lead-photo-critical-path`
+Spec: [spec.md](./spec.md) - Branch: `perf/lead-photo-critical-path`
 
 Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7. Implement with Terra 6.1; the parent arranges crucial final review with Opus 5.6.
 
@@ -17,4 +17,4 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 
 ## Measurement and gates
 
-2026-12-25: Home's hero is already high priority and discovered after showcase/sale queries. A fixture-only preview with no backend was checked at 375?812, 768?1024 and 1440?900, including the meter thumbnail. It uses one local image and is not a representative network or sharpness test. An equivalent current-build waterfall and real-phone timing were unavailable; the older lab measurements in the review are historical, not current user timings. Capture before/after traces with an isolated backend before claiming an impact. No paid services, host changes or enabling settlement are included.
+2026-12-25: Home's hero is already high priority and discovered after showcase/sale queries. A fixture-only preview with no backend was checked at 375x812, 768x1024 and 1440x900, including the meter thumbnail. It uses one local image and is not a representative network or sharpness test. An equivalent current-build waterfall and real-phone timing were unavailable; the older lab measurements in the review are historical, not current user timings. Capture before/after traces with an isolated backend before claiming an impact. No paid services, host changes or enabling settlement are included.

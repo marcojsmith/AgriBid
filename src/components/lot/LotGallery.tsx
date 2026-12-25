@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Play, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
+import { heroSrcSet } from "@/lib/cardPhoto";
 import type { GallerySlide } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
 
@@ -104,8 +105,15 @@ function SlideMedia({
   return (
     <PhotoFrame
       src={slide.url}
-      srcSet={slide.displayUrl ? `${slide.displayUrl} 640w` : undefined}
-      sizes="(min-width: 768px) 50vw, 92vw"
+      srcSet={
+        slide.displayUrl
+          ? heroSrcSet(
+              { small: slide.displayUrl, large: slide.displayUrl },
+              slide.url
+            )
+          : undefined
+      }
+      sizes="(min-width: 1200px) 756px, (min-width: 1024px) calc(100vw - 444px), (min-width: 768px) calc(100vw - 32px), 92vw"
       alt={alt}
       priority={priority}
       ratio="4:3"
@@ -141,18 +149,33 @@ export function LotGallery({
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [failedPoster, setFailedPoster] = useState<string>();
-
-  const goTo = useCallback((next: number) => {
-    const el = track.current;
-    const child = el?.children[next];
-    if (el && child instanceof HTMLElement) {
-      el.scrollTo({
-        left: child.offsetLeft - el.offsetLeft,
-        behavior: "smooth",
-      });
-    }
-    setIndex(next);
+  const [visited, setVisited] = useState<ReadonlySet<number>>(
+    () => new Set([0, 1])
+  );
+  const remember = useCallback((at: number) => {
+    setVisited((previous) => {
+      const nearby = [at - 1, at, at + 1];
+      return nearby.every((i) => previous.has(i))
+        ? previous
+        : new Set([...previous, ...nearby]);
+    });
   }, []);
+
+  const goTo = useCallback(
+    (next: number) => {
+      const el = track.current;
+      const child = el?.children[next];
+      if (el && child instanceof HTMLElement) {
+        el.scrollTo({
+          left: child.offsetLeft - el.offsetLeft,
+          behavior: "smooth",
+        });
+      }
+      remember(next);
+      setIndex(next);
+    },
+    [remember]
+  );
 
   const preferredPoster = leadPhotoUrl(slides);
   const originalPoster = slides.find((slide) => slide.kind === "photo")?.url;
@@ -201,6 +224,7 @@ export function LotGallery({
               first instanceof HTMLElement ? first.offsetWidth + 8 : 0;
             if (width > 0) {
               const next = Math.round(el.scrollLeft / width);
+              remember(next);
               setIndex((prev) => (prev === next ? prev : next));
             }
           }}
@@ -214,11 +238,11 @@ export function LotGallery({
               aria-label={`${String(i + 1)} of ${String(slides.length)}`}
               className="relative aspect-[4/3] w-[92%] shrink-0 snap-center md:w-full"
             >
-              {Math.abs(i - index) <= 1 ? (
+              {visited.has(i) ? (
                 <SlideMedia
                   slide={slide}
                   alt={`${title}, ${slide.caption ?? `photo ${String(i + 1)}`}`}
-                  eager={i === index}
+                  eager={i === 0}
                   priority={i === 0}
                   poster={poster}
                 />

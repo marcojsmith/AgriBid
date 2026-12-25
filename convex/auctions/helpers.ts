@@ -161,6 +161,7 @@ export const LotPhotoValidator = v.object({
   angle: v.optional(photoAngleValidator),
   /** The thumbnail-strip copy, when the photo has one. */
   thumbUrl: v.optional(v.string()),
+  /** The gallery display copy, when available. */
   displayUrl: v.optional(v.string()),
 });
 
