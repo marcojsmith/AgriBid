@@ -132,6 +132,7 @@ export interface GalleryPhoto {
   url: string;
   angle?: PhotoAngle;
   thumbUrl?: string;
+  displayUrl?: string;
 }
 
 /** One slide of the gallery: a photo or the cold-start video. */
@@ -140,6 +141,8 @@ export interface GallerySlide {
   url: string;
   /** The small copy for the thumbnail strip, when the photo has one. */
   thumbUrl?: string;
+  /** The resized copy for the gallery, when available. */
+  displayUrl?: string;
   /** The caption: "Cold-start video" or the angle ("Hour meter"). */
   caption?: string;
 }
@@ -160,6 +163,7 @@ export function buildSlides(
     kind: "photo",
     url: photo.url,
     thumbUrl: photo.thumbUrl,
+    displayUrl: photo.displayUrl,
     caption: photo.angle ? PHOTO_ANGLE_LABELS[photo.angle] : undefined,
   }));
   return videoUrl

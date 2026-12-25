@@ -40,3 +40,7 @@ no scanned table refers to.
   The Home hero and a sale card with a single photo offer the 640 px copy or the original.
 - The `srcset` widths are the longest edge. A portrait copy is narrower than declared,
   so tall photos are slightly softer on high-density screens.
+
+## 2026-12-25 amendment: gallery and moderation previews
+
+The gallery may use the 640 px copy for its initial display and video poster, with the original retained for full-screen detail and as fallback. Only the initial photo or poster receives high priority; nearby slides are mounted as the reader moves. Moderation previews use the existing responsive card copies while the review flow retains the originals. Photo ordering and storage do not change. Copy availability and network behavior still need an equivalent current-build trace; these choices do not assert a measured latency improvement.

@@ -161,6 +161,7 @@ export const LotPhotoValidator = v.object({
   angle: v.optional(photoAngleValidator),
   /** The thumbnail-strip copy, when the photo has one. */
   thumbUrl: v.optional(v.string()),
+  displayUrl: v.optional(v.string()),
 });
 
 /**
@@ -192,7 +193,7 @@ export async function resolveLotPhotos(
   const valid = refs.filter(
     (r): r is string => typeof r === "string" && r !== ""
   );
-  const [urls, thumbs] = await Promise.all([
+  const [urls, thumbs, displays] = await Promise.all([
     Promise.all(valid.map((r) => resolveUrlCached(storage, r))),
     Promise.all(
       valid.map(async (r) =>
@@ -201,17 +202,31 @@ export async function resolveLotPhotos(
           : undefined
       )
     ),
+    Promise.all(
+      valid.map(async (r) =>
+        sizes?.[r]
+          ? await resolveSizedUrl(storage, { photoSizes: sizes }, r, "large")
+          : undefined
+      )
+    ),
   ]);
-  const photos: { url: string; angle?: PhotoAngle; thumbUrl?: string }[] = [];
+  const photos: {
+    url: string;
+    angle?: PhotoAngle;
+    thumbUrl?: string;
+    displayUrl?: string;
+  }[] = [];
   valid.forEach((ref, i) => {
     const url = urls[i];
     if (!url) return;
     const angle = angles?.[ref];
     const thumbUrl = thumbs[i];
+    const displayUrl = displays[i];
     photos.push({
       url,
       ...(angle && isPhotoAngle(angle) && { angle }),
       ...(thumbUrl && thumbUrl !== url && { thumbUrl }),
+      ...(displayUrl && displayUrl !== url && { displayUrl }),
     });
   });
   return photos;
@@ -505,10 +520,16 @@ export async function toLotSummaries(
  *
  * @param ctx - Query context
  * @param lots - Lot documents to convert
+ * @param options - Summary options
+ * @param options.cards - Whether to add card copies
  * @returns Owner-level summaries in the same order as input
  */
-export async function toOwnerLotSummaries(ctx: QueryCtx, lots: Doc<"lots">[]) {
-  const summaries = await toLotSummaries(ctx, lots);
+export async function toOwnerLotSummaries(
+  ctx: QueryCtx,
+  lots: Doc<"lots">[],
+  options: { cards?: boolean } = {}
+) {
+  const summaries = await toLotSummaries(ctx, lots, undefined, options);
   return summaries.map((summary, index) => {
     const lot = lots[index];
     return {
