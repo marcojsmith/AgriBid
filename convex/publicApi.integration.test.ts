@@ -284,7 +284,6 @@ describe("sales", () => {
           id: sales.published,
           title: "Open sale",
           description: "A sale",
-          location: "Online",
           status: "published",
           startTime: NOW - 3_600_000,
           endTime: NOW + 3_600_000,

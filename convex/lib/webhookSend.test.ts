@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sendWebhook, type SendDeps } from "./webhookSend";
 
 const INPUT = {
-  url: "https://hooks.example.com:8443/agribid?x=1",
+  url: "https://hooks.example.com/agribid?x=1",
   body: '{"type":"lot.sold"}',
   secret: "whsec_test",
   eventId: "lot.sold:abc:1",
@@ -68,7 +68,7 @@ describe("sendWebhook", () => {
     expect(options).toMatchObject({
       method: "POST",
       host: PUBLIC.address,
-      port: 8443,
+      port: 443,
       path: "/agribid?x=1",
       servername: "hooks.example.com",
       agent: false,
@@ -77,7 +77,7 @@ describe("sendWebhook", () => {
       .update(`1800000000.${INPUT.body}`)
       .digest("hex");
     expect(options.headers).toEqual({
-      Host: "hooks.example.com:8443",
+      Host: "hooks.example.com",
       "Content-Type": "application/json",
       "Content-Length": Buffer.byteLength(INPUT.body),
       "User-Agent": "AgriBid-Webhooks/1",
@@ -106,6 +106,7 @@ describe("sendWebhook", () => {
 
   it.each([
     "http://hooks.example.com/",
+    "https://hooks.example.com:8443/",
     "https://127.0.0.1/",
     "https://2130706433/",
     "https://[::ffff:7f00:1]/",

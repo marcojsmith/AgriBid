@@ -125,7 +125,7 @@ export async function sendWebhook(
         {
           method: "POST",
           host: address,
-          port: Number(url.port || 443),
+          port: 443,
           path: `${url.pathname}${url.search}`,
           // The certificate is still checked against the name.
           servername: isAddress ? undefined : host,

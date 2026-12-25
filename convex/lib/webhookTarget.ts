@@ -134,6 +134,10 @@ export function webhookUrlProblem(raw: string): string | null {
     return "The URL must not contain a user name or password.";
   }
   if (url.hash) return "The URL must not contain a #fragment.";
+  // Empty is the default port, 443.
+  if (url.port !== "" && url.port !== "443") {
+    return "The URL must use port 443.";
+  }
 
   const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   const notPublic = "The URL must point to a public internet host.";

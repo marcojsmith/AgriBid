@@ -43,7 +43,7 @@ Query parameters:
 
 A list reply is `{"data": [...], "nextCursor": "..." | null}`; a single item is `{"data": {...}}`. Times are milliseconds since 1970 (UTC). Prices are in rand, before the buyer's premium and VAT.
 
-**Sale:** `id`, `title`, `description`, `location`, `status` (`published` or `closed`), `startTime`, `endTime`.
+**Sale:** `id`, `title`, `description`, `status` (`published` or `closed`), `startTime`, `endTime`.
 
 **Lot:** `id`, `saleId`, `lotNumber`, `title`, `make`, `model`, `year`, `operatingHours`, `location`, `province` (such as `free_state`), `status` (`assigned`: in its sale; `under_consideration`; `sold`; `unsold`), `startingPrice`, `currentPrice` (the leading bid, or the sold price; `null` when unsold), `closesAt` (only while `assigned`; a late bid can move it), `soldAt`. Unknown values are `null`.
 
@@ -118,6 +118,7 @@ export function verify(rawBody, headers, secret) {
 
 - Answer with any `2xx` within 10 seconds. Redirects are not followed and count as failures.
 - A failed send is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, then dropped. The body is the same each time; the timestamp and signature are new.
-- An event can arrive more than once and out of order: de-duplicate on `id`.
-- The URL must be `https` on a public address. Private, loopback and link-local addresses are refused.
+- An event can arrive more than once: de-duplicate on `id`.
+- Events can arrive out of order. When a registration deposit covers the amount due, `payment.confirmed` can arrive before `lot.sold` for the same lot.
+- The URL must be `https` on port 443, at a public address. Private, loopback and link-local addresses are refused.
 - Lots hidden by reports and demo sales send nothing.

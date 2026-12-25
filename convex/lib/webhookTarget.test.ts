@@ -60,7 +60,7 @@ describe("isPublicIp", () => {
 describe("webhookUrlProblem", () => {
   it.each([
     "https://hooks.example.com/agribid",
-    "https://hooks.example.com:8443/a?token=1",
+    "https://hooks.example.com:443/a?token=1",
     "https://93.184.216.34/hook",
     "https://[2606:4700:4700::1111]/hook",
   ])("accepts %s", (url) => {
@@ -73,6 +73,9 @@ describe("webhookUrlProblem", () => {
     "http://hooks.example.com/",
     "ftp://hooks.example.com/",
     "https://user:pass@hooks.example.com/",
+    "https://hooks.example.com:8443/",
+    "https://hooks.example.com:80/",
+    "https://93.184.216.34:22/",
     "https://hooks.example.com/#part",
     "https://localhost/",
     "https://LOCALHOST./",
