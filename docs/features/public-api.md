@@ -6,7 +6,9 @@ Production base URL: `https://agribid-convex.duckdns.org:8443`.
 
 ## Managing keys and endpoints
 
-There is no screen yet. An admin runs these functions from the Convex dashboard ("Act as a user" with their own Clerk user id) or with the CLI and the deployment's admin key:
+Admins use **System > API access** (`/admin/api-access`) to create, list and revoke keys and webhook endpoints. Each active webhook shows its latest delivery: delivered, failed or retrying, when, and the HTTP status or the reason. Delivery records are kept 30 days.
+
+The same functions can be run from the Convex dashboard ("Act as a user" with an admin's Clerk user id) or with the CLI and the deployment's admin key:
 
 ```bash
 bunx convex run apiKeys:createApiKey '{"name":"Partner"}' --identity '{"subject":"<admin user id>"}'

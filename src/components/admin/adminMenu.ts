@@ -102,6 +102,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     items: [
       { label: "Settings", to: "/admin/settings" },
       { label: "Business info", to: "/admin/business-info" },
+      { label: "API access", to: "/admin/api-access" },
       { label: "Performance", to: "/admin/performance" },
       { label: "Audit log", to: "/admin/audit" },
       {

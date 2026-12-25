@@ -55,6 +55,7 @@ const AdminErrorReports = lazyPage(
 const AdminSEOSettings = lazyPage(
   () => import("./pages/admin/AdminSEOSettings")
 );
+const AdminApiAccess = lazyPage(() => import("./pages/admin/AdminApiAccess"));
 const AdminBusinessInfo = lazyPage(
   () => import("./pages/admin/AdminBusinessInfo")
 );
@@ -263,6 +264,7 @@ const routeTree = (
       />
       <Route path="/admin/seo" element={<AdminSEOSettings />} />
       <Route path="/admin/business-info" element={<AdminBusinessInfo />} />
+      <Route path="/admin/api-access" element={<AdminApiAccess />} />
       <Route path="/admin/faq" element={<AdminFAQ />} />
       <Route path="/admin/legal" element={<AdminLegal />} />
       <Route path="/admin/fees" element={<AdminFees />} />

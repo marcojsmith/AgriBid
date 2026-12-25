@@ -1347,7 +1347,9 @@ export default defineSchema({
     attempts: v.number(),
     lastStatus: v.optional(v.number()),
     lastError: v.optional(v.string()),
-  }),
+    // When the latest attempt reported its result.
+    lastAttemptAt: v.optional(v.number()),
+  }).index("by_endpointId", ["endpointId"]),
 
   // "Remind me" requests for upcoming sales; sent once when the sale opens.
   saleReminders: defineTable({
