@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Wrench,
   ShieldCheck,
@@ -8,6 +8,7 @@ import {
   FileText,
 } from "lucide-react";
 
+import { useTheme } from "@/hooks/useTheme";
 import indexCss from "@/index.css?raw";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ import { SpecTable } from "@/components/ds/SpecTable";
 import { StatusBadge } from "@/components/ds/StatusBadge";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { StickyBar } from "@/components/ds/StickyBar";
+import { ThemePicker } from "@/components/ds/ThemePicker";
 import { Toast } from "@/components/ds/Toast";
 import { showToast } from "@/components/ds/showToast";
 import { WatchButton } from "@/components/ds/WatchButton";
@@ -166,9 +168,7 @@ const PHOTO = (n: number) => ({
  * @returns The reference page
  */
 export default function DesignSystem() {
-  const [dark, setDark] = useState(() =>
-    document.documentElement.classList.contains("dark")
-  );
+  const dark = useTheme().resolved === "dark";
   const [view, setView] = useState("live");
   const [tab, setTab] = useState<"all" | "todo" | "progress" | "closed">(
     "todo"
@@ -190,10 +190,6 @@ export default function DesignSystem() {
     size: 1_258_291,
   });
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-
   const tokens = readHslTokens(indexCss, dark ? ".dark" : ":root");
 
   return (
@@ -205,16 +201,7 @@ export default function DesignSystem() {
           </p>
           <h1 className="text-4xl">Design system</h1>
         </div>
-        <Button
-          variant="outline"
-          size="touch"
-          aria-pressed={dark}
-          onClick={() => {
-            setDark((d) => !d);
-          }}
-        >
-          {dark ? "Switch to light" : "Switch to dark"}
-        </Button>
+        <ThemePicker />
       </div>
 
       <section aria-labelledby="ds-tokens" className="space-y-4">
