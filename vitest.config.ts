@@ -11,6 +11,10 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // Modules are compiled when a test first loads them, and some tests insert
+    // over a thousand rows or run axe over whole pages: on a loaded machine
+    // that passes the 5 s default.
+    testTimeout: 30_000,
     exclude: ["**/node_modules/**", ".claude/worktrees/**"],
     env: {
       ALLOW_DOCUMENT_DEV_FALLBACK: "true",
