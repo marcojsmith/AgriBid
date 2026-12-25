@@ -18,6 +18,8 @@ interface PhotoFrameProps {
   fill?: boolean;
   /** Load eagerly (above-the-fold hero image only). */
   eager?: boolean;
+  /** Mark the first visible image as high priority. */
+  priority?: boolean;
   className?: string;
 }
 
@@ -36,6 +38,7 @@ interface PhotoFrameProps {
  * @param props.ratio - Aspect ratio, 16:9 or 4:3 (default 4:3)
  * @param props.fill - Fill the parent instead of using an aspect ratio
  * @param props.eager - Load eagerly (above-the-fold hero only)
+ * @param props.priority - Give the image high fetch priority
  * @param props.className - Extra classes merged onto the root element
  * @returns The framed photo
  */
@@ -47,6 +50,7 @@ export function PhotoFrame({
   ratio = "4:3",
   fill = false,
   eager = false,
+  priority = false,
   className,
 }: PhotoFrameProps) {
   // A photo whose URL fails to load (deleted file, bad link) falls back to the
@@ -85,6 +89,7 @@ export function PhotoFrame({
         src={src}
         alt={alt}
         loading={eager ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : undefined}
         decoding="async"
         onError={() => {
           if (copies) setFailedSrcSet(copies);

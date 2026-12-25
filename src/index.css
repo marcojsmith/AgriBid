@@ -301,8 +301,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Toasts are not part of a printed page. */
+/* Printed pages: a light canvas whatever the theme (`theme.ts` sets
+   `color-scheme` inline, hence `!important`), and no toasts. */
 @media print {
+  html {
+    color-scheme: light !important;
+  }
   [data-sonner-toaster] {
     display: none !important;
   }
