@@ -10,7 +10,7 @@ import {
   type PushPayload,
 } from "./pushToUser";
 import { lotCloseTime } from "./lotClose";
-import { outranksBid } from "./bidRank";
+import { currentSaleLeadingBid } from "./saleLeader";
 
 /** A lot's watched-lot pushes are at least this far apart (ADR 0024). */
 export const LOT_PUSH_WINDOW_MS = 30 * 60 * 1000;
@@ -21,9 +21,6 @@ const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
 /** Quiet hours start at 21:00 SAST and end at 06:00 SAST. */
 const QUIET_START_HOUR = 21;
 const QUIET_END_HOUR = 6;
-
-/** Most bids read to find the leader of a lot (bounded, like the other reads). */
-const LEADER_SCAN_LIMIT = 50;
 
 /**
  * Whether a moment falls in quiet hours (21:00 to 06:00 SAST), when watched-lot
@@ -154,30 +151,6 @@ export async function throttledPushMessages(
 }
 
 /**
- * The highest valid bidder on a lot, ties broken as for the winning bid
- * ({@link outranksBid}). Reads at most {@link LEADER_SCAN_LIMIT} bids.
- *
- * @param ctx - Mutation context
- * @param lotId - The lot
- * @returns The leader's id, or undefined when there is no valid bid
- */
-async function currentLeaderId(
-  ctx: MutationCtx,
-  lotId: Id<"lots">
-): Promise<string | undefined> {
-  const bids = (
-    await ctx.db
-      .query("bids")
-      .withIndex("by_lot_amount", (q) => q.eq("lotId", lotId))
-      .order("desc")
-      .take(LEADER_SCAN_LIMIT)
-  ).filter((bid) => bid.status !== "voided");
-  if (bids.length === 0) return undefined;
-  return bids.reduce((best, bid) => (outranksBid(bid, best) ? bid : best))
-    .bidderId;
-}
-
-/**
  * Whether a held push still matches the lot's current bidding state or final
  * outcome, and the user still has that push type switched on.
  *
@@ -225,7 +198,7 @@ async function stillCurrent(
     return false;
   }
   if (kind === "outbid") {
-    return (await currentLeaderId(ctx, lotId)) !== userId;
+    return (await currentSaleLeadingBid(ctx, lot))?.bidderId !== userId;
   }
   return true;
 }

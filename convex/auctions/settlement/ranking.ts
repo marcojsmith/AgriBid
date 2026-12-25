@@ -3,7 +3,7 @@ import { adjustLotStatusCounters } from "../../lots/mutations/helpers";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
 import { outranksBid } from "../../lib/bidRank";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
 const MAX_LEGACY_ASSIGNMENTS = 16;
 const MAX_LEGACY_RANKING_BIDS = 200;
@@ -127,8 +127,17 @@ export async function saleBidScope(
   return { from: sale?.startTime };
 }
 
-async function findIndexedWinningBid(
-  ctx: MutationCtx,
+/**
+ * The top-ranked bid of one assignment (or of the unmarked bids), by index.
+ *
+ * @param ctx - Query or mutation context.
+ * @param lotId - The lot.
+ * @param assignedAt - The assignment's stamp, or undefined for unmarked bids.
+ * @param status - Bid status to read.
+ * @returns The leading bid, or undefined when there is none.
+ */
+export async function findIndexedWinningBid(
+  ctx: QueryCtx,
   lotId: Id<"lots">,
   assignedAt: number | undefined,
   status: "valid" | undefined
