@@ -11,10 +11,14 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { WatchIdentityProvider } from "./contexts/WatchIdentity";
 import { setUnsentWorkCheck } from "./lib/chunkReload";
 import { appearance, localization } from "./lib/clerkAppearance";
+import { startThemeSync } from "./lib/theme";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/lora/wght.css";
 import "./index.css";
 import App from "./App";
+
+// Follow OS and other-tab theme changes on every page.
+startThemeSync();
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
 // A stale-file reload waits for saves that are still on their way.

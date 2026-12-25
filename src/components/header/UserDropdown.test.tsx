@@ -59,6 +59,12 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
   ),
   DropdownMenuLabel: ({ children }: DropdownMenuProps) => <div>{children}</div>,
   DropdownMenuSeparator: () => <hr />,
+  DropdownMenuRadioGroup: ({ children }: DropdownMenuProps) => (
+    <div>{children}</div>
+  ),
+  DropdownMenuRadioItem: ({ children }: DropdownMenuProps) => (
+    <div role="menuitemradio">{children}</div>
+  ),
 }));
 
 describe("UserDropdown", () => {
@@ -299,6 +305,13 @@ describe("UserDropdown links", () => {
     window.history.pushState({}, "", "/");
   });
 
+  it("offers the theme choice in the desktop menu", () => {
+    renderIt();
+    expect(
+      screen.getAllByRole("menuitemradio").map((item) => item.textContent)
+    ).toEqual(["Device", "Light", "Dark"]);
+  });
+
   it("shows My listings for sellers", () => {
     renderIt({ role: "seller" });
     expect(screen.getByRole("link", { name: "My listings" })).toHaveAttribute(
@@ -358,6 +371,9 @@ describe("UserDropdown on a phone", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("You can bid")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Theme" })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Finish registration/ })
     ).toHaveAttribute("href", "/register");

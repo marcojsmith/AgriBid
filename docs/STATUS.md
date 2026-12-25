@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## How to keep this file useful
 
@@ -14,8 +14,9 @@ Last updated: 2026-12-25
 
 ## In progress
 
-- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.88.3): scoped lot and card watch lookups, legacy query repair, and measurement are ready for review; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.89.1): scoped lot and card watch lookups, legacy query repair, and measurement are ready for review; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 
+- Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1, the Device / Light / Dark switch (v0.89.0, `feature/dark-mode-switch`), in PR review. Next: WP2, checking every screen in dark.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).

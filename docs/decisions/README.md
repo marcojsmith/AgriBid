@@ -52,7 +52,8 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0051 | [Maintained totals for the admin fee and error screens](0051-admin-totals.md)                                 | 2026-12-24 |
 | 0052 | [Sold lots on seller pages](0052-seller-page-sold-lots.md)                                                    | 2026-12-25 |
 | 0053 | [Read API and signed webhooks](0053-read-api-and-webhooks.md)                                                 | 2026-12-25 |
-| 0054 | [Scoped watch state for displayed lots](0054-scoped-watch-state.md)                                           | 2026-12-26 |
+| 0054 | [Theme choice is per browser](0054-theme-choice.md)                                                           | 2026-12-26 |
+| 0055 | [Scoped watch state for displayed lots](0055-scoped-watch-state.md)                                           | 2026-12-26 |
 
 ## Template
 
