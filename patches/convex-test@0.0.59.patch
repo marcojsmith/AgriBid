@@ -1,5 +1,8 @@
+diff --git a/node_modules/convex-test/.bun-tag-c3d602d0cca3f7f5 b/.bun-tag-c3d602d0cca3f7f5
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/index.js b/dist/index.js
-index d73d7382d4ec08d1fc378cd565f4f266c5bcf684..c36435c0494376a572cbfba02025f1a53f18672b 100644
+index d73d7382d4ec08d1fc378cd565f4f266c5bcf684..ed30230bf8f4bac234ef305bb138fd1763ddfc5e 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -726,6 +726,7 @@ function evaluateSearchFilter(document, filter) {
@@ -10,3 +13,84 @@ index d73d7382d4ec08d1fc378cd565f4f266c5bcf684..c36435c0494376a572cbfba02025f1a5
              const documentWords = result
                  .split(/\s+/)
                  .map((word) => word.toLowerCase());
+@@ -1938,6 +1939,7 @@ function yieldToEventLoop() {
+ // expired real timers fire. Awaiting a real 0ms timeout does: all timers
+ // that expired earlier fire first.
+ const realSetTimeout = globalThis.setTimeout.bind(globalThis);
++const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+ function yieldThroughRealTimers() {
+     return new Promise((r) => realSetTimeout(r, 0));
+ }
+@@ -2275,6 +2277,17 @@ function withAuth(auth = authStorage.getStore() ?? new AuthFake(), requestOption
+             // each function.
+             // Stop after a fixed number of iterations to avoid infinite loops.
+             const { scheduler } = getConvexGlobal();
++            // Stop, rather than run on into the next test, once the test
++            // restores or replaces its timers.
++            const currentSetTimeout = () => globalOverridesStorage.exit(() => globalThis.setTimeout);
++            const originalSetTimeout = currentSetTimeout();
++            const advanceTimersIfActive = () => {
++                if (currentSetTimeout() !== originalSetTimeout) {
++                    throw new Error("finishAllScheduledFunctions: timers were restored or replaced " +
++                        "while waiting for scheduled functions.");
++                }
++                advanceTimers();
++            };
+             // A function scheduled while real timers were active sits on a real
+             // setTimeout that advanceTimers (fake timers) cannot fire. If it has
+             // already expired it fires within a few real event loop turns, so
+@@ -2286,7 +2299,7 @@ function withAuth(auth = authStorage.getStore() ?? new AuthFake(), requestOption
+             const maxIdleTurns = 20;
+             let idleTurns = 0;
+             for (let i = 0; i < maxIterations; i++) {
+-                advanceTimers();
++                advanceTimersIfActive();
+                 if (!scheduler.anyFunctionsRunning()) {
+                     if (!scheduler.anyPendingTimers() || idleTurns >= maxIdleTurns) {
+                         return;
+@@ -2296,21 +2309,30 @@ function withAuth(auth = authStorage.getStore() ?? new AuthFake(), requestOption
+                     continue;
+                 }
+                 idleTurns = 0;
+-                // Actions may use setTimeout internally (e.g. for delays).
+-                // Keep advancing timers while waiting so those can resolve.
+-                let done = false;
+-                void scheduler.finishInProgressScheduledFunctions().then(() => {
+-                    done = true;
+-                });
+-                const maxPumps = 10000;
+-                for (let pump = 0; pump < maxPumps && !done; pump++) {
+-                    advanceTimers();
+-                    await yieldToEventLoop();
+-                    if (pump === maxPumps - 1 && !done) {
+-                        throw new Error("finishAllScheduledFunctions: scheduled function did not " +
+-                            `complete after ${maxPumps} timer pumps. ` +
+-                            "Does an action have an unresolvable setTimeout or infinite loop?");
+-                    }
++                // As convex-test 0.0.76: wait as long as the work takes (a
++                // function's first run imports its module, seconds on a loaded
++                // machine); the test timeout is the bound. Actions may use
++                // setTimeout internally, so keep advancing timers meanwhile.
++                let timer;
++                try {
++                    await new Promise((resolve, reject) => {
++                        const pump = () => {
++                            try {
++                                advanceTimersIfActive();
++                                timer = realSetTimeout(pump, 0);
++                            }
++                            catch (error) {
++                                reject(error);
++                            }
++                        };
++                        void scheduler
++                            .finishInProgressScheduledFunctions()
++                            .then(resolve, reject);
++                        pump();
++                    });
++                }
++                finally {
++                    realClearTimeout(timer);
+                 }
+             }
+             throw new Error("finishAllScheduledFunctions: too many iterations. " +
