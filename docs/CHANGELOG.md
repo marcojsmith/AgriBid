@@ -12,8 +12,9 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Watch hearts read only the lots shown (v0.89.1).** Lot, sale, search, Home and seller pages check their displayed lots instead of loading the whole watchlist. Watches beyond 1,000 now show on these pages. The older full-list endpoint keeps its 1,000-ID limit and works again for lists over 100 entries. No backfill or settings changes.
+- **Watch hearts read only the lots shown (v0.90.1).** Lot, sale, search, Home and seller pages check their displayed lots instead of loading the whole watchlist. Watches beyond 1,000 now show on these pages. The older full-list endpoint keeps its 1,000-ID limit and works again for lists over 100 entries. No backfill or settings changes.
 
+- **Sellers can view and print a statement for each payout (v0.90.0, part of #533).** "View statement" on a sold lot's Sale details, once there is a payout record, opens the hammer price, each commission line, VAT on the commission and the net, with the payment and transfer references. It names the seller, says "Not a tax invoice.", and is saved through the browser's print dialog, which leaves off the header, footer and buttons. Pages printed from dark mode now use the light colours. No schema change.
 - **Dark mode can be switched on (v0.89.0).** A Device / Light / Dark choice in the footer and in the account menu, Device by default. It is remembered per browser, applies before the first paint and follows other tabs (ADR 0054). Some screens still need adjusting in dark; that comes next.
 - **Lot photos load with less competition (v0.88.2).** The first gallery photo or video poster receives priority, later photos load as they approach, and moderation previews use smaller copies where available. Full-screen photos and review originals remain available.
 

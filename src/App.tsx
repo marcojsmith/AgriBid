@@ -77,6 +77,9 @@ const MyBids = lazyPage(() => import("./pages/dashboard/MyBids"));
 const MyListings = lazyPage(() => import("./pages/dashboard/MyListings"));
 const ReviewTopBid = lazyPage(() => import("./pages/dashboard/ReviewTopBid"));
 const SaleDetails = lazyPage(() => import("./pages/dashboard/SaleDetails"));
+const SellerStatement = lazyPage(
+  () => import("./pages/dashboard/SellerStatement")
+);
 const RegisterIndex = lazyPage(() => import("./pages/register/RegisterIndex"));
 const DetailsStep = lazyPage(() => import("./pages/register/DetailsStep"));
 const IdStep = lazyPage(() => import("./pages/register/IdStep"));
@@ -238,6 +241,14 @@ const routeTree = (
         </RoleProtectedRoute>
       )}
     />
+    <Route
+      path="/dashboard/listings/:lotId/statement"
+      element={withBoundary(
+        <RoleProtectedRoute allowedRole="any">
+          <SellerStatement />
+        </RoleProtectedRoute>
+      )}
+    />
     <Route path="/admin/dashboard" element={<Navigate to="/admin" replace />} />
     <Route element={<AdminRoute />}>
       <Route path="/admin" element={<AdminDashboard />} />
@@ -370,6 +381,7 @@ function AppRoutes() {
  * - "/dashboard/listings" → MyListings (protected, allowedRole="any")
  * - "/dashboard/listings/:lotId/review" → ReviewTopBid (seller's 48-hour decision)
  * - "/dashboard/listings/:lotId/sale" → SaleDetails (seller payout and collection)
+ * - "/dashboard/listings/:lotId/statement" → SellerStatement (printable payout statement)
  * - "/admin/*" → Admin sub-routes (protected, allowedRole="admin"; each page renders AdminLayout once)
  *   - /admin (/admin/dashboard redirects to it), /admin/moderation
  *   - /admin/marketplace, /admin/lots, /admin/auctions, /admin/auctions/:id, /admin/users
