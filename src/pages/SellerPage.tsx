@@ -17,6 +17,7 @@ import { ReportSellerSheet } from "@/components/seller/ReportSellerSheet";
 import {
   AboutSection,
   CurrentSalesSection,
+  NoCurrentLots,
   ReviewsSection,
   SellerHeader,
   SellerPageSkeleton,
@@ -25,7 +26,7 @@ import {
 import { useNow } from "@/hooks/useNow";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { buildCanonical, SITE_NAME } from "@/lib/seo";
-import { getErrorMessage } from "@/lib/utils";
+import { cn, getErrorMessage } from "@/lib/utils";
 import { getRateLimit } from "@/lib/rateLimitError";
 import type { ReportReason } from "@/types/profile";
 
@@ -38,7 +39,7 @@ const REVIEWS_ALL = 50;
 
 /**
  * The public seller page at `/sellers/:slug`: the seller's public name, "In the
- * current sale" lots, Sold, Reviews (only when the server returns them) and
+ * current sale" lots, Sold (unless an admin has switched it off), Reviews (only when the server returns them) and
  * About. It reads the private-safe slug queries only, so it never holds a user
  * id, KYC or bid data. An old slug redirects to the current one.
  *
@@ -160,7 +161,7 @@ function SellerPageBody({ slug }: { slug: string }) {
       />
     ) : null;
   const soldSection =
-    lots && (sold.length > 0 || !hasCurrent) ? (
+    sold.length > 0 ? (
       <SoldSection sold={sold} noCurrent={!hasCurrent} />
     ) : null;
 
@@ -175,7 +176,15 @@ function SellerPageBody({ slug }: { slug: string }) {
         />
       </Helmet>
       <div className="mx-auto max-w-page lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12">
-        <div className="lg:col-start-1 lg:row-start-1 lg:rounded-t-md lg:border lg:border-b-0 lg:border-border lg:p-5 lg:pb-4">
+        <div
+          className={cn(
+            "lg:col-start-1 lg:row-start-1 lg:border lg:border-border lg:p-5 lg:pb-4",
+            // About, when there is one, closes the box from below.
+            seller.bio
+              ? "lg:rounded-t-md lg:border-b-0"
+              : "lg:self-start lg:rounded-md"
+          )}
+        >
           <SellerHeader
             publicName={seller.publicName}
             location={seller.location}
@@ -215,7 +224,7 @@ function SellerPageBody({ slug }: { slug: string }) {
               {soldSection}
             </>
           ) : (
-            soldSection
+            (soldSection ?? <NoCurrentLots />)
           )}
           {reviewsSection}
         </div>

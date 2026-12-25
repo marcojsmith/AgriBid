@@ -220,6 +220,28 @@ interface SoldRow {
   soldAt: number | null;
 }
 
+/**
+ * Shown when there is no lot to list: nothing in a sale and no sold rows.
+ *
+ * @returns The line and a link to the current auctions
+ */
+export function NoCurrentLots() {
+  return (
+    <section aria-label="Lots">
+      <p className="text-base text-muted-foreground">
+        No lots in a sale right now
+      </p>
+      <Link
+        to="/auctions"
+        className="mt-1 inline-flex min-h-11 items-center gap-1 text-base font-semibold"
+      >
+        See current auctions
+        <ChevronRight aria-hidden="true" className="size-4" />
+      </Link>
+    </section>
+  );
+}
+
 interface SoldSectionProps {
   sold: readonly SoldRow[];
   /** "No lots in a sale right now" shows under the heading. */

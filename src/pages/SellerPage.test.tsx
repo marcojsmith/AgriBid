@@ -359,6 +359,36 @@ describe("SellerPage content", () => {
     expect(screen.queryByText(/VAT/)).toBeNull();
   });
 
+  it("shows no Sold section or count when the server sends no sold lots", () => {
+    seed({
+      seller: { soldCount: 0 },
+      lots: {
+        current: [lot(1)],
+        currentSales: [{ ...sale, lotCount: 1 }],
+        sold: [],
+        soldTotal: 0,
+      },
+    });
+    renderPage();
+    expect(screen.queryByRole("heading", { name: "Sold" })).toBeNull();
+    expect(screen.queryByText(/\d+ sold/)).toBeNull();
+    expect(screen.queryByText("No lots in a sale right now")).toBeNull();
+    expect(screen.queryByText("See current auctions")).toBeNull();
+  });
+
+  it("points to the auctions when there are no lots to list", () => {
+    seed({
+      seller: { soldCount: 0 },
+      lots: { current: [], currentSales: [], sold: [], soldTotal: 0 },
+    });
+    renderPage();
+    expect(screen.getByText("No lots in a sale right now")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See current auctions" })
+    ).toHaveAttribute("href", "/auctions");
+    expect(screen.queryByRole("heading", { name: "Sold" })).toBeNull();
+  });
+
   it("shows three sold lots, then all on 'Show all'", () => {
     seed();
     renderPage();
@@ -412,6 +442,14 @@ describe("SellerPage content", () => {
     seed({ seller: { bio: null } });
     renderPage();
     expect(screen.queryByRole("heading", { name: "About" })).toBeNull();
+  });
+
+  it("closes the header box on desktop when there is no About below it", () => {
+    seed({ seller: { bio: null } });
+    renderPage();
+    const box = screen.getByRole("banner").parentElement;
+    expect(box).toHaveClass("lg:rounded-md", "lg:border");
+    expect(box).not.toHaveClass("lg:border-b-0");
   });
 
   it("shows no private data: no message button, no verification, no seller type", () => {

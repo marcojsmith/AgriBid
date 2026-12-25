@@ -11,6 +11,7 @@ import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 
 import { query, type QueryCtx } from "./_generated/server";
+import { areSellerSoldLotsShown } from "./admin/platformSettings";
 import { countUpTo } from "./admin_utils";
 import { LotSummaryValidator, toLotSummaries } from "./auctions/helpers";
 import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
@@ -79,6 +80,19 @@ async function countSold(ctx: QueryCtx, sellerId: string) {
 }
 
 /**
+ * The sold count the page may show: nothing is counted while an admin has
+ * switched sold lots off.
+ *
+ * @param ctx - Query context
+ * @param sellerId - The seller's user id
+ * @param shown - Whether seller pages show sold lots
+ * @returns The count (at most the cap) and whether it was capped
+ */
+async function shownSoldCount(ctx: QueryCtx, sellerId: string, shown: boolean) {
+  return shown ? await countSold(ctx, sellerId) : { count: 0, capped: false };
+}
+
+/**
  * The province all the lots share, or null when they differ, when any lot has
  * none, or when there are no lots. A seller who sells in several provinces has
  * no single province, so none is shown.
@@ -104,7 +118,7 @@ const sellerPageValidator = v.union(
       province: v.union(provinceValidator, v.null()),
       /** "Dealer" or "Private seller"; says nothing about VAT (ADR 0017). */
       sellerLabel: sellerLabelValidator,
-      /** Lots sold, at most {@link SOLD_COUNT_CAP}. */
+      /** Lots sold, at most {@link SOLD_COUNT_CAP}; 0 when sold lots are off. */
       soldCount: v.number(),
       /** True when more than {@link SOLD_COUNT_CAP} have sold ("1000+"). */
       soldCountCapped: v.boolean(),
@@ -139,8 +153,9 @@ export const getSellerPage = query({
     if (!slug) return { kind: "not_found" as const };
     if (redirected) return { kind: "redirect" as const, slug };
 
+    const showSold = await areSellerSoldLotsShown(ctx);
     const [sold, rating, viewer] = await Promise.all([
-      countSold(ctx, profile.userId),
+      shownSoldCount(ctx, profile.userId, showSold),
       getSellerRatingSummary(ctx, profile.userId),
       getViewer(ctx),
     ]);
@@ -171,7 +186,8 @@ export const getSellerPage = query({
 /**
  * The lots on a seller's page: the current sale and the sold history. A slug
  * that has been renamed behaves like the current one. A slug with nothing
- * behind it returns empty lists.
+ * behind it returns empty lists. With sold lots switched off the history is
+ * empty and its total 0, for every viewer including the seller.
  */
 export const getSellerPageLots = query({
   args: { slug: v.string() },
@@ -216,10 +232,13 @@ export const getSellerPageLots = query({
     }
     const sellerId = resolved.profile.userId;
 
+    const showSold = await areSellerSoldLotsShown(ctx);
     const [{ lots, sales }, soldLots, soldCount] = await Promise.all([
       currentLots(ctx, sellerId),
-      unhiddenSellerLots(ctx, sellerId, "sold", "desc", SOLD_LIST_CAP),
-      countSold(ctx, sellerId),
+      showSold
+        ? unhiddenSellerLots(ctx, sellerId, "sold", "desc", SOLD_LIST_CAP)
+        : [],
+      shownSoldCount(ctx, sellerId, showSold),
     ]);
 
     const current = await toLotSummaries(ctx, lots, undefined, {
