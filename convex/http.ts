@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 
+import { publicApi } from "./publicApiHttp";
 import { downloadTicketPhoto, uploadTicket } from "./supportHttp";
 import {
   documentPreflight,
@@ -48,5 +49,8 @@ http.route({
   method: "OPTIONS",
   handler: documentPreflight,
 });
+
+// The read API, keyed and for servers only (ADR 0053).
+http.route({ pathPrefix: "/v1/", method: "GET", handler: publicApi });
 
 export default http;
