@@ -3,6 +3,7 @@ import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
 import { useVatRate } from "@/hooks/useVatRate";
+import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
 
 /**
  * The lot page's query subscriptions. Signed-in queries are skipped for
@@ -70,10 +71,7 @@ export function useLotPageData(
     .slice(0, 4)
     .map((row) => row._id)
     .sort();
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIdsForLots,
-    isAuthenticated && relatedIds.length ? { lotIds: relatedIds } : "skip"
-  );
+  const relatedWatches = useDisplayedWatches(relatedIds, isAuthenticated);
 
   return {
     lot,
@@ -87,7 +85,7 @@ export function useLotPageData(
     historyLoading: historyOpen && allBids === undefined,
     myBidState,
     bidEligibility,
-    watchedIds,
+    relatedWatches,
     watching,
   };
 }

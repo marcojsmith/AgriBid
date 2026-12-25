@@ -8,7 +8,7 @@ The full watched-ID subscription reads up to 1,000 rows even when a page needs o
 
 ## Decision
 
-Use the existing user-and-lot index for the primary lot and batches of at most 12 displayed cards, matching browse's page size. Preserve page order for grouping and sort and deduplicate each batch. Keep a known answer for the same signed-in account while an extended batch loads, disabling that batch's hearts until it resolves. The client's expected identity is included in the query key and checked against Convex authentication to prevent stale results during account changes. Continue the full-list endpoint for old clients; replace its multiple paginate calls with one bounded take while retaining its cap. Watching itself stays paginated.
+Use the existing user-and-lot index for the primary lot and batches of at most 12 displayed cards, matching browse's page size. Retain group membership through reordering and remove only departed IDs; new IDs form their own bounded groups. Keep a known answer for the same signed-in account while its group refreshes, and hold newly added hearts until their state resolves. A mismatched identity clears cached answers. The client's expected identity is included in the query key and checked against Convex authentication to prevent stale results during account changes. Continue the full-list endpoint for old clients; replace its multiple paginate calls with one bounded take while retaining its cap. Watching itself stays paginated.
 
 ## Consequences
 

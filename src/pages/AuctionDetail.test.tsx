@@ -76,6 +76,17 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => {
+    h.calls.push({ name: "relatedWatch", args: { ids, authenticated } });
+    return {
+      watchedIds: new Set(
+        (h.results.getWatchedLotIdsForLots as string[] | undefined) ?? []
+      ),
+      loadingIds: new Set(),
+    };
+  },
+}));
 vi.mock("@/hooks/useNow", () => ({ useNow: () => NOW }));
 vi.mock("@/hooks/useScrolledPast", () => ({
   useScrolledPast: () => [() => undefined, h.pastCta],
@@ -1469,6 +1480,10 @@ describe("watched-lot alerts", () => {
     expect(h.calls).toContainEqual({
       name: "isWatched",
       args: { lotId: "l1" },
+    });
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2", "l4", "l5", "l6"], authenticated: true },
     });
     expect(h.calls).not.toContainEqual({ name: "getWatchedLotIds", args: {} });
   });

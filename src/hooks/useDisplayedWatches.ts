@@ -12,9 +12,14 @@ const BATCH_SIZE = 12;
  * Builds query groups from the stable serialized display order.
  * @param idsKey - JSON-encoded unique lot IDs
  * @param identity - The signed-in user, if resolved
+ * @param previous - Existing groups to retain when possible
  * @returns The query requests and their corresponding lot IDs
  */
-function makeRequests(idsKey: string, identity: string | undefined) {
+function makeRequests(
+  idsKey: string,
+  identity: string | undefined,
+  previous: { key: string; ids: string[] }[] = []
+) {
   const stableIds = JSON.parse(idsKey) as string[];
   const requests: Record<
     string,
@@ -23,14 +28,26 @@ function makeRequests(idsKey: string, identity: string | undefined) {
       args: { lotIds: Id<"lots">[]; viewerId: string };
     }
   > = {};
-  const batches: string[][] = [];
+  const visible = new Set(stableIds);
+  const batches = identity
+    ? previous
+        .map((batch) => ({
+          ...batch,
+          ids: batch.ids.filter((id) => visible.has(id)),
+        }))
+        .filter((batch) => batch.ids.length > 0)
+    : [];
+  const assigned = new Set(batches.flatMap((batch) => batch.ids));
+  const additions = stableIds.filter((id) => !assigned.has(id));
   if (identity) {
-    for (let i = 0; i < stableIds.length; i += BATCH_SIZE) {
-      const batch = stableIds.slice(i, i + BATCH_SIZE).sort();
-      batches.push(batch);
-      requests[String(i / BATCH_SIZE)] = {
+    for (let i = 0; i < additions.length; i += BATCH_SIZE) {
+      const ids = additions.slice(i, i + BATCH_SIZE).sort();
+      batches.push({ key: JSON.stringify(ids), ids });
+    }
+    for (const batch of batches) {
+      requests[batch.key] = {
         query: api.watchlist.getWatchedLotIdsForLots,
-        args: { lotIds: batch as Id<"lots">[], viewerId: identity },
+        args: { lotIds: batch.ids as Id<"lots">[], viewerId: identity },
       };
     }
   }
@@ -43,7 +60,7 @@ function makeRequests(idsKey: string, identity: string | undefined) {
  * @returns JSON-encoded unique IDs
  */
 function displayKey(displayed: readonly string[]) {
-  return JSON.stringify([...new Set(displayed)]);
+  return JSON.stringify([...new Set(displayed)].sort());
 }
 
 /**
@@ -76,7 +93,15 @@ export function useDisplayedWatches(
   }));
   let current = subscription;
   if (subscription.idsKey !== idsKey || subscription.identity !== identity) {
-    current = { idsKey, identity, ...makeRequests(idsKey, identity) };
+    current = {
+      idsKey,
+      identity,
+      ...makeRequests(
+        idsKey,
+        identity,
+        subscription.identity === identity ? subscription.batches : []
+      ),
+    };
     setSubscription(current);
   }
   const { requests, batches } = current;
@@ -90,16 +115,21 @@ export function useDisplayedWatches(
   if (authenticated && !identity) {
     for (const id of ids) loadingIds.add(id);
   }
-  for (const [index, batch] of batches.entries()) {
-    const answer = answers[String(index)];
+  for (const batch of batches) {
+    const answer = answers[batch.key];
     if (answer instanceof Error) throw answer;
     if (Array.isArray(answer)) {
       const watched = new Set<unknown>(answer);
-      for (const id of batch) values.set(id, watched.has(id));
+      for (const id of batch.ids) values.set(id, watched.has(id));
+    } else if (answer === null) {
+      for (const id of batch.ids) {
+        values.delete(id);
+        loadingIds.add(id);
+      }
     } else {
-      for (const id of batch) loadingIds.add(id);
+      for (const id of batch.ids) if (!values.has(id)) loadingIds.add(id);
     }
-    for (const id of batch) {
+    for (const id of batch.ids) {
       if (values.get(id)) watchedIds.add(id);
     }
   }

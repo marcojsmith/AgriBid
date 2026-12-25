@@ -11,6 +11,7 @@ const data = vi.hoisted(() => ({
   signedIn: false,
   loading: false,
   watched: ["l1"] as string[] | undefined,
+  waiting: [] as string[],
   queryArgs: [] as unknown[],
   toggle: vi.fn(),
   navigate: vi.fn(),
@@ -33,7 +34,7 @@ vi.mock("@/hooks/useDisplayedWatches", () => ({
     data.queryArgs.push(authenticated ? ids : "skip");
     return {
       watchedIds: new Set(authenticated ? (data.watched ?? []) : []),
-      loadingIds: new Set<string>(),
+      loadingIds: new Set(data.waiting),
     };
   },
 }));
@@ -59,6 +60,7 @@ describe("useCardWatch", () => {
     data.signedIn = false;
     data.loading = false;
     data.watched = ["l1"];
+    data.waiting = [];
     data.queryArgs = [];
   });
 
@@ -112,6 +114,14 @@ describe("useCardWatch", () => {
     await act(() => result.current.toggleWatch("l2"));
     expect(data.navigate).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
+    expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("does not toggle a card before its watch state resolves", async () => {
+    data.signedIn = true;
+    data.waiting = ["l2"];
+    const { result } = renderHook(() => useCardWatch("/login", ["l2"]));
+    await act(() => result.current.toggleWatch("l2"));
     expect(data.toggle).not.toHaveBeenCalled();
   });
 

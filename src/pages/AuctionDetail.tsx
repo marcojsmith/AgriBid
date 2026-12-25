@@ -1,5 +1,5 @@
 // app/src/pages/AuctionDetail.tsx
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
@@ -104,7 +104,7 @@ function LotPage({ id }: { id: string | undefined }) {
     historyLoading,
     myBidState,
     bidEligibility,
-    watchedIds,
+    relatedWatches,
     watching,
   } = useLotPageData(lotId, isAuthenticated, moreNear, historyOpen);
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
@@ -162,10 +162,7 @@ function LotPage({ id }: { id: string | undefined }) {
     startBid: bid.startBid,
   });
 
-  const watchedSet = useMemo(
-    () => new Set<string>(watchedIds ?? []),
-    [watchedIds]
-  );
+  const watchedSet = relatedWatches.watchedIds;
 
   if (!lotId) {
     return <LotNotFound />;
@@ -472,11 +469,7 @@ function LotPage({ id }: { id: string | undefined }) {
             <LotMoreInSale
               lots={moreCards}
               watchedIds={watchedSet}
-              loadingIds={
-                isAuthenticated && watchedIds === undefined
-                  ? new Set(moreCards.map((card) => card._id))
-                  : undefined
-              }
+              loadingIds={relatedWatches.loadingIds}
               onToggleWatch={(targetId) => {
                 void handleToggleWatch(targetId);
               }}

@@ -195,7 +195,13 @@ function EventPage({ id }: { id: string | undefined }) {
   const lotsResult = latestLots ?? keptLots;
   const watch = useCardWatch(
     signInHref(`/auctions/${auctionId ?? ""}`),
-    (lotsResult?.lots ?? []).map((lot) => lot._id)
+    (lotsResult?.lots ?? [])
+      .filter(
+        (lot) =>
+          (lot.status === undefined || lot.status === "assigned") &&
+          lot.effectiveEndTime > now
+      )
+      .map((lot) => lot._id)
   );
 
   if (auction === undefined) {

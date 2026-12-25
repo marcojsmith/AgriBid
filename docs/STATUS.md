@@ -14,7 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.89.1): scoped lot and card watch lookups, legacy query repair, and measurement are ready for review; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.89.1): scoped lookups and legacy query repair are in review; review fixes retain card groups through reordering and closing; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 
 - Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1, the Device / Light / Dark switch (v0.89.0, `feature/dark-mode-switch`), in PR review. Next: WP2, checking every screen in dark.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.

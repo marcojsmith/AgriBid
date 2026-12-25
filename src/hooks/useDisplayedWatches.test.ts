@@ -6,7 +6,7 @@ import { useDisplayedWatches } from "./useDisplayedWatches";
 const mock = vi.hoisted(
   (): {
     requests: Record<string, { args: { lotIds: string[] } }>;
-    answers: Record<string, string[] | undefined>;
+    answers: Record<string, string[] | undefined | null>;
     identity: string;
   } => ({
     requests: {},
@@ -26,6 +26,28 @@ vi.mock("@/contexts/watchIdentityContext", () => ({
 }));
 
 describe("useDisplayedWatches", () => {
+  it("keeps unaffected batches unchanged when an early card disappears or moves", () => {
+    const ids = Array.from(
+      { length: 48 },
+      (_, i) => `id${String(i).padStart(2, "0")}`
+    );
+    const { rerender } = renderHook(
+      ({ displayed }) => useDisplayedWatches(displayed, true),
+      { initialProps: { displayed: ids } }
+    );
+    const before = Object.values(mock.requests).map((request) =>
+      JSON.stringify(request)
+    );
+    rerender({ displayed: ids.slice(1) });
+    const after = Object.values(mock.requests).map((request) =>
+      JSON.stringify(request)
+    );
+    expect(after.filter((request) => before.includes(request))).toHaveLength(3);
+    rerender({ displayed: [...ids.slice(24), ...ids.slice(1, 24)] });
+    expect(
+      Object.values(mock.requests).map((request) => JSON.stringify(request))
+    ).toEqual(after);
+  });
   beforeEach(() => {
     mock.requests = {};
     mock.answers = {};
@@ -45,6 +67,34 @@ describe("useDisplayedWatches", () => {
     rerender();
     expect(result.current.watchedIds.has("a")).toBe(false);
     expect(result.current.loadingIds.has("a")).toBe(true);
+  });
+
+  it("clears cached state on an identity mismatch", () => {
+    const { result, rerender } = renderHook(() =>
+      useDisplayedWatches(["a"], true)
+    );
+    const key = Object.keys(mock.requests)[0];
+    mock.answers = { [key]: ["a"] };
+    rerender();
+    mock.answers = { [key]: null };
+    rerender();
+    expect(result.current.watchedIds.has("a")).toBe(false);
+    expect(result.current.loadingIds.has("a")).toBe(true);
+  });
+
+  it("keeps known cards usable while new IDs load", () => {
+    const { result, rerender } = renderHook(
+      ({ ids }) => useDisplayedWatches(ids, true),
+      { initialProps: { ids: ["a", "b"] } }
+    );
+    const key = Object.keys(mock.requests)[0];
+    mock.answers = { [key]: ["a"] };
+    rerender({ ids: ["a", "b"] });
+    mock.answers = {};
+    rerender({ ids: ["a", "c"] });
+    expect(result.current.watchedIds.has("a")).toBe(true);
+    expect(result.current.loadingIds.has("a")).toBe(false);
+    expect(result.current.loadingIds.has("c")).toBe(true);
   });
 
   it("keeps complete page batches stable when more lots load", () => {
