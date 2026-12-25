@@ -35,6 +35,7 @@ describe("ADMIN_NAV_GROUPS", () => {
       "/admin/deposits",
       "/admin/finance?tab=payouts",
       "/admin/finance",
+      "/admin/finance?tab=accounting",
       "/admin/fees",
       "/admin/users",
       "/admin/seller-bios",
@@ -82,6 +83,13 @@ describe("findActiveAdminNav", () => {
     expect(findActiveAdminNav("/admin/finance", "")).toEqual({
       groupId: "money",
       to: "/admin/finance",
+    });
+  });
+
+  it("highlights Accounting on the accounting tab", () => {
+    expect(findActiveAdminNav("/admin/finance", "?tab=accounting")).toEqual({
+      groupId: "money",
+      to: "/admin/finance?tab=accounting",
     });
   });
 

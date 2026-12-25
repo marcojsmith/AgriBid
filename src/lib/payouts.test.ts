@@ -133,6 +133,7 @@ describe("validateMarkPaid", () => {
 describe("URL and count helpers", () => {
   it("reads the tab and view, defaulting to Overview and To pay", () => {
     expect(parseFinanceTab("payouts")).toBe("payouts");
+    expect(parseFinanceTab("accounting")).toBe("accounting");
     expect(parseFinanceTab(null)).toBe("overview");
     expect(parseFinanceTab("nope")).toBe("overview");
     expect(parsePayoutView("paid")).toBe("paid");

@@ -21,6 +21,9 @@ vi.mock("@/components/admin/AdminLayout", () => ({
     </div>
   ),
 }));
+vi.mock("@/components/admin/accounting/AccountingPanel", () => ({
+  AccountingPanel: () => <p>Accounting content</p>,
+}));
 vi.mock("@/components/admin/FinanceTab", () => ({
   FinanceTab: () => <p>Overview content</p>,
 }));
@@ -83,6 +86,20 @@ describe("AdminFinance", () => {
     renderAt("/admin/finance?tab=payouts&view=paid");
     expect(screen.getByRole("radio", { name: "Payouts" })).toBeChecked();
     expect(screen.getByText("Payouts content: paid")).toBeVisible();
+  });
+
+  it("opens the Accounting tab from a link and from the tabs", () => {
+    renderAt("/admin/finance?tab=accounting");
+    expect(screen.getByRole("radio", { name: "Accounting" })).toBeChecked();
+    expect(screen.getByText("Accounting content")).toBeVisible();
+    expect(screen.queryByText("Overview content")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Overview" }));
+    expect(screen.queryByText("Accounting content")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Accounting" }));
+    expect(screen.getByTestId("url")).toHaveTextContent(
+      "/admin/finance?tab=accounting"
+    );
   });
 
   it("keeps the tab and view in the URL", () => {
