@@ -98,6 +98,7 @@ describe("getPlatformSettings", () => {
       financeContact: { name: null, company: null, phone: null },
       pushRemindersEnabled: false,
       watchAlertsEnabled: false,
+      sellerPagesShowSoldLots: true,
       minPhotosPerLot: 8,
       approvalBusinessDays: 2,
     });
@@ -904,5 +905,42 @@ describe("proclaimed holidays", () => {
       ).rejects.toThrow();
     }
     expect(await audits(t, "proclaimed-holidays")).toBe(0);
+  });
+});
+
+describe("updateSellerSoldLots", () => {
+  it("is on until an admin switches it off, and audits the change", async () => {
+    const t = makeContext();
+    await seed(t);
+    const read = () =>
+      t.query(api.admin.platformSettings.getPlatformSettings, {});
+    expect((await read()).sellerPagesShowSoldLots).toBe(true);
+
+    await asAdmin(t).mutation(api.admin.platformSettings.updateSellerSoldLots, {
+      show: false,
+    });
+    expect((await read()).sellerPagesShowSoldLots).toBe(false);
+    expect(await audits(t, "seller-page-sold-lots")).toBe(1);
+  });
+
+  it("rejects non-admins and signed-out callers", async () => {
+    const t = makeContext();
+    await seed(t);
+    await expect(
+      t
+        .withIdentity({ subject: BUYER })
+        .mutation(api.admin.platformSettings.updateSellerSoldLots, {
+          show: false,
+        })
+    ).rejects.toThrow();
+    await expect(
+      t.mutation(api.admin.platformSettings.updateSellerSoldLots, {
+        show: false,
+      })
+    ).rejects.toThrow();
+    expect(
+      (await t.query(api.admin.platformSettings.getPlatformSettings, {}))
+        .sellerPagesShowSoldLots
+    ).toBe(true);
   });
 });

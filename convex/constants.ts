@@ -68,6 +68,9 @@ export const MAX_SELLER_PAYOUT_DAYS = 60;
 export const DEFAULT_PUSH_REMINDERS_ENABLED = false;
 /** Watched-lot alerts (outbid, closing in 1 hour) are opt-in for admins. */
 export const DEFAULT_WATCH_ALERTS_ENABLED = false;
+
+/** Whether public seller pages list sold lots until an admin says otherwise. */
+export const DEFAULT_SELLER_PAGE_SOLD_LOTS = true;
 // Maximum number of additional images allowed for a lot.
 export const MAX_ADDITIONAL_IMAGES = 6;
 // Minimum photos required per lot (integer 1-MAX_MIN_PHOTOS_PER_LOT).

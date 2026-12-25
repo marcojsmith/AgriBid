@@ -14,7 +14,8 @@ Last updated: 2026-12-25
 
 ## In progress
 
-- Accounting screen (v0.86.0, `feat/accounting-exports-screen`, platform WP12b, part of #533): Admin → Finance → Accounting, the CSV downloads and reconciliation check of #577. In review.
+- Accounting screen (v0.87.0, `feat/accounting-exports-screen`, platform WP12b, part of #533): Admin → Finance → Accounting, the CSV downloads and reconciliation check of #577. In review.
+- Admin setting to hide sold lots on seller pages (v0.86.0, `feat/seller-sold-lots-setting`, #570, ADR 0052).
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).

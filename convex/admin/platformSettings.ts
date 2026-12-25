@@ -36,6 +36,7 @@ const KEYS = {
   depositAccountNumber: "deposit_account_number",
   depositBranchCode: "deposit_branch_code",
   soldPriceVisibility: "sold_price_visibility",
+  sellerPageSoldLots: "seller_page_sold_lots",
 } as const;
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,24}$/;
@@ -143,6 +144,20 @@ export async function isWatchAlertsEnabled(ctx: QueryCtx): Promise<boolean> {
     ctx,
     KEYS.watchAlertsEnabled,
     constants.DEFAULT_WATCH_ALERTS_ENABLED
+  );
+}
+
+/**
+ * Whether public seller pages show sold lots and the sold count (ADR 0052).
+ *
+ * @param ctx - Query or mutation context
+ * @returns False only when an admin has switched them off (default on)
+ */
+export async function areSellerSoldLotsShown(ctx: QueryCtx): Promise<boolean> {
+  return await readBoolean(
+    ctx,
+    KEYS.sellerPageSoldLots,
+    constants.DEFAULT_SELLER_PAGE_SOLD_LOTS
   );
 }
 
@@ -345,6 +360,7 @@ const PlatformSettingsValidator = v.object({
   }),
   pushRemindersEnabled: v.boolean(),
   watchAlertsEnabled: v.boolean(),
+  sellerPagesShowSoldLots: v.boolean(),
   minPhotosPerLot: v.number(),
   approvalBusinessDays: v.number(),
 });
@@ -372,6 +388,7 @@ export const getPlatformSettings = query({
       watchAlertsEnabled,
       minPhotosPerLot,
       approvalBusinessDays,
+      sellerPagesShowSoldLots,
     ] = await Promise.all([
       getBuyerPremiumPct(ctx),
       readBoolean(ctx, KEYS.depositEnabled, constants.DEFAULT_DEPOSIT_ENABLED),
@@ -404,6 +421,7 @@ export const getPlatformSettings = query({
       isWatchAlertsEnabled(ctx),
       getMinPhotosPerLot(ctx),
       getLotApprovalBusinessDays(ctx),
+      areSellerSoldLotsShown(ctx),
     ]);
 
     return {
@@ -417,6 +435,7 @@ export const getPlatformSettings = query({
       financeContact: { name, company, phone },
       pushRemindersEnabled,
       watchAlertsEnabled,
+      sellerPagesShowSoldLots,
       minPhotosPerLot,
       approvalBusinessDays,
     };
@@ -859,6 +878,30 @@ export const updateWatchAlerts = mutation({
         },
       ],
       "watch-alerts"
+    );
+    return { success: true };
+  },
+});
+
+/**
+ * Admin-only: show or hide sold lots on every public seller page. Lot and sale
+ * pages keep showing sold results.
+ */
+export const updateSellerSoldLots = mutation({
+  args: { show: v.boolean() },
+  returns: SuccessValidator,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await saveSettings(
+      ctx,
+      [
+        {
+          key: KEYS.sellerPageSoldLots,
+          value: args.show,
+          description: "Whether seller pages show sold lots",
+        },
+      ],
+      "seller-page-sold-lots"
     );
     return { success: true };
   },
