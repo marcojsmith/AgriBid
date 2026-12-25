@@ -1,9 +1,14 @@
 /** DOM-only setup for the jsdom project. Shared setup: `setup.shared.ts`. */
 import "@testing-library/jest-dom";
+import { configure } from "@testing-library/react";
 import { expect, vi } from "vitest";
 import * as matchers from "@testing-library/jest-dom/matchers";
 
 expect.extend(matchers);
+
+// `findBy*` and `waitFor` give up after 1 s by default, which a lazy page can
+// exceed on a loaded machine.
+configure({ asyncUtilTimeout: 5_000 });
 
 // Some tests under src/ opt into the Node environment and have no window.
 if (typeof window !== "undefined") {

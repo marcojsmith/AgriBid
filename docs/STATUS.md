@@ -14,6 +14,7 @@ Last updated: 2026-12-25
 
 ## In progress
 
+- Load-dependent test failures (v0.88.1, `fix/stabilize-load-dependent-tests`): tests only, see `LESSONS.md` 2026-12-25. In review.
 - Read API and signed webhooks (v0.88.0, `feat/public-api-webhooks`, platform WP15, part of #536, ADR 0053), backend only: [docs](features/public-api.md). In review.
 - Accounting screen (v0.87.0, `feat/accounting-exports-screen`, platform WP12b, part of #533): Admin → Finance → Accounting, the CSV downloads and reconciliation check of #577. In review.
 - Admin setting to hide sold lots on seller pages (v0.86.0, `feat/seller-sold-lots-setting`, #570, ADR 0052).
