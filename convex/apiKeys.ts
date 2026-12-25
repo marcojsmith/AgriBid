@@ -15,7 +15,6 @@ import { enforceRateLimit } from "./lib/rateLimit";
 import { randomSecret, sha256Hex } from "./lib/secrets";
 
 const KEY_PREFIX = "abk_";
-const KEY_PATTERN = /^abk_[A-Za-z0-9_-]{43}$/;
 /** Characters of a key kept to tell keys apart in a list. */
 const SHOWN_PREFIX_LENGTH = 8;
 const MAX_ACTIVE_KEYS = 50;
@@ -130,7 +129,8 @@ export const revokeApiKey = mutation({
  * Checks a request's key and counts the request against its limit.
  */
 export const authoriseRequest = internalMutation({
-  args: { key: v.string() },
+  // The hash, not the key: the dashboard shows function arguments.
+  args: { keyHash: v.string() },
   returns: v.union(
     v.object({ status: v.literal("ok") }),
     v.object({ status: v.literal("unauthorised") }),
@@ -138,11 +138,9 @@ export const authoriseRequest = internalMutation({
   ),
   handler: async (ctx, args) => {
     const unauthorised = { status: "unauthorised" as const };
-    if (!KEY_PATTERN.test(args.key)) return unauthorised;
-    const keyHash = await sha256Hex(args.key);
     const row = await ctx.db
       .query("apiKeys")
-      .withIndex("by_keyHash", (q) => q.eq("keyHash", keyHash))
+      .withIndex("by_keyHash", (q) => q.eq("keyHash", args.keyHash))
       .unique();
     if (!row || row.revokedAt !== undefined) return unauthorised;
 

@@ -6,10 +6,13 @@
 
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { sha256Hex } from "./lib/secrets";
 
 /** The context an HTTP action is given. */
 type HttpCtx = Parameters<Parameters<typeof httpAction>[0]>[0];
 
+/** What an issued key looks like; anything else is refused unread. */
+const KEY_PATTERN = /^abk_[A-Za-z0-9_-]{43}$/;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const MAX_CURSOR_LENGTH = 4096;
@@ -126,9 +129,12 @@ async function route(ctx: HttpCtx, url: URL): Promise<Response> {
 
 /** Every `GET /v1/...` request: the key first, then the route. */
 export const publicApi = httpAction(async (ctx, request) => {
-  const auth = await ctx.runMutation(internal.apiKeys.authoriseRequest, {
-    key: request.headers.get("X-API-Key") ?? "",
-  });
+  const key = request.headers.get("X-API-Key") ?? "";
+  const auth = KEY_PATTERN.test(key)
+    ? await ctx.runMutation(internal.apiKeys.authoriseRequest, {
+        keyHash: await sha256Hex(key),
+      })
+    : { status: "unauthorised" as const };
   if (auth.status === "unauthorised") {
     return failure(401, "unauthorized", "Send a valid key in X-API-Key.");
   }

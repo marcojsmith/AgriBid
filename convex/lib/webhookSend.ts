@@ -95,7 +95,7 @@ export async function sendWebhook(
   try {
     let address = host;
     if (!isAddress) {
-      let found: { address: string }[];
+      let found: { address: string; family: number }[];
       try {
         found = await Promise.race([
           resolve(host),
@@ -112,7 +112,8 @@ export async function sendWebhook(
         };
       }
       if (found.length === 0) return { ok: false, error: "dns_failed" };
-      address = found[0].address;
+      // IPv4 first: the backend's network may have no IPv6 route.
+      address = (found.find((entry) => entry.family === 4) ?? found[0]).address;
       if (!found.every((entry) => isPublicIp(entry.address))) {
         return { ok: false, error: "blocked_address" };
       }

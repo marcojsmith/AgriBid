@@ -118,6 +118,19 @@ describe("sendWebhook", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("prefers an IPv4 address, as the host may have no IPv6 route", async () => {
+    const { request, calls } = fakeRequest({ status: 200 });
+    await sendWebhook(INPUT, {
+      resolve: () =>
+        Promise.resolve([
+          { address: "2606:4700:4700::1111", family: 6 },
+          PUBLIC,
+        ]),
+      request,
+    });
+    expect(calls[0].options.host).toBe(PUBLIC.address);
+  });
+
   it("connects to a public IP literal without resolving or naming a server", async () => {
     const resolve = vi.fn();
     const { request, calls } = fakeRequest({ status: 200 });
