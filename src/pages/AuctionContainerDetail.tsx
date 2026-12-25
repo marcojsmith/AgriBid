@@ -105,7 +105,6 @@ function EventPage({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const guestHeld = useGuestHold(authLoading);
-  const watch = useCardWatch(signInHref(`/auctions/${auctionId ?? ""}`));
   const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
@@ -194,6 +193,10 @@ function EventPage({ id }: { id: string | undefined }) {
     setKeptLots(latestLots);
   }
   const lotsResult = latestLots ?? keptLots;
+  const watch = useCardWatch(
+    signInHref(`/auctions/${auctionId ?? ""}`),
+    (lotsResult?.lots ?? []).map((lot) => lot._id)
+  );
 
   if (auction === undefined) {
     return <LoadingPage message="Loading sale..." className="min-h-dvh" />;
@@ -502,6 +505,7 @@ function EventPage({ id }: { id: string | undefined }) {
               <HomeLotGrid
                 lots={lots}
                 watchedIds={watch.watchedIds}
+                loadingIds={watch.loadingIds}
                 onToggleWatch={(lotId) => {
                   void watch.toggleWatch(lotId);
                 }}

@@ -5,6 +5,7 @@ import {
   isWatchedHandler,
   getWatchedLotsHandler,
   getWatchedLotIdsHandler,
+  getWatchedLotIdsForLotsHandler,
 } from "./watchlist";
 import * as auth from "./lib/auth";
 import * as auctions from "./auctions";
@@ -36,6 +37,7 @@ interface MockQuery {
   withIndex: ReturnType<typeof vi.fn>;
   first: ReturnType<typeof vi.fn>;
   paginate: ReturnType<typeof vi.fn>;
+  take: ReturnType<typeof vi.fn>;
 }
 
 interface MockCtx {
@@ -67,6 +69,7 @@ describe("Watchlist Coverage", () => {
         return queryMock;
       }),
       first: vi.fn().mockResolvedValue(null),
+      take: vi.fn().mockResolvedValue([]),
       paginate: vi.fn().mockResolvedValue({
         page: [],
         isDone: true,
@@ -213,6 +216,71 @@ describe("Watchlist Coverage", () => {
     });
   });
 
+  describe("getWatchedLotIdsForLotsHandler", () => {
+    it("deduplicates requested lots and probes only the resolved user's index", async () => {
+      vi.mocked(auth.getAuthUser).mockResolvedValue({ _id: "u1" });
+      vi.mocked(auth.resolveUserId).mockReturnValue("legacy-user");
+      queryMock.first
+        .mockResolvedValueOnce({ _id: "w1", lotId: "a1" })
+        .mockResolvedValueOnce(null);
+      const result = await getWatchedLotIdsForLotsHandler(
+        mockCtx as unknown as QueryCtx,
+        {
+          lotIds: ["a1", "a2", "a1"] as Id<"lots">[],
+        }
+      );
+      expect(result).toEqual(["a1"]);
+      expect(queryMock.first).toHaveBeenCalledTimes(2);
+      expect(queryMock.withIndex).toHaveBeenCalledWith(
+        "by_user_lot",
+        expect.any(Function)
+      );
+    });
+
+    it("returns no watched lots for a guest", async () => {
+      vi.mocked(auth.getAuthUser).mockResolvedValue(null);
+      expect(
+        await getWatchedLotIdsForLotsHandler(mockCtx as unknown as QueryCtx, {
+          lotIds: ["a1"] as Id<"lots">[],
+        })
+      ).toEqual([]);
+      expect(mockCtx.db.query).not.toHaveBeenCalled();
+    });
+
+    it("holds an expected user's results until Convex authentication arrives", async () => {
+      vi.mocked(auth.getAuthUser).mockResolvedValue(null);
+      expect(
+        await getWatchedLotIdsForLotsHandler(mockCtx as unknown as QueryCtx, {
+          lotIds: ["a1"] as Id<"lots">[],
+          viewerId: "user1",
+        })
+      ).toBeNull();
+    });
+
+    it("holds results while the client and Convex identities differ", async () => {
+      vi.mocked(auth.getAuthUser).mockResolvedValue({ _id: "old-user" });
+      vi.mocked(auth.resolveUserId).mockReturnValue("old-user");
+      expect(
+        await getWatchedLotIdsForLotsHandler(mockCtx as unknown as QueryCtx, {
+          lotIds: ["a1"] as Id<"lots">[],
+          viewerId: "new-user",
+        })
+      ).toBeNull();
+      expect(mockCtx.db.query).not.toHaveBeenCalled();
+    });
+
+    it("rejects batches larger than 24", async () => {
+      await expect(
+        getWatchedLotIdsForLotsHandler(mockCtx as unknown as QueryCtx, {
+          lotIds: Array.from(
+            { length: 25 },
+            (_, i) => `lot${String(i)}` as Id<"lots">
+          ),
+        })
+      ).rejects.toThrow();
+    });
+  });
+
   describe("getWatchedLotsHandler", () => {
     it("should return empty if resolveUserId returns null", async () => {
       vi.mocked(auth.getAuthUser).mockResolvedValue({
@@ -316,41 +384,29 @@ describe("Watchlist Coverage", () => {
       expect(result).toHaveLength(0);
     });
 
-    it("should paginate through all IDs", async () => {
+    it("should return up to the legacy cap of IDs", async () => {
       vi.mocked(auth.getAuthUser).mockResolvedValue({
         _id: "u1",
       });
       vi.mocked(auth.resolveUserId).mockReturnValue("user1");
 
-      queryMock.paginate
-        .mockResolvedValueOnce({
-          page: [{ lotId: "a1" as Id<"lots"> }],
-          isDone: false,
-          continueCursor: "c1",
-        })
-        .mockResolvedValueOnce({
-          page: [{ lotId: "a2" as Id<"lots"> }],
-          isDone: true,
-          continueCursor: "c2",
-        });
+      queryMock.take.mockResolvedValue([{ lotId: "a1" }, { lotId: "a2" }]);
 
       const result = await getWatchedLotIdsHandler(
         mockCtx as unknown as QueryCtx
       );
       expect(result).toEqual(["a1", "a2"]);
-      expect(queryMock.paginate).toHaveBeenCalledTimes(2);
+      expect(queryMock.take).toHaveBeenCalledWith(1001);
     });
 
-    it("should truncate after MAX_PAGES", async () => {
+    it("should truncate after 1000 rows", async () => {
       vi.mocked(auth.getAuthUser).mockResolvedValue({
         _id: "u1",
       });
       vi.mocked(auth.resolveUserId).mockReturnValue("user1");
-      queryMock.paginate.mockResolvedValue({
-        page: [{ lotId: "a" as Id<"lots"> }],
-        isDone: false,
-        continueCursor: "c",
-      });
+      queryMock.take.mockResolvedValue(
+        Array.from({ length: 1001 }, () => ({ lotId: "a" }))
+      );
 
       const spy = vi.spyOn(console, "warn").mockImplementation(() => {
         // intentional no-op: silences the expected truncation warning
@@ -358,9 +414,9 @@ describe("Watchlist Coverage", () => {
       const result = await getWatchedLotIdsHandler(
         mockCtx as unknown as QueryCtx
       );
-      expect(result).toHaveLength(10); // MAX_PAGES
+      expect(result).toHaveLength(1000);
       expect(spy).toHaveBeenCalledWith(
-        expect.stringContaining("truncated after 10 pages")
+        expect.stringContaining("truncated after 1000 rows")
       );
       spy.mockRestore();
     });

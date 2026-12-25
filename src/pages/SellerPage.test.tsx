@@ -57,6 +57,23 @@ vi.mock("convex/react", async () => {
     }),
   };
 });
+vi.mock("@/hooks/useDisplayedWatches", async () => {
+  const t = await import("@/pages/register/testing");
+  const { getFunctionName } = await import("convex/server");
+  const { api: convexApi } = await import("convex/_generated/api");
+  return {
+    useDisplayedWatches: (_ids: string[], authenticated: boolean) => ({
+      watchedIds: new Set(
+        authenticated
+          ? ((t.convexState.queries[
+              getFunctionName(convexApi.watchlist.getWatchedLotIds)
+            ] as string[] | undefined) ?? [])
+          : []
+      ),
+      loadingIds: new Set(),
+    }),
+  };
+});
 vi.mock("sonner", () => ({
   toast: {
     error: (message: string) => {
@@ -519,6 +536,26 @@ describe("SellerPage reviews", () => {
 });
 
 describe("SellerPage watching", () => {
+  it("ignores a duplicate toggle until the first completes", async () => {
+    seed();
+    let finish: (value: boolean) => void = () => undefined;
+    const toggle = mutationMock(api.watchlist.toggleWatchlist);
+    toggle.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderPage();
+    const button = screen.getByRole("button", { name: /^Watch lot 1/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    finish(false);
+    await waitFor(() => {
+      expect(toggle).toHaveBeenCalledTimes(1);
+    });
+  });
   it("fills the heart of a watched lot", () => {
     seed();
     renderPage();

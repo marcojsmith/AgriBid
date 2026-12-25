@@ -16,11 +16,15 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Frontend
 
+- 2026-12-26 - Passing a newly constructed request object to Convex `useQueries` on every render recreated its subscription and caused a render loop in a fixture → stabilize dynamic query requests by their canonical arguments and exercise them with the real hook.
+
 - 2026-12-24 - Hiding an auth-dependent button while `useConvexAuth` is loading hides it from guests too, for as long as Clerk takes, and for good if Clerk never loads. Gate on `useGuestHold`, not on `isLoading` (performance G2, ADR 0039).
 - 2026-12-24 - Grouping the Radix and floating-ui popup code into one file to reduce small files put it back into every guest's download: a `codeSplitting` group is fetched whole by anything that needs one module of it → group only what every page needs, and compare each route's downloads (`scripts/perf/firstload.mjs`), not the entry file.
 - 2026-12-24 - A closing Radix sheet stays mounted and keeps re-rendering while it slides out, so state reset on close shows in it, with its buttons live. Keep what it displays until it reopens and disable its actions when `open` is false. jsdom runs no animations and removes it at once: use `holdClosingSheets` (`src/test/holdClosingSheets.ts`) to test it.
 
 ## Convex
+
+- 2026-12-26 - Calling `.paginate()` twice in one Convex function is rejected, so the old watched-ID query silently returned an empty list above 100 rows in convex-test → use a single bounded `.take()` for the legacy endpoint and test the actual registered query with more than one page of data.
 
 - 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests; run `bun install --frozen-lockfile` before diagnosing the failures.
 

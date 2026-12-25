@@ -1,5 +1,5 @@
-import { useMemo, useRef } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useRef } from "react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 import { useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { showToast } from "@/components/ds/showToast";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
+import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
 import { getRateLimit } from "@/lib/rateLimitError";
 
 /**
@@ -16,18 +17,19 @@ import { getRateLimit } from "@/lib/rateLimitError";
  * being updated.
  *
  * @param signInHref - Where a signed-out viewer goes when they tap a heart
+ * @param lotIds - The displayed lot ids in page order
  * @returns The watched ids, the toggle and the props for `PermissionPrompt`
  */
-export function useCardWatch(signInHref: string) {
+export function useCardWatch(
+  signInHref: string,
+  lotIds: readonly string[] = []
+) {
   const navigate = useNavigate();
   const { isAuthenticated, isLoading } = useConvexAuth();
   const watchAlerts = useWatchAlerts();
-  const ids = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
-  );
-  // Set lookup keeps the per-card watch check O(1).
-  const watchedIds = useMemo(() => new Set<string>(ids ?? []), [ids]);
+  const displayed = useDisplayedWatches(lotIds, isAuthenticated && !isLoading);
+  const watchedIds = displayed.watchedIds;
+  const loadingIds = isLoading ? new Set(lotIds) : displayed.loadingIds;
   const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
 
   // The toggle flips the watch, so a second tap while the first is in flight
@@ -42,7 +44,7 @@ export function useCardWatch(signInHref: string) {
       void navigate(signInHref);
       return;
     }
-    if (pending.current.has(lotId)) return;
+    if (pending.current.has(lotId) || loadingIds.has(lotId)) return;
     pending.current.add(lotId);
     try {
       const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
@@ -55,5 +57,10 @@ export function useCardWatch(signInHref: string) {
     }
   };
 
-  return { watchedIds, toggleWatch, promptProps: watchAlerts.promptProps };
+  return {
+    watchedIds,
+    loadingIds,
+    toggleWatch,
+    promptProps: watchAlerts.promptProps,
+  };
 }

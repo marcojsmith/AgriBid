@@ -73,6 +73,16 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (_ids: string[], authenticated: boolean) => ({
+    watchedIds: new Set(
+      authenticated
+        ? ((h.results.getWatchedLotIds as string[] | undefined) ?? [])
+        : []
+    ),
+    loadingIds: new Set(),
+  }),
+}));
 vi.mock("convex/_generated/api", () => {
   const ref = (name: string) => ({ name });
   return {

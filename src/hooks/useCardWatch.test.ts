@@ -28,6 +28,16 @@ vi.mock("convex/react", () => ({
   },
 }));
 
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => {
+    data.queryArgs.push(authenticated ? ids : "skip");
+    return {
+      watchedIds: new Set(authenticated ? (data.watched ?? []) : []),
+      loadingIds: new Set<string>(),
+    };
+  },
+}));
+
 vi.mock("react-router-dom", () => ({ useNavigate: () => data.navigate }));
 
 vi.mock("@/hooks/useWatchAlerts", () => ({

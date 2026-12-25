@@ -14,6 +14,8 @@ Last updated: 2026-12-25
 
 ## In progress
 
+- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.88.3): scoped lot and card watch lookups, legacy query repair, and measurement are ready for review; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).

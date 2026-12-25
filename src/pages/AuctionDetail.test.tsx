@@ -230,7 +230,8 @@ function setup(
     getLotBidHistory: { bids: [], total: 0 },
     getMyLotBidState: { state: "none", myHighest: null },
     getMyBidEligibility: { kind: "ok" },
-    getWatchedLotIds: [],
+    isWatched: false,
+    getWatchedLotIdsForLots: [],
     ...extra,
   };
 }
@@ -1461,9 +1462,41 @@ describe("AuctionDetail (lot page)", () => {
 });
 
 describe("watched-lot alerts", () => {
+  it("queries the primary heart separately from the displayed related lots", () => {
+    h.authed = true;
+    setup({}, { isWatched: true, getWatchedLotIdsForLots: ["l2"] });
+    render(pageTree());
+    expect(h.calls).toContainEqual({
+      name: "isWatched",
+      args: { lotId: "l1" },
+    });
+    expect(h.calls).not.toContainEqual({ name: "getWatchedLotIds", args: {} });
+  });
   beforeEach(() => {
     wa.message = "Watching. Find this lot in your watchlist.";
     wa.open = false;
+    setup();
+    h.calls = [];
+  });
+
+  it("ignores a second toggle while the first is pending", async () => {
+    h.authed = true;
+    let finish: (value: boolean) => void = () => undefined;
+    h.mutations.toggleWatchlist = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderPage();
+    const button = screen.getByRole("button", { name: /Watch lot 3/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(false);
+      await Promise.resolve();
+    });
   });
 
   it("promises alerts in the toast only when the hook says they will arrive", async () => {

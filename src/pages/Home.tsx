@@ -148,7 +148,6 @@ export default function Home() {
   const now = useNow(5000);
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const guestHeld = useGuestHold(authLoading);
-  const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
   const allLots = searchParams.get("lots") === "all";
@@ -264,6 +263,10 @@ export default function Home() {
   // query ran are dropped here.
   const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
   const waiting = pending && lots.length === 0;
+  const watch = useCardWatch(
+    `/login?callbackUrl=${encodeURIComponent("/")}`,
+    results || waiting ? [] : lots.map((lot) => lot._id)
+  );
 
   // Counts are lower bounds when a sale was capped or not all are loaded.
   const allLoaded = salesStatus === "Exhausted";
@@ -402,6 +405,7 @@ export default function Home() {
                 <HomeLotGrid
                   lots={lots}
                   watchedIds={watch.watchedIds}
+                  loadingIds={watch.loadingIds}
                   onToggleWatch={(id) => {
                     void watch.toggleWatch(id);
                   }}
