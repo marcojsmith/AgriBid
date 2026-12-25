@@ -1270,3 +1270,80 @@ describe("sold lots hidden by reports (#570)", () => {
     expect(lots.currentSales).toMatchObject([{ lotCount: 1, capped: false }]);
   });
 });
+
+describe("sold lots switched off for seller pages (#570)", () => {
+  /**
+   * Stores the site-wide setting.
+   *
+   * @param t - Test context
+   * @param value - Whether seller pages show sold lots
+   */
+  async function setShowSold(t: Ctx, value: boolean): Promise<void> {
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "seller_page_sold_lots",
+        value,
+        description: "test",
+        updatedAt: NOW,
+      });
+    });
+  }
+
+  it("sends no sold rows and no count, to visitors and to the seller", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    const auctionId = await addSale(t);
+    await addLot(t, { auctionId, lotNumber: 1, title: "Current one" });
+    await addLot(t, { status: "sold", title: "Sold one" });
+    await setShowSold(t, false);
+
+    for (const viewer of [t, t.withIdentity({ subject: SELLER })]) {
+      expect(
+        await viewer.query(api.sellers.getSellerPage, { slug })
+      ).toMatchObject({
+        kind: "ok",
+        seller: { soldCount: 0, soldCountCapped: false },
+      });
+      const lots = await viewer.query(api.sellers.getSellerPageLots, { slug });
+      expect(lots).toMatchObject({
+        sold: [],
+        soldTotal: 0,
+        soldTotalCapped: false,
+      });
+      expect(lots.current.map((lot) => lot.title)).toEqual(["Current one"]);
+      expect(JSON.stringify(lots)).not.toContain("Sold one");
+    }
+  });
+
+  it("keeps the page, its links and its sitemap entry with only sold lots", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    await addLot(t, { status: "sold" });
+    await setShowSold(t, false);
+
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      kind: "ok",
+    });
+    expect(
+      await t.query(api.sellers.getSellerSlugByUserId, { userId: SELLER })
+    ).toBe(slug);
+    const sitemap = await t.query(api.sitemap.getSitemapPage, {
+      section: "sellers",
+      cursor: null,
+    });
+    expect(sitemap.entries.map((entry) => entry.key)).toEqual([slug]);
+  });
+
+  it("shows sold lots again when switched back on", async () => {
+    const t = makeContext();
+    const slug = await addSeller(t);
+    await addLot(t, { status: "sold", title: "Sold one" });
+    await setShowSold(t, true);
+
+    expect(await t.query(api.sellers.getSellerPage, { slug })).toMatchObject({
+      seller: { soldCount: 1 },
+    });
+    const lots = await t.query(api.sellers.getSellerPageLots, { slug });
+    expect(lots.sold.map((lot) => lot.title)).toEqual(["Sold one"]);
+  });
+});
