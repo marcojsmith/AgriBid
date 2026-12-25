@@ -70,6 +70,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { label: "Deposits and refunds", to: "/admin/deposits" },
       { label: "Payouts", to: PAYOUTS_PATH },
       { label: "Finance", to: "/admin/finance" },
+      { label: "Accounting", to: "/admin/finance?tab=accounting" },
       { label: "Fee settings", to: "/admin/fees" },
     ],
   },
