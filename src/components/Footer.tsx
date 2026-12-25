@@ -63,7 +63,7 @@ export const Footer = () => {
     .join(", ");
 
   return (
-    <footer className="border-t border-border bg-card">
+    <footer className="border-t border-border bg-card print:hidden">
       <div className="mx-auto max-w-page px-4 py-8 md:py-10">
         <div className="grid gap-6 md:grid-cols-3 md:gap-10">
           <div className="space-y-1">

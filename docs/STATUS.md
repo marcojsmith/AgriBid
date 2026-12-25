@@ -14,6 +14,7 @@ Last updated: 2026-12-25
 
 ## In progress
 
+- Seller statement screen (v0.89.0, `feat/seller-statement`, part of #533, ADR 0048): "View statement" on Sale details, printable.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
@@ -76,7 +77,7 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
-- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen needs a mockup first.
+- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
 - 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).

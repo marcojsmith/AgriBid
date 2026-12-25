@@ -239,3 +239,40 @@ export function makeSaleDetails(
     ...overrides,
   };
 }
+
+/** A statement from `sellerStatements.getMyPayoutStatement`. */
+export type PayoutStatementFixture = NonNullable<
+  FunctionReturnType<typeof api.sellerStatements.getMyPayoutStatement>
+>;
+
+/**
+ * The paid statement of the mockup's John Deere 1140.
+ *
+ * @param overrides - Fields to replace
+ * @returns The statement
+ */
+export function makePayoutStatement(
+  overrides: Partial<PayoutStatementFixture> = {}
+): PayoutStatementFixture {
+  return {
+    lotId: listingLotId("jd1140"),
+    title: "John Deere 1140",
+    lotNumber: 14,
+    saleTitle: "Tractor & TLB Clearance",
+    sellerName: "Karoo Boerdery",
+    paymentReference: "AB-7K2M9Q",
+    buyerPaymentConfirmedAt: Date.parse("2026-12-11T09:14:00+02:00"),
+    dueAt: Date.parse("2026-12-18T09:14:00+02:00"),
+    status: "paid",
+    paidAt: Date.parse("2026-12-16T12:00:00+02:00"),
+    transferReference: "EFT-7781",
+    salePrice: 52_000,
+    commission: 4160,
+    commissionRate: 0.08,
+    vatRatePct: 15,
+    vat: 624,
+    payout: 47_216,
+    lines: [{ name: "Auction Seller Commission", rate: 0.08, amount: 4160 }],
+    ...overrides,
+  };
+}
