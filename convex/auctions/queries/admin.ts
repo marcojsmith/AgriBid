@@ -39,7 +39,7 @@ export const getPendingLotsHandler = async (ctx: QueryCtx) => {
   const lots = fetchedLots.slice(0, ADMIN_COLLECTION_CAP);
 
   return {
-    items: await toOwnerLotSummaries(ctx, lots),
+    items: await toOwnerLotSummaries(ctx, lots, { cards: true }),
     isTruncated,
   };
 };

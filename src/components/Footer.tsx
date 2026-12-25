@@ -3,6 +3,7 @@ import { api } from "convex/_generated/api";
 import { Link } from "react-router-dom";
 import { Phone } from "lucide-react";
 
+import { ThemePicker } from "@/components/ds/ThemePicker";
 import { WhatsAppButton } from "@/components/ds/WhatsAppButton";
 import { LEGAL_PAGE_META } from "@/components/legal/legalPages";
 import { useBranding } from "@/hooks/useBranding";
@@ -31,7 +32,7 @@ const LINK_CLASS =
  * is hidden when it is not set, so there is never a placeholder or an empty
  * row (the registration and VAT numbers only show once an admin enters them).
  * The legal row links Terms, Privacy and PAIA only for pages an admin has
- * published.
+ * published. It also holds the theme picker, so guests can reach it.
  *
  * @returns The rendered footer.
  */
@@ -131,6 +132,13 @@ export const Footer = () => {
               ))}
             </span>
           </nav>
+        </div>
+
+        <div className="mt-6 flex items-center gap-3">
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
+            Theme
+          </span>
+          <ThemePicker />
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 border-t border-border pt-5 text-meta text-muted-foreground">

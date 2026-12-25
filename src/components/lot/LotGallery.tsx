@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Play, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { PhotoFrame } from "@/components/ds/PhotoFrame";
+import { heroSrcSet } from "@/lib/cardPhoto";
 import type { GallerySlide } from "@/lib/lotPage";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,8 @@ function counterText(index: number, slides: readonly GallerySlide[]): string {
  * @returns The URL, or undefined when there is no photo
  */
 function leadPhotoUrl(slides: readonly GallerySlide[]): string | undefined {
-  return slides.find((slide) => slide.kind === "photo")?.url;
+  const photo = slides.find((slide) => slide.kind === "photo");
+  return photo?.displayUrl ?? photo?.url;
 }
 
 /**
@@ -55,6 +57,7 @@ function leadPhotoUrl(slides: readonly GallerySlide[]): string | undefined {
  * @param props.slide - The slide
  * @param props.alt - Alt text for a photo
  * @param props.eager - Load eagerly (the first photo)
+ * @param props.priority - Give the initial image high priority
  * @param props.contain - Fit the whole photo (the full-screen viewer)
  * @param props.poster - Picture shown on the video before Play
  * @returns The media element
@@ -63,12 +66,14 @@ function SlideMedia({
   slide,
   alt,
   eager,
+  priority,
   contain,
   poster,
 }: {
   slide: GallerySlide;
   alt: string;
   eager?: boolean;
+  priority?: boolean;
   contain?: boolean;
   poster?: string;
 }) {
@@ -100,7 +105,17 @@ function SlideMedia({
   return (
     <PhotoFrame
       src={slide.url}
+      srcSet={
+        slide.displayUrl
+          ? heroSrcSet(
+              { small: slide.displayUrl, large: slide.displayUrl },
+              slide.url
+            )
+          : undefined
+      }
+      sizes="(min-width: 1280px) 756px, (min-width: 1024px) 516px, (min-width: 768px) 672px, (min-width: 640px) 559px, calc(92vw - 29px)"
       alt={alt}
+      priority={priority}
       ratio="4:3"
       eager={eager}
       className="size-full rounded-md"
@@ -133,20 +148,39 @@ export function LotGallery({
 }: LotGalleryProps) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-
-  const goTo = useCallback((next: number) => {
-    const el = track.current;
-    const child = el?.children[next];
-    if (el && child instanceof HTMLElement) {
-      el.scrollTo({
-        left: child.offsetLeft - el.offsetLeft,
-        behavior: "smooth",
-      });
-    }
-    setIndex(next);
+  const [failedPoster, setFailedPoster] = useState<string>();
+  const [visited, setVisited] = useState<ReadonlySet<number>>(
+    () => new Set([0, 1])
+  );
+  const remember = useCallback((at: number) => {
+    setVisited((previous) => {
+      const nearby = [at - 1, at, at + 1];
+      return nearby.every((i) => previous.has(i))
+        ? previous
+        : new Set([...previous, ...nearby]);
+    });
   }, []);
 
-  const poster = leadPhotoUrl(slides);
+  const goTo = useCallback(
+    (next: number) => {
+      const el = track.current;
+      const child = el?.children[next];
+      if (el && child instanceof HTMLElement) {
+        el.scrollTo({
+          left: child.offsetLeft - el.offsetLeft,
+          behavior: "smooth",
+        });
+      }
+      remember(next);
+      setIndex(next);
+    },
+    [remember]
+  );
+
+  const preferredPoster = leadPhotoUrl(slides);
+  const originalPoster = slides.find((slide) => slide.kind === "photo")?.url;
+  const poster =
+    failedPoster === preferredPoster ? originalPoster : preferredPoster;
 
   if (slides.length === 0) {
     return (
@@ -158,6 +192,24 @@ export function LotGallery({
 
   return (
     <div data-slot="lot-gallery" className={cn("relative", className)}>
+      {slides[0]?.kind === "video" && poster ? (
+        <link rel="preload" as="image" href={poster} fetchPriority="high" />
+      ) : null}
+      {slides[0]?.kind === "video" &&
+      preferredPoster &&
+      preferredPoster !== originalPoster &&
+      failedPoster !== preferredPoster ? (
+        <img
+          data-slot="poster-fallback"
+          src={preferredPoster}
+          alt=""
+          aria-hidden="true"
+          style={{ display: "none" }}
+          onError={() => {
+            setFailedPoster(preferredPoster);
+          }}
+        />
+      ) : null}
       <div className="relative">
         <div
           ref={track}
@@ -172,6 +224,7 @@ export function LotGallery({
               first instanceof HTMLElement ? first.offsetWidth + 8 : 0;
             if (width > 0) {
               const next = Math.round(el.scrollLeft / width);
+              remember(next);
               setIndex((prev) => (prev === next ? prev : next));
             }
           }}
@@ -185,12 +238,15 @@ export function LotGallery({
               aria-label={`${String(i + 1)} of ${String(slides.length)}`}
               className="relative aspect-[4/3] w-[92%] shrink-0 snap-center md:w-full"
             >
-              <SlideMedia
-                slide={slide}
-                alt={`${title}, ${slide.caption ?? `photo ${String(i + 1)}`}`}
-                eager={i === 0}
-                poster={poster}
-              />
+              {visited.has(i) ? (
+                <SlideMedia
+                  slide={slide}
+                  alt={`${title}, ${slide.caption ?? `photo ${String(i + 1)}`}`}
+                  eager={i === 0}
+                  priority={i === 0}
+                  poster={poster}
+                />
+              ) : null}
               {slide.kind === "photo" ? (
                 <button
                   type="button"
@@ -244,6 +300,7 @@ export function LotGallery({
       <GalleryViewer
         slides={slides}
         title={title}
+        poster={originalPoster}
         at={viewerAt}
         onChange={(next) => {
           if (next !== null) goTo(next);
@@ -323,6 +380,7 @@ function Thumbnails({
  * @param props - Component props
  * @param props.slides - The slides
  * @param props.title - The lot's name, for alt text
+ * @param props.poster - Poster with fallback for the video
  * @param props.at - Open slide, or null when closed
  * @param props.onChange - Moves to a slide, or closes with null
  * @returns The viewer
@@ -330,11 +388,13 @@ function Thumbnails({
 function GalleryViewer({
   slides,
   title,
+  poster,
   at,
   onChange,
 }: {
   slides: readonly GallerySlide[];
   title: string;
+  poster?: string;
   at: number | null;
   onChange: (at: number | null) => void;
 }) {
@@ -387,7 +447,7 @@ function GalleryViewer({
                 slide={slide}
                 alt={`${title}, ${slide.caption ?? `photo ${String(current + 1)}`}`}
                 contain
-                poster={leadPhotoUrl(slides)}
+                poster={poster}
               />
             ) : null}
             {current > 0 ? (

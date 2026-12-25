@@ -40,6 +40,8 @@ vi.mock("./DesignSystemPayouts", () => ({
   DesignSystemPayouts: () => <div data-testid="payouts-frames" />,
 }));
 
+import { setThemePreference } from "@/lib/theme";
+
 import DesignSystem from "./DesignSystem";
 
 const renderPage = () =>
@@ -51,7 +53,10 @@ const renderPage = () =>
 
 describe("DesignSystem page", () => {
   afterEach(() => {
+    setThemePreference("system");
+    localStorage.clear();
     document.documentElement.classList.remove("dark");
+    document.documentElement.style.colorScheme = "";
   });
 
   it("renders the token, type and component sections", () => {
@@ -87,11 +92,11 @@ describe("DesignSystem page", () => {
     expect(screen.getAllByText(/:1 AA/).length).toBeGreaterThan(5);
   });
 
-  it("toggles the dark theme", () => {
+  it("switches theme through the shared theme picker", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Switch to dark" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement).toHaveClass("dark");
-    fireEvent.click(screen.getByRole("button", { name: "Switch to light" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(document.documentElement).not.toHaveClass("dark");
   });
 

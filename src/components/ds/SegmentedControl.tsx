@@ -17,6 +17,8 @@ interface SegmentedControlProps<T extends string> {
   /** Accessible name of the group. */
   ariaLabel: string;
   className?: string;
+  /** Extra classes merged onto every option. */
+  optionClassName?: string;
 }
 
 /**
@@ -32,6 +34,7 @@ interface SegmentedControlProps<T extends string> {
  * @param props.onChange - Called with the new value when the selection changes
  * @param props.ariaLabel - Accessible name of the group
  * @param props.className - Extra classes merged onto the root element
+ * @param props.optionClassName - Extra classes merged onto every option
  * @returns The control
  */
 export function SegmentedControl<T extends string>({
@@ -40,6 +43,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   className,
+  optionClassName,
 }: SegmentedControlProps<T>) {
   const hasSelection = options.some((o) => o.value === value);
   const refs = useRef(new Map<number, HTMLButtonElement>());
@@ -95,7 +99,8 @@ export function SegmentedControl<T extends string>({
               "min-h-11 rounded-sm px-3 text-sm font-medium transition-colors md:min-h-9",
               selected
                 ? "bg-card text-foreground ring-1 ring-border"
-                : "text-muted-foreground hover:text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+              optionClassName
             )}
           >
             {option.label}
