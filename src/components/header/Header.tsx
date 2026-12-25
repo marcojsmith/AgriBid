@@ -113,7 +113,7 @@ export const Header = () => {
     params.get("view") !== "all"
   ) {
     return (
-      <header className="sticky top-0 z-40 flex h-13 items-center gap-3 border-b border-border bg-background px-4 md:h-16 md:px-7">
+      <header className="sticky top-0 z-40 flex h-13 items-center gap-3 border-b border-border bg-background px-4 md:h-16 md:px-7 print:hidden">
         <Link
           to="/admin"
           className="rounded-sm font-display text-section font-bold tracking-tight text-primary"
@@ -142,7 +142,7 @@ export const Header = () => {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b bg-background">
+    <header className="sticky top-0 z-50 border-b bg-background print:hidden">
       <div className="mx-auto max-w-page px-3 min-[400px]:px-4 h-14 md:h-16 flex items-center gap-2 md:gap-6">
         <Link
           to="/"

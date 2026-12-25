@@ -1,8 +1,15 @@
 import { useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Check, Clock, Info, Truck, type LucideIcon } from "lucide-react";
+import {
+  Check,
+  Clock,
+  FileText,
+  Info,
+  Truck,
+  type LucideIcon,
+} from "lucide-react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
@@ -202,7 +209,8 @@ function BuyerPaymentRow({ payment }: { payment: Details["buyerPayment"] }) {
  * mylistings-r1 "sold"): the payout (sale price − commission − VAT on the
  * commission, no VAT line on the sale price), its status (due date once the
  * buyer's payment is confirmed, then paid with date and reference), whether
- * the buyer has paid, and the collection date the seller records.
+ * the buyer has paid, and the collection date the seller records. Once there
+ * is a payout record it links to the statement.
  *
  * @returns The page
  */
@@ -210,6 +218,10 @@ export default function SaleDetails() {
   const { lotId } = useParams<{ lotId: string }>();
   const details = useQuery(
     api.sellerSales.getMySaleDetails,
+    lotId ? { lotId: lotId as Id<"lots"> } : "skip"
+  );
+  const statement = useQuery(
+    api.sellerStatements.getMyPayoutStatement,
     lotId ? { lotId: lotId as Id<"lots"> } : "skip"
   );
   const setCollectionDate = useMutation(api.sellerSales.setCollectionDate);
@@ -343,6 +355,15 @@ export default function SaleDetails() {
       />
       <div className="mt-2 border-b border-border pb-4">
         <PayoutStatus status={details.payoutStatus} now={now} />
+        {statement ? (
+          <Link
+            to={`${LISTINGS_PATH}/${details.lotId}/statement`}
+            className="mt-2 inline-flex min-h-11 items-center gap-2 text-body font-semibold text-primary underline underline-offset-4"
+          >
+            <FileText aria-hidden="true" className="size-4" />
+            View statement
+          </Link>
+        ) : null}
       </div>
 
       <h2 className="mt-5 font-display text-xl leading-tight font-semibold">
