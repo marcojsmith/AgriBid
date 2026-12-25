@@ -26,7 +26,7 @@ import {
 import { useNow } from "@/hooks/useNow";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { buildCanonical, SITE_NAME } from "@/lib/seo";
-import { getErrorMessage } from "@/lib/utils";
+import { cn, getErrorMessage } from "@/lib/utils";
 import { getRateLimit } from "@/lib/rateLimitError";
 import type { ReportReason } from "@/types/profile";
 
@@ -176,7 +176,15 @@ function SellerPageBody({ slug }: { slug: string }) {
         />
       </Helmet>
       <div className="mx-auto max-w-page lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12">
-        <div className="lg:col-start-1 lg:row-start-1 lg:rounded-t-md lg:border lg:border-b-0 lg:border-border lg:p-5 lg:pb-4">
+        <div
+          className={cn(
+            "lg:col-start-1 lg:row-start-1 lg:border lg:border-border lg:p-5 lg:pb-4",
+            // About, when there is one, closes the box from below.
+            seller.bio
+              ? "lg:rounded-t-md lg:border-b-0"
+              : "lg:self-start lg:rounded-md"
+          )}
+        >
           <SellerHeader
             publicName={seller.publicName}
             location={seller.location}

@@ -444,6 +444,14 @@ describe("SellerPage content", () => {
     expect(screen.queryByRole("heading", { name: "About" })).toBeNull();
   });
 
+  it("closes the header box on desktop when there is no About below it", () => {
+    seed({ seller: { bio: null } });
+    renderPage();
+    const box = screen.getByRole("banner").parentElement;
+    expect(box).toHaveClass("lg:rounded-md", "lg:border");
+    expect(box).not.toHaveClass("lg:border-b-0");
+  });
+
   it("shows no private data: no message button, no verification, no seller type", () => {
     seed();
     renderPage();
