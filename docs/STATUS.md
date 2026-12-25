@@ -15,6 +15,7 @@ Last updated: 2026-12-26
 ## In progress
 
 - Admin screen for the read API and webhooks (v0.91.0, `feat/api-access-admin-screen`, part of #536): System > API access, with each webhook's latest delivery.
+- Seller statement screen (v0.90.0, `feat/seller-statement`, part of #533, ADR 0048): "View statement" on Sale details, printable.
 - Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1, the Device / Light / Dark switch (v0.89.0, `feature/dark-mode-switch`), in PR review. Next: WP2, checking every screen in dark.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
@@ -79,7 +80,7 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
-- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen needs a mockup first.
+- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
 - 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
