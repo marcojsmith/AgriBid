@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`perf/efficiency-lifecycle-writers`, v0.91.23): imported lot batches reconcile the dormant projection; sale-wide import, demo retiming and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`perf/browse-projection-sale-lifecycle`, v0.91.22): normal sale publication reconciles the dormant projection after numbering; import, settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

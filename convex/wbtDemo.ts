@@ -17,6 +17,7 @@ import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCounter, updateCounter } from "./admin_utils";
+import { reconcileBrowseProjection } from "./browseProjection";
 import { currentSaleLeadingBid } from "./lib/saleLeader";
 import { isCurrentSaleBid } from "./lib/bidRank";
 import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
@@ -258,6 +259,7 @@ export const retimeBatch = internalMutation({
       } else {
         await resetOpenLot(ctx, lot);
       }
+      await reconcileBrowseProjection(ctx, lot._id);
     }
 
     if (lots.length >= LOTS_PER_BATCH) {

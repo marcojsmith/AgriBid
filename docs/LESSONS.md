@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - Demo retiming changes a sale in its first transaction and walks lots in later batches; real bids preserve a lot's soft-close extension. Reconcile from the final lot and sale state, and do not treat an incomplete batch chain as projection readiness.
+
 - 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.
 
 - 2026-12-26 - A direct per-lot projection lookup and delete during settlement still exceeded the 75% transaction headroom gate (3,091 of 4,096 with 100 populated projections in the test fixture) → do not add it to settlement until its read budget is reduced and a populated fixture passes.
