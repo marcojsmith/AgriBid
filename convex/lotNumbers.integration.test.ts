@@ -164,6 +164,110 @@ afterEach(() => {
 });
 
 describe("lot number assignment", () => {
+  it("synchronizes the dormant projection on assignment and unassignment", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world);
+    const rows = () =>
+      t.run((ctx) => ctx.db.query("browseProjection").collect());
+
+    await asAdmin(t).mutation(
+      api.auctions.mutations.assignment.addLotToPublishedSale,
+      {
+        lotId,
+        auctionId: world.auctionA,
+      }
+    );
+    expect(await rows()).toMatchObject([{ lotId, saleId: world.auctionA }]);
+    await asAdmin(t).mutation(api.auctions.mutations.assignment.unassignLot, {
+      lotId,
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("rolls back assignment when duplicate projection rows prevent reconciliation", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2; i++) {
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: world.auctionA,
+          startsAt: 1,
+          closesAt: 2,
+        });
+      }
+    });
+    await expect(
+      asAdmin(t).mutation(
+        api.auctions.mutations.assignment.addLotToPublishedSale,
+        { lotId, auctionId: world.auctionA }
+      )
+    ).rejects.toThrow();
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot?.status).toBe("approved");
+    expect(lot?.auctionId).toBeUndefined();
+  });
+
+  it("removes a stale projection when assigning to a draft sale", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", world.auctionA, { status: "draft" });
+      await ctx.db.insert("browseProjection", {
+        lotId,
+        saleId: world.auctionA,
+        startsAt: 1,
+        closesAt: 2,
+      });
+    });
+    await asAdmin(t).mutation(
+      api.auctions.mutations.assignment.assignLotToAuction,
+      {
+        lotId,
+        auctionId: world.auctionA,
+      }
+    );
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual([]);
+  });
+
+  it("leaves an assigned lot untouched when duplicate rows prevent unassignment", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world);
+    await asAdmin(t).mutation(
+      api.auctions.mutations.assignment.addLotToPublishedSale,
+      {
+        lotId,
+        auctionId: world.auctionA,
+      }
+    );
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("browseProjection").first();
+      if (!row) throw new Error("missing projection");
+      await ctx.db.insert("browseProjection", {
+        lotId,
+        saleId: row.saleId,
+        startsAt: row.startsAt,
+        closesAt: row.closesAt,
+      });
+    });
+    await expect(
+      asAdmin(t).mutation(api.auctions.mutations.assignment.unassignLot, {
+        lotId,
+      })
+    ).rejects.toThrow();
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot).toMatchObject({
+      status: "assigned",
+      auctionId: world.auctionA,
+    });
+  });
+
   it("numbers lots 1..n per sale, never reuses numbers and clears on unassign", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);

@@ -24,6 +24,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { getCounter, logAudit, updateCounter } from "../../admin_utils";
 import { checkSaleLot, numberDraftLots, readSaleLots } from "../saleBuilder";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 async function preserveIssuedNumber(
   ctx: MutationCtx,
@@ -207,6 +208,7 @@ export const assignLotToAuctionHandler = async (
     auctionId: args.auctionId,
     hiddenByFlags: lot.hiddenByFlags,
   });
+  await reconcileBrowseProjection(ctx, args.lotId);
   if (mode === "published") {
     await notifyLotApprovedInSale(ctx, { ...lot, lotNumber }, auction);
     await scheduleSavedSearchAlerts(ctx, args.auctionId, args.lotId);
@@ -340,6 +342,7 @@ export const unassignLotHandler = async (
   } else if (lot.lotNumber !== undefined) {
     await preserveIssuedNumber(ctx, auctionId, lot.lotNumber);
   }
+  await reconcileBrowseProjection(ctx, args.lotId);
   await logAudit(ctx, {
     action: "REMOVE_SALE_LOT",
     targetType: "auction",
