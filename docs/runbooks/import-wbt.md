@@ -2,6 +2,10 @@
 
 The demo shows real data from webuytractors.shop (owned by the AgriBid owner): the open Year End sale, the 5 most recent closed sales and the fixed-price listings. `scripts/import-wbt.ts` loads it into a Convex deployment; `seed:weeklyReset` then keeps it fresh.
 
+## Safety hold
+
+Do not run the importer or `seed:weeklyReset` on imported sales with real bidding. Import finalization schedules retiming, which reads only the first 500 bids and can miss a later real bid, delete history and reset price, winner, counter and extension; it also changes sale timing. The lot-upsert guard does not protect this scheduled work. Keep automatic settlement off for these sales until retiming is fixed and verified.
+
 ## What it creates
 
 | Source                       | Becomes                  | Timeline (relative to now)                                         |
@@ -61,7 +65,7 @@ Lots with no `seedId` (created by real users) and every other sale are never del
 
 ## What `seed:weeklyReset` does now
 
-It deletes nothing. It re-applies the insert-if-absent reference seed, then re-times every sale that has an `auctions.seedId` to its place on the timeline, resets bidding on the live and upcoming sales (only `mock-*` bids and watches are removed; a lot a real person has bid on is left alone), shifts closed sales' settle times and re-adds the demo bids. Photos and the catalogue are never touched. With nothing imported it only runs the reference seed. Work is scheduled in batches of 100 lots per sale to stay inside Convex mutation limits.
+It deletes nothing. It re-applies the insert-if-absent reference seed, then re-times every sale that has an `auctions.seedId` to its place on the timeline, resets bidding on the live and upcoming sales (the bounded read can miss real bids and delete voided demo bids; see the safety hold above), shifts closed sales' settle times and re-adds the demo bids. Photos and the catalogue are never touched. With nothing imported it only runs the reference seed. Work is scheduled in batches of 100 lots per sale to stay inside Convex mutation limits.
 
 ## Catalogue check and data gaps (2026-12-12)
 

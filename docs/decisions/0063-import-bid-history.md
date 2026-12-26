@@ -13,3 +13,5 @@ Read at most 21 bids and bidder-number rows per lot in the import transaction. O
 ## Consequences
 
 Large demo-only histories are conservatively retained, even when they could otherwise be replaced. This avoids partial cleanup; no automatic backfill is introduced. The limit leaves room for a batch of ten lots and photo maintenance, but is not a guarantee against every transaction size limit.
+
+The guarantee applies only to `upsertLots`, not the complete import. `finalizeImport` schedules the same retime as `weeklyReset`; its bounded 500-bid read can miss real bids, delete demo and voided bids, reset bidding state and change sale timing. Do not run either workflow on sales with real bidding until retiming is fixed and verified. Automatic settlement must remain off for these sales.

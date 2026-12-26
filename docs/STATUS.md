@@ -14,7 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): preserve protected or oversized histories during re-import.
+- Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): protect histories in lot upsert only; scheduled retiming remains unsafe for real bidding (see import runbook).
 
 - Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
