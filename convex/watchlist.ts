@@ -31,11 +31,12 @@ const PUBLIC_LOT_STATUSES: readonly string[] = [
  * @param args - Handler arguments
  * @param args.lotId - ID of the lot to toggle
  * @param args.viewerId - Expected authenticated identity, if supplied
+ * @param args.watching - Desired watched state, if supplied
  * @returns Promise<boolean>
  */
 export const toggleWatchlistHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots">; viewerId?: string }
+  args: { lotId: Id<"lots">; viewerId?: string; watching?: boolean }
 ) => {
   const authUser = await requireAuth(ctx);
   const userId = resolveUserId(authUser);
@@ -50,6 +51,8 @@ export const toggleWatchlistHandler = async (
     )
     .first();
 
+  if (existing && args.watching === true) return true;
+  if (!existing && args.watching === false) return false;
   if (existing) {
     await ctx.db.delete("watchlist", existing._id);
     await adjustWatcherCount(ctx, args.lotId, -1);
@@ -73,7 +76,11 @@ export const toggleWatchlistHandler = async (
  * Toggle a lot in the user's watchlist.
  */
 export const toggleWatchlist = mutation({
-  args: { lotId: v.id("lots"), viewerId: v.optional(v.string()) },
+  args: {
+    lotId: v.id("lots"),
+    viewerId: v.optional(v.string()),
+    watching: v.optional(v.boolean()),
+  },
   returns: v.boolean(),
   handler: rateLimited("watch_toggle", toggleWatchlistHandler),
 });

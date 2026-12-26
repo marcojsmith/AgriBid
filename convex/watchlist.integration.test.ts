@@ -51,6 +51,19 @@ describe("bounded watch lookups", () => {
           viewerId: "alice",
         })
     ).rejects.toThrow("Account changed");
+    const bob = t.withIdentity({ subject: "bob" });
+    await Promise.all([
+      bob.mutation(api.watchlist.toggleWatchlist, {
+        lotId: ids[1001],
+        viewerId: "bob",
+        watching: true,
+      }),
+      bob.mutation(api.watchlist.toggleWatchlist, {
+        lotId: ids[1001],
+        viewerId: "bob",
+        watching: true,
+      }),
+    ]);
     expect(
       await t.withIdentity({ subject: "bob" }).query(api.watchlist.isWatched, {
         lotId: ids[1001],

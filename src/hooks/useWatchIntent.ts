@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -15,6 +15,8 @@ interface Intent {
   lotId: string;
   identity: string | undefined;
   location: string;
+  opener: Element | null;
+  onSignIn: () => void;
 }
 
 /**
@@ -29,13 +31,13 @@ interface Intent {
 export function useWatchIntent(
   signInHref: string,
   loadingIds: ReadonlySet<string>,
-  afterWatch: () => Promise<string>,
+  afterWatch: (returnTo?: Element | null) => Promise<string>,
   availableIds: readonly string[]
 ) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const identity = useWatchIdentity();
   const location = useLocation();
-  const route = `${location.key}:${location.pathname}:${location.search}`;
+  const route = location.pathname;
   const navigate = useNavigate();
   const mutate = useMutation(api.watchlist.toggleWatchlist);
   const [intent, setIntent] = useState<Intent | null>(null);
@@ -64,17 +66,26 @@ export function useWatchIntent(
     });
   };
 
-  const apply = async (lotId: string, viewerId: string) => {
+  const apply = async (
+    lotId: string,
+    viewerId: string,
+    queuedWatch = false,
+    opener?: Element | null
+  ) => {
     if (inFlight.current.has(lotId)) return;
     inFlight.current.add(lotId);
     try {
-      const watching = await mutate({ lotId: lotId as Id<"lots">, viewerId });
+      const watching = await mutate({
+        lotId: lotId as Id<"lots">,
+        viewerId,
+        ...(queuedWatch ? { watching: true } : {}),
+      });
       if (
         currentView.current?.route !== route ||
         currentView.current.identity !== viewerId
       )
         return;
-      if (watching) showToast(await afterWatch());
+      if (watching) showToast(await afterWatch(opener));
       else toast.success("Removed from watchlist");
     } catch (error) {
       toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
@@ -92,6 +103,7 @@ export function useWatchIntent(
       (boundIdentity.current && identity !== boundIdentity.current)
     ) {
       clear(intent);
+      toast.info("The pending watch was cancelled. Please try again.");
       return;
     }
     if (isLoading) return;
@@ -103,7 +115,7 @@ export function useWatchIntent(
     }
     if (!identity || loadingIds.has(intent.lotId)) return;
     queued.current = null;
-    void apply(intent.lotId, identity).finally(() => {
+    void apply(intent.lotId, identity, true, intent.opener).finally(() => {
       setIntent((value) => (value === intent ? null : value));
     });
   });
@@ -113,7 +125,12 @@ export function useWatchIntent(
     const timer = setTimeout(() => {
       if (queued.current !== intent) return;
       clear(intent);
-      toast.error("Couldn't finish checking your watch. Please try again.");
+      toast.error("Couldn't finish checking your watch. Please try again.", {
+        action: {
+          label: "Sign in",
+          onClick: intent.onSignIn,
+        },
+      });
     }, WAIT_LIMIT);
     return () => {
       clearTimeout(timer);
@@ -122,17 +139,30 @@ export function useWatchIntent(
 
   const toggle = async (lotId: string) => {
     if (inFlight.current.has(lotId)) return;
-    if (isLoading) {
+    if (
+      isLoading ||
+      (isAuthenticated && (!identity || loadingIds.has(lotId)))
+    ) {
       if (queued.current) {
         if (queued.current.lotId !== lotId)
           toast.info("Please wait for the first watch to finish.");
         return;
       }
-      const next = { lotId, identity, location: route };
+      const next = {
+        lotId,
+        identity,
+        location: route,
+        opener: document.activeElement,
+        onSignIn: () => {
+          void navigate(signInHref);
+        },
+      };
       boundIdentity.current = identity;
       queued.current = next;
       setIntent(next);
-      toast.info("Checking sign-in...");
+      toast.info(
+        isLoading ? "Checking sign-in..." : "Checking watch status..."
+      );
       return;
     }
     if (!isAuthenticated) {
@@ -140,10 +170,7 @@ export function useWatchIntent(
       void navigate(signInHref);
       return;
     }
-    if (!identity || loadingIds.has(lotId)) {
-      toast.info("Watch status is loading. Please try again.");
-      return;
-    }
+    if (!identity) return;
     await apply(lotId, identity);
   };
 

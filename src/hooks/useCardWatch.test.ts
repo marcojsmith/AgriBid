@@ -11,6 +11,7 @@ const data = vi.hoisted(() => ({
   signedIn: false,
   identity: undefined as string | undefined,
   locationKey: "start",
+  pathname: "/",
   loading: false,
   watched: ["l1"] as string[] | undefined,
   waiting: [] as string[],
@@ -43,7 +44,11 @@ vi.mock("@/hooks/useDisplayedWatches", () => ({
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => data.navigate,
-  useLocation: () => ({ key: data.locationKey, pathname: "/", search: "" }),
+  useLocation: () => ({
+    key: data.locationKey,
+    pathname: data.pathname,
+    search: "",
+  }),
 }));
 vi.mock("@/contexts/watchIdentityContext", () => ({
   useWatchIdentity: () => data.identity,
@@ -69,6 +74,7 @@ describe("useCardWatch", () => {
     data.loading = false;
     data.identity = "user1";
     data.locationKey = "start";
+    data.pathname = "/";
     data.watched = ["l1"];
     data.waiting = [];
     data.queryArgs = [];
@@ -153,6 +159,7 @@ describe("useCardWatch", () => {
     expect(data.toggle).toHaveBeenCalledWith({
       lotId: "l2",
       viewerId: "user1",
+      watching: true,
     });
   });
 
@@ -168,7 +175,10 @@ describe("useCardWatch", () => {
       await Promise.resolve();
     });
     expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't finish checking your watch. Please try again."
+      "Couldn't finish checking your watch. Please try again.",
+      expect.objectContaining({
+        action: expect.objectContaining({ label: "Sign in" }),
+      })
     );
     expect(result.current.loadingIds.size).toBe(0);
     await act(() => result.current.toggleWatch("l2"));
@@ -184,6 +194,7 @@ describe("useCardWatch", () => {
     );
     await act(() => result.current.toggleWatch("l2"));
     data.locationKey = "next";
+    data.pathname = "/other";
     rerender();
     data.loading = false;
     data.signedIn = true;
@@ -216,6 +227,47 @@ describe("useCardWatch", () => {
       await Promise.resolve();
     });
     expect(data.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the intent across a same-page history rewrite", async () => {
+    data.loading = true;
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.locationKey = "rewritten";
+    rerender();
+    data.loading = false;
+    data.signedIn = true;
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).toHaveBeenCalledWith({
+      lotId: "l2",
+      viewerId: "user1",
+      watching: true,
+    });
+  });
+
+  it("queues a tap while authenticated watch state is loading", async () => {
+    data.signedIn = true;
+    data.waiting = ["l2"];
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    expect(result.current.loadingIds.has("l2")).toBe(true);
+    data.waiting = [];
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).toHaveBeenCalledWith({
+      lotId: "l2",
+      viewerId: "user1",
+      watching: true,
+    });
   });
 
   it("cancels when the first resolved identity changes before watch state loads", async () => {

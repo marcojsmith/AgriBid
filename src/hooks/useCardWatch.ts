@@ -1,4 +1,4 @@
-﻿import { useConvexAuth } from "convex/react";
+import { useConvexAuth } from "convex/react";
 
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
 import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";

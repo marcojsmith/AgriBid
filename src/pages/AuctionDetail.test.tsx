@@ -1261,7 +1261,7 @@ describe("AuctionDetail (lot page)", () => {
     const heart = screen.getByRole("button", { name: /Watch lot 3/ });
     expect(heart).toBeEnabled();
     fireEvent.click(heart);
-    expect(heart).toBeDisabled();
+    expect(heart).toHaveAttribute("aria-disabled", "true");
     expect(heart).toHaveAttribute("aria-busy", "true");
     expect(h.mutations.toggleWatchlist).not.toHaveBeenCalled();
     h.authLoading = false;
@@ -1271,6 +1271,7 @@ describe("AuctionDetail (lot page)", () => {
       expect(h.mutations.toggleWatchlist).toHaveBeenCalledWith({
         lotId: "l1",
         viewerId: "user1",
+        watching: true,
       });
     });
     expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
@@ -1470,7 +1471,10 @@ describe("AuctionDetail (lot page)", () => {
           await Promise.resolve();
         });
         expect(toast.error).toHaveBeenCalledWith(
-          "Couldn't finish checking your watch. Please try again."
+          "Couldn't finish checking your watch. Please try again.",
+          expect.objectContaining({
+            action: expect.objectContaining({ label: "Sign in" }),
+          })
         );
         expect(
           screen.getByRole("button", { name: /^Watch lot 3/ })

@@ -19,7 +19,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Frontend
 
-- 2026-12-26 - A queued toggle can be sent after the browser switches accounts, even if the client checked first ? bind the request to the expected identity and compare it inside the authenticated mutation before touching the watch (ADR 0056).
+- 2026-12-26 - A queued toggle can be sent after the browser switches accounts, even if the client checked first → bind the request to the expected identity and compare it inside the authenticated mutation before touching the watch (ADR 0056).
 
 - 2026-12-26 - A group key derived from its original members can collide when removed IDs reappear after compaction → allocate a fresh monotonic key for every new watch group and test removal and re-addition together.
 

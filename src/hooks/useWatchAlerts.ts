@@ -73,7 +73,7 @@ export interface WatchAlerts {
    * promises alerts only when they will actually be sent, and opens the
    * permission prompt when the browser still has to be asked.
    */
-  afterWatch: () => Promise<string>;
+  afterWatch: (returnTo?: Element | null) => Promise<string>;
   /**
    * Call after an accepted bid. Opens the permission prompt when alerts would
    * really be sent and this phone is not subscribed yet, unless the buyer
@@ -171,40 +171,43 @@ export function useWatchAlerts(): WatchAlerts {
     }
   }, [saveSubscription]);
 
-  const afterWatch = useCallback(async (): Promise<string> => {
-    // Read before any wait: the heart that was tapped.
-    const opener = document.activeElement ?? document.body;
-    if (
-      !enabled ||
-      !loaded ||
-      promise === WATCHING_SAVED_MESSAGE ||
-      !pushSupported() ||
-      browserNeedsHomeScreenInstall() ||
-      typeof vapidKey !== "string"
-    ) {
+  const afterWatch = useCallback(
+    async (returnTo?: Element | null): Promise<string> => {
+      // Read before any wait: the heart that was tapped.
+      const opener = returnTo ?? document.activeElement ?? document.body;
+      if (
+        !enabled ||
+        !loaded ||
+        promise === WATCHING_SAVED_MESSAGE ||
+        !pushSupported() ||
+        browserNeedsHomeScreenInstall() ||
+        typeof vapidKey !== "string"
+      ) {
+        return WATCHING_SAVED_MESSAGE;
+      }
+      if (await subscribedHere()) return promise;
+      if (Notification.permission === "granted") {
+        // With a subscription elsewhere, the buyer may have turned this phone
+        // off on purpose: a heart tap does not turn it back on.
+        if (hasSubscription) return WATCHING_SAVED_MESSAGE;
+        return (await subscribe()) ? promise : WATCHING_SAVED_MESSAGE;
+      }
+      if (Notification.permission === "default" && !recentlyDismissed()) {
+        openPrompt("watch", opener);
+      }
       return WATCHING_SAVED_MESSAGE;
-    }
-    if (await subscribedHere()) return promise;
-    if (Notification.permission === "granted") {
-      // With a subscription elsewhere, the buyer may have turned this phone
-      // off on purpose: a heart tap does not turn it back on.
-      if (hasSubscription) return WATCHING_SAVED_MESSAGE;
-      return (await subscribe()) ? promise : WATCHING_SAVED_MESSAGE;
-    }
-    if (Notification.permission === "default" && !recentlyDismissed()) {
-      openPrompt("watch", opener);
-    }
-    return WATCHING_SAVED_MESSAGE;
-  }, [
-    enabled,
-    loaded,
-    vapidKey,
-    subscribedHere,
-    promise,
-    hasSubscription,
-    subscribe,
-    openPrompt,
-  ]);
+    },
+    [
+      enabled,
+      loaded,
+      vapidKey,
+      subscribedHere,
+      promise,
+      hasSubscription,
+      subscribe,
+      openPrompt,
+    ]
+  );
 
   const afterBid = useCallback(
     async (returnTo?: HTMLElement | null): Promise<void> => {
