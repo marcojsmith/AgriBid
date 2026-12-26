@@ -281,6 +281,148 @@ describe("wbtImport", () => {
     expect(bids).toHaveLength(2);
   });
 
+  it.each([
+    "real beyond the read limit",
+    "voided demo",
+    "voided real",
+    "too many demo bids",
+  ])("preserves bidding history for %s", async (scenario) => {
+    const t = createTestContext();
+    const sale = await makeSale(t, "live", "wbt:auction:1");
+    const input = buildLotInput(
+      raw(),
+      { role: "live", seedId: "wbt:auction:1" },
+      0,
+      1,
+      1,
+      []
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    const [lot] = await t.run((ctx) => ctx.db.query("lots").collect());
+    await t.run(async (ctx) => {
+      const count =
+        scenario === "real beyond the read limit"
+          ? 501
+          : scenario === "too many demo bids"
+            ? 21
+            : 1;
+      for (let i = 0; i < count; i++) {
+        await ctx.db.insert("bids", {
+          lotId: lot._id,
+          bidderId:
+            scenario === "voided real" ||
+            (scenario === "real beyond the read limit" && i === 500)
+              ? "user_real"
+              : "mock-buyer-1",
+          amount: i + 1,
+          timestamp: i,
+          status: scenario.startsWith("voided") ? "voided" : "valid",
+        });
+      }
+      await ctx.db.patch("lots", lot._id, { currentPrice: 77000 });
+    });
+    const before = await t.run((ctx) => ctx.db.query("bids").collect());
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [{ ...input, title: "Renamed" }],
+    });
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toEqual(
+      before
+    );
+    expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
+      title: "Renamed",
+      currentPrice: 77000,
+    });
+  });
+
+  it("preserves history when bidder numbers exceed the cleanup limit", async () => {
+    const t = createTestContext();
+    const sale = await makeSale(t, "live", "wbt:auction:1");
+    const input = buildLotInput(
+      raw(),
+      { role: "live", seedId: "wbt:auction:1" },
+      0,
+      1,
+      1,
+      []
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    const [lot] = await t.run((ctx) => ctx.db.query("lots").collect());
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 21; i++) {
+        await ctx.db.insert("lotBidders", {
+          lotId: lot._id,
+          bidderId: `mock-${i.toString()}`,
+          number: i + 1,
+        });
+      }
+      await ctx.db.patch("lots", lot._id, { currentPrice: 77000 });
+    });
+    const before = await t.run((ctx) => ctx.db.query("lotBidders").collect());
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    expect(await t.run((ctx) => ctx.db.query("lotBidders").collect())).toEqual(
+      before
+    );
+    expect(
+      (await t.run((ctx) => ctx.db.get("lots", lot._id)))?.currentPrice
+    ).toBe(77000);
+  });
+
+  it("cleans a complete history at the limit and rolls back a later invalid lot", async () => {
+    const t = createTestContext();
+    const sale = await makeSale(t, "live", "wbt:auction:1");
+    const input = buildLotInput(
+      raw(),
+      { role: "live", seedId: "wbt:auction:1" },
+      0,
+      1,
+      1,
+      []
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    const [lot] = await t.run((ctx) => ctx.db.query("lots").collect());
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 20; i++) {
+        await ctx.db.insert("bids", {
+          lotId: lot._id,
+          bidderId: "mock-buyer-1",
+          amount: i + 1,
+          timestamp: i,
+          status: "valid",
+        });
+      }
+    });
+    const before = await t.run((ctx) => ctx.db.query("bids").collect());
+    await expect(
+      t.mutation(internal.wbtImport.upsertLots, {
+        auctionId: sale,
+        lots: [input, { ...input, seedId: "invalid" }],
+      })
+    ).rejects.toThrow(/prefix/);
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toEqual(
+      before
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
+      0
+    );
+  });
+
   it("re-import replaces demo bids with the one winning bid on a sold lot", async () => {
     const t = createTestContext();
     const sale = await makeSale(t, "closed", "wbt:auction:2", 1);

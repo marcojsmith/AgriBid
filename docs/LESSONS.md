@@ -21,6 +21,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - A bounded bid read cannot prove that later history is safe to delete; preserve the whole lot when the read reaches its cleanup limit, and bound bidder-number cleanup too.
+
 - 2026-12-24 - A paginated query's first page has no cursor, and Convex refuses its journaled end cursor once the `.filter()` changes, so a filter built from `Date.now()` reset the list 25 times in one closing window (`convex-test` does not model it) → build filters only from data and one-off time events, and count resets on a real backend (#578)
 - 2026-12-24 - `paginate` counts only rows that pass `.filter()`, so rows a handler drops afterwards still use up the page: 2,500 unstarted lots meant 212 page subscriptions for 41 results, while the `convex-test` check passed on one short page → exclude bulk rows in the query (closed, unsettled lots count too), test a page's contents rather than its emptiness, and check paging on a real backend (#578)
 - 2026-12-24 - A seller payout can hold a commission the fee ledger has no row for: before 2026-11-23 (#412) a lot's snapshot commission was charged without writing `lotFees` → anything that itemises a payout must reconcile to the stored `commission`, not sum the ledger (ADR 0048).
