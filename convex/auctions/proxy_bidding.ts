@@ -7,6 +7,7 @@ import { canUserBid } from "../lib/bidGuard";
 import { insertBid } from "../lib/bidderNumbers";
 import { adjustBidCount } from "../lib/lotCounters";
 import { lotCloseTime } from "../lib/lotClose";
+import { reconcileBrowseProjection } from "../browseProjection";
 import {
   AUTO_BID_TIMESTAMP_OFFSET,
   SOFT_CLOSE_THRESHOLD_MS,
@@ -358,6 +359,7 @@ async function extendLotIfNeeded(
       extendedEndTime: now + SOFT_CLOSE_THRESHOLD_MS,
       isExtended: true,
     });
+    await reconcileBrowseProjection(ctx, lot._id);
   }
 }
 
