@@ -73,6 +73,8 @@ export const appearance: ClerkAppearance = {
         backgroundColor: "hsl(var(--btn))",
         color: "hsl(var(--btn-foreground))",
       },
+      // Same hover as the app's `Button`.
+      ".dark &:hover": { backgroundColor: "hsl(var(--btn) / 0.9)" },
     },
     // Dark only: Clerk fades the social button's label and border, which reads
     // as disabled on the dark card.

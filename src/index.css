@@ -309,26 +309,31 @@
   }
 }
 
-@media screen {
-  /* Photos are dimmed a touch in dark. Identity and address documents carry
-     `data-document` and show exactly as uploaded, so they can be read. */
-  .dark img:not([data-document]) {
-    filter: brightness(0.92);
+/* Photos are dimmed a touch in dark. Identity and address documents carry
+   `data-document` and show exactly as uploaded, so they can be read. In a
+   layer, so a `filter` utility on one image still wins. */
+@layer base {
+  @media screen {
+    .dark img:not([data-document]) {
+      filter: brightness(0.92);
+    }
   }
+}
 
+@media screen {
   /* Sonner's own toasts take the design-system toast fill in dark. */
   .dark [data-sonner-toaster][data-sonner-theme] {
     --normal-bg: hsl(var(--toast) / 0.96);
-    --normal-border: hsl(var(--border));
+    --normal-border: hsl(var(--toast) / 0.96);
     --normal-text: hsl(var(--scrim-foreground));
     --success-bg: hsl(var(--toast) / 0.96);
-    --success-border: hsl(var(--border));
+    --success-border: hsl(var(--toast) / 0.96);
     --success-text: hsl(var(--scrim-foreground));
     --info-bg: hsl(var(--toast) / 0.96);
-    --info-border: hsl(var(--border));
+    --info-border: hsl(var(--toast) / 0.96);
     --info-text: hsl(var(--scrim-foreground));
     --warning-bg: hsl(var(--toast) / 0.96);
-    --warning-border: hsl(var(--border));
+    --warning-border: hsl(var(--toast) / 0.96);
     --warning-text: hsl(var(--scrim-foreground));
     --error-bg: hsl(var(--destructive));
     --error-border: hsl(var(--destructive));

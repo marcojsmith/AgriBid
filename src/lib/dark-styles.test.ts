@@ -24,6 +24,16 @@ describe("dark styles", () => {
     );
   });
 
+  it.each([
+    "components/ds/UploadSlot.tsx",
+    "pages/admin/dialogs/KycReviewDialog.tsx",
+    "pages/admin/dialogs/RegistrationReviewPanel.tsx",
+  ])("marks the document image in %s so it is not dimmed", (file) => {
+    expect(
+      fs.readFileSync(path.join(process.cwd(), "src", file), "utf-8")
+    ).toMatch(/<img\s+data-document\s/);
+  });
+
   it("gives Sonner's own toasts the design-system toast fill in dark", () => {
     const block =
       /\.dark \[data-sonner-toaster\]\[data-sonner-theme\]\s*{([^}]*)}/.exec(

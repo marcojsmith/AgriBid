@@ -73,6 +73,7 @@ describe("clerk appearance in dark", () => {
           backgroundColor: "hsl(var(--btn))",
           color: "hsl(var(--btn-foreground))",
         },
+        ".dark &:hover": { backgroundColor: "hsl(var(--btn) / 0.9)" },
       },
       socialButtonsBlockButton: {
         ".dark &": { color: "hsl(var(--foreground))" },
