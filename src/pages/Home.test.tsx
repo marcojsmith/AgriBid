@@ -105,6 +105,9 @@ vi.mock("convex/react", () => ({
   }),
 }));
 const displayedCalls = vi.hoisted(() => vi.fn());
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => "user1",
+}));
 vi.mock("@/hooks/useDisplayedWatches", () => ({
   useDisplayedWatches: (ids: string[], authenticated: boolean) => (
     displayedCalls(ids),

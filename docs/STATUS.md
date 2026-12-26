@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency review #6 (`perf/heart-tap-feedback`, v0.91.3): pending heart feedback and identity-bound toggles implemented; checks passed, review pending; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+
 - Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.91.2): scoped lookups and legacy query repair are in review; review fixes retain card groups through reordering and closing; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.

@@ -73,6 +73,9 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => "user1",
+}));
 vi.mock("@/hooks/useDisplayedWatches", () => ({
   useDisplayedWatches: (ids: string[], authenticated: boolean) => (
     h.calls.push({ name: "displayedWatches", args: ids }),

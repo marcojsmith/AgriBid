@@ -89,6 +89,32 @@ describe("Watchlist Coverage", () => {
   });
 
   describe("toggleWatchlistHandler", () => {
+    it("keeps an existing watch when the requested state is watching", async () => {
+      vi.mocked(auth.requireAuth).mockResolvedValue({ _id: "u1" });
+      vi.mocked(auth.resolveUserId).mockReturnValue("user1");
+      queryMock.first.mockResolvedValue({ _id: "w1" });
+      expect(
+        await toggleWatchlistHandler(mockCtx as unknown as MutationCtx, {
+          lotId: "a1" as Id<"lots">,
+          viewerId: "user1",
+          watching: true,
+        })
+      ).toBe(true);
+      expect(mockCtx.db.delete).not.toHaveBeenCalled();
+    });
+    it("rejects a changed account before reading or changing the watch", async () => {
+      vi.mocked(auth.requireAuth).mockResolvedValue({ _id: "u1" });
+      vi.mocked(auth.resolveUserId).mockReturnValue("new-user");
+      await expect(
+        toggleWatchlistHandler(mockCtx as unknown as MutationCtx, {
+          lotId: "a1" as Id<"lots">,
+          viewerId: "old-user",
+        })
+      ).rejects.toThrow("Account changed");
+      expect(mockCtx.db.query).not.toHaveBeenCalled();
+      expect(mockCtx.db.delete).not.toHaveBeenCalled();
+      expect(mockCtx.db.insert).not.toHaveBeenCalled();
+    });
     it("should throw if resolveUserId returns null", async () => {
       vi.mocked(auth.requireAuth).mockResolvedValue({
         _id: "u1",
@@ -113,6 +139,7 @@ describe("Watchlist Coverage", () => {
         mockCtx as unknown as MutationCtx,
         {
           lotId: "a1" as Id<"lots">,
+          viewerId: "user1",
         }
       );
       expect(result).toBe(false);

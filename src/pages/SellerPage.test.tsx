@@ -59,6 +59,9 @@ vi.mock("convex/react", async () => {
     }),
   };
 });
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => "user1",
+}));
 vi.mock("@/hooks/useDisplayedWatches", async () => {
   const t = await import("@/pages/register/testing");
   const { getFunctionName } = await import("convex/server");
@@ -446,7 +449,7 @@ describe("SellerPage content", () => {
     expect(screen.queryByText(/View all/)).toBeNull();
   });
 
-  it("ignores a heart tap while sign-in is still loading", () => {
+  it("acknowledges a heart tap while sign-in is still loading", () => {
     document.cookie = "__client_uat=123; path=/";
     state.authed = false;
     state.loading = true;
@@ -454,7 +457,7 @@ describe("SellerPage content", () => {
     renderPage();
     fireEvent.click(screen.getAllByRole("button", { name: /^Watch lot 1/ })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Report this seller" }));
-    expect(state.toastInfo).not.toHaveBeenCalled();
+    expect(state.toastInfo).toHaveBeenCalledWith("Checking sign-in...");
     expect(screen.getByTestId("where")).toHaveTextContent(
       "/sellers/wolmaransstad-boerdery"
     );
@@ -598,6 +601,7 @@ describe("SellerPage watching", () => {
     });
     expect(mutationMock(api.watchlist.toggleWatchlist)).toHaveBeenCalledWith({
       lotId: "lot1",
+      viewerId: "user1",
     });
   });
 

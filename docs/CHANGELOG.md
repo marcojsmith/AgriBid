@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Watch taps acknowledge sign-in loading (v0.91.3).** A pending heart shows immediate feedback and applies once sign-in and watch status resolve. A stalled check offers a retry; changing account or page cancels the pending tap. No migration or settings changes.
+
 - **Watch hearts read only the lots shown (v0.91.2).** Lot, sale, search, Home and seller pages check their displayed lots instead of loading the whole watchlist. Watches beyond 1,000 now show on these pages. The older full-list endpoint keeps its 1,000-ID limit and works again for lists over 100 entries. No backfill or settings changes.
 
 - **Screens fixed for dark mode (v0.91.1).** The sign-in and sign-up buttons are readable, pop-up messages use the dark toast style, photos are dimmed slightly (identity and address documents are not), a few admin buttons and labels that lost contrast are fixed, and printing always uses the light theme.
