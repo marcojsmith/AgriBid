@@ -42,6 +42,8 @@ export function summarise(bids) {
     p99: percentile(ms, 99),
     max: percentile(ms, 100),
     acceptedP95: percentile(acceptedMs, 95),
+    // With under 20 samples the nearest-rank p95 is the slowest one.
+    acceptedP95IsMax: acceptedMs.length > 0 && acceptedMs.length < 20,
   };
   const met =
     summary.acceptedP95 !== null &&

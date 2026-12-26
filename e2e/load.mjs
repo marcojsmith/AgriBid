@@ -27,6 +27,7 @@ import {
   ROOT,
   startBackend,
 } from "./stack.mjs";
+import { composeCall } from "./composeCall.mjs";
 import { clientFor } from "./steps.mjs";
 
 const PROJECT = "agribid-load";
@@ -34,12 +35,16 @@ const ADMIN = "load-admin";
 const SELLER = "load-seller";
 /** CPU use of the whole PC above which it is not idle enough to measure. */
 const IDLE_PERCENT = 25;
+/** How long the sockets stay open after the last bid is answered. */
+const DRAIN_MS = 20_000;
+/** How long a level waits for the PC to be idle before the run gives up. */
+const IDLE_WAIT_MS = 30 * 60_000;
 
 const { values } = parseArgs({
   options: {
     bidders: { type: "string", default: "10,25,50,100,200" },
     watchers: { type: "string", default: "2" },
-    seconds: { type: "string", default: "60" },
+    seconds: { type: "string", default: "120" },
     warmup: { type: "string", default: "15" },
     think: { type: "string", default: "5-15" },
     "busy-ok": { type: "boolean", default: false },
@@ -77,19 +82,39 @@ function cpuSince(from) {
   return Math.round((100 * (total - idle)) / total);
 }
 
+/**
+ * Waits for 10 seconds in a row with the PC idle.
+ *
+ * @returns {Promise<number>} CPU use over those seconds, in percent
+ */
+async function idleCpuPercent() {
+  const giveUp = now() + IDLE_WAIT_MS;
+  for (;;) {
+    const from = os.cpus();
+    await delay(10_000);
+    const cpu = cpuSince(from);
+    if (cpu <= IDLE_PERCENT || values["busy-ok"]) return cpu;
+    if (now() > giveUp)
+      throw new Error(
+        `The PC stayed over ${IDLE_PERCENT}% CPU. Stop other work, or pass --busy-ok.`
+      );
+    console.log(`      waiting for an idle PC (${cpu}% CPU)`);
+  }
+}
+
 /** CPU (100% is one core) and memory of the backend container, until told. */
 function watchBackend(id) {
   const samples = [];
   let done = false;
+  // As for `docker compose`: the shell cannot point this at another daemon.
+  const { env } = composeCall(process.env, "", [], PROJECT);
   const loop = (async () => {
     while (!done) {
-      const { stdout } = await promisify(execFile)("docker", [
-        "stats",
-        "--no-stream",
-        "--format",
-        "{{.CPUPerc}};{{.MemUsage}}",
-        id,
-      ]);
+      const { stdout } = await promisify(execFile)(
+        "docker",
+        ["stats", "--no-stream", "--format", "{{.CPUPerc}};{{.MemUsage}}", id],
+        { env }
+      );
       const [cpu, memory] = stdout.trim().split(";");
       samples.push({ cpu: parseFloat(cpu), memory: memory.split(" / ")[0] });
     }
@@ -99,6 +124,7 @@ function watchBackend(id) {
     await loop;
     const cpu = samples.map((s) => s.cpu);
     return {
+      cpuMean: round(cpu.reduce((n, c) => n + c, 0) / (cpu.length || 1)),
       cpuMedian: round(percentile(cpu, 50)),
       cpuMax: round(percentile(cpu, 100)),
       memory: samples.at(-1)?.memory ?? null,
@@ -182,6 +208,7 @@ function startWorker(data) {
 
 /** Runs one bidder count and returns what it measured. */
 async function runLevel({ adminKey, work, admin, container, level }) {
+  const idleCpu = await idleCpuPercent();
   const ids = await closingLot({ adminKey, work, admin, level });
   const bidders = Array.from({ length: level }, (_, i) => `load-bidder-${i}`);
   const watchers = Array.from(
@@ -209,11 +236,19 @@ async function runLevel({ adminKey, work, admin, container, level }) {
     for (const w of workers) w.worker.postMessage({ measureFrom, stopAt });
     await delay(warmup * 1000);
     const cpuFrom = os.cpus();
+    const ownFrom = process.cpuUsage();
     const stop = watchBackend(container);
     await delay(Math.max(0, stopAt - now()));
     const hostCpu = cpuSince(cpuFrom);
+    // This process, load threads included, in percent of one core.
+    const own = process.cpuUsage(ownFrom);
+    const generatorCpu = Math.round((own.user + own.system) / 10_000 / seconds);
     const backend = await stop();
-    const done = await Promise.all(results);
+    await Promise.all(results);
+    await delay(DRAIN_MS);
+    const closed = workers.map((w) => w.next());
+    for (const w of workers) w.worker.postMessage("close");
+    const done = await Promise.all(closed);
 
     const all = done.flatMap((r) => r.bids);
     const bids = all.filter((b) => b.at >= measureFrom && b.at < stopAt);
@@ -231,13 +266,26 @@ async function runLevel({ adminKey, work, admin, container, level }) {
       bidders: level,
       watchers: watchers.length,
       ...summary,
-      met: summary.met && sum("queryErrors") === 0 && sum("reconnects") === 0,
+      met:
+        summary.met &&
+        ["queryErrors", "reconnects", "disconnected"].every((k) => !sum(k)),
       acceptedPerSecond: Number((summary.accepted / seconds).toFixed(1)),
       watcherP95: round(percentile(shown, 95)),
       queryErrors: sum("queryErrors"),
       reconnects: sum("reconnects"),
+      disconnected: sum("disconnected"),
       connectSeconds,
+      idleCpu,
       hostCpu,
+      // What neither the backend nor the generator accounts for. Rough.
+      otherCpu: Math.max(
+        0,
+        hostCpu -
+          Math.round(
+            (backend.cpuMean + generatorCpu) / os.availableParallelism()
+          )
+      ),
+      generatorCpu,
       backend,
       generatorLoopP99: round(Math.max(...done.map((r) => r.loopDelayP99))),
       failures: [...new Set(done.flatMap((r) => r.failures))],
@@ -248,24 +296,15 @@ async function runLevel({ adminKey, work, admin, container, level }) {
 }
 
 const lock = await lockRun();
-const cpuFrom = os.cpus();
-await delay(10_000);
-const idleCpu = cpuSince(cpuFrom);
-console.log(
-  `PC before the run: ${idleCpu}% CPU over 10 s, ${(os.freemem() / 2 ** 30).toFixed(1)} GiB free of ${(os.totalmem() / 2 ** 30).toFixed(1)}`
-);
-if (idleCpu > IDLE_PERCENT && !values["busy-ok"]) {
-  console.error(
-    `Not idle (over ${IDLE_PERCENT}%). Stop other work, or pass --busy-ok.`
-  );
-  lock.close();
-  process.exit(1);
-}
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "agribid-load-"));
 const results = [];
 let failed = false;
 try {
+  const idleCpu = await idleCpuPercent();
+  console.log(
+    `PC before the run: ${idleCpu}% CPU over 10 s, ${(os.freemem() / 2 ** 30).toFixed(1)} GiB free of ${(os.totalmem() / 2 ** 30).toFixed(1)}`
+  );
   console.log("Starting an empty backend and deploying to it");
   const adminKey = startBackend(PROJECT);
   // Nobody signs in, so the issuer is a name that resolves to nothing.
@@ -316,9 +355,9 @@ try {
     results.push(result);
     console.log(
       `      bids ${result.submitted} (accepted ${result.accepted}, outbid ${result.outbid}, refused ${result.refused}, errors ${result.errors}); ` +
-        `latency ms p50 ${round(result.p50)}, p95 ${round(result.p95)}, p99 ${round(result.p99)}, max ${round(result.max)}; accepted p95 ${round(result.acceptedP95)}\n` +
+        `latency ms p50 ${round(result.p50)}, p95 ${round(result.p95)}, p99 ${round(result.p99)}, max ${round(result.max)}; accepted p95 ${round(result.acceptedP95)}${result.acceptedP95IsMax ? " (the slowest: under 20 accepted)" : ""}\n` +
         `      watchers saw the price p95 ${result.watcherP95} ms after the bid; backend CPU ${result.backend.cpuMedian}% (max ${result.backend.cpuMax}%, 100% = one core), ${result.backend.memory}; ` +
-        `PC CPU ${result.hostCpu}%; generator loop delay p99 ${result.generatorLoopP99} ms; connected in ${result.connectSeconds} s`
+        `PC CPU ${result.idleCpu}% before, ${result.hostCpu}% during (about ${result.otherCpu}% from other programs); reconnects ${result.reconnects}, disconnected ${result.disconnected}; generator loop delay p99 ${result.generatorLoopP99} ms; connected in ${result.connectSeconds} s`
     );
     for (const failure of result.failures) console.log(`      ! ${failure}`);
   }

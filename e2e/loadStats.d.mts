@@ -16,6 +16,7 @@ export function summarise(
   p99: number | null;
   max: number | null;
   acceptedP95: number | null;
+  acceptedP95IsMax: boolean;
   met: boolean;
 };
 

@@ -34,6 +34,12 @@ describe("summarise", () => {
     });
   });
 
+  it("says when the accepted p95 is only the slowest sample", () => {
+    const some = (n: number) => Array.from({ length: n }, () => bid(10));
+    expect(summarise(some(19)).acceptedP95IsMax).toBe(true);
+    expect(summarise(some(20)).acceptedP95IsMax).toBe(false);
+  });
+
   it("misses when accepted bids are slow, however fast the refusals", () => {
     const bids = [
       bid(300),
