@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`feat/browse-projection-lifecycle`, v0.91.18): seller withdrawal reconciles the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`perf/browse-projection-sync`, v0.91.17): consideration decisions and expiry reconcile the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Load test of the closing minutes (`test/closing-minutes-load`, v0.91.16, #530): `bun run test:load`; p95 under 200 ms held to 25 bidders and 50 watchers, missed from 50 bidders ([figures](../e2e/README.md#load-test-of-the-closing-minutes)). Not in CI.
