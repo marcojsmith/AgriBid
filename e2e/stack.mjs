@@ -42,8 +42,15 @@ export function setting(name) {
     .trim();
 }
 
-const compose = (...args) => {
-  const call = composeCall(process.env, COMPOSE, args);
+/**
+ * Runs `docker compose` on one throwaway project.
+ *
+ * @param {string | undefined} project - As for `composeCall`
+ * @param {...string} args - The compose command
+ * @returns {string} What it printed
+ */
+export const compose = (project, ...args) => {
+  const call = composeCall(process.env, COMPOSE, args, project);
   return execFileSync("docker", call.args, {
     env: call.env,
     encoding: "utf8",
@@ -66,19 +73,30 @@ export const lockRun = () =>
     lock.listen(4181, "127.0.0.1", () => resolve(lock));
   });
 
-/** Removes the throwaway backend and its data. */
-export const removeBackend = () => compose("down", "--volumes");
+/**
+ * Removes the throwaway backend and its data.
+ *
+ * @param {string} [project] - As for `composeCall`
+ */
+export const removeBackend = (project) => compose(project, "down", "--volumes");
 
 /**
  * Starts an empty backend.
  *
+ * @param {string} [project] - As for `composeCall`
  * @returns {string} Its admin key (never print it)
  */
-export function startBackend() {
+export function startBackend(project) {
   assertLocal(CONVEX_URL);
-  removeBackend();
-  compose("up", "--detach", "--wait");
-  const out = compose("exec", "-T", "backend", "./generate_admin_key.sh");
+  removeBackend(project);
+  compose(project, "up", "--detach", "--wait");
+  const out = compose(
+    project,
+    "exec",
+    "-T",
+    "backend",
+    "./generate_admin_key.sh"
+  );
   const key = out.split(/\r?\n/).find((l) => l.includes("|"));
   if (!key) throw new Error("No admin key from the test backend");
   return key.trim();
@@ -123,34 +141,41 @@ function convexCli({ adminKey, work }) {
 }
 
 /**
+ * Appends rows to one table of the throwaway backend.
+ *
+ * @param {{adminKey: string, work: string, table: string, rows: object[]}} options
+ */
+export function importRows({ adminKey, work, table, rows }) {
+  const file = path.join(work, `${table}.jsonl`);
+  fs.writeFileSync(file, rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+  convexCli({ adminKey, work })(
+    ["import"],
+    "--table",
+    table,
+    "--append",
+    "--yes",
+    file
+  );
+}
+
+/**
  * Gives one user an admin profile before they first sign in: an empty database
  * has no admin who could promote anyone.
  *
  * @param {{adminKey: string, work: string, userId: string, email: string}} options
  */
 export function seedFirstAdmin({ adminKey, work, userId, email }) {
-  const file = path.join(work, "admin.jsonl");
   const now = Date.now();
-  fs.writeFileSync(
-    file,
-    JSON.stringify({
-      userId,
-      email,
-      name: "E2E Admin",
-      role: "admin",
-      isVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    }) + "\n"
-  );
-  convexCli({ adminKey, work })(
-    ["import"],
-    "--table",
-    "profiles",
-    "--append",
-    "--yes",
-    file
-  );
+  const profile = {
+    userId,
+    email,
+    name: "E2E Admin",
+    role: "admin",
+    isVerified: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  importRows({ adminKey, work, table: "profiles", rows: [profile] });
 }
 
 /**

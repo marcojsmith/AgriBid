@@ -5,6 +5,7 @@
  * that person, past the screens, and reads back what it recorded.
  */
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { anyApi } from "convex/server";
 
 import {
@@ -255,6 +256,9 @@ export async function failurePaths({ browser, secret, adminKey, work, step }) {
         .waitFor({ timeout: 180_000 });
       await noBidField(who.buyer);
       assert.ok(Date.now() >= closesAt, "the sale has closed");
+      // The container's clock can run behind this one, so wait well past the
+      // close before the backend is asked to judge it.
+      await delay(Math.max(0, closesAt + 5_000 - Date.now()));
       await refused(who.buyer, url, OPENING, "Auction ended");
       assert.deepEqual(await lotNow(url), {
         status: "assigned",

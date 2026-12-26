@@ -33,3 +33,13 @@ describe("composeCall", () => {
     expect(call.env).toEqual({ PATH: "/bin" });
   });
 });
+
+describe("composeCall projects", () => {
+  it("takes the load test's project and no other", () => {
+    const call = composeCall({}, "compose.yaml", ["up"], "agribid-load");
+    expect(call.args[2]).toBe("agribid-load");
+    expect(() =>
+      composeCall({}, "compose.yaml", ["down"], "agribid-local")
+    ).toThrow("not a throwaway project");
+  });
+});
