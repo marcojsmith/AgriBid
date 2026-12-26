@@ -59,7 +59,7 @@ export default defineConfig({
         test: {
           name: "jsdom",
           environment: "jsdom",
-          // Much faster than the default for DOM tests (ADR 0056). Not for the
+          // Much faster than the default for DOM tests (ADR 0057). Not for the
           // node project, where it was no faster and failed intermittently.
           pool: "vmThreads",
           exclude: [BACKEND_DIRS, ...DOM_FORKS_TESTS],

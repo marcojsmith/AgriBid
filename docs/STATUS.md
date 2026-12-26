@@ -14,7 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Faster test, lint and CI runs (v0.91.3, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0056), threaded lint, CI Build runs alongside the other checks. Pre-commit hook changes are not included and need the owner's approval.
+- Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks. Pre-commit hook changes are not included and need the owner's approval.
+- Efficiency review #6 (`perf/heart-tap-feedback`, v0.91.3): pending heart feedback and identity-bound toggles implemented; checks passed, review pending; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 - Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.91.2): scoped lookups and legacy query repair are in review; review fixes retain card groups through reordering and closing; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).

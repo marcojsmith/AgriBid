@@ -1,4 +1,4 @@
-# 0056 - DOM tests run in Vitest's vmThreads pool
+# 0057 - DOM tests run in Vitest's vmThreads pool
 
 Date: 2026-12-26 | Status: Accepted
 

@@ -19,6 +19,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Frontend
 
+- 2026-12-26 - A queued toggle can be sent after the browser switches accounts, even if the client checked first → bind the request to the expected identity and compare it inside the authenticated mutation before touching the watch (ADR 0056).
+
 - 2026-12-26 - A group key derived from its original members can collide when removed IDs reappear after compaction → allocate a fresh monotonic key for every new watch group and test removal and re-addition together.
 
 - 2026-12-26 - Passing a newly constructed request object to Convex `useQueries` on every render recreated its subscription and caused a render loop in a fixture → stabilize dynamic query requests by their canonical arguments and exercise them with the real hook.
@@ -139,7 +141,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
-- 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0056), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
+- 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
 - 2026-12-26 - The coverage thresholds in `vitest.config.ts` are enforced by neither CI nor the pre-commit hook (both run `test --run` without coverage) → run `bun run test:coverage` yourself before pushing (#600).
 - 2026-12-26 - Local storage URLs come from `CONVEX_CLOUD_ORIGIN`: a second test container that points it at its own inner port (for Node actions) shows every photo broken in the browser.
 - 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
