@@ -15,9 +15,13 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [ ] #10 Candidate filtering for saved-search alerts.
 - [ ] #7 Public bootstrap and caching; verify fail-closed visibility and purge before any rollout.
 
+## Follow-ups
+
+- #5: A proxy response stamped one millisecond ahead can sort above a higher manual bid placed within that millisecond, suppressing an outbid alert and reporting the wrong seller top amount. Fix notification leader selection separately. Coordinate integration with PR #601: its current-sale leader can be undefined and changes relisted-lot leader semantics; recheck types and preserve bid validation behavior when combining the branches.
+
 ## Measurement and gates
 
-2026-12-26 #5: The ordinary mocked mutation fixture reads the lot once instead of three times, and the sale once instead of three times (including soft close); the prior leader is queried once instead of twice. The post-write leader query remains to preserve timestamp ordering. The fixture also makes a third bids query for bidder numbering. Counts are scoped logical calls, not physical reads; latency and real backend contention were not measured. Full coverage passed (8,164 tests, 97.42% statements and 93.23% branches); the later void/legacy fixture also passed targeted testing.
+2026-12-26 #5: The ordinary mocked mutation fixture reads the lot once instead of three times, and the sale once instead of three times (including soft close); the prior leader is queried once instead of twice. The post-write leader query remains to preserve existing notification behavior. The fixture also makes a third bids query for bidder numbering. Counts are scoped logical calls, not physical reads; latency and real backend contention were not measured. Full coverage passed (8,164 tests, 97.42% statements and 93.23% branches); the later void/legacy fixture also passed targeted testing.
 
 2026-12-26 recheck: in-flight feedback is suppressed after unmount, page or account changes; successful watches use current alert preferences at completion. StrictMode and concurrent initial watch creation with one counter increment have targeted regression tests.
 

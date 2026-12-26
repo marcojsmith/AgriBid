@@ -1198,46 +1198,6 @@ describe("Watched lots switch", () => {
     expect(bids).toHaveLength(1);
   });
 
-  it("keeps the timestamp-ordered proxy leader for rapid bid notifications", async () => {
-    const t = makeContext();
-    const auctionId = await seedWorld(t);
-    const lotId = await insertLot(t, auctionId);
-    await t.run(async (ctx) => {
-      await ctx.db.insert("settings", {
-        key: "watch_alerts_enabled",
-        value: true,
-        updatedAt: Date.now(),
-      });
-      await ctx.db.insert("profiles", {
-        userId: "user_carol",
-        role: "buyer",
-        isVerified: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-    });
-    await bid(t, ALICE, lotId, 1000, 1100);
-    await bid(t, BOB, lotId, 1100);
-    await bid(t, "user_carol", lotId, 1200);
-    const bids = await t.run((ctx) =>
-      ctx.db
-        .query("bids")
-        .withIndex("by_lot", (q) => q.eq("lotId", lotId))
-        .order("desc")
-        .collect()
-    );
-    expect(bids[0]).toMatchObject({
-      bidderId: ALICE,
-      amount: 1100,
-      winsTie: true,
-    });
-    expect(
-      (await notificationsFor(t, ALICE)).filter(
-        (note) => note.title === "You've been outbid"
-      )
-    ).toHaveLength(0);
-  });
-
   it("alerts when the switch is unset", async () => {
     const t = await outbidAlice();
     expect(await outbidNotes(t)).toHaveLength(1);
