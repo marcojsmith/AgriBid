@@ -14,6 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`feat/closing-time-browse-index`, v0.91.7): dormant projection and bounded reconciliation prepared; lifecycle synchronization, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Coverage enforced in CI (v0.91.5, `chore/issue-600-coverage-hook`, closes #600): the `Test` job runs with coverage and the pre-commit hook no longer runs the full suite (ADR 0058).
 - Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks.

@@ -8,7 +8,7 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [~] #8 Bounded watch lookups implemented on `perf/scale-watch-state-lookups`; pending review and merge.
 - [~] #6 Auth waterfall and pending heart feedback: pending heart feedback and identity-bound toggles implemented on `perf/heart-tap-feedback`; checks passed, review pending.
 - [~] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
-- [ ] #2 Active browse; verify close and cursor behavior.
+- [~] #2 Active browse on `feat/closing-time-browse-index`: dormant close-time projection and bounded manual reconciliation; lifecycle synchronization, verified migration, cursor generation and public read path remain.
 - [ ] #4 Sale pagination and summaries; verify close, cursor and counts.
 - [ ] #3 Live projection; verify bid consistency and public visibility.
 - [ ] #9 Bounded dirty engagement refresh and reconciliation.
@@ -17,9 +17,14 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 
 ## Follow-ups
 
+- #2: The first slice deliberately has no automatic projection updates, readiness marker, public reader or backfill on deploy. Add atomic synchronization for assignment, publication, import, sale edits, soft-close bids, withdrawal, hiding and deletion; handle large imports and old rows with resumable reconciliation and race-safe verification. Design an ordered, bounded public read path and explicit cursor generations before switching reads. Until then the existing public query is authoritative and the 2,500-row acceptance test remains skipped.
 - #5: A proxy response stamped one millisecond ahead can sort above a higher manual bid placed within that millisecond, suppressing an outbid alert and reporting the wrong seller top amount. Fix notification leader selection separately. Coordinate integration with PR #601: its current-sale leader can be undefined and changes relisted-lot leader semantics; recheck types and preserve bid validation behavior when combining the branches.
 
 ## Measurement and gates
+
+2026-12-26 #2 infrastructure: lint, type-check, build and full coverage passed after restoring the locked `convex-test` patch (8,166 tests passed, one future acceptance test skipped; 97.41% statements and 93.23% branches). A deploy and both reconciliation phases were exercised on a separate local backend; no public browse improvement is claimed yet.
+
+2026-12-26 #2: A convex-test fixture with 2,500 closed, unsettled staggered lots ahead of 21 open lots does not finish within 15 24-item page requests. The acceptance test is skipped until the public read path is implemented. On a separate empty local Convex backend with the same ordering and 24-item pages, the current query returned all 21 open lots after 106 sequential subscriptions in 7.0 s. In a later idempotent reconciliation pass over 2,521 projected lots, each phase took 26 calls: the lot scan took 1.35 s and projection scan 1.60 s. These are single local runs, not production latency or physical-read measurements. The isolated backend uses ports 3250/3251 and its own Docker volume; its temporary fixture files are under the system temp directory `agribid-browse-index-isolated`.
 
 2026-12-26 #5: The ordinary mocked mutation fixture reads the lot once instead of three times, and the sale once instead of three times (including soft close); the prior leader is queried once instead of twice. The post-write leader query remains to preserve existing notification behavior. The fixture also makes a third bids query for bidder numbering. Counts are scoped logical calls, not physical reads; latency and real backend contention were not measured. Full coverage passed (8,164 tests, 97.42% statements and 93.23% branches); the later void/legacy fixture also passed targeted testing.
 
