@@ -20,6 +20,10 @@ vi.mock("../../lib/auth", () => ({
   requireAdmin: vi.fn(),
 }));
 
+vi.mock("../../browseProjection", () => ({
+  reconcileBrowseProjection: vi.fn().mockResolvedValue(false),
+}));
+
 const { updateCounter } = vi.hoisted(() => ({
   updateCounter: vi.fn().mockResolvedValue(undefined),
 }));

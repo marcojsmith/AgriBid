@@ -173,6 +173,56 @@ async function runBackfill(t: TestContext) {
 }
 
 describe("per-sale visible lot counter", () => {
+  it("repairs duplicate projections during a real bulk status update", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2; i++)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: world.auctionB,
+          startsAt: 1,
+          closesAt: 2,
+        });
+    });
+    await asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+      lotIds: [lotId],
+      updates: { status: "assigned" },
+    });
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toMatchObject([{ lotId, saleId: world.auctionA }]);
+  });
+
+  it("repairs duplicate projections during a single admin status update", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2; i++)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: world.auctionB,
+          startsAt: 1,
+          closesAt: 2,
+        });
+    });
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "assigned" },
+    });
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toMatchObject([{ lotId, saleId: world.auctionA }]);
+  });
+
   it("unhides a pending lot before projecting its assigned status", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
@@ -211,12 +261,13 @@ describe("per-sale visible lot counter", () => {
       const sale = await ctx.db.get("auctions", world.auctionA);
       if (!sale) throw new Error("Missing sale");
       for (const lotId of lotIds)
-        await ctx.db.insert("browseProjection", {
-          lotId,
-          saleId: sale._id,
-          startsAt: sale.startTime,
-          closesAt: sale.endTime,
-        });
+        for (let i = 0; i < 2; i++)
+          await ctx.db.insert("browseProjection", {
+            lotId,
+            saleId: sale._id,
+            startsAt: sale.startTime,
+            closesAt: sale.endTime,
+          });
     });
     const { result, used } = await asAdmin(t).run(async (ctx) => {
       const outcome = await ctx.runMutation(api.auctions.bulkUpdateLots, {
@@ -303,7 +354,7 @@ describe("per-sale visible lot counter", () => {
     ).toEqual(before);
   });
 
-  it("rolls back the source update when projection reconciliation fails", async () => {
+  it("allows a source update when duplicates exceed the repair bound", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
     const lotId = await insertLot(t, world, {
@@ -311,7 +362,7 @@ describe("per-sale visible lot counter", () => {
       auctionId: world.auctionA,
     });
     await t.run(async (ctx) => {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         await ctx.db.insert("browseProjection", {
           lotId,
           saleId: world.auctionA,
@@ -320,21 +371,19 @@ describe("per-sale visible lot counter", () => {
         });
       }
     });
-    await expect(
-      asAdmin(t).mutation(api.auctions.adminUpdateLot, {
-        lotId,
-        updates: { status: "assigned" },
-      })
-    ).rejects.toThrow();
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "assigned" },
+    });
     expect((await t.run((ctx) => ctx.db.get("lots", lotId)))?.status).toBe(
-      "approved"
+      "assigned"
     );
     expect(
       await t.run((ctx) => ctx.db.query("browseProjection").collect())
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
-  it("rolls back an entire bulk edit when a later projection is invalid", async () => {
+  it("continues a bulk edit when a later projection exceeds the repair bound", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
     const first = await insertLot(t, world, {
@@ -346,7 +395,7 @@ describe("per-sale visible lot counter", () => {
       auctionId: world.auctionA,
     });
     await t.run(async (ctx) => {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         await ctx.db.insert("browseProjection", {
           lotId: second,
           saleId: world.auctionA,
@@ -355,21 +404,23 @@ describe("per-sale visible lot counter", () => {
         });
       }
     });
-    await expect(
-      asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
-        lotIds: [first, second],
-        updates: { status: "assigned" },
-      })
-    ).rejects.toThrow();
+    await asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+      lotIds: [first, second],
+      updates: { status: "assigned" },
+    });
     const state = await t.run(async (ctx) => ({
       first: await ctx.db.get("lots", first),
       second: await ctx.db.get("lots", second),
       projections: await ctx.db.query("browseProjection").collect(),
     }));
-    expect(state.first?.status).toBe("approved");
-    expect(state.second?.status).toBe("approved");
-    expect(state.projections).toHaveLength(2);
-    expect(state.projections.every((row) => row.lotId === second)).toBe(true);
+    expect(state.first?.status).toBe("assigned");
+    expect(state.second?.status).toBe("assigned");
+    expect(
+      state.projections.filter((row) => row.lotId === second)
+    ).toHaveLength(3);
+    expect(state.projections.filter((row) => row.lotId === first)).toHaveLength(
+      1
+    );
   });
 
   it("keeps one projection when independent admin updates overlap", async () => {

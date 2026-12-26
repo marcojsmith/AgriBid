@@ -12,6 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep assignment in the dormant browse projection (v0.91.14).** Assignment and manual unassignment synchronize the private projection, with bounded duplicate repair. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
 - **Browser tests of the failure paths (v0.91.13, part of #530).** Tooling only, nothing changes in the app. `bun run test:e2e` now also checks that an unverified or suspended account cannot bid, that no bid is taken after the close, and that a lot below its reserve is not sold ([how](../e2e/README.md)). Still not a required check.
 - **A browser test of a whole sale (v0.91.12, part of #530).** Tooling only, nothing changes in the app. `bun run test:e2e` runs register, approve, list, publish, bid, outbid, win, pay, confirm and collect on a throwaway local backend ([how](../e2e/README.md)). It is not a required check.
 - **A relisted lot starts afresh (v0.91.11).** Adding an unsold lot to a new sale puts its price back to the starting price, with no leader and no bids shown (ADR 0060). Before, the first bid had to reach the earlier sale's top bid. The lot page's bids and count, My bids and the admin winner sync now use only the bids of the lot's latest sale; earlier bids are kept and admins still see them. A relisted lot can be taken out of its new sale until someone bids in it. No schema change or backfill; lots already relisted keep their price and count until they are next added to a sale.
