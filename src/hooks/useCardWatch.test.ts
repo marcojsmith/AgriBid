@@ -9,6 +9,8 @@ import { useCardWatch } from "./useCardWatch";
 
 const data = vi.hoisted(() => ({
   signedIn: false,
+  identity: undefined as string | undefined,
+  locationKey: "start",
   loading: false,
   watched: ["l1"] as string[] | undefined,
   waiting: [] as string[],
@@ -39,7 +41,13 @@ vi.mock("@/hooks/useDisplayedWatches", () => ({
   },
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => data.navigate }));
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => data.navigate,
+  useLocation: () => ({ key: data.locationKey, pathname: "/", search: "" }),
+}));
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => data.identity,
+}));
 
 vi.mock("@/hooks/useWatchAlerts", () => ({
   useWatchAlerts: () => ({
@@ -59,6 +67,8 @@ describe("useCardWatch", () => {
     vi.clearAllMocks();
     data.signedIn = false;
     data.loading = false;
+    data.identity = "user1";
+    data.locationKey = "start";
     data.watched = ["l1"];
     data.waiting = [];
     data.queryArgs = [];
@@ -82,7 +92,10 @@ describe("useCardWatch", () => {
     const { result } = renderHook(() => useCardWatch("/login", []));
     expect(result.current.watchedIds.has("l1")).toBe(true);
     await act(() => result.current.toggleWatch("l2"));
-    expect(data.toggle).toHaveBeenCalledWith({ lotId: "l2" });
+    expect(data.toggle).toHaveBeenCalledWith({
+      lotId: "l2",
+      viewerId: "user1",
+    });
     expect(showToast).toHaveBeenCalledWith("Watching.");
     await act(() => result.current.toggleWatch("l2"));
     expect(toast.success).toHaveBeenCalledWith("Removed from watchlist");
@@ -110,8 +123,7 @@ describe("useCardWatch", () => {
     expect(toast.error).toHaveBeenCalledWith(message);
   });
 
-  it("lets a guest sign in while authentication loads", async () => {
-    data.loading = true;
+  it("lets a resolved guest sign in", async () => {
     const { result } = renderHook(() => useCardWatch("/login", []));
     await act(() => result.current.toggleWatch("l2"));
     expect(data.navigate).toHaveBeenCalledWith("/login");
@@ -119,24 +131,151 @@ describe("useCardWatch", () => {
     expect(data.toggle).not.toHaveBeenCalled();
   });
 
-  it("holds a likely signed-in visitor, then offers loading feedback", async () => {
+  it("acknowledges one tap while authentication loads and applies it once after resolution", async () => {
+    data.loading = true;
+    data.toggle.mockResolvedValue(false);
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    await act(() => result.current.toggleWatch("l2"));
+    expect(result.current.loadingIds.has("l2")).toBe(true);
+    expect(data.navigate).not.toHaveBeenCalled();
+    expect(data.toggle).not.toHaveBeenCalled();
+
+    data.loading = false;
+    data.signedIn = true;
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).toHaveBeenCalledTimes(1);
+    expect(data.toggle).toHaveBeenCalledWith({
+      lotId: "l2",
+      viewerId: "user1",
+    });
+  });
+
+  it("expires a pending tap and lets the viewer retry", async () => {
     vi.useFakeTimers();
-    document.cookie = "__client_uat=123; path=/";
     data.loading = true;
     const { result, unmount } = renderHook(() =>
       useCardWatch("/login", ["l2"])
     );
-    expect(result.current.loadingIds.has("l2")).toBe(true);
     await act(() => result.current.toggleWatch("l2"));
-    act(() => vi.advanceTimersByTime(10_000));
-    await act(() => result.current.toggleWatch("l2"));
-    expect(data.navigate).toHaveBeenCalledWith("/login");
-    expect(toast.info).toHaveBeenCalledWith(
-      "Sign-in is taking longer than expected. Please sign in again."
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+      await Promise.resolve();
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't finish checking your watch. Please try again."
     );
+    expect(result.current.loadingIds.size).toBe(0);
+    await act(() => result.current.toggleWatch("l2"));
+    expect(result.current.loadingIds.has("l2")).toBe(true);
     unmount();
-    document.cookie = "__client_uat=; path=/; max-age=0";
     vi.useRealTimers();
+  });
+
+  it("cancels the pending tap on navigation or an account change", async () => {
+    data.loading = true;
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.locationKey = "next";
+    rerender();
+    data.loading = false;
+    data.signedIn = true;
+    rerender();
+    expect(data.toggle).not.toHaveBeenCalled();
+    data.loading = true;
+    rerender();
+    await act(() => result.current.toggleWatch("l2"));
+    data.identity = "other";
+    rerender();
+    data.loading = false;
+    rerender();
+    expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("waits for watch state after authentication before applying a tap", async () => {
+    data.loading = true;
+    data.waiting = ["l2"];
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.loading = false;
+    data.signedIn = true;
+    rerender();
+    expect(data.toggle).not.toHaveBeenCalled();
+    data.waiting = [];
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels when the first resolved identity changes before watch state loads", async () => {
+    data.loading = true;
+    data.identity = undefined;
+    data.waiting = ["l2"];
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.identity = "first";
+    data.signedIn = true;
+    data.loading = false;
+    rerender();
+    data.identity = "second";
+    data.waiting = [];
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending tap when its lot leaves the grid", async () => {
+    data.loading = true;
+    const { result, rerender } = renderHook(
+      ({ ids }) => useCardWatch("/login", ids),
+      {
+        initialProps: { ids: ["l2"] },
+      }
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    rerender({ ids: [] });
+    data.loading = false;
+    data.signedIn = true;
+    await act(async () => {
+      rerender({ ids: [] });
+      await Promise.resolve();
+    });
+    expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("navigates a resolved guest and cancels a tap on unmount", async () => {
+    data.loading = true;
+    data.identity = undefined;
+    const { result, rerender, unmount } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.loading = false;
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.navigate).toHaveBeenCalledWith("/login");
+    data.loading = true;
+    rerender();
+    await act(() => result.current.toggleWatch("l2"));
+    unmount();
+    expect(data.toggle).not.toHaveBeenCalled();
   });
 
   it("does not toggle a card before its watch state resolves", async () => {

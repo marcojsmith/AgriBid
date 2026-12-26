@@ -43,6 +43,19 @@ describe("bounded watch lookups", () => {
       return lots;
     });
     const args = { lotIds: [ids[1000], ids[1001]] };
+    await expect(
+      t
+        .withIdentity({ subject: "bob" })
+        .mutation(api.watchlist.toggleWatchlist, {
+          lotId: ids[1001],
+          viewerId: "alice",
+        })
+    ).rejects.toThrow("Account changed");
+    expect(
+      await t.withIdentity({ subject: "bob" }).query(api.watchlist.isWatched, {
+        lotId: ids[1001],
+      })
+    ).toBe(true);
     expect(
       await t
         .withIdentity({ subject: "alice" })

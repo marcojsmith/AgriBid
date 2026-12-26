@@ -87,6 +87,9 @@ vi.mock("@/hooks/useDisplayedWatches", () => ({
     };
   },
 }));
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => "user1",
+}));
 vi.mock("@/hooks/useNow", () => ({ useNow: () => NOW }));
 vi.mock("@/hooks/useScrolledPast", () => ({
   useScrolledPast: () => [() => undefined, h.pastCta],
@@ -1251,29 +1254,26 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.getByText("login page")).toBeInTheDocument();
   });
 
-  it("the heart waits, visibly, while sign-in loads, then works", async () => {
-    document.cookie = "__client_uat=123; path=/";
+  it("acknowledges a tap while sign-in loads and applies it once", async () => {
     h.authLoading = true;
+    h.mutations.toggleWatchlist = vi.fn().mockResolvedValue(false);
     const view = renderPage();
-    const heart = () => screen.getByRole("button", { name: /Watch lot 3/ });
-    expect(heart()).toBeDisabled();
-    expect(heart()).toHaveAttribute("aria-busy", "true");
-    fireEvent.click(heart());
-    expect(screen.queryByText("login page")).toBeNull();
+    const heart = screen.getByRole("button", { name: /Watch lot 3/ });
+    expect(heart).toBeEnabled();
+    fireEvent.click(heart);
+    expect(heart).toBeDisabled();
+    expect(heart).toHaveAttribute("aria-busy", "true");
     expect(h.mutations.toggleWatchlist).not.toHaveBeenCalled();
-
     h.authLoading = false;
     h.authed = true;
     view.rerender(pageTree());
-    expect(heart()).toBeEnabled();
-    expect(heart()).not.toHaveAttribute("aria-busy");
-    fireEvent.click(heart());
     await waitFor(() => {
       expect(h.mutations.toggleWatchlist).toHaveBeenCalledWith({
         lotId: "l1",
+        viewerId: "user1",
       });
     });
-    document.cookie = "__client_uat=; path=/; max-age=0";
+    expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
   });
 
   it("watching shows the honest message; unwatching confirms", async () => {
@@ -1460,21 +1460,21 @@ describe("AuctionDetail (lot page)", () => {
       }
     });
 
-    it("allows sign-in recovery from the heart after the hold", () => {
+    it("offers a retry after the pending heart times out", async () => {
       vi.useFakeTimers();
       try {
         renderPage();
+        fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          await Promise.resolve();
+        });
+        expect(toast.error).toHaveBeenCalledWith(
+          "Couldn't finish checking your watch. Please try again."
+        );
         expect(
           screen.getByRole("button", { name: /^Watch lot 3/ })
-        ).toBeDisabled();
-        act(() => {
-          vi.advanceTimersByTime(10_000);
-        });
-        fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
-        expect(toast.info).toHaveBeenCalledWith(
-          "Sign-in is taking longer than expected. Please sign in again."
-        );
-        expect(screen.getByText("login page")).toBeInTheDocument();
+        ).toBeEnabled();
       } finally {
         vi.useRealTimers();
       }
@@ -1492,13 +1492,13 @@ describe("AuctionDetail (lot page)", () => {
       }
     );
 
-    it("lets a guest use the heart when Clerk is loading", () => {
+    it("waits for a guest's authentication result before sign-in", () => {
       document.cookie = "__client_uat=; path=/; max-age=0";
-      renderPage();
-      const heart = screen.getByRole("button", { name: /^Watch lot 3/ });
-      expect(heart).toBeEnabled();
-      fireEvent.click(heart);
-      expect(toast.info).toHaveBeenCalledWith("Please sign in to watch a lot");
+      const view = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
+      expect(screen.queryByText("login page")).toBeNull();
+      h.authLoading = false;
+      view.rerender(pageTree());
       expect(screen.getByText("login page")).toBeInTheDocument();
     });
   });
@@ -1543,8 +1543,8 @@ describe("watched-lot alerts", () => {
     setup({}, { isWatched: true, getWatchedLotIdsForLots: ["l2"] });
     render(pageTree());
     expect(h.calls).toContainEqual({
-      name: "isWatched",
-      args: { lotId: "l1" },
+      name: "relatedWatch",
+      args: { ids: ["l1"], authenticated: true },
     });
     expect(h.calls).toContainEqual({
       name: "relatedWatch",

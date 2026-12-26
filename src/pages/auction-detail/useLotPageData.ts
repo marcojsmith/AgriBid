@@ -67,10 +67,14 @@ export function useLotPageData(
     api.registration.getMyBidEligibility,
     isAuthenticated ? {} : "skip"
   );
-  const watching = useQuery(
-    api.watchlist.isWatched,
-    isAuthenticated && !authLoading && lotId ? { lotId } : "skip"
+  const primaryWatches = useDisplayedWatches(
+    lotId ? [lotId] : [],
+    isAuthenticated && !authLoading
   );
+  const watching =
+    lotId && !primaryWatches.loadingIds.has(lotId)
+      ? primaryWatches.watchedIds.has(lotId)
+      : undefined;
   const relatedIds = (moreLots ?? [])
     .filter((row) => row._id !== lotId)
     .slice(0, 4)
@@ -95,6 +99,8 @@ export function useLotPageData(
     myBidState,
     bidEligibility,
     relatedWatches,
+    primaryWatches,
+    relatedIds,
     watching,
   };
 }

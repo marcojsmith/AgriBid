@@ -30,15 +30,18 @@ const PUBLIC_LOT_STATUSES: readonly string[] = [
  * @param ctx - Convex mutation context
  * @param args - Handler arguments
  * @param args.lotId - ID of the lot to toggle
+ * @param args.viewerId - Expected authenticated identity, if supplied
  * @returns Promise<boolean>
  */
 export const toggleWatchlistHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots"> }
+  args: { lotId: Id<"lots">; viewerId?: string }
 ) => {
   const authUser = await requireAuth(ctx);
   const userId = resolveUserId(authUser);
   if (!userId) throw new Error("Unable to determine user ID");
+  if (args.viewerId !== undefined && args.viewerId !== userId)
+    throw new Error("Account changed");
 
   const existing = await ctx.db
     .query("watchlist")
@@ -70,7 +73,7 @@ export const toggleWatchlistHandler = async (
  * Toggle a lot in the user's watchlist.
  */
 export const toggleWatchlist = mutation({
-  args: { lotId: v.id("lots") },
+  args: { lotId: v.id("lots"), viewerId: v.optional(v.string()) },
   returns: v.boolean(),
   handler: rateLimited("watch_toggle", toggleWatchlistHandler),
 });
