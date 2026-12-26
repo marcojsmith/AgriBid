@@ -55,6 +55,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0054 | [Theme choice is per browser](0054-theme-choice.md)                                                           | 2026-12-26 |
 | 0055 | [Scoped watch state for displayed lots](0055-scoped-watch-state.md)                                           | 2026-12-26 |
 | 0056 | [Queue a heart while sign-in resolves](0056-pending-watch-intent.md)                                          | 2026-12-26 |
+| 0057 | [DOM tests run in the vmThreads pool](0057-dom-test-pool.md)                                                  | 2026-12-26 |
 
 ## Template
 
