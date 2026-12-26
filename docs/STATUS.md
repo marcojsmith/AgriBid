@@ -14,8 +14,6 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Admin screen for the read API and webhooks (v0.91.0, `feat/api-access-admin-screen`, part of #536): System > API access, with each webhook's latest delivery.
-- Seller statement screen (v0.90.0, `feat/seller-statement`, part of #533, ADR 0048): "View statement" on Sale details, printable.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages. Merged (#568).
