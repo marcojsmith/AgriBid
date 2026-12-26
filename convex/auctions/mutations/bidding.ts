@@ -147,7 +147,8 @@ export const placeBidHandler = async (
     args.lotId,
     userId,
     args.amount,
-    args.maxBid
+    args.maxBid,
+    { lot, sale: auction, previousLeader }
   );
 
   // Outbid alert: compare the leader before and after, which also covers a

@@ -7,7 +7,7 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [~] #1 Lead media priority, display copies, deferred distant slides and moderation previews.
 - [~] #8 Bounded watch lookups implemented on `perf/scale-watch-state-lookups`; pending review and merge.
 - [~] #6 Auth waterfall and pending heart feedback: pending heart feedback and identity-bound toggles implemented on `perf/heart-tap-feedback`; checks passed, review pending.
-- [ ] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
+- [~] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
 - [ ] #2 Active browse; verify close and cursor behavior.
 - [ ] #4 Sale pagination and summaries; verify close, cursor and counts.
 - [ ] #3 Live projection; verify bid consistency and public visibility.
@@ -16,6 +16,8 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [ ] #7 Public bootstrap and caching; verify fail-closed visibility and purge before any rollout.
 
 ## Measurement and gates
+
+2026-12-26 #5: The ordinary mocked mutation fixture reads the lot once instead of three times, and the sale once instead of three times (including soft close); the prior leader is queried once instead of twice. The post-write leader query remains to preserve timestamp ordering. The fixture also makes a third bids query for bidder numbering. Counts are scoped logical calls, not physical reads; latency and real backend contention were not measured. Full coverage passed (8,164 tests, 97.42% statements and 93.23% branches); the later void/legacy fixture also passed targeted testing.
 
 2026-12-26 recheck: in-flight feedback is suppressed after unmount, page or account changes; successful watches use current alert preferences at completion. StrictMode and concurrent initial watch creation with one counter increment have targeted regression tests.
 
