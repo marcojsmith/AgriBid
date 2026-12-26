@@ -31,6 +31,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - Known notification defect: an automatic bid timestamped one millisecond ahead can sort after a higher manual bid placed in the same millisecond, causing a missed outbid alert and an incorrect seller top-bid amount. The bid-read optimization preserves existing behavior; fix leader ordering separately.
+
 - 2026-12-26 - Calling `.paginate()` twice in one Convex function is rejected, so the old watched-ID query silently returned an empty list above 100 rows in convex-test → use a single bounded `.take()` for the legacy endpoint and test the actual registered query with more than one page of data.
 
 - 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests; run `bun install --frozen-lockfile` before diagnosing the failures.

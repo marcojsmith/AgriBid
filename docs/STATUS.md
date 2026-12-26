@@ -14,6 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Coverage enforced in CI (v0.91.5, `chore/issue-600-coverage-hook`, closes #600): the `Test` job runs with coverage and the pre-commit hook no longer runs the full suite (ADR 0058).
 - Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks.
 - Efficiency review #6 (`perf/heart-tap-feedback`, v0.91.3): pending heart feedback and identity-bound toggles implemented; checks passed, review pending; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).

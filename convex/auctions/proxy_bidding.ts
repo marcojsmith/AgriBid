@@ -240,20 +240,19 @@ export async function getCurrentHighestBidAmount(
 
 /**
  * Validates a potential bid against lot rules.
- * @param ctx - The mutation context.
  * @param lot - The lot document.
+ * @param mostRecentBid - The latest valid bid before this mutation writes.
  * @param bidAmount - The amount of the bid.
  * @param maxBid - Optional maximum bid for proxy bidding.
  * @param table - The increment table of the lot's sale, if it has one.
  */
 async function validateBid(
-  ctx: MutationCtx,
   lot: Doc<"lots">,
+  mostRecentBid: Doc<"bids"> | null,
   bidAmount: number,
   maxBid?: number,
   table?: IncrementTable
 ) {
-  const mostRecentBid = await getMostRecentBid(ctx, lot._id);
   const minIncrement = incrementAt(lot.currentPrice, lot, table);
 
   // 1. Basic Price Validation
@@ -334,18 +333,21 @@ async function upsertProxyBid(
  * @param ctx - The mutation context.
  * @param lot - The lot document.
  * @param now - The current timestamp.
+ * @param sale - The current sale, already read in this mutation.
  */
 async function extendLotIfNeeded(
   ctx: MutationCtx,
   lot: Doc<"lots">,
-  now: number
+  now: number,
+  sale?: Doc<"auctions"> | null
 ) {
   // A lot without a parent auction is not live, so there is no window to extend.
   if (lot.auctionId === undefined) {
     return;
   }
 
-  const auction = await ctx.db.get("auctions", lot.auctionId);
+  const auction =
+    sale === undefined ? await ctx.db.get("auctions", lot.auctionId) : sale;
   if (!auction) {
     console.warn(`Lot ${lot._id} references missing auction ${lot.auctionId}`);
     return;
@@ -376,7 +378,7 @@ async function extendLotIfNeeded(
  * `_creationTime` which is sorted in memory after the bounded read.
  *
  * @param ctx - The mutation context.
- * @param lotId - The ID of the lot.
+ * @param lot - The lot before its bid price was patched.
  * @param bidderId - The ID of the bidder.
  * @param bidAmount - The amount of the new bid.
  * @param table - The increment table of the lot's sale, if it has one.
@@ -384,18 +386,12 @@ async function extendLotIfNeeded(
  */
 async function resolveProxyBids(
   ctx: MutationCtx,
-  lotId: Id<"lots">,
+  lot: Doc<"lots">,
   bidderId: string,
   bidAmount: number,
   table?: IncrementTable
 ): Promise<HandleNewBidResult | null> {
-  const lot = await ctx.db.get("lots", lotId);
-  if (!lot) {
-    console.warn(
-      `Attempted to resolve proxy bids for non-existent lot ${lotId}`
-    );
-    return null;
-  }
+  const lotId = lot._id;
   // The step depends on the price being beaten, so a proxy war that crosses
   // bands reads it again for each amount (ADR 0042).
   const stepAt = (price: number) => incrementAt(price, lot, table);
@@ -536,6 +532,10 @@ async function resolveProxyBids(
  * @param bidderId - ID of the bidder (userId)
  * @param bidAmount - Amount of the new bid
  * @param maxBid - Optional max bid for proxy bidding
+ * @param state - Documents read in the same mutation before any bid writes.
+ * @param state.lot - The lot being bid on.
+ * @param state.sale - Its current sale.
+ * @param state.previousLeader - The latest valid bid before the write.
  * @returns Information about the bid result
  */
 export async function handleNewBid(
@@ -543,17 +543,27 @@ export async function handleNewBid(
   lotId: Id<"lots">,
   bidderId: string,
   bidAmount: number,
-  maxBid?: number
+  maxBid?: number,
+  state?: {
+    lot: Doc<"lots">;
+    sale: Doc<"auctions"> | null;
+    previousLeader: Doc<"bids"> | null;
+  }
 ): Promise<HandleNewBidResult> {
-  const lot = await ctx.db.get("lots", lotId);
+  const lot = state?.lot ?? (await ctx.db.get("lots", lotId));
   if (!lot) throw new Error("Lot not found");
 
   // 1. Validation. The table is the one of the sale the lot is in now.
-  const sale = lot.auctionId
-    ? await ctx.db.get("auctions", lot.auctionId)
-    : null;
+  const sale = state
+    ? state.sale
+    : lot.auctionId
+      ? await ctx.db.get("auctions", lot.auctionId)
+      : null;
   const table = sale?.incrementTable;
-  await validateBid(ctx, lot, bidAmount, maxBid, table);
+  const previousLeader = state
+    ? state.previousLeader
+    : await getMostRecentBid(ctx, lotId);
+  await validateBid(lot, previousLeader, bidAmount, maxBid, table);
 
   // 2. Proxy Bid Update
   if (maxBid !== undefined) {
@@ -575,12 +585,12 @@ export async function handleNewBid(
     currentPrice: bidAmount,
     winnerId: bidderId,
   });
-  await extendLotIfNeeded(ctx, lot, now);
+  await extendLotIfNeeded(ctx, lot, now, sale);
 
   // 5. Proxy Resolution
   const proxyResult = await resolveProxyBids(
     ctx,
-    lotId,
+    lot,
     bidderId,
     bidAmount,
     table

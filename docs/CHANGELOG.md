@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Bids reuse transaction state (v0.91.6).** Bidding avoids repeated lot, sale and prior-leader reads while retaining the post-write leader lookup for notifications. No migration or settings change.
+
 - **CI enforces test coverage (v0.91.5, part of #600).** Tooling only, nothing changes in the app. The CI `Test` job fails if a coverage threshold is missed. The pre-commit hook no longer runs the full test suite (ADR 0058).
 - **Faster tests, lint and CI (v0.91.4, part of #600).** Tooling only, nothing changes in the app. DOM tests run in Vitest's `vmThreads` pool (ADR 0057), lint uses several threads, and the CI Build job no longer waits for Lint, Type check and Test. All four checks are still required.
 - **Watch taps acknowledge sign-in loading (v0.91.3).** A pending heart shows immediate feedback and applies once sign-in and watch status resolve. A stalled check offers a retry; changing account or page cancels the pending tap. No migration or settings changes.
