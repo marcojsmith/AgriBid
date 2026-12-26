@@ -133,7 +133,7 @@ export const findDuplicates = internalQuery({
   },
 });
 
-/** Reconciles one lot after a source change. Not a public endpoint. */
+/** Reconciles one lot; false means unchanged or duplicate overflow. Internal only. */
 export const reconcileLot = internalMutation({
   args: { lotId: v.id("lots") },
   returns: v.boolean(),

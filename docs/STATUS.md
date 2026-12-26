@@ -14,8 +14,9 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.13): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
-- Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths, load test and CI remain.
+- Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.14): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Browser tests of the failure paths (`test/e2e-failure-paths`, v0.91.13, #530): unverified, suspended, bid after close and reserve not met ([README](../e2e/README.md)); load test and CI remain.
+- Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths follow below.
 - Efficiency #2 (`fix/browse-projection-admin-status`, v0.91.9): admin single and bulk status edits synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #2 (`feat/sync-browse-projection`, v0.91.8): bid extensions synchronize the dormant projection; other lifecycle writers, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
@@ -65,7 +66,7 @@ Follow-ups not in the plan's work packages:
 - Splitting Moderation into Lot reports, Seller reports and Verify buyers (#474).
 - Live search in `AdminLots` is not deferred and some listeners are always on (left from #303, closed).
 - Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
-- The browser test (`e2e/`) runs by hand only; #530 still needs its failure paths, load test and CI run.
+- The browser test (`e2e/`) runs by hand only; #530 still needs its load test and CI run.
 
 ## Owner decisions (2026-12-22)
 
