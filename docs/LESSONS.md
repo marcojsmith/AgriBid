@@ -143,8 +143,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-26 - A script that wraps a test run must exit non-zero when the child's exit code is `null` (ended by a signal): `run-coverage.mjs` used `code ?? 0`, which would have passed CI.
 - 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
-- 2026-12-26 - The coverage thresholds in `vitest.config.ts` are enforced by neither CI nor the pre-commit hook (both run `test --run` without coverage) → run `bun run test:coverage` yourself before pushing (#600).
+- 2026-12-26 - The coverage thresholds in `vitest.config.ts` were enforced by neither CI nor the pre-commit hook (both ran `test --run` without coverage) → since v0.91.5 the CI `Test` job runs `test:coverage` (#600, ADR 0058).
 - 2026-12-26 - Local storage URLs come from `CONVEX_CLOUD_ORIGIN`: a second test container that points it at its own inner port (for Node actions) shows every photo broken in the browser.
 - 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
 - 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause found 2026-12-25 (next line).
