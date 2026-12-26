@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`perf/lifecycle-projection-sync`, v0.91.15): flag hide, dismissal restore and seller draft deletion reconcile the dormant projection; other lifecycle paths remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.14): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Browser tests of the failure paths (`test/e2e-failure-paths`, v0.91.13, #530): unverified, suspended, bid after close and reserve not met ([README](../e2e/README.md)); load test and CI remain.
 - Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths follow below.

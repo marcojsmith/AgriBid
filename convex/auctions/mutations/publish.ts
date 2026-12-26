@@ -28,6 +28,7 @@ import {
 } from "../internal";
 import { rateLimited } from "../../lib/rateLimit";
 import { isLotWithheld } from "../../lib/lotVisibility";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 /**
  * Result type for closeLotEarly mutation.
@@ -112,6 +113,7 @@ export const flagLotHandler = async (
         hiddenByFlags: true,
         hiddenByFlagsAt: Date.now(),
       });
+      await reconcileBrowseProjection(ctx, args.lotId);
 
       await updateCounter(ctx, "lots", "active", -1);
       await updateCounter(ctx, "lots", "pending", 1);
@@ -208,6 +210,7 @@ export const dismissFlagHandler = async (
         hiddenByFlags: false,
         hiddenByFlagsAt: undefined,
       });
+      await reconcileBrowseProjection(ctx, flag.lotId);
 
       await updateCounter(ctx, "lots", "pending", -1);
       await updateCounter(ctx, "lots", "active", 1);
