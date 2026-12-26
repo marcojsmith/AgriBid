@@ -9,6 +9,10 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
+vi.mock("../../browseProjection", () => ({
+  reconcileBrowseProjection: vi.fn(),
+}));
+
 // Every lot file counts as this lot's own upload here; the ownership rules
 // themselves are covered in uploads.test.ts and sell.integration.test.ts.
 vi.mock("../../lib/uploads", async () => {

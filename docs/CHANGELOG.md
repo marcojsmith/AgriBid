@@ -12,7 +12,9 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Load test of the closing minutes (v0.91.15, part of #530).** Tooling only, nothing changes in the app. `bun run test:load` puts many bidders and watchers on one closing lot of a throwaway local backend and reports p95 bid latency ([how, and the figures](../e2e/README.md#load-test-of-the-closing-minutes)). On the first run the 200 ms target held up to 25 bidders and was missed at 50. Also fixes a clock-skew flake in the browser tests of the failure paths.
+- **Load test of the closing minutes (v0.91.16, part of #530).** Tooling only, nothing changes in the app. `bun run test:load` puts many bidders and watchers on one closing lot of a throwaway local backend and reports p95 bid latency ([how, and the figures](../e2e/README.md#load-test-of-the-closing-minutes)). As measured the 200 ms target held up to 25 bidders and was missed at 50. Also fixes a clock-skew flake in the browser tests of the failure paths.
+- **Keep moderation and draft deletion in the dormant browse projection (v0.91.15).** Flag-driven hide and restoration and seller draft deletion reconcile stale private rows in the same transaction. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
+
 - **Keep assignment in the dormant browse projection (v0.91.14).** Assignment and manual unassignment synchronize the private projection, with bounded duplicate repair. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
 - **Browser tests of the failure paths (v0.91.13, part of #530).** Tooling only, nothing changes in the app. `bun run test:e2e` now also checks that an unverified or suspended account cannot bid, that no bid is taken after the close, and that a lot below its reserve is not sold ([how](../e2e/README.md)). Still not a required check.
 - **A browser test of a whole sale (v0.91.12, part of #530).** Tooling only, nothing changes in the app. `bun run test:e2e` runs register, approve, list, publish, bid, outbid, win, pay, confirm and collect on a throwaway local backend ([how](../e2e/README.md)). It is not a required check.
