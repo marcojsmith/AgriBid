@@ -64,7 +64,7 @@ Production was checked read-only on 2026-12-23, and what was done or not needed 
 
 - WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
-- #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on, ahead of the 28 March 2027 sale closes. The orphan sweep was switched on 2026-12-22 (owner).
+- #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on; real-bid sales need manual closure while settlement is off. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: subject to the [retiming safety hold](runbooks/import-wbt.md#safety-hold), retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #430: the VAPID keys are set and the pair matches. Push reminders are off, and a real send is untested.
 - #432: "Watched-lot alerts" are off (owner switches them on in Admin settings).
@@ -121,7 +121,7 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 - Dev server: `bun run dev` (HTTPS, cert in git-ignored `certs/`; regeneration in `AGENTS.md`)
 - Convex backend: `bunx convex dev`
-- Seed data (local): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first only if the [safety hold](runbooks/import-wbt.md#safety-hold) permits). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
+- Seed data (local, subject to the [safety hold](runbooks/import-wbt.md#safety-hold)): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first only if the [safety hold](runbooks/import-wbt.md#safety-hold) permits). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
 - Showcase reset (subject to the [safety hold](runbooks/import-wbt.md#safety-hold)): `bunx convex run seed:weeklyReset '{}'`. Import and production steps: [`runbooks/import-wbt.md`](./runbooks/import-wbt.md).
 - Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (`agribid-local` Docker on the owner's PC, public at `https://agribid-convex.duckdns.org`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
 - Showcase bootstrap needs `seed:weeklyReset` once when there are no Clerk sign-ins, subject to the [safety hold](runbooks/import-wbt.md#safety-hold).

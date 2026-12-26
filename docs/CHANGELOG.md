@@ -12,7 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **The import lot upsert preserves protected bid history (v0.91.25).** The upsert retains bidding state and history for lots with real or voided bids or over 20 bids or bidder numbers. The subsequent scheduled retime is not protected: do not run the importer or weekly reset on sales with real bidding until that separate risk is fixed (ADR 0063).
+- **The import lot upsert preserves protected bid history (v0.91.25).** The upsert retains bidding state and history for lots with real or voided bids or over 20 bids or bidder numbers. The subsequent scheduled retime is not protected: do not run the importer, `seed:weeklyReset` or `seed:runSeed` on sales with real bidding until that separate risk is fixed (ADR 0063).
 
 - **Keep published sales in the dormant browse projection (v0.91.22).** Normal publication reconciles sale lots after numbering and publishing. Imports and other lifecycle writers remain outstanding; public browsing remains unchanged.
 
