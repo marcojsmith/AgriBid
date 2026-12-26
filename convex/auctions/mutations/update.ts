@@ -44,6 +44,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { scheduleLotOutcome } from "../internal";
 import { rateLimited } from "../../lib/rateLimit";
 import { syncLotSearchText } from "../../lib/lotSearchText";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 /** Shown when an admin tries to set a lot to sold by hand. */
 export const SOLD_ONLY_BY_SALE_MESSAGE =
@@ -481,6 +482,9 @@ export const adminUpdateLotHandler = async (
     auctionId: lot.auctionId,
     hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
   });
+  if (newStatus !== undefined) {
+    await reconcileBrowseProjection(ctx, args.lotId);
+  }
   if (unsoldAt !== undefined && endsSaleAsUnsold(oldStatus)) {
     await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
   }
@@ -697,6 +701,9 @@ export const bulkUpdateLotsHandler = async (
         auctionId: lot.auctionId,
         hiddenByFlags: patchData.hiddenByFlags ?? lot.hiddenByFlags,
       });
+      if (newStatus !== undefined) {
+        await reconcileBrowseProjection(ctx, id);
+      }
       if (unsoldAt !== undefined && endsSaleAsUnsold(oldStatus)) {
         await scheduleLotOutcome(ctx, lot, unsoldAt, { status: "unsold" });
       }

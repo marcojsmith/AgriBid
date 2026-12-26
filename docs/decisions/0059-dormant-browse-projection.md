@@ -10,7 +10,7 @@ Active browsing spends many subscriptions on closed, unsettled staggered lots. E
 
 Prepare a private, rebuildable per-lot projection of sale opening and effective closing times, indexed by lot and by sale and close. Bounded internal reconciliation reads current authoritative rows in a transaction and deletes entries for missing, withheld or ineligible rows. A separate projection scan removes orphans. Neither phase certifies completeness: changes during a pass can require another pass.
 
-This is infrastructure only. No public query uses the projection. Bid extensions now reconcile their lot in the same transaction; other writers remain unsynchronized. No backfill, scheduled work or readiness marker is enabled. Settlement remains independent. A future change must synchronize every source write, provide a race-safe backfill and verification, and design stable ordered pagination before any read switch. Public visibility and bidding must still be checked against authoritative data.
+This is infrastructure only. No public query uses the projection. Bid extensions and single or bulk admin status edits reconcile their lot in the same transaction; other writers remain unsynchronized. No backfill, scheduled work or readiness marker is enabled. Settlement remains independent. A future change must synchronize every source write, provide a race-safe backfill and verification, and design stable ordered pagination before any read switch. Public visibility and bidding must still be checked against authoritative data.
 
 ## Consequences
 
