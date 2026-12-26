@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Prepare an independent browse projection (v0.91.7).** Adds an internal, bounded reconciliation path for derived lot closing times. Public browsing and bidding do not read it; lifecycle synchronization, migration and the faster browse path remain future work.
+
 - **Bids reuse transaction state (v0.91.6).** Bidding avoids repeated lot, sale and prior-leader reads while retaining the post-write leader lookup for notifications. No migration or settings change.
 
 - **CI enforces test coverage (v0.91.5, part of #600).** Tooling only, nothing changes in the app. The CI `Test` job fails if a coverage threshold is missed. The pre-commit hook no longer runs the full test suite (ADR 0058).

@@ -74,6 +74,7 @@ import type * as auctions_settlement_fees from "../auctions/settlement/fees.js";
 import type * as auctions_settlement_outcomeNotices from "../auctions/settlement/outcomeNotices.js";
 import type * as auctions_settlement_ranking from "../auctions/settlement/ranking.js";
 import type * as auctions_settlement_settle from "../auctions/settlement/settle.js";
+import type * as browseProjection from "../browseProjection.js";
 import type * as config from "../config.js";
 import type * as constants from "../constants.js";
 import type * as cronJobs from "../cronJobs.js";
@@ -285,6 +286,7 @@ declare const fullApi: ApiFromModules<{
   "auctions/settlement/outcomeNotices": typeof auctions_settlement_outcomeNotices;
   "auctions/settlement/ranking": typeof auctions_settlement_ranking;
   "auctions/settlement/settle": typeof auctions_settlement_settle;
+  browseProjection: typeof browseProjection;
   config: typeof config;
   constants: typeof constants;
   cronJobs: typeof cronJobs;

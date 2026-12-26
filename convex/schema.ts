@@ -982,6 +982,16 @@ export default defineSchema({
     .index("by_viewerKey_and_lastViewedAt", ["viewerKey", "lastViewedAt"])
     .index("by_lastViewedAt", ["lastViewedAt"]),
 
+  // Dormant, rebuildable browse data. Never authoritative for visibility or bids.
+  browseProjection: defineTable({
+    lotId: v.id("lots"),
+    saleId: v.id("auctions"),
+    startsAt: v.number(),
+    closesAt: v.number(),
+  })
+    .index("by_lotId", ["lotId"])
+    .index("by_saleId_and_closesAt", ["saleId", "closesAt"]),
+
   // Precomputed engagement score per assigned lot of a live auction, rebuilt
   // every 5 minutes by `engagement.refreshEngagementScores` from the lot's
   // counters. Read by `getMostEngagedLots` so views never re-trigger it.
