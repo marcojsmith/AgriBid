@@ -452,10 +452,10 @@ export const publishAuctionContainerHandler = async (
     status: "published",
     updatedAt: now,
   });
-  // Read the lots again so each notice carries the number it has now, and
-  // skip any lot hidden by reports.
+  // Reconcile after numbering and publication; notices use the new numbers.
   const numbered = await readSaleLots(ctx, args.auctionId);
   for (const lot of numbered) {
+    await reconcileBrowseProjection(ctx, lot._id);
     if (lot.hiddenByFlags) continue;
     await notifyLotApprovedInSale(ctx, lot, auction);
   }

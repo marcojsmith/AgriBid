@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`perf/browse-projection-sale-lifecycle`, v0.91.22): normal sale publication reconciles the dormant projection after numbering; import, settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`feat/browse-projection-sale-lifecycle`, v0.91.21): published sale date and gap edits reconcile the dormant projection; publication, import and scheduled settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`perf/browse-projection-lifecycle-sync`, v0.91.20): admin early closure reconciles the dormant projection; sale changes and scheduled settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

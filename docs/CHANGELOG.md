@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep published sales in the dormant browse projection (v0.91.22).** Normal publication reconciles sale lots after numbering and publishing. Imports and other lifecycle writers remain outstanding; public browsing remains unchanged.
+
 - **Keep sale date edits in the dormant browse projection (v0.91.21).** Published sale opening, closing and gap changes reconcile assigned lots after the final sale and extension writes. Publication and imported multi-transaction changes remain outstanding; public browsing remains authoritative.
 
 - **Keep early closures in the dormant browse projection (v0.91.20).** Admin early closure reconciles private rows after sold, unsold, consideration and review outcomes. Public browsing and readiness remain unchanged.
