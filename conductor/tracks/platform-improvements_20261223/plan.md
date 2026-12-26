@@ -7,31 +7,31 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 
 ## Tracker
 
-| WP  | Goal                                                              | Issue | Tier                                 | Depends | Status  | PR   |
-| --- | ----------------------------------------------------------------- | ----- | ------------------------------------ | ------- | ------- | ---- |
-| 1   | Error report lookup uses its index range                          | #529  | standard                             | none    | done    | #563 |
-| 2   | Contributing guide, security policy and code of conduct           | #536  | standard                             | none    | done    | #564 |
-| 3a  | Record failed lots and add an admin retry (backend)               | #529  | crucial (settlement, schema)         | #491    | done    | #566 |
-| 3b  | Admin screen for failed lots (mockup to the owner first)          | #529  | crucial (settlement)                 | 3a      | done    | #582 |
-| 3c  | Settlement on by default (ask the owner before merging)           | #529  | crucial (settlement)                 | 3a      | held    |      |
-| 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | done    | #569 |
-| 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576 |
-| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | done    | #578 |
-| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | done    | #587 |
-| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | done    | #588 |
-| 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572 |
-| 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575 |
-| 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |      |
-| 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577 |
-| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | done    | #584 |
-| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | done    | #585 |
-| 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | done    | #595 |
-| 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | blocked |      |
-| 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |      |
-| 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |      |
-| 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |      |
-| 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |      |
-| 21  | Numbered VAT invoices                                             | #533  | crucial (money)                      | owner   | blocked |      |
+| WP  | Goal                                                              | Issue | Tier                                 | Depends | Status  | PR               |
+| --- | ----------------------------------------------------------------- | ----- | ------------------------------------ | ------- | ------- | ---------------- |
+| 1   | Error report lookup uses its index range                          | #529  | standard                             | none    | done    | #563             |
+| 2   | Contributing guide, security policy and code of conduct           | #536  | standard                             | none    | done    | #564             |
+| 3a  | Record failed lots and add an admin retry (backend)               | #529  | crucial (settlement, schema)         | #491    | done    | #566             |
+| 3b  | Admin screen for failed lots (mockup to the owner first)          | #529  | crucial (settlement)                 | 3a      | done    | #582             |
+| 3c  | Settlement on by default (ask the owner before merging)           | #529  | crucial (settlement)                 | 3a      | held    |                  |
+| 4   | Generated sitemap for public sales, lots and sellers              | #534  | crucial (public data, live routing)  | none    | done    | #569             |
+| 5   | Search across make, model, year, category and description         | #534  | crucial (schema)                     | none    | done    | #576             |
+| 6   | Browse and filters stay correct beyond 1,000 lots                 | #534  | crucial (public data)                | 5       | done    | #578             |
+| 7   | Sold-price history, with the admin visibility setting             | #534  | crucial (public data, settings)      | 4, 5    | done    | #587             |
+| 8   | Saved searches with alerts                                        | #534  | crucial (schema, notifications)      | 5, 6    | done    | #588             |
+| 9   | Increment tables                                                  | #532  | crucial (bidding)                    | none    | done    | #572             |
+| 10  | Staggered closing: backend and every reader of a lot's close time | #532  | crucial (bidding, settlement)        | 3, 9    | done    | #575             |
+| 11  | Staggered closing: sale builder and buyer screens                 | #532  | crucial (mutations)                  | 10      | todo    |                  |
+| 12  | Accounting CSV exports and reconciliation check                   | #533  | crucial (money)                      | #501    | done    | #577             |
+| 13  | Seller statement per payout                                       | #533  | crucial (money, other people's data) | #501    | done    | #584             |
+| 14  | Tagged releases with upgrade notes                                | #536  | standard                             | 2       | done    | #585             |
+| 15  | Read API and signed webhooks                                      | #536  | crucial (public surface)             | 3, 12   | done    | #595             |
+| 16  | Browser test of the full sale, failure paths and load test        | #530  | crucial (test environment)           | owner   | partly  | #621, #622, #623 |
+| 17  | Dispute cases                                                     | #531  | crucial (money, other people's data) | owner   | blocked |                  |
+| 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |                  |
+| 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |                  |
+| 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |                  |
+| 21  | Numbered VAT invoices                                             | #533  | crucial (money)                      | owner   | blocked |                  |
 
 ## Notes for the briefs
 
@@ -112,7 +112,7 @@ Standing for the next coordinator:
 - **Workers:** Sonnet 5.6, Opus 5.6 reviews every diff. At most two workers running across all tracks while Codex is paused (owner, 2026-12-24); count them before each launch. The performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) has one slot.
 - **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site; a new version is also published as a GitHub release.
 - **Owner gates:** settlement on in production (3c); mockups before new screens; any other production write.
-- **With the owner:** nothing pending. Next mockup proposed: staggered closing (WP11).
+- **With the owner:** (1) VAT invoice mockups (`conductor/opencode_tasks/mockups/vat-invoices/` of worktree `t3-46cdfed7-*`): approval, and is the business VAT registered (the app charges VAT on fees without a VAT number; changing the setting needs the owner's OK). (2) Dispute rules proposed: buyer or seller opens, admin decides; open until 3 business days after collection, at most 14 days after payment confirmed; 2 days to reply, 5 to decide; payout held. (3) Shill flags proposed: shared phone, ID, company or address with the seller; 3+ lots of one seller, never winning; most bids on a seller's lots; unpaid win then relist. Flag only. (4) Admin MFA: build it? Needs Clerk MFA on, admin enrolled, a token claim. (5) Running the browser tests in CI needs the Clerk secret key as a GitHub secret.
 - **Owner may change (defaults picked by the coordinator):** sold-price history is signed-in only and leaves out demo sales (ADR 0049); saved-search alerts are in-app only, one per search per sale, 20 searches per user (ADR 0050).
 - **Screens still to mock up:** staggered closing (WP11, see its carry-over notes above), increment table editor, sold-price history, saved searches.
 - **Not yet tried:** `sale.published` end to end and a `2xx` webhook delivery to a real receiver; a failed accounting download, or a second download in one visit, in a real browser.
