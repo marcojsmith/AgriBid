@@ -132,6 +132,18 @@ describe("currentLotCard", () => {
     ).toBeUndefined();
   });
 
+  it("marks a card closed when its end passes", () => {
+    expect(currentLotCard(lot({ auctionEndTime: NOW + 1 }), NOW).state).toBe(
+      "open"
+    );
+    expect(currentLotCard(lot({ auctionEndTime: NOW }), NOW).state).toBe(
+      "closed"
+    );
+    expect(
+      currentLotCard(lot({ auctionEndTime: NOW }), NOW).price
+    ).toBeUndefined();
+  });
+
   it("uses a dash for a lot with no number", () => {
     expect(currentLotCard(lot({ lotNumber: undefined }), NOW).lot.number).toBe(
       "–"

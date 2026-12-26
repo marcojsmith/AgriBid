@@ -6,6 +6,7 @@ import { formatSastMonthYear, formatSastWeekday } from "@/lib/dates";
 import { lotTitle } from "@/lib/lotTitle";
 import { PROVINCE_LABELS, type Province } from "@/lib/provinces";
 import type { CardPhoto } from "@/lib/cardPhoto";
+import { isWatchVisible } from "@/lib/watchVisibility";
 
 /** The lot facts the seller page reads from `getSellerPageLots`. */
 export interface SellerCurrentLot {
@@ -45,7 +46,7 @@ export interface SellerCurrentSale {
 export interface SellerLotCardProps {
   lot: LotCardLot;
   state: LotCardState;
-  price: number;
+  price: number | undefined;
   count: undefined;
   reserve: ReserveState | undefined;
   closesIn: string | undefined;
@@ -114,6 +115,9 @@ export function currentLotCard(
 ): SellerLotCardProps {
   const end = lot.extendedEndTime ?? lot.auctionEndTime;
   const remaining = end === undefined ? 0 : end - now;
+  const closed =
+    end !== undefined &&
+    !isWatchVisible({ status: lot.status, effectiveEndTime: end }, now);
   return {
     lot: {
       number: lot.lotNumber ?? "–",
@@ -125,8 +129,15 @@ export function currentLotCard(
       hours: lot.operatingHours,
       town: lot.location,
     },
-    state: lot.currentPrice > lot.startingPrice ? "current-bid" : "open",
-    price: lot.currentPrice,
+    state: closed
+      ? "closed"
+      : lot.currentPrice > lot.startingPrice
+        ? "current-bid"
+        : "open",
+    price:
+      closed && lot.currentPrice <= lot.startingPrice
+        ? undefined
+        : lot.currentPrice,
     count: undefined,
     reserve: lot.reserveState === "not_met" ? "not-met" : lot.reserveState,
     closesIn: remaining > 0 ? formatRemaining(remaining) : undefined,

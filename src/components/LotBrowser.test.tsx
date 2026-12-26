@@ -42,22 +42,25 @@ vi.mock("@/components/FilterSidebar", () => ({
   ),
 }));
 
-const watch = vi.hoisted(() => ({ toggle: vi.fn() }));
+const watch = vi.hoisted(() => ({ toggle: vi.fn(), ids: vi.fn() }));
 
 vi.mock("@/hooks/useCardWatch", () => ({
-  useCardWatch: (signInHref: string) => ({
-    watchedIds: new Set(["2"]),
-    toggleWatch: (id: string) => {
-      watch.toggle(id, signInHref);
-    },
-    promptProps: {
-      open: false,
-      onOpenChange: vi.fn(),
-      onAllow: vi.fn(),
-      description: "",
-      allowLabel: "",
-    },
-  }),
+  useCardWatch: (signInHref: string, ids: string[]) => (
+    watch.ids(ids),
+    {
+      watchedIds: new Set(["2"]),
+      toggleWatch: (id: string) => {
+        watch.toggle(id, signInHref);
+      },
+      promptProps: {
+        open: false,
+        onOpenChange: vi.fn(),
+        onAllow: vi.fn(),
+        description: "",
+        allowLabel: "",
+      },
+    }
+  ),
 }));
 
 const branding = vi.hoisted<{ value: unknown }>(() => ({ value: undefined }));
@@ -141,6 +144,49 @@ describe("LotBrowser", () => {
     renderLotBrowser();
     expect(screen.getByText(/Active lots/i)).toBeInTheDocument();
     expect(cards()).toHaveLength(2);
+  });
+
+  it("subscribes only to cards with visible hearts", () => {
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("status=all"),
+      vi.fn(),
+    ]);
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [
+        row("1"),
+        row("2", { status: "sold" }),
+        row("3", { auctionEndTime: Date.now() - HOUR }),
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    });
+    renderLotBrowser();
+    expect(watch.ids).toHaveBeenLastCalledWith(["1"]);
+  });
+
+  it("includes newly loaded open cards without including closed cards", () => {
+    (useSearchParams as Mock).mockReturnValue([
+      new URLSearchParams("status=all"),
+      vi.fn(),
+    ]);
+    const loadMore = vi.fn();
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [row("1")],
+      status: "CanLoadMore",
+      loadMore,
+    });
+    const view = renderLotBrowser();
+    (usePaginatedQuery as Mock).mockReturnValue({
+      results: [row("1"), row("2"), row("3", { status: "sold" })],
+      status: "Exhausted",
+      loadMore,
+    });
+    view.rerender(
+      <BrowserRouter>
+        <LotBrowser />
+      </BrowserRouter>
+    );
+    expect(watch.ids).toHaveBeenLastCalledWith(["1", "2"]);
   });
 
   it("renders loading state", () => {

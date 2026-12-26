@@ -10,6 +10,7 @@ import { HomeLotGrid } from "@/components/home/HomeLotGrid";
  * @param props - Component props
  * @param props.lots - The cards to show
  * @param props.watchedIds - Ids of the lots the viewer watches
+ * @param props.loadingIds - Ids whose watch state is loading
  * @param props.onToggleWatch - Adds or removes a watch
  * @param props.now - The current time
  * @returns The section
@@ -17,11 +18,13 @@ import { HomeLotGrid } from "@/components/home/HomeLotGrid";
 export function LotMoreInSale({
   lots,
   watchedIds,
+  loadingIds,
   onToggleWatch,
   now,
 }: {
   lots: ComponentProps<typeof HomeLotGrid>["lots"];
   watchedIds: Set<string>;
+  loadingIds?: ReadonlySet<string>;
   onToggleWatch: (lotId: Id<"lots">) => void;
   now: number;
 }) {
@@ -32,6 +35,7 @@ export function LotMoreInSale({
         layout="strip"
         lots={lots}
         watchedIds={watchedIds}
+        loadingIds={loadingIds}
         onToggleWatch={(targetId) => {
           onToggleWatch(targetId as Id<"lots">);
         }}

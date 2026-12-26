@@ -76,6 +76,17 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => {
+    h.calls.push({ name: "relatedWatch", args: { ids, authenticated } });
+    return {
+      watchedIds: new Set(
+        (h.results.getWatchedLotIdsForLots as string[] | undefined) ?? []
+      ),
+      loadingIds: new Set(),
+    };
+  },
+}));
 vi.mock("@/hooks/useNow", () => ({ useNow: () => NOW }));
 vi.mock("@/hooks/useScrolledPast", () => ({
   useScrolledPast: () => [() => undefined, h.pastCta],
@@ -230,7 +241,8 @@ function setup(
     getLotBidHistory: { bids: [], total: 0 },
     getMyLotBidState: { state: "none", myHighest: null },
     getMyBidEligibility: { kind: "ok" },
-    getWatchedLotIds: [],
+    isWatched: false,
+    getWatchedLotIdsForLots: [],
     ...extra,
   };
 }
@@ -1240,6 +1252,7 @@ describe("AuctionDetail (lot page)", () => {
   });
 
   it("the heart waits, visibly, while sign-in loads, then works", async () => {
+    document.cookie = "__client_uat=123; path=/";
     h.authLoading = true;
     const view = renderPage();
     const heart = () => screen.getByRole("button", { name: /Watch lot 3/ });
@@ -1260,6 +1273,7 @@ describe("AuctionDetail (lot page)", () => {
         lotId: "l1",
       });
     });
+    document.cookie = "__client_uat=; path=/; max-age=0";
   });
 
   it("watching shows the honest message; unwatching confirms", async () => {
@@ -1446,6 +1460,26 @@ describe("AuctionDetail (lot page)", () => {
       }
     });
 
+    it("allows sign-in recovery from the heart after the hold", () => {
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        expect(
+          screen.getByRole("button", { name: /^Watch lot 3/ })
+        ).toBeDisabled();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
+        expect(toast.info).toHaveBeenCalledWith(
+          "Sign-in is taking longer than expected. Please sign in again."
+        );
+        expect(screen.getByText("login page")).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it.each([["no cookie"], ["a signed-out cookie"]])(
       "does not make a guest with %s wait",
       (which) => {
@@ -1457,13 +1491,94 @@ describe("AuctionDetail (lot page)", () => {
         expect(guestLinks().length).toBeGreaterThan(1);
       }
     );
+
+    it("lets a guest use the heart when Clerk is loading", () => {
+      document.cookie = "__client_uat=; path=/; max-age=0";
+      renderPage();
+      const heart = screen.getByRole("button", { name: /^Watch lot 3/ });
+      expect(heart).toBeEnabled();
+      fireEvent.click(heart);
+      expect(toast.info).toHaveBeenCalledWith("Please sign in to watch a lot");
+      expect(screen.getByText("login page")).toBeInTheDocument();
+    });
   });
 });
 
 describe("watched-lot alerts", () => {
+  it("skips heart lookups while an authenticated account is changing", () => {
+    h.authed = true;
+    h.authLoading = true;
+    setup();
+    render(pageTree());
+    expect(h.calls).not.toContainEqual({
+      name: "isWatched",
+      args: { lotId: "l1" },
+    });
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2", "l4", "l5", "l6"], authenticated: false },
+    });
+  });
+  it("omits related cards that have closed or sold from watch lookups", () => {
+    h.authed = true;
+    setup(
+      {},
+      {
+        getMoreInSale: [
+          moreLot("l1", 3),
+          moreLot("l2", 2),
+          { ...moreLot("l4", 4), effectiveEndTime: NOW - 1 },
+          { ...moreLot("l5", 5), status: "sold" },
+        ],
+      }
+    );
+    render(pageTree());
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2"], authenticated: true },
+    });
+  });
+  it("queries the primary heart separately from the displayed related lots", () => {
+    h.authed = true;
+    setup({}, { isWatched: true, getWatchedLotIdsForLots: ["l2"] });
+    render(pageTree());
+    expect(h.calls).toContainEqual({
+      name: "isWatched",
+      args: { lotId: "l1" },
+    });
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2", "l4", "l5", "l6"], authenticated: true },
+    });
+    expect(h.calls).not.toContainEqual({ name: "getWatchedLotIds", args: {} });
+  });
   beforeEach(() => {
     wa.message = "Watching. Find this lot in your watchlist.";
     wa.open = false;
+    h.authLoading = false;
+    h.authed = false;
+    setup();
+    h.calls = [];
+  });
+
+  it("ignores a second toggle while the first is pending", async () => {
+    h.authed = true;
+    let finish: (value: boolean) => void = () => undefined;
+    h.mutations.toggleWatchlist = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderPage();
+    const button = screen.getByRole("button", { name: /Watch lot 3/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(false);
+      await Promise.resolve();
+    });
   });
 
   it("promises alerts in the toast only when the hook says they will arrive", async () => {
