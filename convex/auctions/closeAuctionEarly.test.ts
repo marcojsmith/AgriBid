@@ -7,6 +7,8 @@ import * as internal from "./internal";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
+vi.mock("../browseProjection", () => ({ reconcileBrowseProjection: vi.fn() }));
+
 vi.mock("../lib/auth", () => ({
   requireAdmin: vi.fn(),
   tryRequireAdmin: vi.fn(),

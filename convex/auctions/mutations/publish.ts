@@ -288,7 +288,10 @@ export const closeLotEarlyHandler = async (
 
   const settledAt = Date.now();
   const ranking = await rankForSettlement(ctx, lot, settledAt);
-  if (!ranking) return { success: true, finalStatus: "pending_review" };
+  if (!ranking) {
+    await reconcileBrowseProjection(ctx, lot._id);
+    return { success: true, finalStatus: "pending_review" };
+  }
   const { scope, winningBid } = ranking;
   const hasBids = winningBid !== undefined;
   const reserveMet =
@@ -297,6 +300,7 @@ export const closeLotEarlyHandler = async (
   if (hasBids && !reserveMet) {
     // Bids but the reserve was not met: the seller decides within 48 hours.
     await enterConsideration(ctx, lot, winningBid, settledAt);
+    await reconcileBrowseProjection(ctx, lot._id);
     const authUser = await getAuthUser(ctx);
     await logAudit(ctx, {
       action: "auction_early_closure",
@@ -338,6 +342,8 @@ export const closeLotEarlyHandler = async (
     winnerId,
     settledAt,
   });
+
+  await reconcileBrowseProjection(ctx, lot._id);
 
   await updateCounter(ctx, "lots", "active", -1);
 
