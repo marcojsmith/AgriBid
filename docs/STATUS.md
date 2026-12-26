@@ -14,6 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths, load test and CI remain.
 - Efficiency #2 (`fix/browse-projection-admin-status`, v0.91.9): admin single and bulk status edits synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #2 (`feat/sync-browse-projection`, v0.91.8): bid extensions synchronize the dormant projection; other lifecycle writers, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
@@ -54,7 +55,7 @@ Production was checked read-only on 2026-12-23, and what was done or not needed 
 Follow-ups not in the plan's work packages:
 
 - From [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md) (all packages and the follow-up fixes #549, #559 and #568 are merged; see the plan for what is left): owner answers on overnight outbid alerts, in-app outbid notices while watched-lot alerts are off, and reports on live lots; many imported lots are titled only "Tractor" with no make, model or year.
-- Not tested with real accounts: sign-up to approval, a real push, a won lot's payment screens, "Allow more time", and the registration deposit switched on.
+- Not tested with real accounts: Clerk sign-up, a real push, "Allow more time", and the registration deposit switched on.
 - Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).
@@ -63,7 +64,7 @@ Follow-ups not in the plan's work packages:
 - Splitting Moderation into Lot reports, Seller reports and Verify buyers (#474).
 - Live search in `AdminLots` is not deferred and some listeners are always on (left from #303, closed).
 - Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
-- No browser E2E tests yet; they need a Clerk test user and a live Convex deployment (#299, closed).
+- The browser test (`e2e/`) runs by hand only; #530 still needs its failure paths, load test and CI run.
 
 ## Owner decisions (2026-12-22)
 

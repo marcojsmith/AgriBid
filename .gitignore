@@ -61,3 +61,6 @@ conductor/tracks/*/screenshots/
 
 # Temporary output of the function entry test
 .share-esm-*/
+
+# Browser test output
+e2e/artifacts/

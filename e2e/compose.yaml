@@ -1,0 +1,33 @@
+# Throwaway Convex backend for the browser tests. Not production, not a dev
+# deployment: `e2e/run.mjs` deletes its volume before and after every run.
+name: agribid-e2e
+services:
+  backend:
+    image: ghcr.io/convex/convex-backend@sha256:2b4141b902e6557e4f238f0dd40d2cd5ab77f5094995d4d0339570a186549bf4
+    restart: "no"
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    # The ports inside the container match the published ones, so that
+    # CONVEX_CLOUD_ORIGIN works both for the browser (storage and upload URLs)
+    # and for Node actions calling back from inside the container.
+    command:
+      - bash
+      - -c
+      - sed 's/--port 3210/--port 3250/; s/--site-proxy-port 3211/--site-proxy-port 3251/' run_backend.sh > /tmp/run.sh && exec bash /tmp/run.sh
+    entrypoint: []
+    ports:
+      - "127.0.0.1:3250:3250"
+      - "127.0.0.1:3251:3251"
+    volumes:
+      - data:/convex/data
+    environment:
+      - CONVEX_CLOUD_ORIGIN=http://127.0.0.1:3250
+      - CONVEX_SITE_ORIGIN=http://127.0.0.1:3251
+      - DISABLE_BEACON=true
+    healthcheck:
+      test: curl -f http://localhost:3250/version
+      interval: 3s
+      start_period: 5s
+      retries: 20
+volumes:
+  data:
