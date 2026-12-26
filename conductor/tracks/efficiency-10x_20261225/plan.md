@@ -17,6 +17,8 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 
 ## Measurement and gates
 
+2026-12-26 recheck: in-flight feedback is suppressed after unmount, page or account changes; successful watches use current alert preferences at completion. StrictMode and concurrent initial watch creation with one counter increment have targeted regression tests.
+
 2026-12-26 review follow-up: full coverage passed (8,154 tests; 97.42% statements, 93.22% branches); type-check and build passed. Pending hearts request the desired watched state atomically, including after another tab changes it. Old clients retain toggle semantics. Preview builds using an older backend reject the new optional mutation argument; do not fall back to an unguarded toggle. Test against an isolated backend with the matching functions.
 
 2026-12-26 #6: lint, type-check, build and full coverage passed (8,150 tests; 97.43% statements, 93.23% branches). The first coverage run exposed an unpatched `convex-test` installation; `bun install --frozen-lockfile` restored the repository patch and the scheduled-drain test passed.

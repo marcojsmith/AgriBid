@@ -2,6 +2,7 @@ import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { toast } from "sonner";
 import { ConvexError } from "convex/values";
+import { createElement, StrictMode, type ReactNode } from "react";
 
 import { showToast } from "@/components/ds/showToast";
 
@@ -18,6 +19,7 @@ const data = vi.hoisted(() => ({
   queryArgs: [] as unknown[],
   toggle: vi.fn(),
   navigate: vi.fn(),
+  afterWatch: vi.fn(() => Promise.resolve("Watching.")),
 }));
 
 vi.mock("convex/react", () => ({
@@ -56,7 +58,7 @@ vi.mock("@/contexts/watchIdentityContext", () => ({
 
 vi.mock("@/hooks/useWatchAlerts", () => ({
   useWatchAlerts: () => ({
-    afterWatch: () => Promise.resolve("Watching."),
+    afterWatch: data.afterWatch,
     promptProps: { open: false },
   }),
 }));
@@ -78,6 +80,7 @@ describe("useCardWatch", () => {
     data.watched = ["l1"];
     data.waiting = [];
     data.queryArgs = [];
+    data.afterWatch = vi.fn(() => Promise.resolve("Watching."));
   });
 
   it("skips the watched-lot query and sends a guest to sign in", async () => {
@@ -362,5 +365,138 @@ describe("useCardWatch", () => {
       void result.current.toggleWatch("l2");
     });
     expect(data.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses current alert feedback after a pending request completes", async () => {
+    data.signedIn = true;
+    let finish: (value: boolean) => void = () => undefined;
+    data.toggle.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    let request = Promise.resolve();
+    act(() => {
+      request = result.current.toggleWatch("l2");
+    });
+    const next = vi.fn(() => Promise.resolve("Latest alerts"));
+    data.afterWatch = next;
+    rerender();
+    await act(async () => {
+      finish(true);
+      await request;
+    });
+    expect(next).toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith("Latest alerts");
+  });
+
+  it.each(["unmount", "page", "account"])(
+    "suppresses feedback when %s occurs in flight",
+    async (change) => {
+      data.signedIn = true;
+      let finish: (value: boolean) => void = () => undefined;
+      data.toggle.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          })
+      );
+      const { result, rerender, unmount } = renderHook(() =>
+        useCardWatch("/login", ["l2"])
+      );
+      let request = Promise.resolve();
+      act(() => {
+        request = result.current.toggleWatch("l2");
+      });
+      if (change === "unmount") unmount();
+      else {
+        if (change === "page") data.pathname = "/other";
+        else data.identity = "other";
+        rerender();
+      }
+      await act(async () => {
+        finish(true);
+        await request;
+      });
+      expect(showToast).not.toHaveBeenCalled();
+      expect(data.afterWatch).not.toHaveBeenCalled();
+    }
+  );
+
+  it("executes a queued watch once in StrictMode", async () => {
+    data.loading = true;
+    data.toggle.mockResolvedValue(true);
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(StrictMode, null, children);
+    const { result, rerender } = renderHook(
+      () => useCardWatch("/login", ["l2"]),
+      { wrapper }
+    );
+    await act(() => result.current.toggleWatch("l2"));
+    data.loading = false;
+    data.signedIn = true;
+    await act(async () => {
+      rerender();
+      await Promise.resolve();
+    });
+    expect(data.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not deliver stale feedback after leaving and returning to the page", async () => {
+    data.signedIn = true;
+    let finish: (value: boolean) => void = () => undefined;
+    data.toggle.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    let request = Promise.resolve();
+    act(() => {
+      request = result.current.toggleWatch("l2");
+    });
+    data.pathname = "/other";
+    rerender();
+    data.pathname = "/";
+    rerender();
+    await act(async () => {
+      finish(true);
+      await request;
+    });
+    expect(data.afterWatch).not.toHaveBeenCalled();
+  });
+
+  it("does not toast if the page changes while alert feedback is loading", async () => {
+    data.signedIn = true;
+    data.toggle.mockResolvedValue(true);
+    let finish: (message: string) => void = () => undefined;
+    data.afterWatch = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { result, rerender } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    let request = Promise.resolve();
+    await act(async () => {
+      request = result.current.toggleWatch("l2");
+      await Promise.resolve();
+    });
+    data.pathname = "/other";
+    rerender();
+    await act(async () => {
+      finish("Watching.");
+      await request;
+    });
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

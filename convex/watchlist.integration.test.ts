@@ -11,10 +11,54 @@ import {
   isWatchedHandler,
 } from "./watchlist";
 import schema from "./schema";
+import { getWatcherCount } from "./lib/lotCounters";
 
 const modules = import.meta.glob("./**/*.*s");
 
 describe("bounded watch lookups", () => {
+  it("increments the watcher count only once for concurrent desired watches", async () => {
+    const t = convexTest(schema, modules);
+    const lotId = await t.run((ctx) =>
+      ctx.db.insert("lots", {
+        title: "Lot",
+        make: "Make",
+        model: "Model",
+        year: 2020,
+        operatingHours: 0,
+        location: "Town",
+        reservePrice: 1,
+        startingPrice: 1,
+        currentPrice: 1,
+        minIncrement: 1,
+        sellerId: "seller",
+        status: "unsold",
+        images: [],
+      })
+    );
+    const alice = t.withIdentity({ subject: "alice" });
+    await Promise.all([
+      alice.mutation(api.watchlist.toggleWatchlist, {
+        lotId,
+        viewerId: "alice",
+        watching: true,
+      }),
+      alice.mutation(api.watchlist.toggleWatchlist, {
+        lotId,
+        viewerId: "alice",
+        watching: true,
+      }),
+    ]);
+    expect(await t.run((ctx) => getWatcherCount(ctx, lotId))).toBe(1);
+    const rows = await t.run((ctx) =>
+      ctx.db
+        .query("watchlist")
+        .withIndex("by_user_lot", (q) =>
+          q.eq("userId", "alice").eq("lotId", lotId)
+        )
+        .collect()
+    );
+    expect(rows).toHaveLength(1);
+  });
   it("finds watches beyond 1000 and never returns another user's watches", async () => {
     const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {

@@ -47,10 +47,16 @@ export function useWatchIntent(
   const currentView = useRef<{
     route: string;
     identity: string | undefined;
+    afterWatch: typeof afterWatch;
   } | null>(null);
 
   useEffect(() => {
-    currentView.current = { route, identity };
+    const current = currentView.current;
+    if (current?.route === route && current.identity === identity) {
+      current.afterWatch = afterWatch;
+    } else {
+      currentView.current = { route, identity, afterWatch };
+    }
   });
   useEffect(
     () => () => {
@@ -74,6 +80,7 @@ export function useWatchIntent(
   ) => {
     if (inFlight.current.has(lotId)) return;
     inFlight.current.add(lotId);
+    const requestView = currentView.current;
     try {
       const watching = await mutate({
         lotId: lotId as Id<"lots">,
@@ -81,13 +88,24 @@ export function useWatchIntent(
         ...(queuedWatch ? { watching: true } : {}),
       });
       if (
-        currentView.current?.route !== route ||
-        currentView.current.identity !== viewerId
+        !requestView ||
+        currentView.current !== requestView ||
+        requestView.route !== route ||
+        requestView.identity !== viewerId
       )
         return;
-      if (watching) showToast(await afterWatch(opener));
-      else toast.success("Removed from watchlist");
+      if (watching) {
+        const message = await requestView.afterWatch(opener);
+        if (currentView.current === requestView) showToast(message);
+      } else toast.success("Removed from watchlist");
     } catch (error) {
+      if (
+        !requestView ||
+        currentView.current !== requestView ||
+        requestView.route !== route ||
+        requestView.identity !== viewerId
+      )
+        return;
       toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
     } finally {
       inFlight.current.delete(lotId);
