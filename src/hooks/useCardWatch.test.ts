@@ -65,7 +65,9 @@ describe("useCardWatch", () => {
   });
 
   it("skips the watched-lot query and sends a guest to sign in", async () => {
-    const { result } = renderHook(() => useCardWatch("/login?callbackUrl=x"));
+    const { result } = renderHook(() =>
+      useCardWatch("/login?callbackUrl=x", [])
+    );
     expect(data.queryArgs).toContain("skip");
     expect(result.current.watchedIds.size).toBe(0);
     await act(() => result.current.toggleWatch("l1"));
@@ -77,7 +79,7 @@ describe("useCardWatch", () => {
   it("reports the watched lots and toasts a watch and an unwatch", async () => {
     data.signedIn = true;
     data.toggle.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    const { result } = renderHook(() => useCardWatch("/login"));
+    const { result } = renderHook(() => useCardWatch("/login", []));
     expect(result.current.watchedIds.has("l1")).toBe(true);
     await act(() => result.current.toggleWatch("l2"));
     expect(data.toggle).toHaveBeenCalledWith({ lotId: "l2" });
@@ -90,7 +92,7 @@ describe("useCardWatch", () => {
     data.signedIn = true;
     data.watched = undefined;
     data.toggle.mockRejectedValueOnce(new Error("x"));
-    const { result } = renderHook(() => useCardWatch("/login"));
+    const { result } = renderHook(() => useCardWatch("/login", []));
     expect(result.current.watchedIds.size).toBe(0);
     await act(() => result.current.toggleWatch("l2"));
     expect(toast.error).toHaveBeenCalledWith("Failed to update watchlist");
@@ -103,18 +105,38 @@ describe("useCardWatch", () => {
     data.toggle.mockRejectedValueOnce(
       new ConvexError({ code: "RATE_LIMITED", message, retryAfterMs: 1000 })
     );
-    const { result } = renderHook(() => useCardWatch("/login"));
+    const { result } = renderHook(() => useCardWatch("/login", []));
     await act(() => result.current.toggleWatch("l2"));
     expect(toast.error).toHaveBeenCalledWith(message);
   });
 
-  it("does nothing while sign-in is still loading", async () => {
+  it("lets a guest sign in while authentication loads", async () => {
     data.loading = true;
-    const { result } = renderHook(() => useCardWatch("/login"));
+    const { result } = renderHook(() => useCardWatch("/login", []));
     await act(() => result.current.toggleWatch("l2"));
-    expect(data.navigate).not.toHaveBeenCalled();
-    expect(toast.info).not.toHaveBeenCalled();
+    expect(data.navigate).toHaveBeenCalledWith("/login");
+    expect(toast.info).toHaveBeenCalled();
     expect(data.toggle).not.toHaveBeenCalled();
+  });
+
+  it("holds a likely signed-in visitor, then offers loading feedback", async () => {
+    vi.useFakeTimers();
+    document.cookie = "__client_uat=123; path=/";
+    data.loading = true;
+    const { result, unmount } = renderHook(() =>
+      useCardWatch("/login", ["l2"])
+    );
+    expect(result.current.loadingIds.has("l2")).toBe(true);
+    await act(() => result.current.toggleWatch("l2"));
+    act(() => vi.advanceTimersByTime(10_000));
+    await act(() => result.current.toggleWatch("l2"));
+    expect(data.navigate).toHaveBeenCalledWith("/login");
+    expect(toast.info).toHaveBeenCalledWith(
+      "Sign-in is taking longer than expected. Please sign in again."
+    );
+    unmount();
+    document.cookie = "__client_uat=; path=/; max-age=0";
+    vi.useRealTimers();
   });
 
   it("does not toggle a card before its watch state resolves", async () => {
@@ -134,7 +156,7 @@ describe("useCardWatch", () => {
           finish = resolve;
         })
     );
-    const { result } = renderHook(() => useCardWatch("/login"));
+    const { result } = renderHook(() => useCardWatch("/login", []));
     let first = Promise.resolve();
     act(() => {
       first = result.current.toggleWatch("l2");

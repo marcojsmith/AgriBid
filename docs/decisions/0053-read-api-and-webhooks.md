@@ -4,7 +4,7 @@ Date: 2026-12-25 | Status: Accepted
 
 ## Context
 
-Integrators want to read the catalogue and hear about events (#536). The owner decided: an admin issues API keys, the API serves public data only, webhooks cover three events (sale published, lot sold, payment confirmed), and there is no admin screen yet.
+Integrators want to read the catalogue and hear about events (#536). The owner decided: an admin issues API keys, the API serves public data only, webhooks cover three events (sale published, lot sold, payment confirmed), and the first release had no admin screen (one was added in v0.89.0).
 
 Production is self-hosted on a home network. HTTP actions are already public on port 8443 and nginx passes every path, so nothing in production had to change.
 
@@ -36,7 +36,7 @@ The request and payload formats are in [`features/public-api.md`](../features/pu
 ## Consequences
 
 - Delivery is at least once and unordered (`payment.confirmed` can precede `lot.sold` when a deposit covers the amount): receivers de-duplicate on the event id.
-- An event is lost if queuing it fails, and there is no replay. A failed delivery is visible only in the logs and the `webhookDeliveries` table.
+- An event is lost if queuing it fails, and there is no replay. The admin screen shows each endpoint's latest delivery only; earlier failures are visible in the logs and the `webhookDeliveries` table.
 - Settlement pays one more read per event. It was near its read limit, so `createLotPayment` no longer re-reads the payment it just wrote.
 - The address check covers private, loopback, link-local and reserved ranges. It does not know the owner's own public address, so an endpoint could name a service already exposed to the internet. Only admins add endpoints.
 - If `PII_ENCRYPTION_KEY` is rotated, endpoints must be made again.

@@ -13,12 +13,14 @@ const BATCH_SIZE = 12;
  * @param idsKey - JSON-encoded unique lot IDs
  * @param identity - The signed-in user, if resolved
  * @param previous - Existing groups to retain when possible
+ * @param nextId - Next unused group identifier
  * @returns The query requests and their corresponding lot IDs
  */
 function makeRequests(
   idsKey: string,
   identity: string | undefined,
-  previous: { key: string; ids: string[] }[] = []
+  previous: { key: string; ids: string[] }[] = [],
+  nextId = 0
 ) {
   const stableIds = JSON.parse(idsKey) as string[];
   const requests: Record<
@@ -42,7 +44,22 @@ function makeRequests(
   if (identity) {
     for (let i = 0; i < additions.length; i += BATCH_SIZE) {
       const ids = additions.slice(i, i + BATCH_SIZE).sort();
-      batches.push({ key: JSON.stringify(ids), ids });
+      batches.push({ key: `group-${String(nextId++)}`, ids });
+    }
+    // Compact only when fragmentation exceeds twice the ideal group count.
+    // Merge the smallest groups so most subscriptions stay untouched.
+    while (batches.length > 2 * Math.ceil(stableIds.length / BATCH_SIZE)) {
+      const ordered = [...batches].sort((a, b) => a.ids.length - b.ids.length);
+      const first = ordered[0];
+      const second = ordered[1];
+      if (
+        !first ||
+        !second ||
+        first.ids.length + second.ids.length > BATCH_SIZE
+      )
+        break;
+      first.ids = [...first.ids, ...second.ids].sort();
+      batches.splice(batches.indexOf(second), 1);
     }
     for (const batch of batches) {
       requests[batch.key] = {
@@ -51,7 +68,7 @@ function makeRequests(
       };
     }
   }
-  return { requests, batches };
+  return { requests, batches, nextId };
 }
 
 /**
@@ -99,7 +116,8 @@ export function useDisplayedWatches(
       ...makeRequests(
         idsKey,
         identity,
-        subscription.identity === identity ? subscription.batches : []
+        subscription.identity === identity ? subscription.batches : [],
+        subscription.nextId
       ),
     };
     setSubscription(current);

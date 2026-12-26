@@ -12,4 +12,4 @@ Use the existing user-and-lot index for the primary lot and batches of at most 1
 
 ## Consequences
 
-Large watchlists no longer limit heart correctness on these pages, and watches of another account are never queried. Small watchlists and long scrolling sessions can cost more probes and auth work than one shared full-list subscription; filter changes can replace batches. Fixture counts and unmeasured session tradeoffs are recorded in the efficiency track. No migration or backfill is needed.
+Large watchlists no longer limit heart correctness on these pages, and watches of another account are never queried. Groups are compacted when their count exceeds twice the ideal, merging the smallest groups first; cached values survive this refresh. Small watchlists and long scrolling sessions can cost more probes and auth work than one shared full-list subscription; filter changes can replace batches. Fixture counts and unmeasured session tradeoffs are recorded in the efficiency track. No migration or backfill is needed.

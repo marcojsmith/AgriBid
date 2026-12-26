@@ -26,6 +26,45 @@ vi.mock("@/contexts/watchIdentityContext", () => ({
 }));
 
 describe("useDisplayedWatches", () => {
+  it("never reuses a surviving group's key after removals and re-additions", () => {
+    const { rerender, result } = renderHook(
+      ({ ids }) => useDisplayedWatches(ids, true),
+      { initialProps: { ids: ["a"] } }
+    );
+    for (const ids of [
+      ["a", "b"],
+      ["a", "b", "c"],
+      ["b", "c"],
+      ["a", "b", "c"],
+    ])
+      rerender({ ids });
+    const groups = Object.entries(mock.requests);
+    const all = groups.flatMap(([, request]) => request.args.lotIds);
+    expect(all.sort()).toEqual(["a", "b", "c"]);
+    mock.answers = Object.fromEntries(
+      groups.map(([key, request]) => [
+        key,
+        request.args.lotIds.filter((id) => id === "b"),
+      ])
+    );
+    rerender({ ids: ["a", "b", "c"] });
+    expect([...result.current.watchedIds]).toEqual(["b"]);
+  });
+  it("bounds the number of groups after repeated one-at-a-time replacements", () => {
+    let ids = Array.from(
+      { length: 24 },
+      (_, i) => `old${String(i).padStart(2, "0")}`
+    );
+    const { rerender } = renderHook(
+      ({ displayed }) => useDisplayedWatches(displayed, true),
+      { initialProps: { displayed: ids } }
+    );
+    for (let i = 0; i < 24; i++) {
+      ids = [...ids.slice(1), `new${String(i).padStart(2, "0")}`];
+      rerender({ displayed: ids });
+    }
+    expect(Object.keys(mock.requests).length).toBeLessThanOrEqual(4);
+  });
   it("keeps unaffected batches unchanged when an early card disappears or moves", () => {
     const ids = Array.from(
       { length: 48 },

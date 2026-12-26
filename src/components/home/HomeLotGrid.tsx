@@ -5,6 +5,7 @@ import { formatRemaining } from "@/lib/countdown";
 import { formatSastDate } from "@/lib/dates";
 import type { CardPhoto } from "@/lib/cardPhoto";
 import { cn } from "@/lib/utils";
+import { isWatchVisible } from "@/lib/watchVisibility";
 
 /** One lot of the grid: a `getHomeLots` row, or a search result mapped to one. */
 export interface HomeGridLot {
@@ -128,7 +129,7 @@ export function HomeLotGrid({
     >
       {lots.map((lot) => {
         const state = stateOf(lot, now);
-        const isOpen = state === "open" || state === "current-bid";
+        const isOpen = isWatchVisible(lot, now);
         const remaining = lot.effectiveEndTime - now;
         const hasOpened = lot.opensAt === undefined || lot.opensAt <= now;
         const noFigure = noBidsClosed(lot, state);

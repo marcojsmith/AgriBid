@@ -104,11 +104,15 @@ vi.mock("convex/react", () => ({
     isLoading: data.authLoading,
   }),
 }));
+const displayedCalls = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useDisplayedWatches", () => ({
-  useDisplayedWatches: (_ids: string[], authenticated: boolean) => ({
-    watchedIds: new Set(authenticated ? data.watched : []),
-    loadingIds: new Set(),
-  }),
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => (
+    displayedCalls(ids),
+    {
+      watchedIds: new Set(authenticated ? data.watched : []),
+      loadingIds: new Set(),
+    }
+  ),
 }));
 
 vi.mock("convex/_generated/api", () => ({
@@ -302,6 +306,18 @@ beforeEach(() => {
 });
 
 describe("Home for a visitor", () => {
+  it("requests hearts for open displayed cards only", () => {
+    data.home = {
+      matched: 3,
+      lots: [
+        lot("open"),
+        lot("sold", { status: "sold" }),
+        lot("closed", { effectiveEndTime: NOW - 1 }),
+      ],
+    };
+    renderHome();
+    expect(displayedCalls).toHaveBeenLastCalledWith(["open"]);
+  });
   it("has no accessibility violations", async () => {
     renderHome();
     await expectNoA11yViolations({ page: true });

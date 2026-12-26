@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { useGuestHold } from "@/hooks/useGuestHold";
 import { useNow } from "@/hooks/useNow";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
@@ -265,7 +266,9 @@ export default function Home() {
   const waiting = pending && lots.length === 0;
   const watch = useCardWatch(
     `/login?callbackUrl=${encodeURIComponent("/")}`,
-    results || waiting ? [] : lots.map((lot) => lot._id)
+    results || waiting
+      ? []
+      : lots.filter((lot) => isWatchVisible(lot, now)).map((lot) => lot._id)
   );
 
   // Counts are lower bounds when a sale was capped or not all are loaded.

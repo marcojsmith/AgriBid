@@ -13,6 +13,7 @@ import { SellerLine } from "@/components/home/SellerLine";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { useNow } from "@/hooks/useNow";
 import { formatCurrency } from "@/lib/currency";
 import { whatsappLink } from "@/lib/homeSales";
@@ -151,7 +152,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
     .filter((lot) => statusFilter !== "active" || lot.effectiveEndTime > now);
   const watch = useCardWatch(
     signInHref(`${pathname}${search}`),
-    lots.map((lot) => lot._id)
+    lots.filter((lot) => isWatchVisible(lot, now)).map((lot) => lot._id)
   );
 
   // A page reads a bounded number of rows and can come back short or empty

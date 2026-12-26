@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Deploys
 
+- 2026-12-26 - A capped list that mixes active and revoked rows (newest 200 keys) can push an old active one out, so it can no longer be revoked → read active and revoked rows with separate bounded queries.
 - 2026-12-26 - On Windows, stopping a background `bun run dev` can leave the Vite `node` child holding its port, so the next `--strictPort` start fails → stop the `node` process that owns the port (check its command line is your worktree's).
 - 2026-12-26 - `/design-system` mounts the real `UserDropdown`, so the signed-in account menu (dropdown and phone sheet) can be checked in a browser without signing in.
 - 2026-12-25 - `src` can import `convex/_generated/...` by that bare path, but `convex/lib/...` resolves to the npm `convex` package and fails → import shared backend code by relative path (`../../convex/lib/...`).
@@ -17,6 +18,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-23 - In `vercel.json` `routes`, headers for existing files only go after `{ "handle": "hit" }` (with `continue: true`): a route before `filesystem` also matches missing files. A missing asset is not a hit, so its 404 route sets its own `no-store`.
 
 ## Frontend
+
+- 2026-12-26 - A group key derived from its original members can collide when removed IDs reappear after compaction → allocate a fresh monotonic key for every new watch group and test removal and re-addition together.
 
 - 2026-12-26 - Passing a newly constructed request object to Convex `useQueries` on every render recreated its subscription and caused a render loop in a fixture → stabilize dynamic query requests by their canonical arguments and exercise them with the real hook.
 

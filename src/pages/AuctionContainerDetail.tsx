@@ -33,6 +33,7 @@ import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
 import { useVatRate } from "@/hooks/useVatRate";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { useGuestHold } from "@/hooks/useGuestHold";
 import { useDebouncedText } from "@/hooks/useDebouncedText";
 import { URGENT_MS } from "@/lib/auction-badges";
@@ -196,11 +197,7 @@ function EventPage({ id }: { id: string | undefined }) {
   const watch = useCardWatch(
     signInHref(`/auctions/${auctionId ?? ""}`),
     (lotsResult?.lots ?? [])
-      .filter(
-        (lot) =>
-          (lot.status === undefined || lot.status === "assigned") &&
-          lot.effectiveEndTime > now
-      )
+      .filter((lot) => isWatchVisible(lot, now))
       .map((lot) => lot._id)
   );
 

@@ -23,6 +23,7 @@ import {
 } from "@/components/seller/SellerSections";
 import { useNow } from "@/hooks/useNow";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { buildCanonical, SITE_NAME } from "@/lib/seo";
 import { cn, getErrorMessage } from "@/lib/utils";
 import type { ReportReason } from "@/types/profile";
@@ -78,6 +79,13 @@ function SellerPageBody({ slug }: { slug: string }) {
     (lots?.current ?? [])
       .filter((lot) => lot.auctionId === sale.auctionId)
       .slice(0, 4)
+      .filter((lot) => {
+        const end = lot.extendedEndTime ?? lot.auctionEndTime;
+        return (
+          end === undefined ||
+          isWatchVisible({ status: lot.status, effectiveEndTime: end }, now)
+        );
+      })
       .map((lot) => lot._id)
   );
   const watch = useCardWatch(

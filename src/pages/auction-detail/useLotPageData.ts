@@ -4,6 +4,7 @@ import type { Id } from "convex/_generated/dataModel";
 
 import { useVatRate } from "@/hooks/useVatRate";
 import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
+import { isWatchVisible } from "@/lib/watchVisibility";
 
 /**
  * The lot page's query subscriptions. Signed-in queries are skipped for
@@ -13,13 +14,17 @@ import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
  * @param isAuthenticated - Whether Convex has a signed-in viewer
  * @param moreNear - Whether "More in this sale" is near the screen
  * @param historyOpen - Whether the full bid history was asked for
+ * @param now - Current time for card visibility
+ * @param authLoading - Whether authentication is being restored
  * @returns Each query's result, `undefined` while loading or skipped
  */
 export function useLotPageData(
   lotId: Id<"lots"> | undefined,
   isAuthenticated: boolean,
   moreNear: boolean,
-  historyOpen: boolean
+  historyOpen: boolean,
+  now: number,
+  authLoading: boolean
 ) {
   const lot = useQuery(
     api.auctions.queries.browse.getLotById,
@@ -64,14 +69,18 @@ export function useLotPageData(
   );
   const watching = useQuery(
     api.watchlist.isWatched,
-    isAuthenticated && lotId ? { lotId } : "skip"
+    isAuthenticated && !authLoading && lotId ? { lotId } : "skip"
   );
   const relatedIds = (moreLots ?? [])
     .filter((row) => row._id !== lotId)
     .slice(0, 4)
+    .filter((row) => isWatchVisible(row, now))
     .map((row) => row._id)
     .sort();
-  const relatedWatches = useDisplayedWatches(relatedIds, isAuthenticated);
+  const relatedWatches = useDisplayedWatches(
+    relatedIds,
+    isAuthenticated && !authLoading
+  );
 
   return {
     lot,
