@@ -12,7 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Dark mode can be switched on (v0.89.0).** A Device / Light / Dark choice in the footer and in the account menu, Device by default. It is remembered per browser, applies before the first paint and follows other tabs (ADR 0054). Some screens still need adjusting in dark; that comes next.
+- **Screens fixed for dark mode (v0.89.1).** The sign-in and sign-up buttons are readable, pop-up messages use the dark toast style, photos are dimmed slightly (identity and address documents are not), a few admin buttons and labels that lost contrast are fixed, and printing always uses the light theme.
+- **Dark mode can be switched on (v0.89.0).** A Device / Light / Dark choice in the footer and in the account menu, Device by default. It is remembered per browser, applies before the first paint and follows other tabs (ADR 0054).
 - **Lot photos load with less competition (v0.88.2).** The first gallery photo or video poster receives priority, later photos load as they approach, and moderation previews use smaller copies where available. Full-screen photos and review originals remain available.
 
 - **The test suite no longer fails on a busy machine (v0.88.1).** Tests only, nothing changes in the app. Draining scheduled functions in `convex-test` now waits as long as the work takes (patched), and the test and `findBy` timeouts are 30 s and 5 s.

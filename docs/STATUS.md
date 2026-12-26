@@ -14,7 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1, the Device / Light / Dark switch (v0.89.0, `feature/dark-mode-switch`), in PR review. Next: WP2, checking every screen in dark.
+- Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1 (the switch, v0.89.0, #602) merged. WP2, every screen checked and fixed in dark (v0.89.1, `fix/dark-mode-screens`), in PR review.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).

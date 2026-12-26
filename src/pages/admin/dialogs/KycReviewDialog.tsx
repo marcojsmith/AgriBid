@@ -67,6 +67,7 @@ function LegacyDocument({ userId, index }: { userId: string; index: number }) {
     >
       {preview.src ? (
         <img
+          data-document
           src={preview.src}
           alt={`Document ${String(index + 1)}`}
           className="h-12 w-12 rounded object-cover"

@@ -66,7 +66,9 @@ Contrast is proven in `src/lib/theme-tokens.test.ts` for every pair, including t
 
 Theme: people choose Device (default, follows `prefers-color-scheme`), Light or Dark in the footer or the account menu (`ThemePicker` / `ThemeMenuItems`). `src/lib/theme.ts` sets `.dark`, `color-scheme` and the `theme-color` meta (light `#2D533B`, dark the dark page background); a script in `index.html` does the same before first paint ([ADR 0054](../../decisions/0054-theme-choice.md)).
 
-Image filter: photos get `brightness(.92)` in dark mode.
+Image filter: photos get `brightness(.92)` in dark mode, from one rule in `src/index.css`. An image of an identity or address document takes `data-document` and is not filtered, so it can be read.
+
+Print: always light. The `.dark` tokens and `dark:` utilities apply to screens only.
 
 ## 2. Type
 
@@ -113,7 +115,7 @@ Sizes in use that the scale does not define (C1, 2026-12-01; allowlisted in the 
 - **Tap targets**: 44px minimum below `md`. Buttons are 48px high (default) with 6px radius and 15px/600 text; `sm` is 40px and only appears in the desktop header. Chips, quick-bid chips, icon buttons, the WhatsApp icon button, back links and list links are 44px. Heart on a photo: 48px tap area around a 34px circle.
 - **Sticky bar (phone)**: 68px high, `card` background, 1px top border, 16px sides. Left block (flex 1): title 14.5px/700 and sub 13px. Then a 44 by 44 WhatsApp icon button (1px border, 6px radius, 6px gap), then the CTA (48px high, 12px side padding). One layout, always in this order.
 - **Bottom sheet**: `card` background, 8px top radius, padding 8px 16px 20px, grab bar 36 by 4px (2px radius, `border` colour), title row with 20px Lora title and a 44px close button, rows as 1px-divided definition list (term 14px muted, 118px wide).
-- **Toast**: 16px from both sides, 24px from the bottom, `bg-toast/96` (`rgb(24 28 24 / .96)`) background, white 15px text, 6px radius, padding 12px 14px, check icon. `tone="error"` (`showToast(message, "error")`) swaps the icon for an alert and uses the destructive background; use it for failures.
+- **Toast**: 16px from both sides, 24px from the bottom, `bg-toast/96` (`rgb(24 28 24 / .96)`) background, white 15px text, 6px radius, padding 12px 14px, check icon. `tone="error"` (`showToast(message, "error")`) swaps the icon for an alert and uses the destructive background with `destructive-foreground` text (white in light, near-black in dark); use it for failures. In dark, Sonner's own `toast.success` / `toast.error` take the same fills (`index.css`).
 
 ## 4. Breakpoints
 

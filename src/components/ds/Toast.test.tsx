@@ -29,7 +29,9 @@ describe("Toast tone", () => {
     render(<Toast tone="error">Failed</Toast>);
     const el = screen.getByRole("status");
     expect(el).toHaveAttribute("data-tone", "error");
-    expect(el).toHaveClass("bg-destructive");
+    // Dark `destructive` is a light red, so the text flips to dark with it.
+    expect(el).toHaveClass("bg-destructive", "text-destructive-foreground");
+    expect(el).not.toHaveClass("text-white");
     expect(el.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 });
