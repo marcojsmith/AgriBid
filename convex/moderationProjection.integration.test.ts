@@ -173,6 +173,79 @@ describe("moderation and draft deletion projection synchronization", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it.each([true, false])(
+    "handles overlapping hide and dismissal (hide first: %s)",
+    async (hideFirst) => {
+      const { t, lotId, rows, as } = await fixture("approved");
+      for (const subject of ["one", "two"])
+        await as(subject).mutation(api.auctions.flagLot, {
+          lotId,
+          reason: "other",
+        });
+      const flag = await t.run((ctx) => ctx.db.query("lotFlags").first());
+      if (!flag) throw new Error("Missing flag");
+      const hide = () =>
+        as("three").mutation(api.auctions.flagLot, { lotId, reason: "other" });
+      const dismiss = () =>
+        as("admin").mutation(api.auctions.dismissFlag, { flagId: flag._id });
+      const outcomes = await Promise.all(
+        hideFirst ? [hide(), dismiss()] : [dismiss(), hide()]
+      );
+      const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+      expect(lot?.status).toBe("approved");
+      expect(lot?.hiddenByFlags).not.toBe(true);
+      expect(
+        (await t.run((ctx) => ctx.db.get("lotFlags", flag._id)))?.status
+      ).toBe("dismissed");
+      const triggered = outcomes.some(
+        (result) => "hideTriggered" in result && result.hideTriggered
+      );
+      expect(await rows()).toHaveLength(triggered ? 0 : 2);
+    }
+  );
+
+  it("allows only one overlapping draft deletion", async () => {
+    const { t, lotId, rows, as } = await fixture("draft");
+    const outcomes = await Promise.allSettled(
+      [1, 2].map(() =>
+        as("seller").mutation(api.auctions.deleteDraft, { lotId })
+      )
+    );
+    expect(
+      outcomes.filter((result) => result.status === "fulfilled")
+    ).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.get("lots", lotId))).toBeNull();
+    expect(await rows()).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "handles deletion overlapping an old flag dismissal (delete first: %s)",
+    async (deleteFirst) => {
+      const { t, lotId, rows, as } = await fixture("draft");
+      const flagId = await t.run((ctx) =>
+        ctx.db.insert("lotFlags", {
+          lotId,
+          reporterId: "reporter",
+          reason: "other",
+          status: "pending",
+          createdAt: Date.now(),
+        })
+      );
+      const remove = () =>
+        as("seller").mutation(api.auctions.deleteDraft, { lotId });
+      const dismiss = () =>
+        as("admin").mutation(api.auctions.dismissFlag, { flagId });
+      await Promise.all(
+        deleteFirst ? [remove(), dismiss()] : [dismiss(), remove()]
+      );
+      expect(await t.run((ctx) => ctx.db.get("lots", lotId))).toBeNull();
+      expect(
+        (await t.run((ctx) => ctx.db.get("lotFlags", flagId)))?.status
+      ).toBe("dismissed");
+      expect(await rows()).toEqual([]);
+    }
+  );
+
   it("rolls back deletion and projection cleanup when its transaction fails", async () => {
     const { t, lotId, rows, as } = await fixture("draft");
     await expect(
