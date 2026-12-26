@@ -11,7 +11,7 @@ Branch: `feature/dark-mode-switch`
 - [x] Theme module, `useTheme`, boot script in `index.html`, `theme-color`, global `color-scheme`
 - [x] `ThemePicker` in the footer and the account menu; `/design-system` uses it
 
-## WP2: screens in dark (v0.89.1)
+## WP2: screens in dark (v0.91.1): done (PR #606)
 
 Branch: `fix/dark-mode-screens`
 

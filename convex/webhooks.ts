@@ -14,9 +14,9 @@ import {
   mutation,
   query,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import { logAudit } from "./admin_utils";
-import { MS_PER_DAY } from "./constants";
 import { requireAdmin } from "./lib/auth";
 import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { decryptPII, encryptPII } from "./lib/encryption";
@@ -27,6 +27,9 @@ import { webhookUrlProblem } from "./lib/webhookTarget";
 import {
   webhookEventArgs,
   webhookEventTypeValidator,
+  webhookFailureReasonValidator,
+  DELIVERY_RETENTION_MS,
+  WEBHOOK_FAILURE_REASONS,
 } from "./lib/webhookValidators";
 
 const MAX_ACTIVE_ENDPOINTS = 10;
@@ -34,18 +37,17 @@ const LIST_CAP = 100;
 const MAX_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
 /** When to close off a last attempt that never reported back. */
 const GIVE_UP_CHECK_MS = 60_000;
-/** Delivery records are kept this long, and pruned this many at a time. */
-const DELIVERY_RETENTION_MS = 30 * MS_PER_DAY;
+/** Delivery records are pruned this many at a time. */
 const PRUNE_BATCH = 50;
 
 /**
  * The endpoints that have not been revoked.
  *
- * @param ctx - Mutation context
+ * @param ctx - Query or mutation context
  * @returns At most {@link MAX_ACTIVE_ENDPOINTS}
  */
 async function activeEndpoints(
-  ctx: MutationCtx
+  ctx: QueryCtx
 ): Promise<Doc<"webhookEndpoints">[]> {
   return await ctx.db
     .query("webhookEndpoints")
@@ -111,7 +113,10 @@ export const createWebhookEndpoint = action({
   },
 });
 
-/** Admin: every endpoint, newest first, without its secret. */
+/**
+ * Admin: every active endpoint and the newest revoked ones, newest first,
+ * without their secrets.
+ */
 export const listWebhookEndpoints = query({
   args: {},
   returns: v.array(
@@ -125,10 +130,15 @@ export const listWebhookEndpoints = query({
   ),
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const rows = await ctx.db
+    // Read apart, so revoked rows can never push an active one off the list.
+    const revoked = await ctx.db
       .query("webhookEndpoints")
+      .withIndex("by_revokedAt", (q) => q.gt("revokedAt", 0))
       .order("desc")
       .take(LIST_CAP);
+    const rows = [...(await activeEndpoints(ctx)), ...revoked].sort(
+      (a, b) => b._creationTime - a._creationTime
+    );
     return rows.map((row) => ({
       endpointId: row._id,
       url: row.url,
@@ -136,6 +146,72 @@ export const listWebhookEndpoints = query({
       createdAt: row.createdAt,
       revokedAt: row.revokedAt ?? null,
     }));
+  },
+});
+
+/**
+ * How a delivery stands. A pending one that has had a result is waiting for
+ * its next attempt.
+ *
+ * @param row - The delivery
+ * @returns The state
+ */
+function deliveryState(row: Doc<"webhookDeliveries">) {
+  if (row.status !== "pending") return row.status;
+  return row.lastStatus === undefined && row.lastError === undefined
+    ? ("sending" as const)
+    : ("retrying" as const);
+}
+
+/**
+ * Admin: the newest delivery of each active endpoint. No payload, event id or
+ * stored error text is returned: only the reasons on the allow-list.
+ */
+export const listLastDeliveries = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      endpointId: v.id("webhookEndpoints"),
+      last: v.union(
+        v.null(),
+        v.object({
+          state: v.union(
+            v.literal("sending"),
+            v.literal("retrying"),
+            v.literal("delivered"),
+            v.literal("failed"),
+            v.literal("cancelled")
+          ),
+          at: v.number(),
+          httpStatus: v.union(v.number(), v.null()),
+          reason: v.union(webhookFailureReasonValidator, v.null()),
+        })
+      ),
+    })
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const endpoints = await activeEndpoints(ctx);
+    return await Promise.all(
+      endpoints.map(async (endpoint) => {
+        const row = await ctx.db
+          .query("webhookDeliveries")
+          .withIndex("by_endpointId", (q) => q.eq("endpointId", endpoint._id))
+          .order("desc")
+          .first();
+        return {
+          endpointId: endpoint._id,
+          last: row && {
+            state: deliveryState(row),
+            at: row.lastAttemptAt ?? row._creationTime,
+            httpStatus: row.lastStatus ?? null,
+            reason:
+              WEBHOOK_FAILURE_REASONS.find((code) => code === row.lastError) ??
+              null,
+          },
+        };
+      })
+    );
   },
 });
 
@@ -317,6 +393,7 @@ export const recordDelivery = internalMutation({
       status: next,
       lastStatus: args.status,
       lastError: args.error,
+      lastAttemptAt: Date.now(),
     });
     if (next === "failed") {
       console.warn(

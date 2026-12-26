@@ -14,7 +14,7 @@ describe("dark styles", () => {
     );
     expect(css).toMatch(/@media screen\s*{\s*\.dark\s*{\s*--background:/);
     expect(css).toMatch(
-      /@media print\s*{\s*:root\s*{\s*color-scheme:\s*light !important;/
+      /@media print\s*{\s*html\s*{\s*color-scheme:\s*light !important;/
     );
   });
 

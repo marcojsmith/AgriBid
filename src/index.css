@@ -202,6 +202,8 @@
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
   }
+  /* Screen only: paper always gets the light values, so a page printed from
+     dark mode stays readable. */
   @media screen {
     .dark {
       --background: 150 6% 7%;
@@ -301,14 +303,6 @@
   }
 }
 
-/* Native controls and the page canvas print light too. `!important` beats the
-   inline `color-scheme` the theme module sets. */
-@media print {
-  :root {
-    color-scheme: light !important;
-  }
-}
-
 /* Photos are dimmed a touch in dark. Identity and address documents carry
    `data-document` and show exactly as uploaded, so they can be read. In a
    layer, so a `filter` utility on one image still wins. */
@@ -344,4 +338,15 @@
 /* Money, counts and times: fixed-width digits so values don't jitter. */
 @utility num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Printed pages: a light canvas whatever the theme (`theme.ts` sets
+   `color-scheme` inline, hence `!important`), and no toasts. */
+@media print {
+  html {
+    color-scheme: light !important;
+  }
+  [data-sonner-toaster] {
+    display: none !important;
+  }
 }

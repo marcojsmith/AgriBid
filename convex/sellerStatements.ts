@@ -1,8 +1,8 @@
 /**
  * The seller's statement for one of their payouts (ADR 0048): hammer price,
  * commission, VAT on the commission and the net paid, as stored on the
- * `sellerPayouts` row. It is a statement, not a tax document. Owner only, and
- * nothing here identifies the buyer.
+ * `sellerPayouts` row. It is a statement, not a tax document. Owner only; the
+ * one person it names is that owner, and nothing here identifies the buyer.
  */
 
 import { v, type Infer } from "convex/values";
@@ -13,10 +13,12 @@ import {
   AUCTION_SELLER_FEE_NAME,
   PLATFORM_SELLER_FEE_NAME,
 } from "./auctions/settlement/fees";
+import { getAuthWithProfile } from "./lib/auth";
 import { sellerPercentFee } from "./lib/buyerTotal";
 import { publicCatalogueSaleTitle } from "./lib/catalogueSaleCopy";
 import { toCents } from "./lib/money";
 import { getSellerPayoutByLot } from "./lib/sellerPayouts";
+import { readName } from "./lib/sellerSlugs";
 import { sellerIdsOf } from "./myListings";
 
 /** Seller fee rows read per lot, as many as the payout itself was built from. */
@@ -34,6 +36,8 @@ const StatementValidator = v.object({
   title: v.string(),
   lotNumber: v.optional(v.number()),
   saleTitle: v.optional(v.string()),
+  /** The caller's own business or full name; never anyone else's. */
+  sellerName: v.optional(v.string()),
   /** The sale's payment reference; the statement has no number of its own. */
   paymentReference: v.optional(v.string()),
   buyerPaymentConfirmedAt: v.number(),
@@ -143,6 +147,35 @@ async function statementLines(
 }
 
 /**
+ * The name the signed-in seller's statement is made out to, from their own
+ * profile only: the business name (`companyName`), else the registration
+ * `fullName`, else `firstName` and `lastName`, else the account `name`. Unlike
+ * the public seller name it is not shortened, and a stored name that cannot be
+ * decrypted is skipped.
+ *
+ * @param ctx - Query context
+ * @returns The name, or undefined when there is none
+ */
+async function ownSellerName(ctx: QueryCtx): Promise<string | undefined> {
+  const profile = (await getAuthWithProfile(ctx))?.profile;
+  if (!profile) return undefined;
+  const company = profile.companyName?.trim();
+  if (company) return company;
+
+  const [full, first, last] = await Promise.all([
+    readName(profile.fullName),
+    readName(profile.firstName),
+    readName(profile.lastName),
+  ]);
+  if (full.state === "ok") return full.text;
+  if (first.state === "ok") {
+    return last.state === "ok" ? `${first.text} ${last.text}` : first.text;
+  }
+  const name = profile.name?.trim();
+  return name === "" ? undefined : name;
+}
+
+/**
  * Seller: the statement for the payout on one of the caller's sold lots. Null,
  * without saying why, when signed out, the lot is unknown, not the caller's or
  * not sold, or it has no payout record yet. Every amount and date of the payout
@@ -160,12 +193,13 @@ export const getMyPayoutStatement = query({
     // Also the payout's own seller: never show what is owed to someone else.
     if (!row || !ids.includes(row.sellerId)) return null;
 
-    const [payment, auction, lines] = await Promise.all([
+    const [payment, auction, lines, sellerName] = await Promise.all([
       ctx.db.get("lotPayments", row.paymentId),
       lot.auctionId
         ? ctx.db.get("auctions", lot.auctionId)
         : Promise.resolve(null),
       statementLines(ctx, lot, row),
+      ownSellerName(ctx),
     ]);
 
     return {
@@ -173,6 +207,7 @@ export const getMyPayoutStatement = query({
       title: lot.title,
       ...(lot.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
       ...(auction && { saleTitle: publicCatalogueSaleTitle(auction) }),
+      ...(sellerName !== undefined && { sellerName }),
       ...(payment && { paymentReference: payment.reference }),
       buyerPaymentConfirmedAt: row.confirmedAt,
       dueAt: row.dueAt,
