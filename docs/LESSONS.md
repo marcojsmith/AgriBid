@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Deploys
 
+- 2026-12-26 - Imported closed lots keep the source's bid count in `bids:<lotId>` with one bid row or none, so `migrations:backfillBidCounts` would lower them → do not run it where the catalogue is imported; correct single lots instead.
 - 2026-12-26 - A capped list that mixes active and revoked rows (newest 200 keys) can push an old active one out, so it can no longer be revoked → read active and revoked rows with separate bounded queries.
 - 2026-12-26 - On Windows, stopping a background `bun run dev` can leave the Vite `node` child holding its port, so the next `--strictPort` start fails → stop the `node` process that owns the port (check its command line is your worktree's).
 - 2026-12-26 - `/design-system` mounts the real `UserDropdown`, so the signed-in account menu (dropdown and phone sheet) can be checked in a browser without signing in.

@@ -78,6 +78,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-26 · A relisted lot starts at its starting price with no bids from its earlier sale (v0.91.11, `fix/relisted-lot-reset`, ADR 0060).
 - 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
@@ -87,7 +88,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
 - 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
-- 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations

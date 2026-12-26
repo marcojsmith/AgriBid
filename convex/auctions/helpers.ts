@@ -684,7 +684,7 @@ async function listedBidCount(
   if (!lot.seedId || (lot.status !== "sold" && lot.status !== "unsold")) {
     return undefined;
   }
-  const rows = await newestValidBids(ctx, lot._id, LOT_BID_PREVIEW_LIMIT);
+  const rows = await newestValidBids(ctx, lot, LOT_BID_PREVIEW_LIMIT);
   return rows.length;
 }
 
