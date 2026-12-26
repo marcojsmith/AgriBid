@@ -77,7 +77,10 @@ export const createApiKey = action({
   },
 });
 
-/** Admin: every key, newest first, without its hash. */
+/**
+ * Admin: every active key and the newest revoked ones, newest first, without
+ * their hashes.
+ */
 export const listApiKeys = query({
   args: {},
   returns: v.array(
@@ -93,7 +96,19 @@ export const listApiKeys = query({
   ),
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const rows = await ctx.db.query("apiKeys").order("desc").take(LIST_CAP);
+    // Read apart, so revoked rows can never push an active one off the list.
+    const active = await ctx.db
+      .query("apiKeys")
+      .withIndex("by_revokedAt", (q) => q.eq("revokedAt", undefined))
+      .take(MAX_ACTIVE_KEYS);
+    const revoked = await ctx.db
+      .query("apiKeys")
+      .withIndex("by_revokedAt", (q) => q.gt("revokedAt", 0))
+      .order("desc")
+      .take(LIST_CAP);
+    const rows = [...active, ...revoked].sort(
+      (a, b) => b._creationTime - a._creationTime
+    );
     return rows.map((row) => ({
       keyId: row._id,
       name: row.name,

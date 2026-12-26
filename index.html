@@ -11,6 +11,25 @@
     <meta name="apple-mobile-web-app-title" content="AgriBid" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2D533B" />
+    <!-- Theme before first paint. Must match src/lib/theme.ts (tested). -->
+    <script id="theme-boot">
+      (function () {
+        var choice;
+        try {
+          choice = localStorage.getItem("agribid-theme");
+        } catch (e) {}
+        var dark =
+          choice === "dark" ||
+          (choice !== "light" &&
+            typeof matchMedia === "function" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        var root = document.documentElement;
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#111312" : "#2D533B");
+      })();
+    </script>
 
     <!-- UI font (self-hosted, see src/main.tsx). Vite rewrites this to the
          hashed file the CSS uses, so it is fetched once. -->

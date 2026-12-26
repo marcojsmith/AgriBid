@@ -46,6 +46,7 @@ describe("ADMIN_NAV_GROUPS", () => {
       "/admin/seo",
       "/admin/settings",
       "/admin/business-info",
+      "/admin/api-access",
       "/admin/performance",
       "/admin/audit",
       "/admin/error-reports",

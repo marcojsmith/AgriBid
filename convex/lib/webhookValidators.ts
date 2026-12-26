@@ -25,3 +25,25 @@ export const webhookEventArgs = {
   /** For `lot.sold`: the hammer price. */
   soldPrice: v.optional(v.number()),
 };
+
+/** Delivery records are kept this long. */
+export const DELIVERY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Why an attempt failed: the sender's own codes, never a receiver's words. */
+export const WEBHOOK_FAILURE_REASONS = [
+  "blocked_url",
+  "blocked_address",
+  "dns_failed",
+  "connection_failed",
+  "timeout",
+  "redirect",
+  "http_status",
+  "send_failed",
+] as const;
+
+/** A failure code an admin may be shown. */
+export type WebhookFailureReason = (typeof WEBHOOK_FAILURE_REASONS)[number];
+
+export const webhookFailureReasonValidator = v.union(
+  ...WEBHOOK_FAILURE_REASONS.map((reason) => v.literal(reason))
+);

@@ -100,6 +100,7 @@ interface CurrentSalesProps {
   sales: readonly SellerCurrentSale[];
   now: number;
   watchedIds: ReadonlySet<string>;
+  loadingIds?: ReadonlySet<string>;
   onToggleWatch: (lotId: string) => void;
 }
 
@@ -114,6 +115,7 @@ interface CurrentSalesProps {
  * @param props.sales - The sales those lots are in
  * @param props.now - The clock (ms)
  * @param props.watchedIds - Ids of watched lots
+ * @param props.loadingIds - Ids whose watch state is loading
  * @param props.onToggleWatch - Toggles a lot's heart
  * @returns The section
  */
@@ -122,6 +124,7 @@ export function CurrentSalesSection({
   sales,
   now,
   watchedIds,
+  loadingIds,
   onToggleWatch,
 }: CurrentSalesProps) {
   const many = sales.length > 1;
@@ -139,6 +142,7 @@ export function CurrentSalesSection({
             lots={lotsOfSale(lots, sale.auctionId)}
             now={now}
             watchedIds={watchedIds}
+            loadingIds={loadingIds}
             onToggleWatch={onToggleWatch}
           />
         ))}
@@ -152,6 +156,7 @@ interface SaleBlockProps {
   lots: readonly SellerCurrentLot[];
   now: number;
   watchedIds: ReadonlySet<string>;
+  loadingIds?: ReadonlySet<string>;
   onToggleWatch: (lotId: string) => void;
 }
 
@@ -164,6 +169,7 @@ interface SaleBlockProps {
  * @param props.lots - The seller's lots in it
  * @param props.now - The clock (ms)
  * @param props.watchedIds - Ids of watched lots
+ * @param props.loadingIds - Ids whose watch state is loading
  * @param props.onToggleWatch - Toggles a lot's heart
  * @returns The block
  */
@@ -172,6 +178,7 @@ function SaleBlock({
   lots,
   now,
   watchedIds,
+  loadingIds,
   onToggleWatch,
 }: SaleBlockProps) {
   return (
@@ -192,6 +199,7 @@ function SaleBlock({
               className="w-full"
               tightTitle
               watching={watchedIds.has(lot._id)}
+              watchBusy={loadingIds?.has(lot._id)}
               onToggleWatch={() => {
                 onToggleWatch(lot._id);
               }}

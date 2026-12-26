@@ -359,7 +359,7 @@ async function extendLotIfNeeded(
   }
 }
 
-/** Most stamped proxy rows ranked for one bid. */
+/** Most proxy rows of the current assignment ranked for one bid. */
 const PROXY_RANK_LIMIT = 10;
 
 /**

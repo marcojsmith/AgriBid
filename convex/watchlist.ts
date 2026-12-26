@@ -30,15 +30,19 @@ const PUBLIC_LOT_STATUSES: readonly string[] = [
  * @param ctx - Convex mutation context
  * @param args - Handler arguments
  * @param args.lotId - ID of the lot to toggle
+ * @param args.viewerId - Expected authenticated identity, if supplied
+ * @param args.watching - Desired watched state, if supplied
  * @returns Promise<boolean>
  */
 export const toggleWatchlistHandler = async (
   ctx: MutationCtx,
-  args: { lotId: Id<"lots"> }
+  args: { lotId: Id<"lots">; viewerId?: string; watching?: boolean }
 ) => {
   const authUser = await requireAuth(ctx);
   const userId = resolveUserId(authUser);
   if (!userId) throw new Error("Unable to determine user ID");
+  if (args.viewerId !== undefined && args.viewerId !== userId)
+    throw new Error("Account changed");
 
   const existing = await ctx.db
     .query("watchlist")
@@ -47,6 +51,8 @@ export const toggleWatchlistHandler = async (
     )
     .first();
 
+  if (existing && args.watching === true) return true;
+  if (!existing && args.watching === false) return false;
   if (existing) {
     await ctx.db.delete("watchlist", existing._id);
     await adjustWatcherCount(ctx, args.lotId, -1);
@@ -70,7 +76,11 @@ export const toggleWatchlistHandler = async (
  * Toggle a lot in the user's watchlist.
  */
 export const toggleWatchlist = mutation({
-  args: { lotId: v.id("lots") },
+  args: {
+    lotId: v.id("lots"),
+    viewerId: v.optional(v.string()),
+    watching: v.optional(v.boolean()),
+  },
   returns: v.boolean(),
   handler: rateLimited("watch_toggle", toggleWatchlistHandler),
 });
@@ -115,6 +125,46 @@ export const isWatched = query({
   args: { lotId: v.id("lots") },
   returns: v.boolean(),
   handler: isWatchedHandler,
+});
+
+/**
+ * Look up up to 24 displayed lots for the current user, without scanning their
+ * watchlist. Duplicate ids require only one indexed lookup.
+ *
+ * @param ctx - Convex query context
+ * @param args - Displayed lot ids
+ * @param args.lotIds - The lot ids to check
+ * @param args.viewerId - Optional expected identity, to guard account transitions
+ * @returns The requested ids watched by the current user
+ */
+export const getWatchedLotIdsForLotsHandler = async (
+  ctx: QueryCtx,
+  args: { lotIds: Id<"lots">[]; viewerId?: string }
+) => {
+  if (args.lotIds.length > 24) throw new Error("Too many lot IDs");
+  const authUser = await getAuthUser(ctx);
+  const userId = authUser ? resolveUserId(authUser) : null;
+  if (!userId) return args.viewerId === undefined ? [] : null;
+  if (args.viewerId !== undefined && args.viewerId !== userId) return null;
+  const lotIds = [...new Set(args.lotIds)].sort();
+  const rows = await Promise.all(
+    lotIds.map((lotId) =>
+      ctx.db
+        .query("watchlist")
+        .withIndex("by_user_lot", (q) =>
+          q.eq("userId", userId).eq("lotId", lotId)
+        )
+        .first()
+    )
+  );
+  return rows.flatMap((row) => (row ? [row.lotId] : []));
+};
+
+/** Return watched ids among a bounded selection of lots. */
+export const getWatchedLotIdsForLots = query({
+  args: { lotIds: v.array(v.id("lots")), viewerId: v.optional(v.string()) },
+  returns: v.union(v.array(v.id("lots")), v.null()),
+  handler: getWatchedLotIdsForLotsHandler,
 });
 
 /**
@@ -255,31 +305,15 @@ export const getWatchedLotIdsHandler = async (ctx: QueryCtx) => {
     const userId = resolveUserId(authUser);
     if (!userId) return [];
 
-    const results: Id<"lots">[] = [];
-    let cursor: string | null = null;
-    let isDone = false;
-    let pageCount = 0;
-    const MAX_PAGES = 10;
-
-    while (!isDone && pageCount < MAX_PAGES) {
-      const page = await ctx.db
-        .query("watchlist")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .paginate({ numItems: 100, cursor });
-
-      results.push(...page.page.map((item: Doc<"watchlist">) => item.lotId));
-      cursor = page.continueCursor;
-      isDone = page.isDone;
-      pageCount++;
-    }
-
-    if (!isDone) {
-      console.warn(
-        `getWatchedLotIds truncated after ${String(MAX_PAGES)} pages`
-      );
-    }
-
-    return results;
+    // Convex permits only one paginate call per function. Read one extra row
+    // to detect truncation while retaining the original 1,000-ID API limit.
+    const rows = await ctx.db
+      .query("watchlist")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(1001);
+    if (rows.length > 1000)
+      console.warn("getWatchedLotIds truncated after 1000 rows");
+    return rows.slice(0, 1000).map((row) => row.lotId);
   } catch (err) {
     if (!(err instanceof Error && err.message.includes("Unauthenticated"))) {
       console.error("getWatchedLotIds failure:", err);

@@ -295,7 +295,7 @@ export default function AdminUsers() {
                         {p.kycStatus === "pending" && (
                           <Button
                             size="sm"
-                            className="h-8 font-semibold text-xs bg-warning hover:bg-warning/90 shadow-lg shadow-warning/20"
+                            className="h-8 font-semibold text-xs bg-warning text-warning-foreground hover:bg-warning/90 shadow-lg shadow-warning/20"
                             onClick={() => handleReviewKYCClick(p.userId)}
                             disabled={
                               isFetchingKYC && fetchingKycUserId === p.userId

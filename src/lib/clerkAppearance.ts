@@ -65,8 +65,26 @@ export const appearance: ClerkAppearance = {
     },
     // Clerk caps inputs at 36px with `max-height`, which beats `height`.
     formFieldInput: { height: "52px", maxHeight: "52px", borderRadius: "6px" },
-    formButtonPrimary: buttonStyle,
-    socialButtonsBlockButton: buttonStyle,
+    // Dark only: Clerk's white text is unreadable on the light green
+    // `primary` of the dark theme, so use the app's filled button.
+    formButtonPrimary: {
+      ...buttonStyle,
+      ".dark &": {
+        backgroundColor: "hsl(var(--btn))",
+        color: "hsl(var(--btn-foreground))",
+      },
+      // Same hover as the app's `Button`.
+      ".dark &:hover": { backgroundColor: "hsl(var(--btn) / 0.9)" },
+    },
+    // Dark only: Clerk fades the social button's label and border, which reads
+    // as disabled on the dark card.
+    socialButtonsBlockButton: {
+      ...buttonStyle,
+      ".dark &": {
+        color: "hsl(var(--foreground))",
+        border: "1px solid hsl(var(--border))",
+      },
+    },
     footerActionLink: {
       color: "hsl(var(--primary))",
       fontWeight: 600,

@@ -7,6 +7,26 @@ import react from "@vitejs/plugin-react";
 /** Backend tests need no DOM; every other test runs in jsdom. */
 const BACKEND_DIRS = "{convex,api}/**";
 
+/**
+ * DOM tests that cannot run in the `vmThreads` pool, because jsdom's
+ * `window`, `document` and `location` cannot be redefined there. A file that
+ * fails with `TypeError: Cannot redefine property: ...` belongs here.
+ */
+const DOM_FORKS_TESTS = [
+  // `vi.stubGlobal("location", …)`
+  "src/components/ErrorBoundary.test.tsx",
+  "src/components/RouteErrorBoundary.test.tsx",
+  "src/lib/chunkReload.test.ts",
+  // `Object.defineProperty(window, "location", …)`
+  "src/components/admin/AdminConnectionError.test.tsx",
+  // `vi.stubGlobal("document", …)`
+  "src/lib/image-resize.test.ts",
+  // Redefines `window` on `globalThis`.
+  "src/lib/seo.test.ts",
+];
+
+const DOM_SETUP_FILES = ["./src/test/setup.shared.ts", "./src/test/setup.ts"];
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -39,8 +59,21 @@ export default defineConfig({
         test: {
           name: "jsdom",
           environment: "jsdom",
-          exclude: [BACKEND_DIRS],
-          setupFiles: ["./src/test/setup.shared.ts", "./src/test/setup.ts"],
+          // Much faster than the default for DOM tests (ADR 0057). Not for the
+          // node project, where it was no faster and failed intermittently.
+          pool: "vmThreads",
+          exclude: [BACKEND_DIRS, ...DOM_FORKS_TESTS],
+          setupFiles: DOM_SETUP_FILES,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom-forks",
+          environment: "jsdom",
+          pool: "forks",
+          include: DOM_FORKS_TESTS,
+          setupFiles: DOM_SETUP_FILES,
         },
       },
     ],

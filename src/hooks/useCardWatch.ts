@@ -1,59 +1,29 @@
-import { useMemo, useRef } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { api } from "convex/_generated/api";
-import type { Id } from "convex/_generated/dataModel";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { useConvexAuth } from "convex/react";
 
-import { showToast } from "@/components/ds/showToast";
 import { useWatchAlerts } from "@/hooks/useWatchAlerts";
-import { getRateLimit } from "@/lib/rateLimitError";
+import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
+import { useWatchIntent } from "@/hooks/useWatchIntent";
 
 /**
- * The watch heart of a lot grid (Home, the sale page and search results): the
- * watched ids, a toggle that sends a guest to sign in, the toasts and the
- * alerts prompt. Taps are ignored while sign-in loads or the same lot is still
- * being updated.
- *
- * @param signInHref - Where a signed-out viewer goes when they tap a heart
- * @returns The watched ids, the toggle and the props for `PermissionPrompt`
+ * Watch state and heart actions for a displayed lot grid.
+ * @param signInHref - Destination for a signed-out viewer
+ * @param lotIds - Displayed lot ids
+ * @returns Watched ids, pending ids, toggle and alert prompt props
  */
-export function useCardWatch(signInHref: string) {
-  const navigate = useNavigate();
+export function useCardWatch(signInHref: string, lotIds: readonly string[]) {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const watchAlerts = useWatchAlerts();
-  const ids = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
+  const alerts = useWatchAlerts();
+  const displayed = useDisplayedWatches(lotIds, isAuthenticated && !isLoading);
+  const intent = useWatchIntent(
+    signInHref,
+    displayed.loadingIds,
+    alerts.afterWatch,
+    lotIds
   );
-  // Set lookup keeps the per-card watch check O(1).
-  const watchedIds = useMemo(() => new Set<string>(ids ?? []), [ids]);
-  const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
-
-  // The toggle flips the watch, so a second tap while the first is in flight
-  // would undo it.
-  const pending = useRef(new Set<string>());
-
-  const toggleWatch = async (lotId: string) => {
-    // Until sign-in has loaded, a signed-in viewer looks like a guest.
-    if (isLoading) return;
-    if (!isAuthenticated) {
-      toast.info("Please sign in to watch a lot");
-      void navigate(signInHref);
-      return;
-    }
-    if (pending.current.has(lotId)) return;
-    pending.current.add(lotId);
-    try {
-      const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
-      if (watching) showToast(await watchAlerts.afterWatch());
-      else toast.success("Removed from watchlist");
-    } catch (error) {
-      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
-    } finally {
-      pending.current.delete(lotId);
-    }
+  return {
+    watchedIds: displayed.watchedIds,
+    loadingIds: new Set(intent.pendingId ? [intent.pendingId] : []),
+    toggleWatch: intent.toggle,
+    promptProps: alerts.promptProps,
   };
-
-  return { watchedIds, toggleWatch, promptProps: watchAlerts.promptProps };
 }

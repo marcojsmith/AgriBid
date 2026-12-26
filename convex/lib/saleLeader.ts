@@ -7,15 +7,15 @@ import type { QueryCtx } from "../_generated/server";
 import { findIndexedWinningBid } from "../auctions/settlement/ranking";
 import { outranksBid } from "./bidRank";
 
-/** Most bids read to find the leader of a lot with no sale stamp. */
+/** Most valid bids compared to find the leader of a lot with no sale stamp. */
 const UNSTAMPED_LEADER_SCAN_LIMIT = 50;
 
 /**
  * The leading valid bid on a lot in its current sale, ranked as settlement
  * ranks it ({@link outranksBid}). A lot with a sale stamp reads only that
  * sale's bids, so a higher bid from an earlier sale after a relist is ignored.
- * A lot with no stamp (from before sale tagging) reads its newest bids by
- * amount, at most {@link UNSTAMPED_LEADER_SCAN_LIMIT}.
+ * A lot with no stamp (from before sale tagging) compares its highest valid
+ * bids, at most {@link UNSTAMPED_LEADER_SCAN_LIMIT}.
  *
  * @param ctx - Query or mutation context
  * @param lot - The lot
@@ -33,13 +33,12 @@ export async function currentSaleLeadingBid(
       "valid"
     );
   }
-  const bids = (
-    await ctx.db
-      .query("bids")
-      .withIndex("by_lot_amount", (q) => q.eq("lotId", lot._id))
-      .order("desc")
-      .take(UNSTAMPED_LEADER_SCAN_LIMIT)
-  ).filter((bid) => bid.status !== "voided");
+  const bids = await ctx.db
+    .query("bids")
+    .withIndex("by_lot_amount", (q) => q.eq("lotId", lot._id))
+    .order("desc")
+    .filter((q) => q.neq(q.field("status"), "voided"))
+    .take(UNSTAMPED_LEADER_SCAN_LIMIT);
   if (bids.length === 0) return undefined;
   return bids.reduce((best, bid) => (outranksBid(bid, best) ? bid : best));
 }

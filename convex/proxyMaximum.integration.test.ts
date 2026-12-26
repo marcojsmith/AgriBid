@@ -392,43 +392,59 @@ describe.each(SETUPS)("a proxy maximum with $name", (setup) => {
 
 describe("more bidders share one maximum than are read at once (#580)", () => {
   it.each([
-    ["a stamped lot", DAY_TIME - HOUR],
-    ["a lot from before sale tagging", undefined],
-  ])("gives %s to the earliest of them", async (_name, saleAssignedAt) => {
-    const t = makeContext();
-    const { lotId } = await world(t, SETUPS[0], { saleAssignedAt });
-    const sharers = [
-      ALICE,
-      ...Array.from({ length: 11 }, (_, i) => `user_sharer_${String(i)}`),
-    ];
-    for (const bidderId of sharers) {
-      vi.setSystemTime(Date.now() + 1000);
-      await t.run(async (ctx) => {
-        const now = Date.now();
-        if (bidderId !== ALICE) {
-          await ctx.db.insert("profiles", {
-            userId: bidderId,
-            name: bidderId,
-            role: "buyer",
-            isVerified: true,
-            createdAt: now,
-            updatedAt: now,
+    ["a stamped lot", DAY_TIME - HOUR, false],
+    ["a lot from before sale tagging", undefined, false],
+    ["a lot whose top maximum may no longer bid", DAY_TIME - HOUR, true],
+  ])(
+    "gives %s to the earliest of them",
+    async (_name, saleAssignedAt, blocked) => {
+      const t = makeContext();
+      const { lotId } = await world(t, SETUPS[0], { saleAssignedAt });
+      if (blocked) {
+        // No profile, so this higher maximum is dropped when it is ranked.
+        await t.run(async (ctx) => {
+          await ctx.db.insert("proxy_bids", {
+            lotId,
+            bidderId: "user_blocked",
+            maxBid: 15_000,
+            updatedAt: Date.now(),
+            saleAssignedAt,
           });
-        }
-        await ctx.db.insert("proxy_bids", {
-          lotId,
-          bidderId,
-          maxBid: 12_000,
-          updatedAt: now,
-          saleAssignedAt,
         });
-      });
+      }
+      const sharers = [
+        ALICE,
+        ...Array.from({ length: 11 }, (_, i) => `user_sharer_${String(i)}`),
+      ];
+      for (const bidderId of sharers) {
+        vi.setSystemTime(Date.now() + 1000);
+        await t.run(async (ctx) => {
+          const now = Date.now();
+          if (bidderId !== ALICE) {
+            await ctx.db.insert("profiles", {
+              userId: bidderId,
+              name: bidderId,
+              role: "buyer",
+              isVerified: true,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          await ctx.db.insert("proxy_bids", {
+            lotId,
+            bidderId,
+            maxBid: 12_000,
+            updatedAt: now,
+            saleAssignedAt,
+          });
+        });
+      }
+
+      await bid(t, BOB, lotId, START);
+
+      expect(await leader(t, lotId)).toEqual({ price: 12_000, winner: ALICE });
     }
-
-    await bid(t, BOB, lotId, START);
-
-    expect(await leader(t, lotId)).toEqual({ price: 12_000, winner: ALICE });
-  });
+  );
 });
 
 describe("the earlier bidder of a tie is the leader", () => {
