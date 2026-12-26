@@ -35,7 +35,7 @@ A failed step leaves a screenshot and an accessibility tree of every open page i
 
 ## Safety
 
-`guard.mjs` refuses to run unless the backend addresses are plain HTTP on this machine (never ports 3230 or 3231, never a `duckdns.org` host), both Clerk keys are test keys, and the built app names only the test backend. The addresses are fixed in the code; no environment variable can point the run elsewhere.
+`guard.mjs` refuses to run unless the backend addresses are plain HTTP on this machine (never ports 3230 or 3231, never a `duckdns.org` host), both Clerk keys are test keys, and the built app names only the test backend. `docker compose` is always called with `--project-name agribid-e2e`, without the shell's `COMPOSE_*`, `DOCKER_HOST` or `DOCKER_CONTEXT`, so it cannot delete another project's data. The addresses are fixed in the code; no environment variable can point the run elsewhere.
 
 ## Not covered
 

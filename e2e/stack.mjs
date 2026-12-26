@@ -7,6 +7,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { composeCall } from "./composeCall.mjs";
 import {
   APP_URL,
   assertBuild,
@@ -41,11 +42,14 @@ export function setting(name) {
     .trim();
 }
 
-const compose = (...args) =>
-  execFileSync("docker", ["compose", "-f", COMPOSE, ...args], {
+const compose = (...args) => {
+  const call = composeCall(process.env, COMPOSE, args);
+  return execFileSync("docker", call.args, {
+    env: call.env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
+};
 
 /**
  * Holds a local port for the whole run, so that a second run stops before it
