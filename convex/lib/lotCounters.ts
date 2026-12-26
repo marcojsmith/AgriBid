@@ -230,6 +230,22 @@ export async function adjustBidCount(
 }
 
 /**
+ * Sets a lot's valid-bid count to 0 when it is assigned to a sale (ADR 0060).
+ * A lot that never had bids gets no counter row.
+ *
+ * @param ctx - Mutation context.
+ * @param lotId - The lot being assigned.
+ */
+export async function resetBidCount(
+  ctx: MutationCtx,
+  lotId: Id<"lots">
+): Promise<void> {
+  if ((await getBidCount(ctx, lotId)) > 0) {
+    await updateCounter(ctx, bidCounterName(lotId), "total", 0, true);
+  }
+}
+
+/**
  * Deletes (at most) one bounded batch of a lot's watchlist rows and its
  * `lotViewers` dedupe rows. When more rows remain it schedules
  * `internal.engagement.continueLotDataRemoval` to continue; the watcher/view

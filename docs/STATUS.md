@@ -38,6 +38,7 @@ Last updated: 2026-12-26
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- 0.91.11: after it deploys, run `migrations:backfillBidCounts` once, so lots already relisted count only their latest sale's bids.
 - WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
@@ -78,6 +79,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-26 · A relisted lot starts at its starting price with no bids from its earlier sale (v0.91.11, `fix/relisted-lot-reset`, ADR 0060).
 - 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
@@ -87,7 +89,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
 - 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
-- 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations

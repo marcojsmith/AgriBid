@@ -13,6 +13,7 @@ import { getBuyerPremiumPct } from "../../admin/platformSettings";
 import { BidValidator, activeBuyerFees, toLotSummaries } from "../helpers";
 import { countUpTo } from "../../admin_utils";
 import { MAX_RESULTS_CAP } from "../../constants";
+import { isCurrentSaleBid } from "../../lib/bidRank";
 import { getAuthenticatedProfile } from "../../lib/auth";
 import { percentToFraction, resolveBuyerPremium } from "../../lib/buyerPremium";
 import { nextMinBid } from "../../lib/nextMinBid";
@@ -215,7 +216,8 @@ const MyBidsOverviewValidator = v.object({
  *
  * Lots come from the caller's newest {@link OVERVIEW_BID_CAP} non-voided bids
  * (via `by_bidder_timestamp`), deduped, newest first, at most
- * {@link OVERVIEW_LOT_CAP} lots. Older bids and lots are not listed.
+ * {@link OVERVIEW_LOT_CAP} lots. Older bids and lots are not listed, nor are
+ * lots relisted since the caller last bid on them.
  *
  * - `bidding`: `assigned` lots by effective end time (soonest first), then
  *   `under_consideration` lots by decision deadline.
@@ -252,26 +254,30 @@ export const getMyBidsOverviewHandler = async (ctx: QueryCtx) => {
     if (lotIds.size >= OVERVIEW_LOT_CAP) break;
     lotIds.add(bid.lotId);
   }
-  const lots = (
+  const bidLots = (
     await Promise.all(Array.from(lotIds, (id) => ctx.db.get("lots", id)))
   ).filter((lot): lot is Doc<"lots"> => lot !== null);
   // A bidder's own bids on one lot only ever go up (each must beat the price),
   // so their newest non-voided bid is their highest: one read per lot instead
-  // of collecting every bid they placed on it.
+  // of collecting every bid they placed on it. If that one is from an earlier
+  // sale of the lot, they have not bid in its latest sale (ADR 0060).
   const highestBids = new Map<Id<"lots">, number>();
   await Promise.all(
-    Array.from(lotIds, async (lotId) => {
+    bidLots.map(async (lot) => {
       const newest = await ctx.db
         .query("bids")
         .withIndex("by_bidder_lot", (q) =>
-          q.eq("bidderId", userId).eq("lotId", lotId)
+          q.eq("bidderId", userId).eq("lotId", lot._id)
         )
         .order("desc")
         .filter((q) => q.neq(q.field("status"), "voided"))
         .first();
-      if (newest) highestBids.set(lotId, newest.amount);
+      if (newest && isCurrentSaleBid(newest, lot)) {
+        highestBids.set(lot._id, newest.amount);
+      }
     })
   );
+  const lots = bidLots.filter((lot) => highestBids.has(lot._id));
 
   const open: Doc<"lots">[] = [];
   const considering: Doc<"lots">[] = [];

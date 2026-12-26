@@ -1,5 +1,5 @@
 /**
- * Which of two bids on a lot leads.
+ * Which of two bids on a lot leads, and which bids count for its sale.
  */
 
 import type { Doc } from "../_generated/dataModel";
@@ -23,4 +23,22 @@ export function outranksBid(
   const candidateWins = candidate.winsTie === true;
   if (candidateWins !== (current.winsTie === true)) return candidateWins;
   return candidate.timestamp < current.timestamp;
+}
+
+/**
+ * Whether a bid was placed in the lot's latest sale assignment (ADR 0060). A lot
+ * with no stamp (from before sale tagging) counts all its bids.
+ *
+ * @param bid - The bid
+ * @param lot - The lot it is on
+ * @returns True when the bid belongs to the lot's latest assignment
+ */
+export function isCurrentSaleBid(
+  bid: Pick<Doc<"bids">, "saleAssignedAt">,
+  lot: Pick<Doc<"lots">, "saleAssignedAt">
+): boolean {
+  return (
+    lot.saleAssignedAt === undefined ||
+    bid.saleAssignedAt === lot.saleAssignedAt
+  );
 }

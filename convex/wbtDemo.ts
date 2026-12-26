@@ -18,6 +18,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCounter, updateCounter } from "./admin_utils";
 import { findWinningBid } from "./auctions/internal";
+import { isCurrentSaleBid } from "./lib/bidRank";
 import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
 import {
   bidCounterName,
@@ -105,7 +106,7 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
     if (isDemoBidder(bid.bidderId)) {
       await ctx.db.delete("bids", bid._id);
       removed++;
-    } else if (bid.status !== "voided") {
+    } else if (bid.status !== "voided" && isCurrentSaleBid(bid, lot)) {
       realBids++;
     }
   }

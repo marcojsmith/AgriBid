@@ -5,6 +5,7 @@ import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
 import { newestValidBids } from "../../lib/bidHistory";
+import { isCurrentSaleBid } from "../../lib/bidRank";
 import { currentSaleLeadingBid } from "../../lib/saleLeader";
 import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
 import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
@@ -136,7 +137,7 @@ export async function getLotBidHistoryHandler(
   const authUser = await getAuthUser(ctx);
   const myId = authUser ? resolveUserId(authUser) : null;
   const limit = args.preview ? LOT_BID_PREVIEW_LIMIT : LOT_BID_HISTORY_LIMIT;
-  const found = await newestValidBids(ctx, lot._id, limit);
+  const found = await newestValidBids(ctx, lot, limit);
   const shown = found.slice(0, limit);
   const others = shown.map((bid) => bid.bidderId).filter((id) => id !== myId);
   const labels = await shownBidderLabels(ctx, lot._id, new Set(others));
@@ -199,12 +200,7 @@ export async function getMyLotBidStateHandler(
     .order("desc")
     .take(MY_BIDS_READ_CAP);
   const myAmounts = mine
-    .filter(
-      (bid) =>
-        bid.status !== "voided" &&
-        (lot.saleAssignedAt === undefined ||
-          bid.saleAssignedAt === lot.saleAssignedAt)
-    )
+    .filter((bid) => bid.status !== "voided" && isCurrentSaleBid(bid, lot))
     .map((bid) => bid.amount);
   if (myAmounts.length === 0) return none;
   const myHighest = Math.max(...myAmounts);
