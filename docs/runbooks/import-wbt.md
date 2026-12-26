@@ -4,7 +4,7 @@ The demo shows real data from webuytractors.shop (owned by the AgriBid owner): t
 
 ## Safety hold
 
-Do not run the importer or `seed:weeklyReset` on imported sales with real bidding. Import finalization schedules retiming, which reads only the first 500 bids and can miss a later real bid, delete history and reset price, winner, counter and extension; it also changes sale timing. The lot-upsert guard does not protect this scheduled work. Keep automatic settlement off for these sales until retiming is fixed and verified.
+Before real bidding, confirm the stored `weekly_mock_data_reset` setting is off and keep it off: the `weeklyMockDataReset` cron runs weekly when enabled (default off). Do not run the importer or `seed:weeklyReset` on imported sales with real bidding. Import finalization schedules retiming, which reads only the first 500 bids and can miss a later real bid, delete history and reset price, winner, counter and extension; it also changes sale timing. The lot-upsert guard does not protect this scheduled work. Keep automatic settlement off for these sales until retiming is fixed and verified.
 
 ## What it creates
 
@@ -37,12 +37,16 @@ The script calls only `internal` functions (`convex/wbtImport.ts`), which accept
 
 ## Run it
 
+Only proceed when the safety hold above permits it.
+
 1. Deploy the functions and schema first (`auctions.seedId` is new): `bunx convex deploy` (production: the self-hosted deploy flow in `docs/architecture/overview.md`).
 2. Set the variables in your shell (read the key from where you keep it; do not echo it).
 3. Import: `bun scripts/import-wbt.ts C:/path/to/wbt-data.json`. It prints sales, lots created/updated and photos uploaded/failed. The last step schedules the re-time, so the live sale is live straight away.
 4. Run `bunx convex run seed:weeklyReset` once (idempotent) so the reference seed and counters are current.
 
 ### Local anonymous deployment (what reviews use)
+
+Only proceed when the safety hold above permits it.
 
 `CONVEX_AGENT_MODE=anonymous bunx convex dev`, set `ALLOW_PII_DEV_FALLBACK=true` and `CLERK_JWT_ISSUER_DOMAIN` with `bunx convex env set` (see `LESSONS.md`), then take the key from the git-ignored `.convex/local/default/config.json` without printing it:
 

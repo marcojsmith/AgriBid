@@ -332,6 +332,7 @@ describe("wbtImport", () => {
         currentPrice: 77000,
         winnerId: "user_real",
         settledAt: 123456,
+        status: "sold",
       });
     });
     const numbersBefore = await t.run((ctx) =>
@@ -350,6 +351,7 @@ describe("wbtImport", () => {
       currentPrice: 77000,
       winnerId: "user_real",
       settledAt: 123456,
+      status: "sold",
     });
     expect(
       await t.run((ctx) => getCounter(ctx, bidCounterName(lot._id)))
