@@ -12,6 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Admins manage API keys and webhooks on a screen (v0.91.0, part of #536).** System > API access creates, lists and revokes both. A new key or signing secret is shown once. Each webhook shows its latest delivery: delivered, failed or retrying, when, and the HTTP status or reason. Fixed: many revoked keys or endpoints can no longer push an active one out of the list. No new setting or backfill.
 - **Sellers can view and print a statement for each payout (v0.90.0, part of #533).** "View statement" on a sold lot's Sale details, once there is a payout record, opens the hammer price, each commission line, VAT on the commission and the net, with the payment and transfer references. It names the seller, says "Not a tax invoice.", and is saved through the browser's print dialog, which leaves off the header, footer and buttons. Pages printed from dark mode now use the light colours. No schema change.
 - **Dark mode can be switched on (v0.89.0).** A Device / Light / Dark choice in the footer and in the account menu, Device by default. It is remembered per browser, applies before the first paint and follows other tabs (ADR 0054). Some screens still need adjusting in dark; that comes next.
 - **Lot photos load with less competition (v0.88.2).** The first gallery photo or video poster receives priority, later photos load as they approach, and moderation previews use smaller copies where available. Full-screen photos and review originals remain available.

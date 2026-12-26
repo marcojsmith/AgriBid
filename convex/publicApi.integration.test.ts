@@ -195,6 +195,30 @@ describe("API keys", () => {
     ).rejects.toThrow(/limit/i);
   });
 
+  it("lists an active key however many revoked ones are newer", async () => {
+    const t = makeContext();
+    await seed(t);
+    const admin = as(t, ADMIN);
+    const { keyId } = await admin.action(api.apiKeys.createApiKey, {
+      name: "Old",
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 201; i++) {
+        await ctx.db.insert("apiKeys", {
+          name: "n",
+          keyHash: String(i),
+          prefix: "abk_",
+          createdBy: ADMIN,
+          createdAt: NOW + 1 + i,
+          revokedAt: NOW + 1 + i,
+        });
+      }
+    });
+    const listed = await admin.query(api.apiKeys.listApiKeys, {});
+    expect(listed).toHaveLength(201);
+    expect(listed.map((row) => row.keyId)).toContain(keyId);
+  });
+
   it("stops working when revoked, and revoking is audited once", async () => {
     const t = makeContext();
     await seed(t);

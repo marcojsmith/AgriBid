@@ -585,3 +585,174 @@ describe("delivery", () => {
     expect(error).toHaveBeenCalled();
   });
 });
+
+describe("last delivery", () => {
+  const states = (t: Ctx) =>
+    as(t, ADMIN).query(api.webhooks.listLastDeliveries, {});
+
+  async function insertDelivery(
+    t: Ctx,
+    endpointId: Id<"webhookEndpoints">,
+    fields: Partial<Doc<"webhookDeliveries">> = {}
+  ) {
+    await t.run((ctx) =>
+      ctx.db.insert("webhookDeliveries", {
+        type: "lot.sold",
+        occurredAt: NOW,
+        endpointId,
+        eventId: "lot.sold:x:1",
+        body: '{"secret":"PAYLOAD-BODY"}',
+        status: "delivered",
+        attempts: 1,
+        ...fields,
+      })
+    );
+  }
+
+  it("is refused to everyone but an admin", async () => {
+    const t = makeContext();
+    await seed(t);
+    await addEndpoint(t);
+    for (const caller of [t, as(t, BUYER), as(t, SELLER)]) {
+      await expect(
+        caller.query(api.webhooks.listLastDeliveries, {})
+      ).rejects.toThrow(/authori|authent/i);
+    }
+  });
+
+  it("says nothing has been sent to a new endpoint", async () => {
+    const t = makeContext();
+    await seed(t);
+    const { endpointId } = await addEndpoint(t);
+    expect(await states(t)).toEqual([{ endpointId, last: null }]);
+  });
+
+  it("records when a real delivery succeeded, with no payload or secret", async () => {
+    const t = makeContext();
+    const saleId = await seed(t);
+    const { endpointId, secret } = await addEndpoint(t, ["lot.sold"]);
+    const lotId = await addLot(t, saleId);
+    await closeEarly(t, lotId);
+    await drain(t);
+
+    const result = await states(t);
+    expect(result).toEqual([
+      {
+        endpointId,
+        last: {
+          state: "delivered",
+          at: expect.any(Number) as number,
+          httpStatus: 200,
+          reason: null,
+        },
+      },
+    ]);
+    const [row] = await deliveries(t);
+    expect(result[0].last?.at).toBe(row.lastAttemptAt);
+    const text = JSON.stringify(result);
+    for (const hidden of [secret, row.body, row.eventId, URL]) {
+      expect(text).not.toContain(hidden);
+    }
+  });
+
+  it.each([
+    [{ status: "pending", attempts: 0 }, "sending", null, null],
+    [
+      {
+        status: "pending",
+        attempts: 2,
+        lastStatus: 500,
+        lastError: "http_status",
+      },
+      "retrying",
+      500,
+      "http_status",
+    ],
+    [
+      { status: "pending", attempts: 2, lastError: "timeout" },
+      "retrying",
+      null,
+      "timeout",
+    ],
+    [
+      { status: "failed", attempts: 6, lastError: "dns_failed" },
+      "failed",
+      null,
+      "dns_failed",
+    ],
+    [{ status: "cancelled", attempts: 0 }, "cancelled", null, null],
+  ] as const)("reports %o as %s", async (fields, state, httpStatus, reason) => {
+    const t = makeContext();
+    await seed(t);
+    const { endpointId } = await addEndpoint(t);
+    await insertDelivery(t, endpointId, fields);
+    expect((await states(t))[0].last).toMatchObject({
+      state,
+      httpStatus,
+      reason,
+    });
+  });
+
+  it("drops error text that is not one of the sender's own codes", async () => {
+    const t = makeContext();
+    await seed(t);
+    const { endpointId } = await addEndpoint(t);
+    await insertDelivery(t, endpointId, {
+      status: "failed",
+      lastError: "connect ECONNREFUSED 10.0.0.5 token=abc",
+    });
+    const result = await states(t);
+    expect(result[0].last?.reason).toBeNull();
+    expect(JSON.stringify(result)).not.toContain("10.0.0.5");
+  });
+
+  it("takes the newest delivery of each endpoint, and skips revoked ones", async () => {
+    const t = makeContext();
+    await seed(t);
+    const first = await addEndpoint(t);
+    const second = await addEndpoint(t);
+    const gone = await addEndpoint(t);
+    await as(t, ADMIN).mutation(api.webhooks.revokeWebhookEndpoint, {
+      endpointId: gone.endpointId,
+    });
+    await insertDelivery(t, first.endpointId, { status: "failed" });
+    await insertDelivery(t, first.endpointId, { status: "delivered" });
+    await insertDelivery(t, second.endpointId, { status: "failed" });
+
+    const byId = new Map(
+      (await states(t)).map((row) => [row.endpointId, row.last?.state])
+    );
+    expect(byId).toEqual(
+      new Map([
+        [first.endpointId, "delivered"],
+        [second.endpointId, "failed"],
+      ])
+    );
+  });
+});
+
+describe("endpoint list", () => {
+  it("still shows an active endpoint older than 100 revoked ones", async () => {
+    const t = makeContext();
+    await seed(t);
+    const { endpointId } = await addEndpoint(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 101; i++) {
+        await ctx.db.insert("webhookEndpoints", {
+          url: URL,
+          events: ALL,
+          secretEncrypted: "x",
+          createdBy: ADMIN,
+          createdAt: NOW + 1 + i,
+          revokedAt: NOW + 1 + i,
+        });
+      }
+    });
+    const listed = await as(t, ADMIN).query(
+      api.webhooks.listWebhookEndpoints,
+      {}
+    );
+    expect(listed).toHaveLength(101);
+    expect(listed.map((row) => row.endpointId)).toContain(endpointId);
+  });
+});
