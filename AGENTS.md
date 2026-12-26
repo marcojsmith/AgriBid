@@ -64,7 +64,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 ## Testing and coverage
 
 - Every module needs tests; cover success and failure paths; mock external dependencies.
-- The coverage thresholds in `vitest.config.ts` (global and per-file) must pass before you commit.
+- Run targeted tests for what you changed before committing. CI runs the full suite with coverage and blocks the merge if a test or a coverage threshold in `vitest.config.ts` (global and per-file) fails.
 - The latest coverage report is `test-coverage/latest-coverage-output.txt`; run `bun run test:coverage` to refresh it.
 
 ## Type safety and style
@@ -109,7 +109,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 1. **Plan** — Define scope, list files to change, identify data needs. Anything spanning more than one PR gets a track in `conductor/tracks/` (`spec.md` + `plan.md`); single-PR fixes need only an issue and the PR.
 2. **Test** — Write or update tests _before_ building; they should fail first.
 3. **Build** — Implement (schema → backend → frontend).
-4. **Verify** — `bun run lint` → `bun run test --run` → `bun run type-check` → `bun run build`. All must pass. For UI changes, also check in the browser (Chrome DevTools MCP) across breakpoints.
+4. **Verify** — `bun run lint` → `bun run test --run path/to/changed/tests` → `bun run type-check` → `bun run build`. All must pass. For UI changes, also check in the browser (Chrome DevTools MCP) across breakpoints.
 5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: Sonnet for standard changes, Opus for crucial ones (auth or client scope, schema, money, save/merge, state machines, validators and mutations, shared helpers, other people's data), unless the owner confirmed other review models for the work. Fix real findings.
 6. **Push** — Branch, commit, push, open a PR, and update `docs/STATUS.md` in that PR.
 
@@ -119,7 +119,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 - Branch names: `feature/description` or `bugfix/description` (`chore/`, `docs/`, `fix/` are fine for non-feature work).
 - Commit format: `<type>(<scope>): <description>` with types `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`. Example: `feat(auth): add remember-me option`.
 - Group related changes per commit. No unrelated changes in one commit.
-- Before committing, `bun run lint` → `bun run test --run` → `bun run build` must pass. The husky pre-commit hook lints staged files only, then runs the build and the full test suite.
+- Before committing, `bun run lint` → targeted tests for what you changed → `bun run build` must pass. The husky pre-commit hook lints staged files only, then runs the build. CI runs the full suite with coverage and blocks the merge.
 
 ## Semantic versioning
 
@@ -134,7 +134,7 @@ Update the `package.json` version in the **same PR** as the changes: patch for f
 
 ## Definition of done
 
-Code implemented to spec; tests written and passing; coverage thresholds met; lint, type-check and build clean; works on mobile; no secrets or security regressions; `docs/STATUS.md` (and `LESSONS.md` / `decisions/` where applicable) updated; deviations from a track's spec noted in its `plan.md`.
+Code implemented to spec; tests written and passing; coverage thresholds met (checked in CI); lint, type-check and build clean; works on mobile; no secrets or security regressions; `docs/STATUS.md` (and `LESSONS.md` / `decisions/` where applicable) updated; deviations from a track's spec noted in its `plan.md`.
 
 ## Emergencies
 
@@ -149,7 +149,7 @@ Code implemented to spec; tests written and passing; coverage thresholds met; li
 
 1. The user places review findings in a local `prXX_review_findings.md` (do not commit it).
 2. Convert findings into a numbered checklist; for each item read the file → understand context → fix → tick it off.
-3. Verify: `lint` → `test --run` → `build` → `bunx vercel build`.
+3. Verify: `lint` → targeted tests → `build` → `bunx vercel build`.
 4. Write a commit summary, update any affected documentation, push.
 
 ## Review focus areas
