@@ -210,4 +210,51 @@ describe("demo retiming projection", () => {
     }));
     expect(after).toEqual(before);
   });
+  it.each(["bids", "watchlist"] as const)(
+    "refuses to reset a lot with more than 500 %s rows without changing it",
+    async (table) => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        for (let i = 0; i < 499; i++) {
+          if (table === "bids") {
+            await ctx.db.insert("bids", {
+              lotId: f.ids[0],
+              bidderId: `real-${String(i)}`,
+              amount: 1200,
+              timestamp: i,
+              status: "valid",
+            });
+          } else {
+            await ctx.db.insert("watchlist", {
+              lotId: f.ids[0],
+              userId: `real-${String(i)}`,
+            });
+          }
+        }
+      });
+      const before = await f.t.run(async (ctx) => ({
+        sale: await ctx.db.get("auctions", f.saleId),
+        lot: await ctx.db.get("lots", f.ids[0]),
+        bids: await ctx.db.query("bids").collect(),
+        watches: await ctx.db.query("watchlist").collect(),
+      }));
+      await expect(
+        f.t.mutation(internal.wbtDemo.retimeBatch, {
+          auctionId: f.saleId,
+          role: "upcoming",
+          startTime: 10000,
+          endTime: 20000,
+          status: "published",
+          afterLotNumber: 0,
+        })
+      ).rejects.toThrow("too many");
+      const after = await f.t.run(async (ctx) => ({
+        sale: await ctx.db.get("auctions", f.saleId),
+        lot: await ctx.db.get("lots", f.ids[0]),
+        bids: await ctx.db.query("bids").collect(),
+        watches: await ctx.db.query("watchlist").collect(),
+      }));
+      expect(after).toEqual(before);
+    }
+  );
 });

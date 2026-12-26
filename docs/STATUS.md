@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`fix/demo-retiming-readiness`, v0.91.25): refuse incomplete open-lot resets above 500 bids or watches; resumable retiming, cursor and transaction limits remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`perf/efficiency-lifecycle-writers`, v0.91.23): imported lot batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

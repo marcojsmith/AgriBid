@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - Demo retiming used a 500-row prefix as the complete bid and watch history, potentially resetting a lot or its counters from incomplete data. Refuse that reset when a 501st row exists; a bounded resumable replacement is still needed.
+
 - 2026-12-26 - Demo retiming changes a sale in its first transaction and walks lots in later batches; real bids preserve a lot's soft-close extension. Reconcile from the final lot and sale state, and do not treat an incomplete batch chain as projection readiness.
 
 - 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.

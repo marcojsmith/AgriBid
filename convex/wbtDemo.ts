@@ -100,7 +100,10 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   const bids = await ctx.db
     .query("bids")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-    .take(500);
+    .take(501);
+  if (bids.length > 500) {
+    throw new Error("Cannot reset lot: too many bids for a safe reset");
+  }
   let realBids = 0;
   let removed = 0;
   for (const bid of bids) {
@@ -117,7 +120,10 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   const watchers = await ctx.db
     .query("watchlist")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-    .take(500);
+    .take(501);
+  if (watchers.length > 500) {
+    throw new Error("Cannot reset lot: too many watches for a safe reset");
+  }
   let realWatchers = 0;
   for (const row of watchers) {
     if (isDemoBidder(row.userId)) {
