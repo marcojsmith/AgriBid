@@ -195,6 +195,8 @@ export async function getMyLotBidStateHandler(
     .withIndex("by_bidder_lot", (q) =>
       q.eq("bidderId", myId).eq("lotId", args.lotId)
     )
+    // Newest first, so bids from earlier sales cannot fill the read.
+    .order("desc")
     .take(MY_BIDS_READ_CAP);
   const myAmounts = mine
     .filter(

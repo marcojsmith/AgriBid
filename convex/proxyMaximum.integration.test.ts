@@ -390,6 +390,47 @@ describe.each(SETUPS)("a proxy maximum with $name", (setup) => {
   });
 });
 
+describe("more bidders share one maximum than are read at once (#580)", () => {
+  it.each([
+    ["a stamped lot", DAY_TIME - HOUR],
+    ["a lot from before sale tagging", undefined],
+  ])("gives %s to the earliest of them", async (_name, saleAssignedAt) => {
+    const t = makeContext();
+    const { lotId } = await world(t, SETUPS[0], { saleAssignedAt });
+    const sharers = [
+      ALICE,
+      ...Array.from({ length: 11 }, (_, i) => `user_sharer_${String(i)}`),
+    ];
+    for (const bidderId of sharers) {
+      vi.setSystemTime(Date.now() + 1000);
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        if (bidderId !== ALICE) {
+          await ctx.db.insert("profiles", {
+            userId: bidderId,
+            name: bidderId,
+            role: "buyer",
+            isVerified: true,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        await ctx.db.insert("proxy_bids", {
+          lotId,
+          bidderId,
+          maxBid: 12_000,
+          updatedAt: now,
+          saleAssignedAt,
+        });
+      });
+    }
+
+    await bid(t, BOB, lotId, START);
+
+    expect(await leader(t, lotId)).toEqual({ price: 12_000, winner: ALICE });
+  });
+});
+
 describe("the earlier bidder of a tie is the leader", () => {
   it("in the lot page's state and history", async () => {
     const t = makeContext();
@@ -431,10 +472,29 @@ describe("the earlier bidder of a tie is the leader", () => {
     expect(theirs.bidding[0].isWinning).toBe(false);
   });
 
-  it("when a held outbid push is checked", async () => {
+  it.each([
+    ["when a held outbid push is checked", false],
+    ["when that lot was relisted and Bob bid more in its earlier sale", true],
+  ])("%s", async (_name, relisted) => {
     const t = makeContext();
-    const { lotId } = await world(t);
+    const { lotId } = await world(
+      t,
+      SETUPS[0],
+      relisted ? { saleAssignedAt: DAY_TIME - HOUR } : {}
+    );
     await tieAtTenThousand(t, lotId);
+    if (relisted) {
+      await t.run(async (ctx) => {
+        await ctx.db.insert("bids", {
+          lotId,
+          bidderId: BOB,
+          amount: 50_000,
+          timestamp: DAY_TIME - 48 * HOUR,
+          status: "valid",
+          saleAssignedAt: DAY_TIME - 72 * HOUR,
+        });
+      });
+    }
     // Both have an outbid push held. Only Bob's is still true.
     await t.run(async (ctx) => {
       for (const userId of [ALICE, BOB]) {
