@@ -261,6 +261,33 @@ describe("outbid push", () => {
     expect(await scheduled(t)).toHaveLength(0);
   });
 
+  // #580: the lot was relisted, so Alice's bid belongs to an earlier sale.
+  it("does not alert the last bidder of the lot's earlier sale", async () => {
+    const t = makeContext();
+    await setAlerts(t, true);
+    const { lotId } = await seed(t);
+    await watch(t, ALICE, lotId);
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { saleAssignedAt: now - 1_000 });
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: ALICE,
+        amount: 900,
+        timestamp: now - 60_000,
+        status: "valid",
+        saleAssignedAt: now - 120_000,
+      });
+    });
+
+    await bid(t, BOB, lotId, 450000);
+
+    expect(
+      alerts(await t.run((ctx) => ctx.db.query("notifications").collect()))
+    ).toHaveLength(0);
+    expect(await scheduled(t)).toHaveLength(0);
+  });
+
   it("does not alert when the previous leader does not watch the lot", async () => {
     const t = makeContext();
     await setAlerts(t, true);

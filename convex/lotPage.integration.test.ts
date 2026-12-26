@@ -433,6 +433,50 @@ describe("getMyLotBidState", () => {
     expect(result).toEqual({ state: "leading", myHighest: 120 });
   });
 
+  it("counts only the lot's current sale after a relist", async () => {
+    const t = createTestContext();
+    const lotId = await insertLot(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { saleAssignedAt: 2_000 });
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: BOB,
+        amount: 900,
+        timestamp: 1_000,
+        status: "valid",
+        saleAssignedAt: 1_000,
+      });
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: ALICE,
+        amount: 150,
+        timestamp: 3_000,
+        status: "valid",
+        saleAssignedAt: 2_000,
+      });
+      await ctx.db.insert("bids", {
+        lotId,
+        bidderId: "carol-1",
+        amount: 700,
+        timestamp: 1_500,
+        status: "valid",
+        saleAssignedAt: 1_000,
+      });
+    });
+
+    expect(
+      await t
+        .withIdentity({ subject: ALICE })
+        .query(api.auctions.getMyLotBidState, { lotId })
+    ).toEqual({ state: "leading", myHighest: 150 });
+    // Carol only bid in the earlier sale, so she has no position now.
+    expect(
+      await t
+        .withIdentity({ subject: "carol-1" })
+        .query(api.auctions.getMyLotBidState, { lotId })
+    ).toEqual({ state: "none", myHighest: null });
+  });
+
   it("is none when the user's only bids were voided", async () => {
     const t = createTestContext();
     const lotId = await insertLot(t);

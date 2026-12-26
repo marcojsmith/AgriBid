@@ -5,6 +5,7 @@ import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
 import { newestValidBids } from "../../lib/bidHistory";
+import { currentSaleLeadingBid } from "../../lib/saleLeader";
 import { getStoredBidderNumbers } from "../../lib/bidderNumbers";
 import { publicCatalogueSaleTitle } from "../../lib/catalogueSaleCopy";
 import {
@@ -194,22 +195,22 @@ export async function getMyLotBidStateHandler(
     .withIndex("by_bidder_lot", (q) =>
       q.eq("bidderId", myId).eq("lotId", args.lotId)
     )
+    // Newest first, so bids from earlier sales cannot fill the read.
+    .order("desc")
     .take(MY_BIDS_READ_CAP);
   const myAmounts = mine
-    .filter((bid) => bid.status !== "voided")
+    .filter(
+      (bid) =>
+        bid.status !== "voided" &&
+        (lot.saleAssignedAt === undefined ||
+          bid.saleAssignedAt === lot.saleAssignedAt)
+    )
     .map((bid) => bid.amount);
   if (myAmounts.length === 0) return none;
   const myHighest = Math.max(...myAmounts);
 
-  // Newest first at the top amount, so an automatic tie reply (`winsTie`) comes
-  // before the bid it ties.
-  const top = await ctx.db
-    .query("bids")
-    .withIndex("by_lot_amount", (q) => q.eq("lotId", args.lotId))
-    .order("desc")
-    .filter((q) => q.neq(q.field("status"), "voided"))
-    .first();
-  const leading = top !== null && top.bidderId === myId;
+  const top = await currentSaleLeadingBid(ctx, lot);
+  const leading = top?.bidderId === myId;
   return {
     state: leading ? ("leading" as const) : ("outbid" as const),
     myHighest,

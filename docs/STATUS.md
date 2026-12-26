@@ -78,6 +78,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
 - 2026-12-24 · Admin fee and error totals come from counters (v0.85.1, #591, performance P6, ADR 0051); its [backfill](runbooks/backfill-admin-totals.md) is owed.
@@ -87,7 +88,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
 - 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
-- 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations

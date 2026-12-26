@@ -12,6 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **A relisted lot's leader comes from its current sale only, and the earliest equal maximum always wins (v0.91.10, #580).** A higher bid from an earlier sale of the same lot could show the real leader as outbid on the lot page, send them a held outbid push, or hold back a push that was due. The last bidder of the earlier sale could also be told they were outbid by the first new bid. All of these now read the current sale's bids, as settlement does; someone who bid only in an earlier sale has no position on the lot page. Lots from before sale tagging still read all their bids. When more than 10 bidders set the same proxy maximum, the earliest now wins; before, only the newest 10 were compared. No schema change or backfill.
 - **Keep bid extensions in the dormant browse projection (v0.91.8).** A soft-close bid reconciles its lot in the same transaction. Other writers, backfill and verified readiness remain outstanding; public browsing is unchanged.
 
 - **Prepare an independent browse projection (v0.91.7).** Adds an internal, bounded reconciliation path for derived lot closing times. Public browsing and bidding do not read it; lifecycle synchronization, migration and the faster browse path remain future work.
