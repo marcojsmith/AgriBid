@@ -41,6 +41,7 @@ const { issueNextLotNumber } = vi.hoisted(() => ({
 
 vi.mock("../../lib/lotCounters", () => ({
   issueNextLotNumber,
+  resetBidCount: vi.fn().mockResolvedValue(undefined),
   syncAuctionLotCount: vi.fn().mockResolvedValue(undefined),
 }));
 

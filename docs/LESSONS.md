@@ -8,6 +8,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Deploys
 
+- 2026-12-26 - Imported closed lots keep the source's bid count in `bids:<lotId>` with one bid row or none, so `migrations:backfillBidCounts` would lower them → do not run it where the catalogue is imported; correct single lots instead.
 - 2026-12-26 - A capped list that mixes active and revoked rows (newest 200 keys) can push an old active one out, so it can no longer be revoked → read active and revoked rows with separate bounded queries.
 - 2026-12-26 - On Windows, stopping a background `bun run dev` can leave the Vite `node` child holding its port, so the next `--strictPort` start fails → stop the `node` process that owns the port (check its command line is your worktree's).
 - 2026-12-26 - `/design-system` mounts the real `UserDropdown`, so the signed-in account menu (dropdown and phone sheet) can be checked in a browser without signing in.
@@ -144,6 +145,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-26 - The self-hosted Convex container runs functions with `NODE_ENV=production`, so `ALLOW_DEV_ADMIN_PROMOTION` makes the deploy fail → make the first admin of a throwaway backend by importing its `profiles` row (`e2e/stack.mjs`).
+- 2026-12-26 - A test container that publishes another host port than it listens on breaks `"use node"` actions or photo URLs → move the backend's own `--port` to the published one (`e2e/compose.yaml`).
 - 2026-12-26 - A script that wraps a test run must exit non-zero when the child's exit code is `null` (ended by a signal): `run-coverage.mjs` used `code ?? 0`, which would have passed CI.
 - 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
 - 2026-12-26 - The coverage thresholds in `vitest.config.ts` were enforced by neither CI nor the pre-commit hook (both ran `test --run` without coverage) → since v0.91.5 the CI `Test` job runs `test:coverage` (#600, ADR 0058).

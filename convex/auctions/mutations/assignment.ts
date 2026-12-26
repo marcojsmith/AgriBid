@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
+import { hasCurrentSaleBid } from "../../lib/saleLeader";
 import { notify, saleScope } from "../../lib/notify";
 import {
   getBuyerPremiumPct,
@@ -15,6 +16,7 @@ import { scheduleSavedSearchAlerts } from "../../lib/savedSearchSchedule";
 import { percentToFraction } from "../../lib/buyerPremium";
 import {
   issueNextLotNumber,
+  resetBidCount,
   lotNumberCounterName,
   syncAuctionLotCount,
 } from "../../lib/lotCounters";
@@ -83,6 +85,9 @@ export async function notifyLotApprovedInSale(
  * - the seller's VAT status and type from their profile (unset stays
  *   undefined). Neither changes any amount (ADR 0017); the type drives the
  *   public "Dealer" / "Private seller" label.
+ *
+ * A lot from an earlier sale starts afresh: its price goes back to the starting
+ * price, with no leader and a bid count of 0 (ADR 0060).
  *
  * @param ctx - Mutation context.
  * @param args - The lot and target auction ids.
@@ -188,6 +193,9 @@ export const assignLotToAuctionHandler = async (
     auctionId: args.auctionId,
     saleAssignedAt: assignedAt,
     lotNumber,
+    // A relisted lot starts afresh: no price or leader from its earlier sale.
+    currentPrice: lot.startingPrice,
+    winnerId: undefined,
     extendedEndTime: undefined,
     status: "assigned",
     closingSoonNotifiedAt: undefined,
@@ -202,6 +210,7 @@ export const assignLotToAuctionHandler = async (
     sellerVatRegistered: sellerProfile?.vatRegistered,
     sellerType: sellerProfile?.sellerType,
   });
+  await resetBidCount(ctx, args.lotId);
   await adjustLotStatusCounters(ctx, "approved", "assigned");
   await syncAuctionLotCount(ctx, lot, {
     status: "assigned",
@@ -314,15 +323,13 @@ export const unassignLotHandler = async (
     );
   }
 
-  const bid = await ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
-    .first();
-  if (bid) throw new ConvexError("A lot with bids cannot be removed.");
+  if (await hasCurrentSaleBid(ctx, lot)) {
+    throw new ConvexError("A lot with bids cannot be removed.");
+  }
 
+  // `saleAssignedAt` stays, so bids of an earlier sale do not count again.
   await ctx.db.patch("lots", args.lotId, {
     auctionId: undefined,
-    saleAssignedAt: undefined,
     lotNumber: undefined,
     status: "approved",
     closingSoonNotifiedAt: undefined,
