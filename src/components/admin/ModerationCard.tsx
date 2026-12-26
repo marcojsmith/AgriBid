@@ -53,7 +53,7 @@ export function ModerationCard({
               <Clock className="h-8 w-8 text-muted-foreground/20" />
             </div>
           )}
-          <div className="absolute top-2 left-2 px-2 py-0.5 bg-foreground/70 text-background text-xs font-medium rounded-md backdrop-blur-sm border border-border/10">
+          <div className="absolute top-2 left-2 px-2 py-0.5 bg-scrim/70 text-scrim-foreground text-xs font-medium rounded-md backdrop-blur-sm border border-border/10">
             {auction.year}
           </div>
         </div>

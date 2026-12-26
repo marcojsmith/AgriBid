@@ -161,6 +161,7 @@ function DocumentReviewCard({ doc, busy, onReview }: DocumentReviewCardProps) {
               aria-label={`Open ${label} full size`}
             >
               <img
+                data-document
                 src={preview.src}
                 alt={label}
                 className="max-h-56 w-full rounded-lg border object-contain"
