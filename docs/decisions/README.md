@@ -59,6 +59,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0058 | [CI enforces coverage; no tests in the commit hook](0058-coverage-in-ci.md)                                   | 2026-12-26 |
 | 0059 | [Prepare a dormant browse projection](0059-dormant-browse-projection.md)                                      | 2026-12-26 |
 | 0060 | [A relisted lot starts afresh](0060-relisted-lot-starts-afresh.md)                                            | 2026-12-26 |
+| 0061 | [Browser tests run on a throwaway local backend](0061-browser-test-harness.md)                                | 2026-12-26 |
 
 ## Template
 
