@@ -29,6 +29,7 @@ const state = vi.hoisted(
     toastError: Mock<(message: string) => void>;
     toastInfo: Mock<(message: string) => void>;
     afterWatch: ReturnType<typeof vi.fn>;
+    watchIds: Mock<(ids: string[]) => void>;
   } => ({
     authed: true,
     loading: false,
@@ -38,6 +39,7 @@ const state = vi.hoisted(
     toastError: vi.fn<(message: string) => void>(),
     toastInfo: vi.fn<(message: string) => void>(),
     afterWatch: vi.fn(),
+    watchIds: vi.fn<(ids: string[]) => void>(),
   })
 );
 
@@ -55,6 +57,26 @@ vi.mock("convex/react", async () => {
       status: state.reviewStatus,
       loadMore: state.loadMore,
     }),
+  };
+});
+vi.mock("@/hooks/useDisplayedWatches", async () => {
+  const t = await import("@/pages/register/testing");
+  const { getFunctionName } = await import("convex/server");
+  const { api: convexApi } = await import("convex/_generated/api");
+  return {
+    useDisplayedWatches: (ids: string[], authenticated: boolean) => (
+      state.watchIds(ids),
+      {
+        watchedIds: new Set(
+          authenticated
+            ? ((t.convexState.queries[
+                getFunctionName(convexApi.watchlist.getWatchedLotIds)
+              ] as string[] | undefined) ?? [])
+            : []
+        ),
+        loadingIds: new Set(),
+      }
+    ),
   };
 });
 vi.mock("sonner", () => ({
@@ -425,6 +447,7 @@ describe("SellerPage content", () => {
   });
 
   it("ignores a heart tap while sign-in is still loading", () => {
+    document.cookie = "__client_uat=123; path=/";
     state.authed = false;
     state.loading = true;
     seed();
@@ -436,6 +459,7 @@ describe("SellerPage content", () => {
       "/sellers/wolmaransstad-boerdery"
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+    document.cookie = "__client_uat=; path=/; max-age=0";
   });
 
   it("hides About when there is no approved bio", () => {
@@ -519,6 +543,40 @@ describe("SellerPage reviews", () => {
 });
 
 describe("SellerPage watching", () => {
+  it("requests hearts only for current cards that remain open", () => {
+    seed({
+      lots: {
+        current: [lot(1), { ...lot(2), auctionEndTime: NOW - 1 }],
+        currentSales: [sale],
+        sold: [],
+        soldTotal: 0,
+        soldTotalCapped: false,
+      },
+    });
+    renderPage();
+    expect(state.watchIds).toHaveBeenLastCalledWith(["lot1"]);
+    expect(screen.queryByRole("button", { name: /^Watch lot 2/ })).toBeNull();
+  });
+  it("ignores a duplicate toggle until the first completes", async () => {
+    seed();
+    let finish: (value: boolean) => void = () => undefined;
+    const toggle = mutationMock(api.watchlist.toggleWatchlist);
+    toggle.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderPage();
+    const button = screen.getByRole("button", { name: /^Watch lot 1/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    finish(false);
+    await waitFor(() => {
+      expect(toggle).toHaveBeenCalledTimes(1);
+    });
+  });
   it("fills the heart of a watched lot", () => {
     seed();
     renderPage();

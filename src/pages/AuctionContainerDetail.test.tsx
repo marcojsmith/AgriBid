@@ -73,6 +73,19 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => (
+    h.calls.push({ name: "displayedWatches", args: ids }),
+    {
+      watchedIds: new Set(
+        authenticated
+          ? ((h.results.getWatchedLotIds as string[] | undefined) ?? [])
+          : []
+      ),
+      loadingIds: new Set(),
+    }
+  ),
+}));
 vi.mock("convex/_generated/api", () => {
   const ref = (name: string) => ({ name });
   return {
@@ -632,6 +645,24 @@ describe("AuctionContainerDetail", () => {
     fireEvent.click(screen.getByRole("button", { name: /Watch|Watching/i }));
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to update watchlist");
+    });
+  });
+
+  it("requests hearts only for cards that can display them", () => {
+    setup({
+      getEventLots: {
+        matched: 3,
+        lots: [
+          lot({ _id: "open" }),
+          lot({ _id: "sold", status: "sold" }),
+          lot({ _id: "closed", effectiveEndTime: NOW - 1 }),
+        ],
+      },
+    });
+    renderPage();
+    expect(h.calls).toContainEqual({
+      name: "displayedWatches",
+      args: ["open"],
     });
   });
 

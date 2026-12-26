@@ -32,6 +32,9 @@ describe("DesignSystemSeller", () => {
       expect(screen.getAllByText("No lots in a sale right now").length).toBe(1);
     });
     expect(
+      screen.getAllByRole("button", { name: /^Watching lot 2/ }).length
+    ).toBeGreaterThan(0);
+    expect(
       screen.getAllByRole("button", { name: "Report this seller" }).length
     ).toBe(4);
   }, 30_000);

@@ -56,6 +56,8 @@ interface LotCardProps {
   opensOn?: string;
   /** Whether the viewer watches this lot (open and current-bid lots only). */
   watching?: boolean;
+  /** Watch state is still loading. */
+  watchBusy?: boolean;
   /** Show the heart on closed lots too (a watchlist needs to drop them). */
   alwaysShowWatch?: boolean;
   /** Toggles the watch heart. The heart is hidden without it. */
@@ -109,6 +111,7 @@ function groupDigits(n: number): string {
  * @param props.closesIn - Relative close text, e.g. "2d 3h"
  * @param props.opensOn - Opening date of a lot that is not open yet
  * @param props.watching - Whether the viewer watches the lot
+ * @param props.watchBusy - Whether watch state is loading
  * @param props.alwaysShowWatch - Show the heart on closed lots too
  * @param props.onToggleWatch - Toggles the heart
  * @param props.tightTitle - Do not reserve two title lines
@@ -125,6 +128,7 @@ export function LotCard({
   closesIn,
   opensOn,
   watching = false,
+  watchBusy = false,
   alwaysShowWatch = false,
   onToggleWatch,
   tightTitle = false,
@@ -168,6 +172,7 @@ export function LotCard({
       {(isOpen || alwaysShowWatch) && onToggleWatch ? (
         <WatchButton
           watching={watching}
+          busy={watchBusy}
           onToggle={onToggleWatch}
           subject={`lot ${String(lot.number)}, ${lot.title}`}
           className="absolute top-0 right-0 z-[3] lg:top-1.5 lg:right-1.5"

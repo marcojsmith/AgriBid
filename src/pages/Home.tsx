@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { useGuestHold } from "@/hooks/useGuestHold";
 import { useNow } from "@/hooks/useNow";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
@@ -148,7 +149,6 @@ export default function Home() {
   const now = useNow(5000);
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const guestHeld = useGuestHold(authLoading);
-  const watch = useCardWatch(`/login?callbackUrl=${encodeURIComponent("/")}`);
   const branding = useBranding();
 
   const allLots = searchParams.get("lots") === "all";
@@ -264,6 +264,12 @@ export default function Home() {
   // query ran are dropped here.
   const lots = (home?.lots ?? []).filter((lot) => lot.effectiveEndTime > now);
   const waiting = pending && lots.length === 0;
+  const watch = useCardWatch(
+    `/login?callbackUrl=${encodeURIComponent("/")}`,
+    results || waiting
+      ? []
+      : lots.filter((lot) => isWatchVisible(lot, now)).map((lot) => lot._id)
+  );
 
   // Counts are lower bounds when a sale was capped or not all are loaded.
   const allLoaded = salesStatus === "Exhausted";
@@ -402,6 +408,7 @@ export default function Home() {
                 <HomeLotGrid
                   lots={lots}
                   watchedIds={watch.watchedIds}
+                  loadingIds={watch.loadingIds}
                   onToggleWatch={(id) => {
                     void watch.toggleWatch(id);
                   }}

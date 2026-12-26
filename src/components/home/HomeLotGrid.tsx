@@ -5,6 +5,7 @@ import { formatRemaining } from "@/lib/countdown";
 import { formatSastDate } from "@/lib/dates";
 import type { CardPhoto } from "@/lib/cardPhoto";
 import { cn } from "@/lib/utils";
+import { isWatchVisible } from "@/lib/watchVisibility";
 
 /** One lot of the grid: a `getHomeLots` row, or a search result mapped to one. */
 export interface HomeGridLot {
@@ -37,6 +38,7 @@ export interface HomeGridLot {
 interface HomeLotGridProps {
   lots: readonly HomeGridLot[];
   watchedIds: ReadonlySet<string>;
+  loadingIds?: ReadonlySet<string>;
   onToggleWatch: (lotId: string) => void;
   /** Show "Closes in …" on each card (search results). */
   showCloses: boolean;
@@ -97,6 +99,7 @@ function stateOf(lot: HomeGridLot, now: number): LotCardState {
  * @param props - Component props
  * @param props.lots - The lots to show
  * @param props.watchedIds - Ids of the lots the viewer watches
+ * @param props.loadingIds - Ids whose watch state is loading
  * @param props.onToggleWatch - Toggles a lot's heart
  * @param props.showCloses - Show "Closes in …" on each card
  * @param props.now - Current time (ms)
@@ -107,6 +110,7 @@ function stateOf(lot: HomeGridLot, now: number): LotCardState {
 export function HomeLotGrid({
   lots,
   watchedIds,
+  loadingIds,
   onToggleWatch,
   showCloses,
   now,
@@ -125,7 +129,7 @@ export function HomeLotGrid({
     >
       {lots.map((lot) => {
         const state = stateOf(lot, now);
-        const isOpen = state === "open" || state === "current-bid";
+        const isOpen = isWatchVisible(lot, now);
         const remaining = lot.effectiveEndTime - now;
         const hasOpened = lot.opensAt === undefined || lot.opensAt <= now;
         const noFigure = noBidsClosed(lot, state);
@@ -181,6 +185,7 @@ export function HomeLotGrid({
                   : undefined
               }
               watching={watchedIds.has(lot._id)}
+              watchBusy={loadingIds?.has(lot._id)}
               onToggleWatch={() => {
                 onToggleWatch(lot._id);
               }}

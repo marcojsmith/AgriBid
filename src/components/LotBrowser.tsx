@@ -13,6 +13,7 @@ import { SellerLine } from "@/components/home/SellerLine";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranding } from "@/hooks/useBranding";
 import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { useNow } from "@/hooks/useNow";
 import { formatCurrency } from "@/lib/currency";
 import { whatsappLink } from "@/lib/homeSales";
@@ -54,7 +55,6 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   const { data: session, isPending } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname, search } = useLocation();
-  const watch = useCardWatch(signInHref(`${pathname}${search}`));
   const branding = useBranding();
   // Ticks every 5 s so the seconds in the last 10 minutes stay current.
   const now = useNow(5000);
@@ -150,6 +150,10 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
   const lots = [...new Map(auctions.map((row) => [row._id, row])).values()]
     .map(searchGridLot)
     .filter((lot) => statusFilter !== "active" || lot.effectiveEndTime > now);
+  const watch = useCardWatch(
+    signInHref(`${pathname}${search}`),
+    lots.filter((lot) => isWatchVisible(lot, now)).map((lot) => lot._id)
+  );
 
   // A page reads a bounded number of rows and can come back short or empty
   // with more to follow, so keep loading until the first screen is full.
@@ -434,6 +438,7 @@ export const LotBrowser = ({ heading }: LotBrowserProps) => {
             <HomeLotGrid
               lots={lots}
               watchedIds={watch.watchedIds}
+              loadingIds={watch.loadingIds}
               onToggleWatch={(lotId) => {
                 void watch.toggleWatch(lotId);
               }}
