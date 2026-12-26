@@ -7,15 +7,30 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [~] #1 Lead media priority, display copies, deferred distant slides and moderation previews.
 - [~] #8 Bounded watch lookups implemented on `perf/scale-watch-state-lookups`; pending review and merge.
 - [~] #6 Auth waterfall and pending heart feedback: pending heart feedback and identity-bound toggles implemented on `perf/heart-tap-feedback`; checks passed, review pending.
-- [ ] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
-- [ ] #2 Active browse; verify close and cursor behavior.
+- [~] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
+- [~] #2 Active browse: dormant projection and bounded manual reconciliation; bid extensions and single/bulk admin status edits synchronize in their transactions. Other lifecycle synchronization, verified migration, cursor generation and public read path remain.
 - [ ] #4 Sale pagination and summaries; verify close, cursor and counts.
 - [ ] #3 Live projection; verify bid consistency and public visibility.
 - [ ] #9 Bounded dirty engagement refresh and reconciliation.
 - [ ] #10 Candidate filtering for saved-search alerts.
 - [ ] #7 Public bootstrap and caching; verify fail-closed visibility and purge before any rollout.
 
+## Follow-ups
+
+- #2: Bid extensions and admin single/bulk status edits synchronize; the projection still has no readiness marker, public reader or automatic backfill on deploy. Synchronize assignment, publication, import, sale edits, bid voiding and other close changes, withdrawal, settlement, consideration, return to pool, flagging and dismissal/unhiding, deletion, saleBuilder and migration renumbering, demo retiming across transactions, and seed clearing. Sync sale-level changes after final writes. Readiness requires synchronized writers plus explicit race-safe verification after resumable backfill of old and imported rows. Detect and repair duplicate projection rows before activation: `unique()` throws on duplicates and ordinary reconciliation cannot repair them. The future reader must recheck authoritative visibility and close per read, fall back when projection is missing or stale, and preserve cross-sale ordering and soft-close cursor behavior. Populate the projection in the 2,500-row acceptance test; assert exact output order, no duplicates, and close-time changes between pages. Test cursor generations on a real backend before switching reads. Until then the existing public query is authoritative and the acceptance test remains skipped.
+- #5: A proxy response stamped one millisecond ahead can sort above a higher manual bid placed within that millisecond, suppressing an outbid alert and reporting the wrong seller top amount. Fix notification leader selection separately. Coordinate integration with PR #601: its current-sale leader can be undefined and changes relisted-lot leader semantics; recheck types and preserve bid validation behavior when combining the branches.
+
 ## Measurement and gates
+
+2026-12-26 #2 lifecycle: single and bulk admin status edits reconcile after the source write, with at most 50 lots per bulk call. They add per-lot projection writes, not a shared global projection counter; real-backend contention has not been measured. Assignment/unassignment, automatic and early settlement including ranking failures and consideration, return to pool, flagging and dismissal, deletion, sale status/date/gap changes, import and seed, saleBuilder and migration renumbering, bid voiding and demo retiming remain unsynchronized. The public reader and readiness marker remain disabled.
+
+2026-12-26 #2 settlement experiment (not shipped): the heaviest settlement test exceeded its 75% transaction headroom with generic reconciliation (3,241 of 4,096; empty projections). Direct indexed lookup and deletion used 3,091 of 4,096 against a 3,072 threshold in a 100-projection fixture, including 50 successful settlements and 25 failures. Further reduce the budget and test populated success, rollback, review and consideration paths before shipping settlement synchronization.
+
+2026-12-26 #2 infrastructure: lint, type-check, build and full coverage passed after restoring the locked `convex-test` patch (8,166 tests passed, one future acceptance test skipped; 97.41% statements and 93.23% branches). A deploy and both reconciliation phases were exercised on a separate local backend; no public browse improvement is claimed yet.
+
+2026-12-26 #2: A convex-test fixture with 2,500 closed, unsettled staggered lots ahead of 21 open lots does not finish within 15 24-item page requests. The acceptance test is skipped until the public read path is implemented. On a separate empty local Convex backend with the same ordering and 24-item pages, the current query returned all 21 open lots after 106 sequential subscriptions in 7.0 s. In a later idempotent reconciliation pass over 2,521 projected lots, each phase took 26 calls: the lot scan took 1.35 s and projection scan 1.60 s. These are single local runs, not production latency or physical-read measurements. The isolated backend uses ports 3250/3251 and its own Docker volume; its temporary fixture files are under the system temp directory `agribid-browse-index-isolated`.
+
+2026-12-26 #5: The ordinary mocked mutation fixture reads the lot once instead of three times, and the sale once instead of three times (including soft close); the prior leader is queried once instead of twice. The post-write leader query remains to preserve existing notification behavior. The fixture also makes a third bids query for bidder numbering. Counts are scoped logical calls, not physical reads; latency and real backend contention were not measured. Full coverage passed (8,164 tests, 97.42% statements and 93.23% branches); the later void/legacy fixture also passed targeted testing.
 
 2026-12-26 recheck: in-flight feedback is suppressed after unmount, page or account changes; successful watches use current alert preferences at completion. StrictMode and concurrent initial watch creation with one counter increment have targeted regression tests.
 

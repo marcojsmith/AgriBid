@@ -14,7 +14,11 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks. Pre-commit hook changes are not included and need the owner's approval.
+- Efficiency #2 (`fix/browse-projection-admin-status`, v0.91.9): admin single and bulk status edits synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #2 (`feat/sync-browse-projection`, v0.91.8): bid extensions synchronize the dormant projection; other lifecycle writers, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Coverage enforced in CI (v0.91.5, `chore/issue-600-coverage-hook`, closes #600): the `Test` job runs with coverage and the pre-commit hook no longer runs the full suite (ADR 0058).
+- Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks.
 - Efficiency review #6 (`perf/heart-tap-feedback`, v0.91.3): pending heart feedback and identity-bound toggles implemented; checks passed, review pending; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 - Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.91.2): scoped lookups and legacy query repair are in review; review fixes retain card groups through reordering and closing; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
@@ -74,7 +78,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
-- 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.5, #601, closes #580).
+- 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
 - 2026-12-24 · Admin fee and error totals come from counters (v0.85.1, #591, performance P6, ADR 0051); its [backfill](runbooks/backfill-admin-totals.md) is owed.
@@ -88,7 +92,7 @@ Follow-ups not in the plan's work packages:
 
 ## Operations
 
-Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test --run`, `bun run type-check`, `bun run build`. Full command list: `AGENTS.md` (Quick reference).
+Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test --run path/to/a/test` for what you changed, `bun run type-check`, `bun run build`. CI runs the full suite with coverage. Full command list: `AGENTS.md` (Quick reference).
 
 - Dev server: `bun run dev` (HTTPS, cert in git-ignored `certs/`; regeneration in `AGENTS.md`)
 - Convex backend: `bunx convex dev`

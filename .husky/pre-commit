@@ -42,4 +42,3 @@ check_eslint_disable() {
 check_eslint_disable
 run "lint-staged" bunx lint-staged
 run "build" bun run build
-run "tests" bun run test --run

@@ -15,6 +15,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { logAudit } from "../admin_utils";
 
+vi.mock("../browseProjection", () => ({ reconcileBrowseProjection: vi.fn() }));
 // Every lot file counts as this lot's own upload here; the ownership rules
 // themselves are covered in uploads.test.ts and sell.integration.test.ts.
 // Covered against a real database in `photoSizes.integration.test.ts`.

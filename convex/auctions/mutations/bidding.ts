@@ -140,7 +140,7 @@ export const placeBidHandler = async (
     throw new ConvexError("Auction ended");
   }
 
-  const previousLeader = await currentSaleLeadingBid(ctx, lot);
+  const previousLeader = (await currentSaleLeadingBid(ctx, lot)) ?? null;
 
   // Use handleNewBid for all bidding logic (including proxy and regular)
   const result = await handleNewBid(
@@ -148,7 +148,8 @@ export const placeBidHandler = async (
     args.lotId,
     userId,
     args.amount,
-    args.maxBid
+    args.maxBid,
+    { lot, sale: auction, previousLeader }
   );
 
   // Outbid alert: compare the leader before and after, which also covers a

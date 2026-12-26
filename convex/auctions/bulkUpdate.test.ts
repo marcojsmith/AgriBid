@@ -6,6 +6,7 @@ import * as adminUtils from "../admin_utils";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
+vi.mock("../browseProjection", () => ({ reconcileBrowseProjection: vi.fn() }));
 vi.mock("../lib/auth", () => ({
   requireAdmin: vi.fn(),
 }));

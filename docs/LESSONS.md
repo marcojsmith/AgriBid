@@ -31,6 +31,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - A direct per-lot projection lookup and delete during settlement still exceeded the 75% transaction headroom gate (3,091 of 4,096 with 100 populated projections in the test fixture) → do not add it to settlement until its read budget is reduced and a populated fixture passes.
+- 2026-12-26 - Known notification defect: an automatic bid timestamped one millisecond ahead can sort after a higher manual bid placed in the same millisecond, causing a missed outbid alert and an incorrect seller top-bid amount. The bid-read optimization preserves existing behavior; fix leader ordering separately.
+
 - 2026-12-26 - Calling `.paginate()` twice in one Convex function is rejected, so the old watched-ID query silently returned an empty list above 100 rows in convex-test → use a single bounded `.take()` for the legacy endpoint and test the actual registered query with more than one page of data.
 
 - 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests; run `bun install --frozen-lockfile` before diagnosing the failures.
@@ -141,8 +144,9 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-26 - A script that wraps a test run must exit non-zero when the child's exit code is `null` (ended by a signal): `run-coverage.mjs` used `code ?? 0`, which would have passed CI.
 - 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
-- 2026-12-26 - The coverage thresholds in `vitest.config.ts` are enforced by neither CI nor the pre-commit hook (both run `test --run` without coverage) → run `bun run test:coverage` yourself before pushing (#600).
+- 2026-12-26 - The coverage thresholds in `vitest.config.ts` were enforced by neither CI nor the pre-commit hook (both ran `test --run` without coverage) → since v0.91.5 the CI `Test` job runs `test:coverage` (#600, ADR 0058).
 - 2026-12-26 - Local storage URLs come from `CONVEX_CLOUD_ORIGIN`: a second test container that points it at its own inner port (for Node actions) shows every photo broken in the browser.
 - 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
 - 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause found 2026-12-25 (next line).

@@ -173,6 +173,226 @@ async function runBackfill(t: TestContext) {
 }
 
 describe("per-sale visible lot counter", () => {
+  it("unhides a pending lot before projecting its assigned status", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "pending_review",
+      auctionId: world.auctionA,
+      hidden: true,
+    });
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "assigned" },
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lotId),
+      rows: await ctx.db.query("browseProjection").collect(),
+    }));
+    expect(state.lot).toMatchObject({
+      status: "assigned",
+      hiddenByFlags: false,
+    });
+    expect(state.rows).toMatchObject([{ lotId, saleId: world.auctionA }]);
+  });
+
+  it("keeps a populated 50-lot bulk status update within transaction headroom", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    const world = await seedWorld(t);
+    const lotIds: Id<"lots">[] = [];
+    for (let i = 0; i < 50; i++)
+      lotIds.push(
+        await insertLot(t, world, {
+          status: "assigned",
+          auctionId: world.auctionA,
+        })
+      );
+    await t.run(async (ctx) => {
+      const sale = await ctx.db.get("auctions", world.auctionA);
+      if (!sale) throw new Error("Missing sale");
+      for (const lotId of lotIds)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: sale._id,
+          startsAt: sale.startTime,
+          closesAt: sale.endTime,
+        });
+    });
+    const { result, used } = await asAdmin(t).run(async (ctx) => {
+      const outcome = await ctx.runMutation(api.auctions.bulkUpdateLots, {
+        lotIds,
+        updates: { status: "rejected" },
+      });
+      return { result: outcome, used: await ctx.meta.getTransactionMetrics() };
+    });
+    expect(result.updated).toHaveLength(50);
+    expect(result.skipped).toEqual([]);
+    for (const metric of Object.values(used))
+      expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual([]);
+  });
+  it("keeps the dormant projection aligned with single and bulk admin status edits", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const a = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    const b = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    const rows = () =>
+      t.run((ctx) => ctx.db.query("browseProjection").collect());
+
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId: a,
+      updates: { status: "assigned" },
+    });
+    expect(await rows()).toMatchObject([{ lotId: a, saleId: world.auctionA }]);
+    await asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+      lotIds: [a, b],
+      updates: { status: "assigned" },
+    });
+    expect((await rows()).map((row) => row.lotId).sort()).toEqual(
+      [a, b].sort()
+    );
+    await asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+      lotIds: [a, b],
+      updates: { status: "rejected" },
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("leaves skipped and unauthorized status changes untouched and tolerates retries", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    const update = () =>
+      asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "assigned" },
+      });
+    await expect(
+      t.mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "assigned" },
+      })
+    ).rejects.toThrow();
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual([]);
+    await update();
+    await update();
+    const before = await t.run((ctx) =>
+      ctx.db.query("browseProjection").collect()
+    );
+    expect(before).toHaveLength(1);
+    const result = await asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+      lotIds: [lotId],
+      updates: { status: "sold" },
+    });
+    expect(result.skipped).toEqual([lotId]);
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual(before);
+  });
+
+  it("rolls back the source update when projection reconciliation fails", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2; i++) {
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: world.auctionA,
+          startsAt: 1,
+          closesAt: 2,
+        });
+      }
+    });
+    await expect(
+      asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "assigned" },
+      })
+    ).rejects.toThrow();
+    expect((await t.run((ctx) => ctx.db.get("lots", lotId)))?.status).toBe(
+      "approved"
+    );
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toHaveLength(2);
+  });
+
+  it("rolls back an entire bulk edit when a later projection is invalid", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const first = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    const second = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2; i++) {
+        await ctx.db.insert("browseProjection", {
+          lotId: second,
+          saleId: world.auctionA,
+          startsAt: 1,
+          closesAt: 2,
+        });
+      }
+    });
+    await expect(
+      asAdmin(t).mutation(api.auctions.bulkUpdateLots, {
+        lotIds: [first, second],
+        updates: { status: "assigned" },
+      })
+    ).rejects.toThrow();
+    const state = await t.run(async (ctx) => ({
+      first: await ctx.db.get("lots", first),
+      second: await ctx.db.get("lots", second),
+      projections: await ctx.db.query("browseProjection").collect(),
+    }));
+    expect(state.first?.status).toBe("approved");
+    expect(state.second?.status).toBe("approved");
+    expect(state.projections).toHaveLength(2);
+    expect(state.projections.every((row) => row.lotId === second)).toBe(true);
+  });
+
+  it("keeps one projection when independent admin updates overlap", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "approved",
+      auctionId: world.auctionA,
+    });
+    await Promise.all([
+      asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "assigned" },
+      }),
+      asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "assigned" },
+      }),
+    ]);
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toMatchObject([{ lotId, saleId: world.auctionA }]);
+  });
   it("counts up on assign and down on unassign, per sale", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);

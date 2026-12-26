@@ -744,6 +744,28 @@ describe("proxy bidding (convex-test)", () => {
 });
 
 describe("soft close (convex-test)", () => {
+  it("synchronizes an existing or missing projection when a bid extends a lot", async () => {
+    for (const initiallyProjected of [false, true]) {
+      const t = createTestContext();
+      const world = await seedWorld(t, { auctionEndTime: Date.now() + MINUTE });
+      const lotId = await createLot(t, world);
+      if (initiallyProjected) {
+        await t.mutation(internal.browseProjection.reconcileLot, { lotId });
+      }
+      await placeBid(t, BIDDER_A, lotId, LOT_PRICE);
+      const lot = await readLot(t, lotId);
+      const rows = await t.run((ctx) =>
+        ctx.db.query("browseProjection").collect()
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        lotId,
+        saleId: world.auctionId,
+        closesAt: lot.extendedEndTime,
+      });
+    }
+  });
+
   it("extends the lot end time when a bid lands inside the closing window", async () => {
     const t = createTestContext();
     const auctionEndTime = Date.now() + MINUTE;
