@@ -173,6 +173,66 @@ async function runBackfill(t: TestContext) {
 }
 
 describe("per-sale visible lot counter", () => {
+  it("unhides a pending lot before projecting its assigned status", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world, {
+      status: "pending_review",
+      auctionId: world.auctionA,
+      hidden: true,
+    });
+    await asAdmin(t).mutation(api.auctions.adminUpdateLot, {
+      lotId,
+      updates: { status: "assigned" },
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lotId),
+      rows: await ctx.db.query("browseProjection").collect(),
+    }));
+    expect(state.lot).toMatchObject({
+      status: "assigned",
+      hiddenByFlags: false,
+    });
+    expect(state.rows).toMatchObject([{ lotId, saleId: world.auctionA }]);
+  });
+
+  it("keeps a populated 50-lot bulk status update within transaction headroom", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    const world = await seedWorld(t);
+    const lotIds: Id<"lots">[] = [];
+    for (let i = 0; i < 50; i++)
+      lotIds.push(
+        await insertLot(t, world, {
+          status: "assigned",
+          auctionId: world.auctionA,
+        })
+      );
+    await t.run(async (ctx) => {
+      const sale = await ctx.db.get("auctions", world.auctionA);
+      if (!sale) throw new Error("Missing sale");
+      for (const lotId of lotIds)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: sale._id,
+          startsAt: sale.startTime,
+          closesAt: sale.endTime,
+        });
+    });
+    const { result, used } = await asAdmin(t).run(async (ctx) => {
+      const outcome = await ctx.runMutation(api.auctions.bulkUpdateLots, {
+        lotIds,
+        updates: { status: "rejected" },
+      });
+      return { result: outcome, used: await ctx.meta.getTransactionMetrics() };
+    });
+    expect(result.updated).toHaveLength(50);
+    expect(result.skipped).toEqual([]);
+    for (const metric of Object.values(used))
+      expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual([]);
+  });
   it("keeps the dormant projection aligned with single and bulk admin status edits", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
