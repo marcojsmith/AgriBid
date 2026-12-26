@@ -18,6 +18,7 @@ vi.mock("../../_generated/server", () => ({
   mutation: vi.fn((config: unknown) => config),
   query: vi.fn((config: unknown) => config),
   internalMutation: vi.fn((config: unknown) => config),
+  internalQuery: vi.fn((config: unknown) => config),
 }));
 
 vi.mock("../../lib/auth", () => ({

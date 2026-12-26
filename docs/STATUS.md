@@ -14,8 +14,9 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Load test of the closing minutes (`test/closing-minutes-load`, v0.91.14, #530): `bun run test:load`; p95 under 200 ms held to 25 bidders and 50 watchers, missed at 50 and 100 ([figures](../e2e/README.md#load-test-of-the-closing-minutes)). Not in CI.
+- Load test of the closing minutes (`test/closing-minutes-load`, v0.91.15, #530): `bun run test:load`; p95 under 200 ms held to 25 bidders and 50 watchers, missed at 50 and 100 ([figures](../e2e/README.md#load-test-of-the-closing-minutes)). Not in CI.
 - Browser tests of the failure paths (`test/e2e-failure-paths`, v0.91.13, #530): unverified, suspended, bid after close and reserve not met ([README](../e2e/README.md)); CI remains.
+- Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.14): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths follow below.
 - Efficiency #2 (`fix/browse-projection-admin-status`, v0.91.9): admin single and bulk status edits synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Efficiency #2 (`feat/sync-browse-projection`, v0.91.8): bid extensions synchronize the dormant projection; other lifecycle writers, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
