@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep bid voids in the dormant browse projection (v0.91.19).** Admin bid voids reconcile private rows after the lot changes, including ambiguous consideration bids sent to review. Public browsing remains unchanged; settlement and other writers remain outstanding.
+
 - **Keep seller withdrawals in the dormant browse projection (v0.91.18).** Withdrawing a lot awaiting review reconciles stale private rows in the same transaction. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
 
 - **Keep consideration decisions in the dormant browse projection (v0.91.17).** Acceptance, decline, expiry and ambiguous decisions sent to review reconcile private rows atomically. The projection remains unused by public browsing; other writers and verified readiness remain outstanding.

@@ -32,6 +32,7 @@ import { adjustBidCount } from "../lib/lotCounters";
 import { currentSaleLeadingBid } from "../lib/saleLeader";
 import { getLotPaymentByLot } from "../lib/lotPayments";
 import { sellerResponseTimeValidator } from "../lib/provinces";
+import { reconcileBrowseProjection } from "../browseProjection";
 
 // --- Re-export specialized mutation modules ---
 
@@ -118,6 +119,7 @@ export const voidBid = mutation({
         ? await rankForSettlement(ctx, lot, Date.now())
         : liveRanking;
     if (ranking === null || lot.status === "pending_review") {
+      await reconcileBrowseProjection(ctx, lot._id);
       await logAudit(ctx, {
         action: "VOID_BID",
         targetId: args.bidId,
@@ -149,6 +151,7 @@ export const voidBid = mutation({
             message: `${lot.title}: your bid of ${formatNotificationRand(top.amount)} is now the top bid and is with the seller, who has until their deadline to accept it.`,
           });
         }
+        await reconcileBrowseProjection(ctx, lot._id);
       } else {
         // Nothing left to accept: close it as not sold.
         await resolveConsideration(
@@ -197,6 +200,7 @@ export const voidBid = mutation({
     }
 
     await ctx.db.patch("lots", bid.lotId, patchData);
+    await reconcileBrowseProjection(ctx, lot._id);
 
     await logAudit(ctx, {
       action: "VOID_BID",
