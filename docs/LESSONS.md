@@ -31,6 +31,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-26 - A direct per-lot projection lookup and delete during settlement still exceeded the 75% transaction headroom gate (3,091 of 4,096 with 100 populated projections in the test fixture) → do not add it to settlement until its read budget is reduced and a populated fixture passes.
 - 2026-12-26 - Known notification defect: an automatic bid timestamped one millisecond ahead can sort after a higher manual bid placed in the same millisecond, causing a missed outbid alert and an incorrect seller top-bid amount. The bid-read optimization preserves existing behavior; fix leader ordering separately.
 
 - 2026-12-26 - Calling `.paginate()` twice in one Convex function is rejected, so the old watched-ID query silently returned an empty list above 100 rows in convex-test → use a single bounded `.take()` for the legacy endpoint and test the actual registered query with more than one page of data.
