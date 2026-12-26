@@ -169,6 +169,13 @@ describe("dormant browse projection reconciliation", () => {
         closesAt: 0,
       });
     });
+    await expect(
+      t.run(async (ctx) => {
+        await reconcileBrowseProjection(ctx, lotId);
+        throw new Error("abort transaction");
+      })
+    ).rejects.toThrow("abort transaction");
+    expect(await rows()).toHaveLength(2);
     await Promise.all([
       t.mutation(internal.browseProjection.reconcileLot, { lotId }),
       t.mutation(internal.browseProjection.reconcileLot, { lotId }),
