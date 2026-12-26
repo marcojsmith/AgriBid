@@ -19,7 +19,7 @@ import {
   type RawLot,
 } from "./lib/wbtImport";
 import { bidCounterName } from "./lib/lotCounters";
-import { getCounter } from "./admin_utils";
+import { getCounter, updateCounter } from "./admin_utils";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -322,8 +322,21 @@ describe("wbtImport", () => {
           status: scenario.startsWith("voided") ? "voided" : "valid",
         });
       }
-      await ctx.db.patch("lots", lot._id, { currentPrice: 77000 });
+      await ctx.db.insert("lotBidders", {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        number: 1,
+      });
+      await updateCounter(ctx, bidCounterName(lot._id), "total", 37, true);
+      await ctx.db.patch("lots", lot._id, {
+        currentPrice: 77000,
+        winnerId: "user_real",
+        settledAt: 123456,
+      });
     });
+    const numbersBefore = await t.run((ctx) =>
+      ctx.db.query("lotBidders").collect()
+    );
     const before = await t.run((ctx) => ctx.db.query("bids").collect());
     await t.mutation(internal.wbtImport.upsertLots, {
       auctionId: sale,
@@ -335,7 +348,15 @@ describe("wbtImport", () => {
     expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
       title: "Renamed",
       currentPrice: 77000,
+      winnerId: "user_real",
+      settledAt: 123456,
     });
+    expect(
+      await t.run((ctx) => getCounter(ctx, bidCounterName(lot._id)))
+    ).toMatchObject({ total: 37 });
+    expect(await t.run((ctx) => ctx.db.query("lotBidders").collect())).toEqual(
+      numbersBefore
+    );
   });
 
   it("preserves history when bidder numbers exceed the cleanup limit", async () => {
@@ -394,6 +415,11 @@ describe("wbtImport", () => {
     });
     const [lot] = await t.run((ctx) => ctx.db.query("lots").collect());
     await t.run(async (ctx) => {
+      await ctx.db.insert("lotBidders", {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        number: 1,
+      });
       for (let i = 0; i < 20; i++) {
         await ctx.db.insert("bids", {
           lotId: lot._id,
@@ -414,10 +440,16 @@ describe("wbtImport", () => {
     expect(await t.run((ctx) => ctx.db.query("bids").collect())).toEqual(
       before
     );
+    expect(
+      await t.run((ctx) => ctx.db.query("lotBidders").collect())
+    ).toHaveLength(1);
     await t.mutation(internal.wbtImport.upsertLots, {
       auctionId: sale,
       lots: [input],
     });
+    expect(
+      await t.run((ctx) => ctx.db.query("lotBidders").collect())
+    ).toHaveLength(0);
     expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
       0
     );
