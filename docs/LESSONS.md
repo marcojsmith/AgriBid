@@ -133,6 +133,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-26 - Local storage URLs come from `CONVEX_CLOUD_ORIGIN`: a second test container that points it at its own inner port (for Node actions) shows every photo broken in the browser.
 - 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
 - 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause found 2026-12-25 (next line).
 - 2026-12-25 - `convex-test` 0.0.59 gave a scheduled function 10,000 event loop turns (about 0.2 to 0.5 s), but its first run imports and compiles its module, so loaded full runs failed with `10000 timer pumps` and the unfinished job ran on into the next test (extra webhook bodies). Patched as in 0.0.76: wait until done, stop if the timers are restored (`convex/scheduledDrain.test.ts`; drop the backport on upgrade). Fixed wall-clock budgets fail the same way, hence 30 s test and 5 s `findBy` timeouts. To reproduce, run the suite beside CPU hogs, or delay one module's loader.
@@ -152,6 +153,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-26 - Browsers print without backgrounds, so dark-theme text prints nearly invisible → keep the `.dark` tokens and the `dark:` variant inside `@media screen`.
+- 2026-12-26 - `AlertDialogAction` passes its `className` to the Radix child, so it is joined, not merged: a custom `bg-*` without its own hover keeps the button's `hover:bg-btn/90`. A screenshot taken with the pointer on the button is what showed it → give a recoloured action a matching `hover:` fill.
 - 2026-12-24 - Radix keeps a closing sheet mounted during its exit animation, so a live payment update can still change visible controls. Keep the payment sheet read-only for both reported and confirmed payments (#549).
 - 2026-12-23 - A link to My Bids can open Bidding while a buyer has a live bid. Use `tab=won` for payment notices and look up the linked lot through the buyer's own payment, since the lot can be outside the first page of wins.
 - 2026-12-22 - A deploy replaces the hashed `/assets/*` chunks, so an open tab fails on the next lazy route, and "Try again" cannot fix it because `React.lazy` keeps the rejected import → reload on that error, at most once in ten minutes (`src/lib/chunkReload.ts`). Never reload from `componentDidCatch` itself: unmount effects, where a form saves what is left, have not run yet.

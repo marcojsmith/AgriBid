@@ -16,7 +16,6 @@ Last updated: 2026-12-26
 
 - Admin screen for the read API and webhooks (v0.91.0, `feat/api-access-admin-screen`, part of #536): System > API access, with each webhook's latest delivery.
 - Seller statement screen (v0.90.0, `feat/seller-statement`, part of #533, ADR 0048): "View statement" on Sale details, printable.
-- Track [`dark-mode`](../conductor/tracks/dark-mode/plan.md): WP1, the Device / Light / Dark switch (v0.89.0, `feature/dark-mode-switch`), in PR review. Next: WP2, checking every screen in dark.
 - [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
 - Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages. Merged (#568).
@@ -74,6 +73,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
 - 2026-12-24 · Admin fee and error totals come from counters (v0.85.1, #591, performance P6, ADR 0051); its [backfill](runbooks/backfill-admin-totals.md) is owed.
 - 2026-12-24 · Backend tests run in Node instead of jsdom (v0.84.1, #589, performance P2).
@@ -83,7 +83,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
 - 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
-- 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
