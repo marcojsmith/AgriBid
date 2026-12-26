@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep bid extensions in the dormant browse projection (v0.91.8).** A soft-close bid reconciles its lot in the same transaction. Other writers, backfill and verified readiness remain outstanding; public browsing is unchanged.
+
 - **Prepare an independent browse projection (v0.91.7).** Adds an internal, bounded reconciliation path for derived lot closing times. Public browsing and bidding do not read it; lifecycle synchronization, migration and the faster browse path remain future work.
 
 - **Bids reuse transaction state (v0.91.6).** Bidding avoids repeated lot, sale and prior-leader reads while retaining the post-write leader lookup for notifications. No migration or settings change.

@@ -355,7 +355,7 @@ describe("Bidding Coverage", () => {
       });
       mockLotAndAuction(
         { ...lotFixture, sellerId: "u1" },
-        publishedAuctionFixture
+        { ...publishedAuctionFixture, endTime: Date.now() + 600_000 }
       );
       mockCtx.db.query = vi.fn().mockReturnValue(createMockQuery([]));
 
