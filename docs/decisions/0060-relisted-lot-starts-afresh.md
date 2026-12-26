@@ -16,6 +16,8 @@ The owner approved the price reset on 2026-12-26.
 
 ## Consequences
 
+- A relisted lot can be taken out of its new sale until someone bids in it. It keeps its `saleAssignedAt`, so the earlier bids stay out.
+- "Bidder N" numbers stay with the lot (ADR 0038), so the first bidder of a new sale may be Bidder 2.
 - Between sales, an unsold lot keeps the price, count and history of its last sale.
 - A lot relisted and then sold is not under Lost for someone who bid only in its earlier sale.
 - A price an admin typed over an approved lot is replaced by the starting price at assignment. Change the starting price instead.

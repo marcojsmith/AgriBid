@@ -12,9 +12,9 @@ import { isCurrentSaleBid } from "./bidRank";
 const BID_HISTORY_SCAN_LIMIT = LOT_BID_HISTORY_LIMIT * 2;
 
 /**
- * The newest bids of the lot's latest sale that were not voided, newest first. Stops reading at one more
- * than asked for, so the caller can tell whether there are others, and after
- * {@link BID_HISTORY_SCAN_LIMIT} bids at most.
+ * The newest bids of the lot's latest sale that were not voided, newest first.
+ * Stops reading at one more than asked for, so the caller can tell whether there
+ * are others, and after {@link BID_HISTORY_SCAN_LIMIT} bids at most.
  *
  * @param ctx - Query context
  * @param lot - The lot

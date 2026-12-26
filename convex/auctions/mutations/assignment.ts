@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 
 import { mutation } from "../../_generated/server";
+import { hasCurrentSaleBid } from "../../lib/saleLeader";
 import { notify, saleScope } from "../../lib/notify";
 import {
   getBuyerPremiumPct,
@@ -320,15 +321,13 @@ export const unassignLotHandler = async (
     );
   }
 
-  const bid = await ctx.db
-    .query("bids")
-    .withIndex("by_lot", (q) => q.eq("lotId", args.lotId))
-    .first();
-  if (bid) throw new ConvexError("A lot with bids cannot be removed.");
+  if (await hasCurrentSaleBid(ctx, lot)) {
+    throw new ConvexError("A lot with bids cannot be removed.");
+  }
 
+  // `saleAssignedAt` stays, so bids of an earlier sale do not count again.
   await ctx.db.patch("lots", args.lotId, {
     auctionId: undefined,
-    saleAssignedAt: undefined,
     lotNumber: undefined,
     status: "approved",
     closingSoonNotifiedAt: undefined,

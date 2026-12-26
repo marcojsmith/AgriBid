@@ -302,7 +302,9 @@ export interface BidCountBatchArgs {
  * One batch of the valid-bid-count rebuild.
  *
  * Walks the `lots` table and, for each lot, sets its `bids:<lotId>` counter to
- * the authoritative number of valid (not voided) bids in its latest sale. A lot's bids are read
+ * the authoritative number of valid (not voided) bids in its latest sale. It
+ * also lowers the source's count kept on imported lots (`wbtImport`), so do not
+ * run it on a deployment with an imported catalogue. A lot's bids are read
  * through the `by_lot` index in pages of `BID_COUNT_PAGE_SIZE` and a mutation
  * reads at most `BID_COUNT_READ_BUDGET` bids, so no single mutation is
  * unbounded: when the budget runs out mid-lot, the batch reschedules itself

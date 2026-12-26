@@ -254,6 +254,8 @@ describe("sale builder", () => {
         amount: 1000,
         timestamp: now,
         status: "valid",
+        // Stamped with the lot's assignment, as the bid path does.
+        saleAssignedAt: (await ctx.db.get("lots", lotId))?.saleAssignedAt,
       });
     });
     await expect(
@@ -385,6 +387,8 @@ describe("sale builder", () => {
         amount: 1000,
         timestamp: now,
         status: "voided",
+        // Stamped with the lot's assignment, as the bid path does.
+        saleAssignedAt: (await ctx.db.get("lots", lotId))?.saleAssignedAt,
       });
     });
     const queries = api.auctions.queries.saleBuilder;

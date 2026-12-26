@@ -590,6 +590,38 @@ describe("a relisted lot starts afresh", () => {
     expect((await read(t, lotId)).lot?.winnerId ?? null).toBeNull();
   });
 
+  it("and can be taken out of the new sale until someone bids in it", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+    const admin = t.withIdentity({ subject: ADMIN });
+    const auctionId = (await read(t, lotId)).lot?.auctionId;
+    if (!auctionId) throw new Error("The lot is not in a sale");
+    const remove = () =>
+      admin.mutation(api.auctions.mutations.assignment.unassignLot, { lotId });
+    const shownWithBids = async () =>
+      (
+        await admin.query(api.auctions.queries.saleBuilder.getSaleBuilder, {
+          auctionId,
+        })
+      )?.lots.map((lot) => lot.hasBids);
+
+    expect(await shownWithBids()).toEqual([false]);
+    await remove();
+    const removed = await read(t, lotId);
+    expect(removed.lot).toMatchObject({ status: "approved" });
+    // The stamp stays, so Bob's earlier bid does not count again.
+    expect(removed.lot?.saleAssignedAt).toBeDefined();
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", auctionId, { status: "draft" });
+    });
+    await assignAndPublish(t, lotId, auctionId);
+    expect(await bidCount(t, lotId)).toBe(0);
+    await placeBid(t, CAROL, lotId, START_PRICE);
+    expect(await shownWithBids()).toEqual([true]);
+    await expect(remove()).rejects.toThrow("A lot with bids cannot be removed");
+  });
+
   it("so the first new bid may be the starting price", async () => {
     const t = makeContext();
     const lotId = await relist(t);

@@ -1,5 +1,5 @@
 /**
- * Who leads a lot in its current sale.
+ * Who leads a lot in its current sale, and whether anyone has bid in it.
  */
 
 import type { Doc } from "../_generated/dataModel";
@@ -41,4 +41,25 @@ export async function currentSaleLeadingBid(
     .take(UNSTAMPED_LEADER_SCAN_LIMIT);
   if (bids.length === 0) return undefined;
   return bids.reduce((best, bid) => (outranksBid(bid, best) ? bid : best));
+}
+
+/**
+ * Whether anyone has bid on a lot in its current sale, voided bids included.
+ * A lot with no stamp (from before sale tagging) counts all its bids.
+ *
+ * @param ctx - Query or mutation context
+ * @param lot - The lot
+ * @returns True when the current sale has a bid
+ */
+export async function hasCurrentSaleBid(
+  ctx: QueryCtx,
+  lot: Pick<Doc<"lots">, "_id" | "saleAssignedAt">
+): Promise<boolean> {
+  const bid = await ctx.db
+    .query("bids")
+    .withIndex("by_lotId_and_saleAssignedAt", (q) =>
+      q.eq("lotId", lot._id).eq("saleAssignedAt", lot.saleAssignedAt)
+    )
+    .first();
+  return bid !== null;
 }

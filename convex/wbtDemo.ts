@@ -17,7 +17,7 @@ import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCounter, updateCounter } from "./admin_utils";
-import { findWinningBid } from "./auctions/internal";
+import { currentSaleLeadingBid } from "./lib/saleLeader";
 import { isCurrentSaleBid } from "./lib/bidRank";
 import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
 import {
@@ -158,7 +158,7 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
     // Only real bids remain: the seller is now deciding on the best of those,
     // not on a demo bid that was just deleted. Still under consideration, so
     // the sale's visible-lot count is unchanged.
-    const top = await findWinningBid(ctx, lot._id);
+    const top = await currentSaleLeadingBid(ctx, lot);
     if (top) {
       await ctx.db.patch("lots", lot._id, {
         currentPrice: top.amount,
