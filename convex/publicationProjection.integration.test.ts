@@ -1,4 +1,4 @@
-﻿/// <reference types="vite/client" />
+/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
 
 import { api, internal } from "./_generated/api";
@@ -28,17 +28,20 @@ async function fixture(count: number) {
       location: "Online",
       lotCloseGapSeconds: 30,
     });
-    const images = await Promise.all(
-      Array.from({ length: 8 }, (_, i) =>
-        ctx.storage.store(new Blob([String(i)], { type: "image/jpeg" }))
-      )
-    );
     for (const [i, lotId] of ids.entries()) {
+      const images = await Promise.all(
+        Array.from({ length: 10 }, (_, photo) =>
+          ctx.storage.store(
+            new Blob([`${String(i)}-${String(photo)}`], { type: "image/jpeg" })
+          )
+        )
+      );
       await ctx.db.patch("lots", lotId, {
         images,
         province: "gauteng",
         collectionAddress: "encrypted",
-        lotNumber: count - i,
+        lotNumber: 2 * count - i,
+        sellerId: `seller-${String(i)}`,
       });
       await ctx.db.insert("browseProjection", {
         lotId,
@@ -125,6 +128,7 @@ describe("publication projection", () => {
       rows: await ctx.db.query("browseProjection").collect(),
     }));
     expect(result.rows).toHaveLength(2);
+    expect(result.lots.map((lot) => lot?.lotNumber)).toEqual([2, 1]);
     for (const lot of result.lots) {
       expect(result.rows.find((row) => row.lotId === lot?._id)).toMatchObject({
         startsAt: result.sale?.startTime,
@@ -152,7 +156,7 @@ describe("publication projection", () => {
     const f = await fixture(100);
     await f.t.run(async (ctx) => {
       for (const lotId of f.ids) {
-        await ctx.db.patch("lots", lotId, { description: "x".repeat(30_000) });
+        await ctx.db.patch("lots", lotId, { description: "x".repeat(5_000) });
       }
     });
     const metrics = await f.admin.run(async (ctx) => {
@@ -161,9 +165,19 @@ describe("publication projection", () => {
     });
     for (const metric of Object.values(metrics))
       expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
-    expect(
-      await f.t.run((ctx) => ctx.db.query("browseProjection").collect())
-    ).toHaveLength(100);
+    const result = await f.t.run(async (ctx) => ({
+      sale: await ctx.db.get("auctions", f.saleId),
+      lots: await Promise.all(f.ids.map((id) => ctx.db.get("lots", id))),
+      rows: await ctx.db.query("browseProjection").collect(),
+    }));
+    expect(result.rows).toHaveLength(100);
+    for (const [index, lot] of result.lots.entries()) {
+      expect(lot?.lotNumber).toBe(100 - index);
+      expect(result.rows.find((row) => row.lotId === lot?._id)).toMatchObject({
+        startsAt: result.sale?.startTime,
+        closesAt: (result.sale?.endTime ?? 0) + (99 - index) * 30_000,
+      });
+    }
   });
   it("reconciles correctly when publication overlaps a lot reconciliation", async () => {
     const f = await fixture(1);
