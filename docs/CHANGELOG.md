@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep sale date edits in the dormant browse projection (v0.91.21).** Published sale opening, closing and gap changes reconcile assigned lots after the final sale and extension writes. Publication and imported multi-transaction changes remain outstanding; public browsing remains authoritative.
+
 - **Keep early closures in the dormant browse projection (v0.91.20).** Admin early closure reconciles private rows after sold, unsold, consideration and review outcomes. Public browsing and readiness remain unchanged.
 
 - **Keep bid voids in the dormant browse projection (v0.91.19).** Admin bid voids reconcile private rows after the lot changes, including ambiguous consideration bids sent to review. Public browsing remains unchanged; settlement and other writers remain outstanding.
