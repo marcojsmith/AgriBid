@@ -1,12 +1,21 @@
-# Browser test of a whole sale
+# Browser tests
 
-One command runs the path of a sale through the real screens, unattended and from an empty database (#530):
+One command runs them through the real screens, unattended, each from an empty database (#530):
 
 ```bash
 bun run test:e2e
 ```
 
-register → admin approves → seller lists → admin publishes → buyer bids → outbid → wins → pays → admin confirms → buyer collects.
+- **sale** (`full-path.mjs`): register → admin approves → seller lists → admin publishes → buyer bids → outbid → wins → pays → admin confirms → buyer collects.
+- **failures** (`failure-paths.mjs`): what must not happen. Each path checks what the person sees, then calls the backend as that person, past the screens, and reads back what it recorded.
+
+| Path                                   | What the person sees                                  | What the backend does                                                       |
+| -------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| Not registered; documents under review | The reason, and no bid field                          | Refuses the bid; nothing recorded. Once approved, the same bid is taken     |
+| Suspended account                      | "Your account is suspended", on the page already open | Refuses the bid; audit entry. Once restored, the same bid is taken          |
+| Bid after close, lot settled           | No bid field                                          | Refuses the bid                                                             |
+| Bid after close, lot not yet settled   | "Bidding closed. Result coming."                      | Refuses the bid by the clock alone                                          |
+| Reserve not met                        | "Your bid is with the seller"; the seller declines    | `under_consideration`, then `unsold`; no payment; the reserve stays private |
 
 It is **not** part of the required CI checks or the pre-commit hook.
 
@@ -24,12 +33,12 @@ It is **not** part of the required CI checks or the pre-commit hook.
 2. Sets the backend variables (encryption keys are made fresh each run) and deploys the functions.
 3. Builds the app against that backend and serves it on `http://localhost:4180`.
 4. Imports one admin profile, then signs the four test users in with one-time Clerk tickets. The harness never creates, changes or deletes a Clerk user.
-5. Runs the steps in `full-path.mjs` in headless Chromium.
+5. Runs the steps in headless Chromium. Steps 1, 2 and 4 are repeated for each of the two runs; the app is built once.
 6. Removes the container, its data and the build.
 
 The only things not done through the screens are first-time site setup: the first admin, the deposit switched off (as in production), one equipment category and the EFT bank details.
 
-Options (`node e2e/run.mjs …`): `--headed` shows the browser; `--keep` leaves the backend running afterwards (the next run deletes it).
+Options (`node e2e/run.mjs …`): `--headed` shows the browser; `--keep` leaves the backend running afterwards (the next run deletes it); `--only=sale` or `--only=failures` runs one of the two. The last failure path waits about two minutes for a sale to close.
 
 A failed step leaves a screenshot and an accessibility tree of every open page in `e2e/artifacts/` (git-ignored).
 
@@ -40,6 +49,7 @@ A failed step leaves a screenshot and an accessibility tree of every open page i
 ## Not covered
 
 - Clerk's own sign-up and sign-in forms (registration here means registering to bid, after sign-in).
-- The registration deposit, a reserve price, proxy bids, the closing timer and automatic settlement (the admin closes the sale).
-- Email and push; the failure paths and load test of #530.
+- The registration deposit, proxy bids, soft-close extensions and automatic settlement (it stays off, as on the live site; the admin closes the sale).
+- A suspended seller sending a lot, a seller accepting a top bid below the reserve, and a rejected document.
+- Email and push; the load test of #530.
 - Phone layouts: the run uses a 1280×900 window.
