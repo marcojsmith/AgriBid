@@ -112,8 +112,10 @@ Standing for the next coordinator:
 - **Workers:** Sonnet 5.6, Opus 5.6 reviews every diff. At most two workers running across all tracks while Codex is paused (owner, 2026-12-24); count them before each launch. The performance coordinator (mcp:launch:03cd309b7a0c243d669cbb0ebd8020b719620aae2808a932368b58702fe5c55e) has one slot.
 - **Merging:** `merge-when-ready.sh <pr> --checks "Lint,Type check,Test,Build" --admin`. A merge deploys to the live site; a new version is also published as a GitHub release.
 - **Owner gates:** settlement on in production (3c); mockups before new screens; any other production write.
-- **With the owner:** the seller statement mockup (gitignored `conductor/opencode_tasks/mockups/seller-statement/` of worktree `t3-5449e9d5-*`). Recommended and asked: browser print or save as PDF, add the seller's name (small backend addition), keep "Not a tax invoice.". The API keys screen mockup follows.
+- **With the owner:** nothing pending. Next mockup proposed: staggered closing (WP11).
 - **Owner may change (defaults picked by the coordinator):** sold-price history is signed-in only and leaves out demo sales (ADR 0049); saved-search alerts are in-app only, one per search per sale, 20 searches per user (ADR 0050).
 - **Screens still to mock up:** staggered closing (WP11, see its carry-over notes above), increment table editor, sold-price history, saved searches.
 - **Not yet tried:** `sale.published` end to end and a `2xx` webhook delivery to a real receiver; a failed accounting download, or a second download in one visit, in a real browser.
+  The seller statement in a real print dialog, Safari or Firefox.
+- **Known nits:** a malformed statement URL shows the route error card (as Sale details does); a cancelled or given-up webhook delivery can show a slightly wrong time.
 - **Follow-up issues, unscheduled:** #567, #571, #580.
