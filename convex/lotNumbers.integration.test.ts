@@ -185,12 +185,12 @@ describe("lot number assignment", () => {
     expect(await rows()).toEqual([]);
   });
 
-  it("rolls back assignment when duplicate projection rows prevent reconciliation", async () => {
+  it("allows assignment when projection duplicates exceed the bound", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
     const lotId = await insertLot(t, world);
     await t.run(async (ctx) => {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         await ctx.db.insert("browseProjection", {
           lotId,
           saleId: world.auctionA,
@@ -199,15 +199,13 @@ describe("lot number assignment", () => {
         });
       }
     });
-    await expect(
-      asAdmin(t).mutation(
-        api.auctions.mutations.assignment.addLotToPublishedSale,
-        { lotId, auctionId: world.auctionA }
-      )
-    ).rejects.toThrow();
+    await asAdmin(t).mutation(
+      api.auctions.mutations.assignment.addLotToPublishedSale,
+      { lotId, auctionId: world.auctionA }
+    );
     const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
-    expect(lot?.status).toBe("approved");
-    expect(lot?.auctionId).toBeUndefined();
+    expect(lot?.status).toBe("assigned");
+    expect(lot?.auctionId).toBe(world.auctionA);
   });
 
   it("removes a stale projection when assigning to a draft sale", async () => {
@@ -235,7 +233,50 @@ describe("lot number assignment", () => {
     ).toEqual([]);
   });
 
-  it("leaves an assigned lot untouched when duplicate rows prevent unassignment", async () => {
+  it("repairs duplicate rows on assignment and removes duplicates on unassignment", async () => {
+    const t = createTestContext();
+    const world = await seedWorld(t);
+    const lotId = await insertLot(t, world);
+    const addRows = () =>
+      t.run(async (ctx) => {
+        for (let i = 0; i < 2; i++)
+          await ctx.db.insert("browseProjection", {
+            lotId,
+            saleId: world.auctionB,
+            startsAt: 1,
+            closesAt: 2,
+          });
+      });
+    await addRows();
+    await asAdmin(t).mutation(
+      api.auctions.mutations.assignment.addLotToPublishedSale,
+      {
+        lotId,
+        auctionId: world.auctionA,
+      }
+    );
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toMatchObject([{ lotId, saleId: world.auctionA }]);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("browseProjection").first();
+      if (!row) throw new Error("missing projection");
+      await ctx.db.insert("browseProjection", {
+        lotId,
+        saleId: row.saleId,
+        startsAt: row.startsAt,
+        closesAt: row.closesAt,
+      });
+    });
+    await asAdmin(t).mutation(api.auctions.mutations.assignment.unassignLot, {
+      lotId,
+    });
+    expect(
+      await t.run((ctx) => ctx.db.query("browseProjection").collect())
+    ).toEqual([]);
+  });
+
+  it("allows unassignment when duplicate rows exceed the bound", async () => {
     const t = createTestContext();
     const world = await seedWorld(t);
     const lotId = await insertLot(t, world);
@@ -249,22 +290,20 @@ describe("lot number assignment", () => {
     await t.run(async (ctx) => {
       const row = await ctx.db.query("browseProjection").first();
       if (!row) throw new Error("missing projection");
-      await ctx.db.insert("browseProjection", {
-        lotId,
-        saleId: row.saleId,
-        startsAt: row.startsAt,
-        closesAt: row.closesAt,
-      });
+      for (let i = 0; i < 2; i++)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId: row.saleId,
+          startsAt: row.startsAt,
+          closesAt: row.closesAt,
+        });
     });
-    await expect(
-      asAdmin(t).mutation(api.auctions.mutations.assignment.unassignLot, {
-        lotId,
-      })
-    ).rejects.toThrow();
+    await asAdmin(t).mutation(api.auctions.mutations.assignment.unassignLot, {
+      lotId,
+    });
     const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
     expect(lot).toMatchObject({
-      status: "assigned",
-      auctionId: world.auctionA,
+      status: "approved",
     });
   });
 

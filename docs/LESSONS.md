@@ -1,5 +1,7 @@
 # Lessons
 
+- 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.
+
 Durable gotchas and non-obvious findings. Newest first within each topic.
 
 Format: `YYYY-MM-DD - what happened/surprised us → what to do instead (PR/issue link if known)`

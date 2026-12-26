@@ -14,4 +14,6 @@ This is infrastructure only. No public query uses the projection. Bid extensions
 
 ## Consequences
 
+Reconciliation repairs up to two rows atomically; three or more are left untouched so dormant data cannot reject a bid or assignment. Before any read cutover, operators must page `browseProjection:findDuplicates`, repeat `browseProjection:repairDuplicates` for each reported lot until `hasMore` is false, then restart the scan and reconcile both phases until verification is clean. Repair removes at most 32 extra rows per transaction and re-reads the authoritative lot when complete. Scans can race writes and do not certify readiness; no production operation is run automatically. Errors other than duplicate overflow still abort their enclosing transaction.
+
 The new table may be empty or stale indefinitely and must not be used for public decisions. Reconciliation can be exercised on an isolated backend without changing existing lot or sale data. This slice does not improve browse performance; it makes the incremental work reviewable without risking missing lots during rollout.

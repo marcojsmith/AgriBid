@@ -11,6 +11,104 @@ const modules = import.meta.glob("./**/*.*s");
 const NOW = 1_700_000_000_000;
 
 describe("dormant browse projection reconciliation", () => {
+  it("repairs pathological duplicates in bounded batches without touching other lots", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    const { lotId, otherLotId, saleId } = await t.run(async (ctx) => {
+      const saleId = await ctx.db.insert("auctions", {
+        title: "Sale",
+        status: "published",
+        startTime: NOW - 1,
+        endTime: NOW + 1,
+        createdBy: "admin",
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      const addLot = () =>
+        ctx.db.insert("lots", {
+          title: "Lot",
+          make: "M",
+          model: "M",
+          year: 2020,
+          operatingHours: 1,
+          location: "L",
+          startingPrice: 1,
+          reservePrice: 0,
+          currentPrice: 1,
+          minIncrement: 1,
+          sellerId: "seller",
+          images: { additional: [] },
+          status: "assigned",
+          auctionId: saleId,
+        });
+      const lotId = await addLot();
+      const otherLotId = await addLot();
+      for (let i = 0; i < 70; i++)
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId,
+          startsAt: 0,
+          closesAt: 0,
+        });
+      await ctx.db.insert("browseProjection", {
+        lotId: otherLotId,
+        saleId,
+        startsAt: 9,
+        closesAt: 10,
+      });
+      return { lotId, otherLotId, saleId };
+    });
+    expect(
+      await t.mutation(internal.browseProjection.reconcileLot, { lotId })
+    ).toBe(false);
+    const scan = await t.query(internal.browseProjection.findDuplicates, {
+      cursor: null,
+      pageSize: 10,
+    });
+    expect(scan.lotIds).toEqual([lotId]);
+    expect(scan.isDone).toBe(false);
+    await expect(
+      t.query(internal.browseProjection.findDuplicates, {
+        cursor: null,
+        pageSize: 101,
+      })
+    ).rejects.toThrow("page size");
+    for (const [deleted, hasMore] of [
+      [32, true],
+      [32, true],
+      [5, false],
+    ] as const) {
+      const result = await t.mutation(
+        internal.browseProjection.repairDuplicates,
+        { lotId }
+      );
+      expect(result).toEqual({ deleted, hasMore });
+    }
+    const rows = await t.run((ctx) =>
+      ctx.db.query("browseProjection").collect()
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.lotId === lotId)).toMatchObject({
+      saleId,
+      startsAt: NOW - 1,
+      closesAt: NOW + 1,
+    });
+    expect(rows.find((row) => row.lotId === otherLotId)).toMatchObject({
+      saleId,
+      startsAt: 9,
+      closesAt: 10,
+    });
+    expect(
+      await t.mutation(internal.browseProjection.repairDuplicates, { lotId })
+    ).toEqual({ deleted: 0, hasMore: false });
+    expect(
+      (
+        await t.query(internal.browseProjection.findDuplicates, {
+          cursor: null,
+        })
+      ).lotIds
+    ).toEqual([]);
+  });
+
   it("derives closes, repairs edits and removes withheld or missing lots", async () => {
     const t = convexTest(schema, modules);
     for (const pageSize of [0, 101, 1.5]) {
@@ -62,6 +160,22 @@ describe("dormant browse projection reconciliation", () => {
     ]);
     await sync();
     expect(await rows()).toHaveLength(1);
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("browseProjection", {
+        lotId,
+        saleId,
+        startsAt: 0,
+        closesAt: 0,
+      });
+    });
+    await Promise.all([
+      t.mutation(internal.browseProjection.reconcileLot, { lotId }),
+      t.mutation(internal.browseProjection.reconcileLot, { lotId }),
+    ]);
+    expect(await rows()).toMatchObject([
+      { lotId, saleId, startsAt: NOW - 1000, closesAt: NOW + 11000 },
+    ]);
 
     await t.run(async (ctx) => {
       await ctx.db.patch("lots", lotId, { extendedEndTime: NOW + 20000 });
