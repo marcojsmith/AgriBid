@@ -149,4 +149,64 @@ describe("demo retiming projection", () => {
     });
     expect(state.rows.some((row) => row.lotId === f.ids[1])).toBe(false);
   });
+  it("reconciles the next batch after leaving it stale in the first transaction", async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch("lots", f.ids[118], { lotNumber: 101 });
+    });
+    const args = {
+      auctionId: f.saleId,
+      role: "upcoming" as const,
+      startTime: 10000,
+      endTime: 20000,
+      status: "published" as const,
+      afterLotNumber: 0,
+    };
+    const sale = await f.t.run((ctx) => ctx.db.get("auctions", f.saleId));
+    if (!sale) throw new Error("missing sale");
+    await f.t.mutation(internal.wbtDemo.retimeBatch, args);
+    const rows = () =>
+      f.t.run((ctx) => ctx.db.query("browseProjection").collect());
+    expect(
+      (await rows()).filter((row) => row.lotId === f.ids[118])
+    ).toHaveLength(2);
+    expect(
+      (await rows()).find((row) => row.lotId === f.ids[118])?.startsAt
+    ).toBe(1);
+    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+      ...args,
+      afterLotNumber: 100,
+      delta: args.endTime - sale.endTime,
+    });
+    const updated = (await rows()).filter((row) => row.lotId === f.ids[118]);
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({ startsAt: 10000, closesAt: 5000 });
+  });
+  it("rolls back source and projection writes when the enclosing transaction fails", async () => {
+    const f = await fixture();
+    const before = await f.t.run(async (ctx) => ({
+      sale: await ctx.db.get("auctions", f.saleId),
+      rows: await ctx.db.query("browseProjection").collect(),
+      bids: await ctx.db.query("bids").collect(),
+    }));
+    await expect(
+      f.t.run(async (ctx) => {
+        await ctx.runMutation(internal.wbtDemo.retimeBatch, {
+          auctionId: f.saleId,
+          role: "live",
+          startTime: 10000,
+          endTime: 20000,
+          status: "published",
+          afterLotNumber: 0,
+        });
+        throw new Error("forced rollback");
+      })
+    ).rejects.toThrow("forced rollback");
+    const after = await f.t.run(async (ctx) => ({
+      sale: await ctx.db.get("auctions", f.saleId),
+      rows: await ctx.db.query("browseProjection").collect(),
+      bids: await ctx.db.query("bids").collect(),
+    }));
+    expect(after).toEqual(before);
+  });
 });
