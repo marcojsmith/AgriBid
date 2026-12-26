@@ -147,6 +147,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-26 - The self-hosted Convex container runs functions with `NODE_ENV=production`, so `ALLOW_DEV_ADMIN_PROMOTION` makes the deploy fail → make the first admin of a throwaway backend by importing its `profiles` row (`e2e/stack.mjs`).
 - 2026-12-26 - A test container that publishes another host port than it listens on breaks `"use node"` actions or photo URLs → move the backend's own `--port` to the published one (`e2e/compose.yaml`).
+- 2026-12-26 - Under load, a p95 over all bid submissions hides slow bids: refusals for a stale price are quick and can be most of them (181 ms overall, 4.4 s accepted at 200 bidders). Judge accepted bids separately (`e2e/loadStats.mjs`).
 - 2026-12-26 - In a browser test, "You're leading" after a second bid by the leader is already on screen, and the confirm button is renamed while saving → wait for the bid sheet to close before reading the backend (`e2e/steps.mjs`).
 - 2026-12-26 - A script that wraps a test run must exit non-zero when the child's exit code is `null` (ended by a signal): `run-coverage.mjs` used `code ?? 0`, which would have passed CI.
 - 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
