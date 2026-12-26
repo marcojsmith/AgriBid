@@ -14,6 +14,7 @@ import { CONSIDERATION_WINDOW_MS, SETTLEMENT_BATCH_SIZE } from "../constants";
 import { cronSettingKey } from "../cronRegistry";
 import { getBidCount } from "../lib/lotCounters";
 import schema from "../schema";
+import { resolveConsideration } from "./settlement/consideration";
 import type { Doc, Id } from "../_generated/dataModel";
 
 const globbedModules = import.meta.glob("../**/*.*s");
@@ -1199,5 +1200,171 @@ describe("public queries", () => {
       statusFilter: "closed",
     });
     expect(page.page.map((l) => l.status)).toEqual(["under_consideration"]);
+  });
+});
+
+describe("consideration browse projection", () => {
+  async function seedRows(
+    t: TestContext,
+    lotId: Id<"lots">,
+    saleId: Id<"auctions">,
+    count: number
+  ) {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < count; i++) {
+        await ctx.db.insert("browseProjection", {
+          lotId,
+          saleId,
+          startsAt: 0,
+          closesAt: 1,
+        });
+      }
+    });
+  }
+  const rows = (t: TestContext, lotId: Id<"lots">) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("browseProjection")
+        .withIndex("by_lotId", (q) => q.eq("lotId", lotId))
+        .collect()
+    );
+
+  it.each(["accept", "decline", "expire"] as const)(
+    "removes stale rows on %s and leaves retries harmless",
+    async (action) => {
+      const t = createTestContext();
+      const { world, lotId } = await seedConsideration(t);
+      await seedRows(t, lotId, world.auctionId, 2);
+      if (action === "accept") await accept(t, SELLER, lotId);
+      else if (action === "decline") await decline(t, SELLER, lotId);
+      else {
+        await backdateDeadline(t, lotId);
+        await t.mutation(
+          internal.auctions.internal.expireConsiderationLots,
+          {}
+        );
+        expect(
+          await t.mutation(
+            internal.auctions.internal.expireConsiderationLots,
+            {}
+          )
+        ).toEqual({ expired: 0, hasMore: false });
+      }
+      expect(await rows(t, lotId)).toHaveLength(0);
+      expect((await readLot(t, lotId)).status).toBe(
+        action === "accept" ? "sold" : "unsold"
+      );
+    }
+  );
+
+  it("keeps overflow rows and rejects unauthorized decisions without changes", async () => {
+    const t = createTestContext();
+    const { world, lotId } = await seedConsideration(t);
+    await seedRows(t, lotId, world.auctionId, 3);
+    await expect(decline(t, STRANGER, lotId)).rejects.toThrow(
+      /seller or an admin/
+    );
+    expect((await readLot(t, lotId)).status).toBe("under_consideration");
+    expect(await rows(t, lotId)).toHaveLength(3);
+    await decline(t, SELLER, lotId);
+    expect((await readLot(t, lotId)).status).toBe("unsold");
+    expect(await rows(t, lotId)).toHaveLength(3);
+  });
+
+  it("rolls back source and projection together", async () => {
+    const t = createTestContext();
+    const { world, lotId } = await seedConsideration(t);
+    await seedRows(t, lotId, world.auctionId, 2);
+    await expect(
+      t.run(async (ctx) => {
+        await resolveConsideration(
+          ctx,
+          lotId,
+          "declined",
+          { kind: "system" },
+          Date.now()
+        );
+        throw new Error("abort");
+      })
+    ).rejects.toThrow("abort");
+    expect((await readLot(t, lotId)).status).toBe("under_consideration");
+    expect(await rows(t, lotId)).toHaveLength(2);
+  });
+
+  it("removes stale rows when an ambiguous acceptance goes to review", async () => {
+    const t = createTestContext();
+    const { world, lotId } = await seedConsideration(t);
+    await seedRows(t, lotId, world.auctionId, 2);
+    await t.run((ctx) => ctx.db.patch("lots", lotId, { auctionId: undefined }));
+    expect(await accept(t, SELLER, lotId)).toEqual({
+      status: "pending_review",
+      expired: false,
+    });
+    expect(await rows(t, lotId)).toHaveLength(0);
+    expect(await readFees(t, lotId)).toHaveLength(0);
+  });
+
+  it("keeps one outcome when two decisions overlap", async () => {
+    const t = createTestContext();
+    const { world, lotId } = await seedConsideration(t);
+    await seedRows(t, lotId, world.auctionId, 2);
+    const results = await Promise.allSettled([
+      decline(t, SELLER, lotId),
+      decline(t, SELLER, lotId),
+    ]);
+    expect(
+      results.filter((result) => result.status === "fulfilled")
+    ).toHaveLength(1);
+    expect(await rows(t, lotId)).toHaveLength(0);
+    expect(
+      (await auditActions(t)).filter(
+        (action) => action === "CONSIDERATION_DECLINED"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("fits a full expiry batch with two stale rows per lot", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    const world = await seedWorld(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < SETTLEMENT_BATCH_SIZE + 1; i++) {
+        const lotId = await ctx.db.insert("lots", {
+          title: `Lot ${String(i)}`,
+          make: "M",
+          model: "M",
+          year: 2020,
+          operatingHours: 1,
+          location: "L",
+          startingPrice: 1,
+          reservePrice: 2,
+          currentPrice: 1,
+          minIncrement: 1,
+          sellerId: SELLER,
+          status: "under_consideration",
+          winnerId: BIDDER_A,
+          auctionId: world.auctionId,
+          lotNumber: i + 1,
+          considerationDeadline: Date.now() - 1000,
+          images: { additional: [] },
+        });
+        for (let j = 0; j < 2; j++)
+          await ctx.db.insert("browseProjection", {
+            lotId,
+            saleId: world.auctionId,
+            startsAt: 0,
+            closesAt: 1,
+          });
+      }
+    });
+    const { result, used } = await t.run(async (ctx) => {
+      const result = await ctx.runMutation(
+        internal.auctions.internal.expireConsiderationLots,
+        {}
+      );
+      return { result, used: await ctx.meta.getTransactionMetrics() };
+    });
+    expect(result).toEqual({ expired: SETTLEMENT_BATCH_SIZE, hasMore: true });
+    for (const metric of Object.values(used))
+      expect(metric.used).toBeLessThan((metric.used + metric.remaining) * 0.75);
   });
 });

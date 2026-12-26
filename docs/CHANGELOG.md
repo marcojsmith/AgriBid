@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep consideration decisions in the dormant browse projection (v0.91.16).** Acceptance, decline, expiry and ambiguous decisions sent to review reconcile private rows atomically. The projection remains unused by public browsing; other writers and verified readiness remain outstanding.
+
 - **Keep moderation and draft deletion in the dormant browse projection (v0.91.15).** Flag-driven hide and restoration and seller draft deletion reconcile stale private rows in the same transaction. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
 
 - **Keep assignment in the dormant browse projection (v0.91.14).** Assignment and manual unassignment synchronize the private projection, with bounded duplicate repair. Public browsing remains unchanged; other writers and verified readiness remain outstanding.

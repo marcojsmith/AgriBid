@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`perf/browse-projection-sync`, v0.91.16): consideration decisions and expiry reconcile the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`perf/lifecycle-projection-sync`, v0.91.15): flag hide, dismissal restore and seller draft deletion reconcile the dormant projection; other lifecycle paths remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.14): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
