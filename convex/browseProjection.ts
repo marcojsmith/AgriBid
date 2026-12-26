@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -71,6 +71,7 @@ export const reconcilePage = internalMutation({
   args: {
     phase: v.union(v.literal("lots"), v.literal("projection")),
     cursor: v.union(v.string(), v.null()),
+    pageSize: v.optional(v.number()),
   },
   returns: v.object({
     processed: v.number(),
@@ -78,13 +79,18 @@ export const reconcilePage = internalMutation({
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
-  handler: async (ctx, { phase, cursor }) => {
+  handler: async (ctx, { phase, cursor, pageSize = 100 }) => {
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new ConvexError(
+        "Projection page size must be an integer from 1 to 100."
+      );
+    }
     const page =
       phase === "lots"
-        ? await ctx.db.query("lots").paginate({ cursor, numItems: 100 })
+        ? await ctx.db.query("lots").paginate({ cursor, numItems: pageSize })
         : await ctx.db
             .query("browseProjection")
-            .paginate({ cursor, numItems: 100 });
+            .paginate({ cursor, numItems: pageSize });
     let updated = 0;
     for (const row of page.page) {
       const lotId = "lotId" in row ? row.lotId : row._id;

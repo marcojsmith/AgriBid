@@ -13,6 +13,15 @@ const NOW = 1_700_000_000_000;
 describe("dormant browse projection reconciliation", () => {
   it("derives closes, repairs edits and removes withheld or missing lots", async () => {
     const t = convexTest(schema, modules);
+    for (const pageSize of [0, 101, 1.5]) {
+      await expect(
+        t.mutation(internal.browseProjection.reconcilePage, {
+          phase: "lots",
+          cursor: null,
+          pageSize,
+        })
+      ).rejects.toThrow("page size");
+    }
     const { saleId, lotId } = await t.run(async (ctx) => {
       const insertedSale = await ctx.db.insert("auctions", {
         title: "Sale",
@@ -79,6 +88,36 @@ describe("dormant browse projection reconciliation", () => {
     await sync();
     expect(await rows()).toMatchObject([{ closesAt: NOW + 1000 }]);
 
+    const otherSale = await t.run((ctx) =>
+      ctx.db.insert("auctions", {
+        title: "Other",
+        status: "published",
+        startTime: NOW - 2000,
+        endTime: NOW + 1000,
+        createdBy: "admin",
+        createdAt: NOW,
+        updatedAt: NOW,
+      })
+    );
+    await t.run((ctx) => ctx.db.patch("lots", lotId, { auctionId: otherSale }));
+    await sync();
+    expect(await rows()).toMatchObject([
+      { saleId: otherSale, closesAt: NOW + 1000 },
+    ]);
+    for (const status of [
+      "draft",
+      "sold",
+      "unsold",
+      "under_consideration",
+    ] as const) {
+      await t.run((ctx) => ctx.db.patch("lots", lotId, { status }));
+      await sync();
+      expect(await rows()).toHaveLength(0);
+      await t.run((ctx) => ctx.db.patch("lots", lotId, { status: "assigned" }));
+      await sync();
+      expect(await rows()).toHaveLength(1);
+    }
+
     await t.run((ctx) => ctx.db.patch("lots", lotId, { hiddenByFlags: true }));
     await sync();
     expect(await rows()).toHaveLength(0);
@@ -127,15 +166,21 @@ describe("dormant browse projection reconciliation", () => {
     const first = await t.mutation(internal.browseProjection.reconcilePage, {
       phase: "lots",
       cursor: null,
+      pageSize: 3,
     });
-    expect(first).toMatchObject({
+    expect(first).toMatchObject({ processed: 3, updated: 3, isDone: false });
+    const restart = await t.mutation(internal.browseProjection.reconcilePage, {
+      phase: "lots",
+      cursor: null,
+    });
+    expect(restart).toMatchObject({
       processed: 100,
-      updated: 100,
+      updated: 97,
       isDone: false,
     });
     const second = await t.mutation(internal.browseProjection.reconcilePage, {
       phase: "lots",
-      cursor: first.continueCursor,
+      cursor: restart.continueCursor,
     });
     expect(second).toMatchObject({ processed: 5, updated: 5, isDone: true });
     expect(

@@ -344,7 +344,8 @@ describe("active browsing", () => {
     ]);
   });
 
-  // Acceptance test for the later public-read switch; the projection is dormant.
+  // Future read switch: populate the projection, assert order and no duplicates,
+  // and exercise close-time changes between pages. The projection is dormant.
   it.skip("reaches open lots without paging through a large unsettled staggered backlog", async () => {
     const auctionId = await addSale({
       endTime: NOW - 2_500_000,
@@ -380,8 +381,12 @@ describe("active browsing", () => {
       isDone = next.isDone;
     }
     expect(isDone).toBe(true);
-    expect(titles).toHaveLength(21);
-    expect(titles.every((title) => title.startsWith("open-"))).toBe(true);
+    expect(titles).toEqual(
+      names(21)
+        .map((title) => `open-${title}`)
+        .reverse()
+    );
+    expect(new Set(titles).size).toBe(21);
   }, 30_000);
 
   it("does not spend pages on a fully closed staggered sale", async () => {
