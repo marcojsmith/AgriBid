@@ -24,6 +24,13 @@ export async function reconcileBrowseProjection(
   ctx: MutationCtx,
   lotId: Id<"lots">
 ): Promise<boolean> {
+  return (await reconcileProjectionResult(ctx, lotId)) === "updated";
+}
+
+async function reconcileProjectionResult(
+  ctx: MutationCtx,
+  lotId: Id<"lots">
+): Promise<"updated" | "unchanged" | "overflow"> {
   const [lot, rows] = await Promise.all([
     ctx.db.get("lots", lotId),
     ctx.db
@@ -34,7 +41,7 @@ export async function reconcileBrowseProjection(
   if (rows.length > MAX_LIVE_PROJECTIONS) {
     // This table is dormant. Preserve the authoritative transaction and leave
     // these rows for the bounded operator repair before any read cutover.
-    return false;
+    return "overflow";
   }
   const [existing, ...duplicates] = rows;
   const sale = lot?.auctionId
@@ -46,7 +53,7 @@ export async function reconcileBrowseProjection(
     sale?.status !== "published"
   ) {
     for (const row of rows) await ctx.db.delete("browseProjection", row._id);
-    return rows.length > 0;
+    return rows.length > 0 ? "updated" : "unchanged";
   }
   for (const row of duplicates)
     await ctx.db.delete("browseProjection", row._id);
@@ -62,12 +69,12 @@ export async function reconcileBrowseProjection(
       existing.startsAt === projection.startsAt &&
       existing.closesAt === projection.closesAt
     )
-      return duplicates.length > 0;
+      return duplicates.length > 0 ? "updated" : "unchanged";
     await ctx.db.patch("browseProjection", existing._id, projection);
   } else {
     await ctx.db.insert("browseProjection", projection);
   }
-  return true;
+  return "updated";
 }
 
 /** Removes at most 32 duplicate rows for one lot; repeat until hasMore is false. */
@@ -136,7 +143,8 @@ export const reconcileLot = internalMutation({
 /**
  * Reconciles one bounded page. Scan lots first, then projection rows to remove
  * orphans. Repeating both phases repairs changes made during an earlier pass;
- * no completion marker is written and public reads do not use this table.
+ * overflow counts skipped page rows (not distinct lots); no completion marker
+ * is written and public reads do not use this table.
  */
 export const reconcilePage = internalMutation({
   args: {
@@ -147,6 +155,7 @@ export const reconcilePage = internalMutation({
   returns: v.object({
     processed: v.number(),
     updated: v.number(),
+    overflow: v.number(),
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
@@ -163,13 +172,17 @@ export const reconcilePage = internalMutation({
             .query("browseProjection")
             .paginate({ cursor, numItems: pageSize });
     let updated = 0;
+    let overflow = 0;
     for (const row of page.page) {
       const lotId = "lotId" in row ? row.lotId : row._id;
-      if (await reconcileBrowseProjection(ctx, lotId)) updated++;
+      const result = await reconcileProjectionResult(ctx, lotId);
+      if (result === "updated") updated++;
+      if (result === "overflow") overflow++;
     }
     return {
       processed: page.page.length,
       updated,
+      overflow,
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };

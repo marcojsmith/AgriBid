@@ -1,7 +1,5 @@
 # Lessons
 
-- 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.
-
 Durable gotchas and non-obvious findings. Newest first within each topic.
 
 Format: `YYYY-MM-DD - what happened/surprised us → what to do instead (PR/issue link if known)`
@@ -33,6 +31,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-24 - A closing Radix sheet stays mounted and keeps re-rendering while it slides out, so state reset on close shows in it, with its buttons live. Keep what it displays until it reopens and disable its actions when `open` is false. jsdom runs no animations and removes it at once: use `holdClosingSheets` (`src/test/holdClosingSheets.ts`) to test it.
 
 ## Convex
+
+- 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.
 
 - 2026-12-26 - A direct per-lot projection lookup and delete during settlement still exceeded the 75% transaction headroom gate (3,091 of 4,096 with 100 populated projections in the test fixture) → do not add it to settlement until its read budget is reduced and a populated fixture passes.
 - 2026-12-26 - Known notification defect: an automatic bid timestamped one millisecond ahead can sort after a higher manual bid placed in the same millisecond, causing a missed outbid alert and an incorrect seller top-bid amount. The bid-read optimization preserves existing behavior; fix leader ordering separately.

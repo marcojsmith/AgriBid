@@ -60,6 +60,16 @@ describe("dormant browse projection reconciliation", () => {
     expect(
       await t.mutation(internal.browseProjection.reconcileLot, { lotId })
     ).toBe(false);
+    const lotPage = await t.mutation(internal.browseProjection.reconcilePage, {
+      phase: "lots",
+      cursor: null,
+    });
+    expect(lotPage).toMatchObject({ overflow: 1, processed: 2 });
+    const projectionPage = await t.mutation(
+      internal.browseProjection.reconcilePage,
+      { phase: "projection", cursor: null, pageSize: 10 }
+    );
+    expect(projectionPage).toMatchObject({ overflow: 10, updated: 0 });
     const scan = await t.query(internal.browseProjection.findDuplicates, {
       cursor: null,
       pageSize: 10,
@@ -94,8 +104,8 @@ describe("dormant browse projection reconciliation", () => {
     });
     expect(rows.find((row) => row.lotId === otherLotId)).toMatchObject({
       saleId,
-      startsAt: 9,
-      closesAt: 10,
+      startsAt: NOW - 1,
+      closesAt: NOW + 1,
     });
     expect(
       await t.mutation(internal.browseProjection.repairDuplicates, { lotId })
