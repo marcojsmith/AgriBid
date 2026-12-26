@@ -1,10 +1,12 @@
 // app/src/components/admin/ModerationCard.tsx
 import { Clock } from "lucide-react";
+import { useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { normalizeAuctionImages } from "@/lib/auction-utils";
+import { cardSrcSet } from "@/lib/cardPhoto";
 import { formatCurrency } from "@/lib/currency";
 import type { AdminLotSummary } from "@/types/auction";
 
@@ -26,6 +28,9 @@ export function ModerationCard({
   onReview: () => void;
 }) {
   const images = normalizeAuctionImages(auction.images);
+  const offered = cardSrcSet(auction.leadImageCard);
+  const [failedCopies, setFailedCopies] = useState<string | undefined>();
+  const copies = failedCopies === offered ? undefined : offered;
   return (
     <Card className="p-5 border hover:border-primary/40 transition-all bg-card/40 backdrop-blur-md group">
       <div className="flex flex-col md:flex-row gap-8">
@@ -33,6 +38,13 @@ export function ModerationCard({
           {images.front ? (
             <img
               src={images.front}
+              srcSet={copies}
+              sizes={copies ? "(min-width: 768px) 224px, 100vw" : undefined}
+              loading="lazy"
+              decoding="async"
+              onError={() => {
+                if (copies) setFailedCopies(copies);
+              }}
               className="absolute inset-0 w-full h-full object-cover"
               alt={`${auction.title} - front view`}
             />
@@ -41,7 +53,7 @@ export function ModerationCard({
               <Clock className="h-8 w-8 text-muted-foreground/20" />
             </div>
           )}
-          <div className="absolute top-2 left-2 px-2 py-0.5 bg-foreground/70 text-background text-xs font-medium rounded-md backdrop-blur-sm border border-border/10">
+          <div className="absolute top-2 left-2 px-2 py-0.5 bg-scrim/70 text-scrim-foreground text-xs font-medium rounded-md backdrop-blur-sm border border-border/10">
             {auction.year}
           </div>
         </div>

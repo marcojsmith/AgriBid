@@ -4,6 +4,7 @@ import { adminUpdateLotHandler } from "./mutations/update";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
+vi.mock("../browseProjection", () => ({ reconcileBrowseProjection: vi.fn() }));
 vi.mock("../lib/auth", () => ({
   requireAdmin: vi.fn(),
   getAuthUser: vi.fn().mockResolvedValue({ id: "admin123" }),

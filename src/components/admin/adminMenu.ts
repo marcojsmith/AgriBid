@@ -70,6 +70,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { label: "Deposits and refunds", to: "/admin/deposits" },
       { label: "Payouts", to: PAYOUTS_PATH },
       { label: "Finance", to: "/admin/finance" },
+      { label: "Accounting", to: "/admin/finance?tab=accounting" },
       { label: "Fee settings", to: "/admin/fees" },
     ],
   },
@@ -101,6 +102,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     items: [
       { label: "Settings", to: "/admin/settings" },
       { label: "Business info", to: "/admin/business-info" },
+      { label: "API access", to: "/admin/api-access" },
       { label: "Performance", to: "/admin/performance" },
       { label: "Audit log", to: "/admin/audit" },
       {

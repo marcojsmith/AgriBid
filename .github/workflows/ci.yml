@@ -60,12 +60,11 @@ jobs:
         with:
           bun-version: "1.3.9"
       - run: bun install --frozen-lockfile
-      - run: bun run test --run
+      - run: bun run test:coverage
 
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint, type-check, test]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

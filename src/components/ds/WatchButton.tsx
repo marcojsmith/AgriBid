@@ -7,7 +7,7 @@ interface WatchButtonProps {
   watching: boolean;
   /** Called when the user taps the heart. */
   onToggle: () => void;
-  /** Not ready to take a tap yet: disabled and marked busy. */
+  /** A request is pending; retain focus but ignore further taps. */
   busy?: boolean;
   /** What is being watched, e.g. "lot 3, John Deere 8370RT". Defaults to "this lot". */
   subject?: string;
@@ -41,11 +41,13 @@ export function WatchButton({
       data-slot="watch-button"
       data-watching={watching}
       aria-label={`${watching ? "Watching" : "Watch"} ${subject}`}
-      onClick={onToggle}
-      disabled={busy}
+      onClick={() => {
+        if (!busy) onToggle();
+      }}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
       className={cn(
-        "flex size-12 items-center justify-center text-foreground disabled:opacity-60",
+        "flex size-12 items-center justify-center text-foreground aria-disabled:opacity-60",
         className
       )}
     >

@@ -545,3 +545,150 @@ describe("re-arming a proxy from an earlier sale", () => {
     expect(bobRows[0]?._id).not.toBe(oldRow._id);
   });
 });
+
+describe("a relisted lot starts afresh", () => {
+  /**
+   * Bob takes the lot to R2 000 below reserve in the first sale, the seller
+   * declines, and an admin lists it again in the second sale.
+   *
+   * @param t - Test context
+   * @returns The relisted lot's id
+   */
+  async function relist(t: Ctx): Promise<Id<"lots">> {
+    const world: World = await seedWorld(t);
+    const lotId = await createApprovedLot(t);
+    await assignAndPublish(t, lotId, world.firstSale);
+    await placeBid(t, BOB, lotId, 2000);
+    await endAsUnsold(t, lotId, world.firstSale);
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.auctions.adminUpdateLot, {
+        lotId,
+        updates: { status: "approved" },
+      });
+    await assignAndPublish(t, lotId, world.secondSale);
+    return lotId;
+  }
+
+  const bidCount = async (t: Ctx, lotId: Id<"lots">) =>
+    (await t.query(api.auctions.getLotById, { lotId }))?.bidCount;
+
+  it("at its starting price, with no bids and no leader", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+
+    expect(await t.query(api.auctions.getLotById, { lotId })).toMatchObject({
+      currentPrice: START_PRICE,
+      bidCount: 0,
+      reserveState: "applies",
+    });
+    expect(await t.query(api.auctions.getLotBidHistory, { lotId })).toEqual({
+      bids: [],
+      total: 0,
+      hasMore: false,
+    });
+    expect((await read(t, lotId)).lot?.winnerId ?? null).toBeNull();
+  });
+
+  it("and can be taken out of the new sale until someone bids in it", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+    const admin = t.withIdentity({ subject: ADMIN });
+    const auctionId = (await read(t, lotId)).lot?.auctionId;
+    if (!auctionId) throw new Error("The lot is not in a sale");
+    const remove = () =>
+      admin.mutation(api.auctions.mutations.assignment.unassignLot, { lotId });
+    const shownWithBids = async () =>
+      (
+        await admin.query(api.auctions.queries.saleBuilder.getSaleBuilder, {
+          auctionId,
+        })
+      )?.lots.map((lot) => lot.hasBids);
+
+    expect(await shownWithBids()).toEqual([false]);
+    await remove();
+    const removed = await read(t, lotId);
+    expect(removed.lot).toMatchObject({ status: "approved" });
+    // The stamp stays, so Bob's earlier bid does not count again.
+    expect(removed.lot?.saleAssignedAt).toBeDefined();
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", auctionId, { status: "draft" });
+    });
+    await assignAndPublish(t, lotId, auctionId);
+    expect(await bidCount(t, lotId)).toBe(0);
+    await placeBid(t, CAROL, lotId, START_PRICE);
+    expect(await shownWithBids()).toEqual([true]);
+    await expect(remove()).rejects.toThrow("A lot with bids cannot be removed");
+  });
+
+  it("so the first new bid may be the starting price", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+
+    await placeBid(t, CAROL, lotId, START_PRICE);
+
+    const history = await t.query(api.auctions.getLotBidHistory, { lotId });
+    expect(history.bids.map((bid) => bid.amount)).toEqual([START_PRICE]);
+    expect(await bidCount(t, lotId)).toBe(1);
+    expect((await read(t, lotId)).lot).toMatchObject({
+      currentPrice: START_PRICE,
+      winnerId: CAROL,
+    });
+  });
+
+  it("and is in My bids only for those who bid in this sale", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+    await placeBid(t, CAROL, lotId, START_PRICE);
+    const overview = (subject: string) =>
+      t.withIdentity({ subject }).query(api.auctions.getMyBidsOverview, {});
+
+    expect((await overview(CAROL)).bidding).toMatchObject([
+      { _id: lotId, isWinning: true, myHighestBid: START_PRICE },
+    ]);
+    expect(await overview(BOB)).toMatchObject({
+      bidding: [],
+      lost: [],
+      counts: { bidding: 0, lost: 0 },
+    });
+  });
+
+  it("and winner sync does not bring back the earlier sale's bidder", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+    const sync = () =>
+      t.withIdentity({ subject: ADMIN }).mutation(api.admin.syncLotWinners, {});
+
+    await sync();
+    expect((await read(t, lotId)).lot?.winnerId ?? null).toBeNull();
+
+    await placeBid(t, CAROL, lotId, START_PRICE);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lotId, { winnerId: BOB });
+    });
+    await sync();
+    expect((await read(t, lotId)).lot?.winnerId).toBe(CAROL);
+  });
+
+  it("and its bid count ignores the earlier sale when voided or rebuilt", async () => {
+    const t = makeContext();
+    const lotId = await relist(t);
+    await placeBid(t, CAROL, lotId, START_PRICE);
+
+    await t.mutation(internal.migrations.backfillBidCounts, {});
+    expect(await bidCount(t, lotId)).toBe(1);
+
+    const old = (await read(t, lotId)).bids.find((b) => b.bidderId === BOB);
+    if (!old) throw new Error("Bob's earlier bid is missing");
+    await t
+      .withIdentity({ subject: ADMIN })
+      .mutation(api.admin.voidBid, { bidId: old._id, reason: "Test" });
+
+    expect(await bidCount(t, lotId)).toBe(1);
+    expect((await read(t, lotId)).lot).toMatchObject({
+      currentPrice: START_PRICE,
+      winnerId: CAROL,
+    });
+  });
+});

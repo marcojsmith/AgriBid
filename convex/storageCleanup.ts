@@ -61,6 +61,7 @@ export const SWEEP_EXCLUDED_TABLES = {
   errorReports: "Page and issue URLs, informational only.",
   adminTotals: "Fee names and statuses with their totals.",
   pushThrottle: "In-app paths of held push notifications.",
+  webhookEndpoints: "Receivers' URLs, not stored files.",
 } as const;
 
 const referenceTableValidator = v.union(

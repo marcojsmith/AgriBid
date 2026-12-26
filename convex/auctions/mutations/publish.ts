@@ -28,6 +28,7 @@ import {
 } from "../internal";
 import { rateLimited } from "../../lib/rateLimit";
 import { isLotWithheld } from "../../lib/lotVisibility";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 /**
  * Result type for closeLotEarly mutation.
@@ -112,6 +113,7 @@ export const flagLotHandler = async (
         hiddenByFlags: true,
         hiddenByFlagsAt: Date.now(),
       });
+      await reconcileBrowseProjection(ctx, args.lotId);
 
       await updateCounter(ctx, "lots", "active", -1);
       await updateCounter(ctx, "lots", "pending", 1);
@@ -208,6 +210,7 @@ export const dismissFlagHandler = async (
         hiddenByFlags: false,
         hiddenByFlagsAt: undefined,
       });
+      await reconcileBrowseProjection(ctx, flag.lotId);
 
       await updateCounter(ctx, "lots", "pending", -1);
       await updateCounter(ctx, "lots", "active", 1);
@@ -285,7 +288,10 @@ export const closeLotEarlyHandler = async (
 
   const settledAt = Date.now();
   const ranking = await rankForSettlement(ctx, lot, settledAt);
-  if (!ranking) return { success: true, finalStatus: "pending_review" };
+  if (!ranking) {
+    await reconcileBrowseProjection(ctx, lot._id);
+    return { success: true, finalStatus: "pending_review" };
+  }
   const { scope, winningBid } = ranking;
   const hasBids = winningBid !== undefined;
   const reserveMet =
@@ -294,6 +300,7 @@ export const closeLotEarlyHandler = async (
   if (hasBids && !reserveMet) {
     // Bids but the reserve was not met: the seller decides within 48 hours.
     await enterConsideration(ctx, lot, winningBid, settledAt);
+    await reconcileBrowseProjection(ctx, lot._id);
     const authUser = await getAuthUser(ctx);
     await logAudit(ctx, {
       action: "auction_early_closure",
@@ -335,6 +342,8 @@ export const closeLotEarlyHandler = async (
     winnerId,
     settledAt,
   });
+
+  await reconcileBrowseProjection(ctx, lot._id);
 
   await updateCounter(ctx, "lots", "active", -1);
 

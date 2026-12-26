@@ -86,6 +86,7 @@ export function UploadSlot({
             >
               {file.previewUrl ? (
                 <img
+                  data-document
                   src={file.previewUrl}
                   alt=""
                   className="size-full object-cover"

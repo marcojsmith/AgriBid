@@ -1,8 +1,10 @@
 import { v, ConvexError, type Infer } from "convex/values";
 
 import { mutation } from "../../_generated/server";
+import { reconcileBrowseProjection } from "../../browseProjection";
 import { CLOSING_SOON_WINDOW_MS, MAX_SALE_LOTS } from "../../constants";
 import { scheduleSavedSearchAlerts } from "../../lib/savedSearchSchedule";
+import { emitWebhook } from "../../lib/webhookEvents";
 import { requireAdmin, resolveUserId } from "../../lib/auth";
 import { assertRatePrecision } from "../../lib/ratePrecision";
 import {
@@ -253,6 +255,7 @@ export const updateAuctionHandler = async (
     );
   }
 
+  let projectionLots: Id<"lots">[] = [];
   if (
     startTime !== auction.startTime ||
     endTime !== auction.endTime ||
@@ -289,6 +292,7 @@ export const updateAuctionHandler = async (
           "This sale has too many assigned lots to change its dates safely."
         );
       }
+      projectionLots = assignedLots.map((lot) => lot._id);
       for (const lot of assignedLots) {
         const oldClose = scheduledLotCloseTime(lot, auction);
         const newClose = scheduledLotCloseTime(lot, {
@@ -354,6 +358,10 @@ export const updateAuctionHandler = async (
     ...(gapChanged && { lotCloseGapSeconds }),
     updatedAt: Date.now(),
   });
+
+  for (const lotId of projectionLots) {
+    await reconcileBrowseProjection(ctx, lotId);
+  }
 
   await logAudit(ctx, {
     action: "EDIT_SALE",
@@ -444,14 +452,19 @@ export const publishAuctionContainerHandler = async (
     status: "published",
     updatedAt: now,
   });
-  // Read the lots again so each notice carries the number it has now, and
-  // skip any lot hidden by reports.
+  // Reconcile after numbering and publication; notices use the new numbers.
   const numbered = await readSaleLots(ctx, args.auctionId);
   for (const lot of numbered) {
+    await reconcileBrowseProjection(ctx, lot._id);
     if (lot.hiddenByFlags) continue;
     await notifyLotApprovedInSale(ctx, lot, auction);
   }
   await scheduleSavedSearchAlerts(ctx, args.auctionId);
+  await emitWebhook(ctx, {
+    type: "sale.published",
+    saleId: args.auctionId,
+    occurredAt: now,
+  });
   await logAudit(ctx, {
     action: "PUBLISH_SALE",
     targetType: "auction",

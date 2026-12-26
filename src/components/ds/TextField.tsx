@@ -124,7 +124,7 @@ export function TextField({
               .filter(Boolean)
               .join(" ") || undefined
           }
-          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-lead font-medium text-foreground outline-none dark:[color-scheme:dark]"
+          className="num h-full min-w-0 flex-1 border-0 bg-transparent text-lead font-medium text-foreground outline-none"
         />
         {suffix ? (
           <span id={`${id}-suffix`} className="text-body text-muted-foreground">

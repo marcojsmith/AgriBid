@@ -1,15 +1,13 @@
 // app/src/pages/AuctionDetail.tsx
-import { useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { useLocation, useParams } from "react-router-dom";
 import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
-import { toast } from "sonner";
 
 import type { PanelEligibility } from "@/components/ds/BidPanel";
 import { BackLink, LotNav } from "@/components/ds/LotNav";
 import { SellerStrip } from "@/components/ds/SellerStrip";
-import { showToast } from "@/components/ds/showToast";
 import { FlagLotDialog } from "@/components/lot/FlagLotDialog";
 import { LotGallery } from "@/components/lot/LotGallery";
 import { ViewCollect } from "@/components/lot/LotSections";
@@ -40,7 +38,7 @@ import { PROVINCE_LABELS } from "@/lib/provinces";
 import { buildCanonical } from "@/lib/seo";
 import { lotTitle } from "@/lib/lotTitle";
 import { isValidCallbackUrl, signInHref, signUpHref } from "@/lib/utils";
-import { getRateLimit } from "@/lib/rateLimitError";
+import { useWatchIntent } from "@/hooks/useWatchIntent";
 
 import { LotBidSection } from "./auction-detail/LotBidSection";
 import { LotDetailsColumn } from "./auction-detail/LotDetailsColumn";
@@ -82,7 +80,6 @@ export default function AuctionDetail() {
  */
 function LotPage({ id }: { id: string | undefined }) {
   const lotId = id as Id<"lots"> | undefined;
-  const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const guestHeld = useGuestHold(authLoading);
@@ -104,9 +101,24 @@ function LotPage({ id }: { id: string | undefined }) {
     historyLoading,
     myBidState,
     bidEligibility,
-    watchedIds,
-  } = useLotPageData(lotId, isAuthenticated, moreNear, historyOpen);
-  const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
+    relatedWatches,
+    primaryWatches,
+    relatedIds,
+    watching,
+  } = useLotPageData(
+    lotId,
+    isAuthenticated,
+    moreNear,
+    historyOpen,
+    now,
+    authLoading
+  );
+  const watchIntent = useWatchIntent(
+    signInHref(`${location.pathname}${location.search}`),
+    new Set([...primaryWatches.loadingIds, ...relatedWatches.loadingIds]),
+    watchAlerts.afterWatch,
+    [...(lotId ? [lotId] : []), ...relatedIds]
+  );
   const recordLotView = useMutation(api.engagement.recordLotView);
 
   const liveWindow = useLotLiveWindow(
@@ -160,10 +172,7 @@ function LotPage({ id }: { id: string | undefined }) {
     startBid: bid.startBid,
   });
 
-  const watchedSet = useMemo(
-    () => new Set<string>(watchedIds ?? []),
-    [watchedIds]
-  );
+  const watchedSet = relatedWatches.watchedIds;
 
   if (!lotId) {
     return <LotNotFound />;
@@ -245,23 +254,6 @@ function LotPage({ id }: { id: string | undefined }) {
     : undefined;
   const hasBids = lot.bidCount > 0;
 
-  const handleToggleWatch = async (targetId: Id<"lots">) => {
-    // Until sign-in has loaded, a signed-in viewer looks like a guest.
-    if (authLoading) return;
-    if (!isAuthenticated) {
-      toast.info("Please sign in to watch a lot");
-      void navigate(signInHref(returnTo));
-      return;
-    }
-    try {
-      const watching = await toggleWatchlist({ lotId: targetId });
-      if (watching) showToast(await watchAlerts.afterWatch());
-      else toast.success("Removed from watchlist");
-    } catch (error) {
-      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
-    }
-  };
-
   const stickyAction = lotStickyAction({
     isSeller: lot.isSeller,
     viewer,
@@ -338,11 +330,11 @@ function LotPage({ id }: { id: string | undefined }) {
               <LotWatchActions
                 lot={lot}
                 title={title}
-                watching={watchedSet.has(lot._id)}
+                watching={watching ?? false}
                 onToggle={() => {
-                  void handleToggleWatch(lot._id);
+                  void watchIntent.toggle(lot._id);
                 }}
-                busy={authLoading}
+                busy={watchIntent.pendingId === lot._id}
                 closesAt={liveWindow.effectiveEndTime}
                 now={now}
                 url={canonical}
@@ -464,8 +456,11 @@ function LotPage({ id }: { id: string | undefined }) {
             <LotMoreInSale
               lots={moreCards}
               watchedIds={watchedSet}
+              loadingIds={
+                new Set(watchIntent.pendingId ? [watchIntent.pendingId] : [])
+              }
               onToggleWatch={(targetId) => {
-                void handleToggleWatch(targetId);
+                void watchIntent.toggle(targetId);
               }}
               now={now}
             />

@@ -81,7 +81,7 @@ The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.ke
 
 ## Making a change
 
-- Write or update tests before the change. The coverage thresholds in `vitest.config.ts` must pass.
+- Write or update tests before the change. Run the tests for what you changed before committing. CI runs the full suite with coverage and blocks the merge if a test or a coverage threshold in `vitest.config.ts` fails.
 - No `any` types. Avoid `eslint-disable`; if there is no other way, disable one rule in the narrowest scope with a `-- reason`.
 - Test UI changes on a phone-sized screen (375 px) as well as tablet and desktop.
 - Ship the frontend, backend, schema, seed data, tests and docs for one change together.
@@ -91,11 +91,11 @@ The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.ke
 - Never commit to `main`. Branch from it, using `feature/description` or `bugfix/description` (`chore/`, `docs/` and `fix/` are fine for other work).
 - Commit messages are `<type>(<scope>): <description>`, with type `feat`, `fix`, `docs`, `style`, `refactor`, `test` or `chore`. For example: `feat(auth): add remember-me option`.
 - Keep unrelated changes out of a commit.
-- The pre-commit hook checks for new `eslint-disable` lines without a reason, lints, formats and type-checks staged files, then runs the build and the full test suite.
+- The pre-commit hook checks for new `eslint-disable` lines without a reason, lints, formats and type-checks staged files, then runs the build.
 
 ## Pull requests
 
-1. Run `bun run lint`, `bun run test --run`, `bun run type-check` and `bun run build`.
+1. Run `bun run lint`, `bun run test --run path/to/a/test` for what you changed, `bun run type-check` and `bun run build`.
 2. Update the docs your change affects: `docs/STATUS.md`, and where they apply `docs/CHANGELOG.md`, `docs/LESSONS.md` and an ADR in `docs/decisions/`.
 3. Bump `version` in `package.json` for code changes: patch for fixes and UI tweaks, minor for non-breaking features, major for breaking changes or major refactors.
 4. Open one pull request per feature or fix against `main`, reference the issue (for example `Closes #n`) and fill in the template checklist.

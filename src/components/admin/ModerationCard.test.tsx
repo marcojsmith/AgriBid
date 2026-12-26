@@ -93,6 +93,24 @@ describe("ModerationCard", () => {
     );
   });
 
+  it("loads responsive copies lazily and retains the original on copy failure", () => {
+    render(
+      <ModerationCard
+        auction={{
+          ...mockAuction,
+          leadImageCard: { small: "small.webp", large: "large.webp" },
+        }}
+        onReview={vi.fn()}
+      />
+    );
+    const image = screen.getByAltText("John Deere 8R - front view");
+    expect(image).toHaveAttribute("loading", "lazy");
+    expect(image).toHaveAttribute("srcset", "small.webp 320w, large.webp 640w");
+    fireEvent.error(image);
+    expect(image).not.toHaveAttribute("srcset");
+    expect(image).toHaveAttribute("src", mockAuction.images.front);
+  });
+
   it("renders auction title", () => {
     render(<ModerationCard {...defaultProps} />);
     expect(screen.getByText("John Deere 8R")).toBeInTheDocument();

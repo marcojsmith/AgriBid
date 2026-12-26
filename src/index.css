@@ -6,7 +6,14 @@
 
 @plugin "tailwindcss-animate";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark is for screens only: printed pages always use the light theme. */
+@custom-variant dark {
+  @media screen {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -195,73 +202,77 @@
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
   }
-  .dark {
-    --background: 150 6% 7%;
-    --foreground: 40 20% 95%;
-    --card: 150 5% 11%;
-    --card-foreground: 40 20% 95%;
-    --popover: 150 5% 11%;
-    --popover-foreground: 40 20% 95%;
-    --primary: 142 35% 58%; /* Forest green, lifted for dark backgrounds */
-    --primary-foreground: 142 50% 8%;
-    --primary-soft: 142 20% 15%;
-    --secondary: 35 35% 62%;
-    --secondary-foreground: 150 6% 7%;
-    --muted: 150 4% 12%;
-    --muted-foreground: 40 10% 82%;
-    --accent: 142 20% 15%;
-    --accent-foreground: 40 20% 95%;
-    /* Dark: lifted so they read as text (errors, notices) on the dark surfaces; fills use dark text */
-    --destructive: 0 80% 70%;
-    --destructive-foreground: 150 6% 7%;
-    --success: 142 50% 64%;
-    --success-foreground: 150 6% 7%;
-    --warning: 38 90% 68%;
-    --warning-foreground: 150 6% 7%;
-    --border: 150 4% 26%;
-    --input: 150 4% 26%;
-    --ring: 142 40% 66%; /* lifted: 3:1 against both the page and filled buttons */
+  /* Screen only: paper always gets the light values, so a page printed from
+     dark mode stays readable. */
+  @media screen {
+    .dark {
+      --background: 150 6% 7%;
+      --foreground: 40 20% 95%;
+      --card: 150 5% 11%;
+      --card-foreground: 40 20% 95%;
+      --popover: 150 5% 11%;
+      --popover-foreground: 40 20% 95%;
+      --primary: 142 35% 58%; /* Forest green, lifted for dark backgrounds */
+      --primary-foreground: 142 50% 8%;
+      --primary-soft: 142 20% 15%;
+      --secondary: 35 35% 62%;
+      --secondary-foreground: 150 6% 7%;
+      --muted: 150 4% 12%;
+      --muted-foreground: 40 10% 82%;
+      --accent: 142 20% 15%;
+      --accent-foreground: 40 20% 95%;
+      /* Dark: lifted so they read as text (errors, notices) on the dark surfaces; fills use dark text */
+      --destructive: 0 80% 70%;
+      --destructive-foreground: 150 6% 7%;
+      --success: 142 50% 64%;
+      --success-foreground: 150 6% 7%;
+      --warning: 38 90% 68%;
+      --warning-foreground: 150 6% 7%;
+      --border: 150 4% 26%;
+      --input: 150 4% 26%;
+      --ring: 142 40% 66%; /* lifted: 3:1 against both the page and filled buttons */
 
-    --btn: 142 36% 32%;
-    --btn-foreground: 40 30% 98%;
+      --btn: 142 36% 32%;
+      --btn-foreground: 40 30% 98%;
 
-    --hero: 142 30% 12%;
-    --hero-foreground: 40 30% 98%;
-    --hero-muted: 142 14% 84%;
+      --hero: 142 30% 12%;
+      --hero-foreground: 40 30% 98%;
+      --hero-muted: 142 14% 84%;
 
-    --live-solid: 142 58% 28%;
-    --live-soft: 142 30% 16%;
-    --live-fg: 142 50% 66%;
-    --soon-solid: 32 88% 34%;
-    --soon-soft: 38 40% 16%;
-    --soon-fg: 38 90% 70%;
-    --urgent-solid: 0 68% 42%;
-    --urgent-soft: 0 40% 17%;
-    --urgent-fg: 0 80% 70%;
-    --sold-solid: 215 70% 38%;
-    --sold-soft: 215 35% 17%;
-    --sold-fg: 215 80% 75%;
-    --passed-solid: 24 6% 38%;
-    --passed-soft: 150 4% 18%;
-    --passed-fg: 40 6% 72%;
+      --live-solid: 142 58% 28%;
+      --live-soft: 142 30% 16%;
+      --live-fg: 142 50% 66%;
+      --soon-solid: 32 88% 34%;
+      --soon-soft: 38 40% 16%;
+      --soon-fg: 38 90% 70%;
+      --urgent-solid: 0 68% 42%;
+      --urgent-soft: 0 40% 17%;
+      --urgent-fg: 0 80% 70%;
+      --sold-solid: 215 70% 38%;
+      --sold-soft: 215 35% 17%;
+      --sold-fg: 215 80% 75%;
+      --passed-solid: 24 6% 38%;
+      --passed-soft: 150 4% 18%;
+      --passed-fg: 40 6% 72%;
 
-    --ok-fg: 142 50% 66%;
-    --warn-fg: 38 90% 70%;
-    --ok-soft: 142 30% 16%;
-    --warn-soft: 38 40% 16%;
-    --watch-on: 0 72% 46%;
-    --chip: 24 10% 10%;
-    --scrim: 24 10% 10%;
-    --scrim-foreground: 0 0% 100%;
-    --scrim-danger: 0 50% 14%;
-    --overlay: 0 0% 0%;
-    --toast: 120 7.7% 10.2%;
+      --ok-fg: 142 50% 66%;
+      --warn-fg: 38 90% 70%;
+      --ok-soft: 142 30% 16%;
+      --warn-soft: 38 40% 16%;
+      --watch-on: 0 72% 46%;
+      --chip: 24 10% 10%;
+      --scrim: 24 10% 10%;
+      --scrim-foreground: 0 0% 100%;
+      --scrim-danger: 0 50% 14%;
+      --overlay: 0 0% 0%;
+      --toast: 120 7.7% 10.2%;
 
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+      --chart-1: 220 70% 50%;
+      --chart-2: 160 60% 45%;
+      --chart-3: 30 80% 55%;
+      --chart-4: 280 65% 60%;
+      --chart-5: 340 75% 55%;
+    }
   }
 }
 
@@ -292,7 +303,50 @@
   }
 }
 
+/* Photos are dimmed a touch in dark. Identity and address documents carry
+   `data-document` and show exactly as uploaded, so they can be read. In a
+   layer, so a `filter` utility on one image still wins. */
+@layer base {
+  @media screen {
+    .dark img:not([data-document]) {
+      filter: brightness(0.92);
+    }
+  }
+}
+
+@media screen {
+  /* Sonner's own toasts take the design-system toast fill in dark. */
+  .dark [data-sonner-toaster][data-sonner-theme] {
+    --normal-bg: hsl(var(--toast) / 0.96);
+    --normal-border: hsl(var(--toast) / 0.96);
+    --normal-text: hsl(var(--scrim-foreground));
+    --success-bg: hsl(var(--toast) / 0.96);
+    --success-border: hsl(var(--toast) / 0.96);
+    --success-text: hsl(var(--scrim-foreground));
+    --info-bg: hsl(var(--toast) / 0.96);
+    --info-border: hsl(var(--toast) / 0.96);
+    --info-text: hsl(var(--scrim-foreground));
+    --warning-bg: hsl(var(--toast) / 0.96);
+    --warning-border: hsl(var(--toast) / 0.96);
+    --warning-text: hsl(var(--scrim-foreground));
+    --error-bg: hsl(var(--destructive));
+    --error-border: hsl(var(--destructive));
+    --error-text: hsl(var(--destructive-foreground));
+  }
+}
+
 /* Money, counts and times: fixed-width digits so values don't jitter. */
 @utility num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Printed pages: a light canvas whatever the theme (`theme.ts` sets
+   `color-scheme` inline, hence `!important`), and no toasts. */
+@media print {
+  html {
+    color-scheme: light !important;
+  }
+  [data-sonner-toaster] {
+    display: none !important;
+  }
 }

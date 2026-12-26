@@ -77,11 +77,7 @@ export function PhotoTile({
   );
   const preview =
     state.kind !== "empty" && state.src ? (
-      <img
-        src={state.src}
-        alt=""
-        className="size-full object-cover dark:brightness-[.92]"
-      />
+      <img src={state.src} alt="" className="size-full object-cover" />
     ) : state.kind !== "empty" ? (
       <span className="flex size-full items-center justify-center bg-muted text-primary">
         {media === "video" ? (

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { BottomSheet } from "@/components/ds/BottomSheet";
+import { ThemeMenuItems, ThemePicker } from "@/components/ds/ThemePicker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -169,7 +170,7 @@ function Count({ badge }: { badge: NonNullable<MenuLink["badge"]> }) {
 /**
  * The account menu: the avatar opens a bottom sheet on a phone (the `menu`
  * frame) and a dropdown from `md`. Both hold the same links, "Finish
- * registration" until the user is verified, and Sign out. "My bids" shows how
+ * registration" until the user is verified, the theme choice and Sign out. "My bids" shows how
  * many won lots wait for payment. The seller's public page link lives in Account.
  *
  * @param props - Component props
@@ -309,6 +310,12 @@ export function UserDropdown({
               })}
             </ul>
           </nav>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span aria-hidden="true" className="text-lead font-medium">
+              Theme
+            </span>
+            <ThemePicker />
+          </div>
           <Button
             type="button"
             variant="outline"
@@ -372,6 +379,8 @@ export function UserDropdown({
             </DropdownMenuItem>
           );
         })}
+        <DropdownMenuSeparator />
+        <ThemeMenuItems />
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={signOut}

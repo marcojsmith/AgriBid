@@ -76,6 +76,20 @@ vi.mock("convex/react", () => ({
     isLoading: h.authLoading,
   }),
 }));
+vi.mock("@/hooks/useDisplayedWatches", () => ({
+  useDisplayedWatches: (ids: string[], authenticated: boolean) => {
+    h.calls.push({ name: "relatedWatch", args: { ids, authenticated } });
+    return {
+      watchedIds: new Set(
+        (h.results.getWatchedLotIdsForLots as string[] | undefined) ?? []
+      ),
+      loadingIds: new Set(),
+    };
+  },
+}));
+vi.mock("@/contexts/watchIdentityContext", () => ({
+  useWatchIdentity: () => "user1",
+}));
 vi.mock("@/hooks/useNow", () => ({ useNow: () => NOW }));
 vi.mock("@/hooks/useScrolledPast", () => ({
   useScrolledPast: () => [() => undefined, h.pastCta],
@@ -230,7 +244,8 @@ function setup(
     getLotBidHistory: { bids: [], total: 0 },
     getMyLotBidState: { state: "none", myHighest: null },
     getMyBidEligibility: { kind: "ok" },
-    getWatchedLotIds: [],
+    isWatched: false,
+    getWatchedLotIdsForLots: [],
     ...extra,
   };
 }
@@ -1239,27 +1254,27 @@ describe("AuctionDetail (lot page)", () => {
     expect(screen.getByText("login page")).toBeInTheDocument();
   });
 
-  it("the heart waits, visibly, while sign-in loads, then works", async () => {
+  it("acknowledges a tap while sign-in loads and applies it once", async () => {
     h.authLoading = true;
+    h.mutations.toggleWatchlist = vi.fn().mockResolvedValue(false);
     const view = renderPage();
-    const heart = () => screen.getByRole("button", { name: /Watch lot 3/ });
-    expect(heart()).toBeDisabled();
-    expect(heart()).toHaveAttribute("aria-busy", "true");
-    fireEvent.click(heart());
-    expect(screen.queryByText("login page")).toBeNull();
+    const heart = screen.getByRole("button", { name: /Watch lot 3/ });
+    expect(heart).toBeEnabled();
+    fireEvent.click(heart);
+    expect(heart).toHaveAttribute("aria-disabled", "true");
+    expect(heart).toHaveAttribute("aria-busy", "true");
     expect(h.mutations.toggleWatchlist).not.toHaveBeenCalled();
-
     h.authLoading = false;
     h.authed = true;
     view.rerender(pageTree());
-    expect(heart()).toBeEnabled();
-    expect(heart()).not.toHaveAttribute("aria-busy");
-    fireEvent.click(heart());
     await waitFor(() => {
       expect(h.mutations.toggleWatchlist).toHaveBeenCalledWith({
         lotId: "l1",
+        viewerId: "user1",
+        watching: true,
       });
     });
+    expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
   });
 
   it("watching shows the honest message; unwatching confirms", async () => {
@@ -1446,6 +1461,29 @@ describe("AuctionDetail (lot page)", () => {
       }
     });
 
+    it("offers a retry after the pending heart times out", async () => {
+      vi.useFakeTimers();
+      try {
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          await Promise.resolve();
+        });
+        expect(toast.error).toHaveBeenCalledWith(
+          "Couldn't finish checking your watch. Please try again.",
+          expect.objectContaining({
+            action: expect.objectContaining({ label: "Sign in" }),
+          })
+        );
+        expect(
+          screen.getByRole("button", { name: /^Watch lot 3/ })
+        ).toBeEnabled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it.each([["no cookie"], ["a signed-out cookie"]])(
       "does not make a guest with %s wait",
       (which) => {
@@ -1457,13 +1495,94 @@ describe("AuctionDetail (lot page)", () => {
         expect(guestLinks().length).toBeGreaterThan(1);
       }
     );
+
+    it("waits for a guest's authentication result before sign-in", () => {
+      document.cookie = "__client_uat=; path=/; max-age=0";
+      const view = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: /^Watch lot 3/ }));
+      expect(screen.queryByText("login page")).toBeNull();
+      h.authLoading = false;
+      view.rerender(pageTree());
+      expect(screen.getByText("login page")).toBeInTheDocument();
+    });
   });
 });
 
 describe("watched-lot alerts", () => {
+  it("skips heart lookups while an authenticated account is changing", () => {
+    h.authed = true;
+    h.authLoading = true;
+    setup();
+    render(pageTree());
+    expect(h.calls).not.toContainEqual({
+      name: "isWatched",
+      args: { lotId: "l1" },
+    });
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2", "l4", "l5", "l6"], authenticated: false },
+    });
+  });
+  it("omits related cards that have closed or sold from watch lookups", () => {
+    h.authed = true;
+    setup(
+      {},
+      {
+        getMoreInSale: [
+          moreLot("l1", 3),
+          moreLot("l2", 2),
+          { ...moreLot("l4", 4), effectiveEndTime: NOW - 1 },
+          { ...moreLot("l5", 5), status: "sold" },
+        ],
+      }
+    );
+    render(pageTree());
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2"], authenticated: true },
+    });
+  });
+  it("queries the primary heart separately from the displayed related lots", () => {
+    h.authed = true;
+    setup({}, { isWatched: true, getWatchedLotIdsForLots: ["l2"] });
+    render(pageTree());
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l1"], authenticated: true },
+    });
+    expect(h.calls).toContainEqual({
+      name: "relatedWatch",
+      args: { ids: ["l2", "l4", "l5", "l6"], authenticated: true },
+    });
+    expect(h.calls).not.toContainEqual({ name: "getWatchedLotIds", args: {} });
+  });
   beforeEach(() => {
     wa.message = "Watching. Find this lot in your watchlist.";
     wa.open = false;
+    h.authLoading = false;
+    h.authed = false;
+    setup();
+    h.calls = [];
+  });
+
+  it("ignores a second toggle while the first is pending", async () => {
+    h.authed = true;
+    let finish: (value: boolean) => void = () => undefined;
+    h.mutations.toggleWatchlist = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderPage();
+    const button = screen.getByRole("button", { name: /Watch lot 3/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(h.mutations.toggleWatchlist).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(false);
+      await Promise.resolve();
+    });
   });
 
   it("promises alerts in the toast only when the hook says they will arrive", async () => {

@@ -355,7 +355,7 @@ describe("Bidding Coverage", () => {
       });
       mockLotAndAuction(
         { ...lotFixture, sellerId: "u1" },
-        publishedAuctionFixture
+        { ...publishedAuctionFixture, endTime: Date.now() + 600_000 }
       );
       mockCtx.db.query = vi.fn().mockReturnValue(createMockQuery([]));
 
@@ -365,6 +365,15 @@ describe("Bidding Coverage", () => {
       });
 
       expect(result.success).toBe(true);
+      expect(
+        mockCtx.db.get.mock.calls.filter(([table]) => table === "lots")
+      ).toHaveLength(1);
+      expect(
+        mockCtx.db.get.mock.calls.filter(([table]) => table === "auctions")
+      ).toHaveLength(1);
+      expect(
+        mockCtx.db.query.mock.calls.filter(([table]) => table === "bids")
+      ).toHaveLength(3);
       expect(mockCtx.db.insert).toHaveBeenCalledWith(
         "bids",
         expect.any(Object)

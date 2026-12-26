@@ -6,6 +6,7 @@ import { notifyBestEffort, saleScope } from "../../lib/notify";
 import { createLotPayment } from "../../lib/lotPayments";
 import { syncAuctionLotCount } from "../../lib/lotCounters";
 import { lotCloseTime } from "../../lib/lotClose";
+import { reconcileBrowseProjection } from "../../browseProjection";
 import {
   CONSIDERATION_WINDOW_MS,
   SETTLEMENT_BATCH_SIZE,
@@ -143,7 +144,10 @@ export async function resolveConsideration(
 
   const ranking =
     outcome === "accepted" ? await rankForSettlement(ctx, lot, now) : undefined;
-  if (ranking === null) return "pending_review";
+  if (ranking === null) {
+    await reconcileBrowseProjection(ctx, lotId);
+    return "pending_review";
+  }
   const scope = ranking?.scope;
   const topBid = ranking?.winningBid;
   const bidderId = lot.winnerId ?? undefined;
@@ -208,6 +212,8 @@ export async function resolveConsideration(
     });
     await logAuctionSettlementActivity(ctx, lot, "unsold");
   }
+
+  await reconcileBrowseProjection(ctx, lotId);
 
   const target = { type: "lot" as const, lotId: lot._id };
   if (finalStatus === "sold" && topBid) {

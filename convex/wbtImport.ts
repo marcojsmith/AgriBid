@@ -41,6 +41,7 @@ import {
 } from "./lib/wbtImport";
 import { scheduleRetime } from "./wbtDemo";
 import { buildLotSearchText } from "./lib/lotSearchText";
+import { reconcileBrowseProjection } from "./browseProjection";
 
 /** The sale timeline roles as a validator. */
 const roleValidator = v.union(
@@ -435,6 +436,7 @@ export async function upsertLotsHandler(
           auctionId: fields.auctionId,
           hiddenByFlags: existing.hiddenByFlags,
         });
+        await reconcileBrowseProjection(ctx, lotId);
         continue;
       }
       await ctx.db.patch("lots", existing._id, fields);
@@ -485,6 +487,7 @@ export async function upsertLotsHandler(
         true
       );
     }
+    await reconcileBrowseProjection(ctx, lotId);
   }
 
   // The sale's lot-number counter must never trail the numbers we assigned.

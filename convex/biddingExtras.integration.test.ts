@@ -1164,6 +1164,40 @@ describe("Watched lots switch", () => {
       (n) => n.title === "You've been outbid"
     );
 
+  it("ignores a voided bid and a legacy proxy from a previous assignment", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const assignedAt = Date.now();
+    const lotId = await insertLot(t, auctionId, { saleAssignedAt: assignedAt });
+    await insertBid(t, lotId, BOB, 1000, { status: "voided" });
+    await t.run((ctx) =>
+      ctx.db.insert("proxy_bids", {
+        lotId,
+        bidderId: BOB,
+        maxBid: 5000,
+        updatedAt: assignedAt - 1,
+      })
+    );
+    await bid(t, ALICE, lotId, 1000);
+    const lot = await t.run((ctx) => ctx.db.get("lots", lotId));
+    expect(lot).toMatchObject({ currentPrice: 1000, winnerId: ALICE });
+  });
+
+  it("accepts at most one concurrent bid at the same amount", async () => {
+    const t = makeContext();
+    const auctionId = await seedWorld(t);
+    const lotId = await insertLot(t, auctionId);
+    const results = await Promise.allSettled([
+      bid(t, ALICE, lotId, 1000),
+      bid(t, BOB, lotId, 1000),
+    ]);
+    expect(
+      results.filter((result) => result.status === "fulfilled")
+    ).toHaveLength(1);
+    const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+    expect(bids).toHaveLength(1);
+  });
+
   it("alerts when the switch is unset", async () => {
     const t = await outbidAlice();
     expect(await outbidNotes(t)).toHaveLength(1);

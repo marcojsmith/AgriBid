@@ -9,6 +9,7 @@ import { api } from "convex/_generated/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  makePayoutStatement,
   makeSaleDetails,
   type SaleDetailsFixture,
 } from "@/components/my-listings/fixtures";
@@ -23,19 +24,27 @@ vi.mock("@/components/ds/showToast", () => ({ showToast: vi.fn() }));
 const NOW = Date.UTC(2026, 10, 25, 6, 30);
 const DAY = 86_400_000;
 const DETAILS = fnName(api.sellerSales.getMySaleDetails);
+const STATEMENT = fnName(api.sellerStatements.getMyPayoutStatement);
 
 /**
  * Renders the page.
  *
  * @param details - What the query answers
+ * @param statement - What the statement query answers
  * @returns The spies
  */
-function renderPage(details: SaleDetailsFixture | null | undefined) {
+function renderPage(
+  details: SaleDetailsFixture | null | undefined,
+  statement: ReturnType<typeof makePayoutStatement> | null = null
+) {
   return renderWithFixtures({
     path: "/dashboard/listings/:lotId/sale",
     element: <SaleDetails />,
     url: "/dashboard/listings/lot_jd1140/sale",
-    answers: details === undefined ? {} : { [DETAILS]: details },
+    answers: {
+      ...(details !== undefined && { [DETAILS]: details }),
+      [STATEMENT]: statement,
+    },
   });
 }
 
@@ -262,6 +271,22 @@ describe("SaleDetails", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
+  });
+
+  it("links to the statement when there is one", () => {
+    const { argsOf } = renderPage(
+      makeSaleDetails(NOW, null),
+      makePayoutStatement()
+    );
+    expect(argsOf(STATEMENT).at(-1)).toEqual({ lotId: "lot_jd1140" });
+    expect(
+      screen.getByRole("link", { name: "View statement" })
+    ).toHaveAttribute("href", "/dashboard/listings/lot_jd1140/statement");
+  });
+
+  it("has no statement link without a payout record", () => {
+    renderPage(makeSaleDetails(NOW, null), null);
+    expect(screen.queryByRole("link", { name: "View statement" })).toBeNull();
   });
 
   it("says when the sale is not found", () => {

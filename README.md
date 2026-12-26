@@ -146,7 +146,7 @@ Setup, commands and the pull request flow are in [`CONTRIBUTING.md`](CONTRIBUTIN
 1. Pick or open a [GitHub issue](https://github.com/marcojsmith/AgriBid/issues).
 2. Read [`AGENTS.md`](AGENTS.md) (rules, workflow, commit format) and [`docs/STATUS.md`](docs/STATUS.md).
 3. Create a branch (`feature/description` or `bugfix/description`); never commit to `main`.
-4. Ensure `bun run lint`, `bun run test --run` and `bun run build` pass.
+4. Run the tests for what you changed, and ensure `bun run lint` and `bun run build` pass. CI runs the full suite with coverage and blocks the merge.
 5. Open a Pull Request referencing the issue and complete the docs checklist.
 
 ---

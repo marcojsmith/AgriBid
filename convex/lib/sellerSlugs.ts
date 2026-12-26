@@ -36,7 +36,7 @@ type NameRead =
  * @param value - The stored name
  * @returns Whether it is empty, its plain text, or that decryption failed
  */
-async function readName(value: string | undefined): Promise<NameRead> {
+export async function readName(value: string | undefined): Promise<NameRead> {
   if (value === undefined) return { state: "empty" };
   try {
     const text = (await decryptPII(value))?.trim();

@@ -9,6 +9,8 @@ import {
   sendPushFor,
 } from "../../lib/notify";
 import { lotOutcomePushTag } from "../../lib/pushLimits";
+import { emitWebhook } from "../../lib/webhookEvents";
+import { isDemoBidder } from "../../lib/wbtImport";
 import { AUTO_BID_TIMESTAMP_OFFSET } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -172,6 +174,15 @@ export async function notifySale(
     },
     scope
   );
+  // Demo bidders' wins are not sales.
+  if (!isDemoBidder(winnerId)) {
+    await emitWebhook(ctx, {
+      type: "lot.sold",
+      lotId: lot._id,
+      soldPrice: amount,
+      occurredAt: settledAt,
+    });
+  }
 }
 
 /** Arguments of `notifyLotLost`. */

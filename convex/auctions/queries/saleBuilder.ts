@@ -6,6 +6,7 @@ import type { Doc } from "../../_generated/dataModel";
 import { getMinPhotosPerLot } from "../../admin/platformSettings";
 import { countUpTo } from "../../admin_utils";
 import { MAX_SALE_LOTS } from "../../constants";
+import { hasCurrentSaleBid } from "../../lib/saleLeader";
 import { requireAdmin } from "../../lib/auth";
 import { collectImageRefs } from "../../lib/lotSpecs";
 import { resolveSizedUrl } from "../../lib/photoViews";
@@ -154,10 +155,7 @@ export const getSaleBuilder = query({
           assigned: lot.status === "assigned",
           hasBids:
             auction.status === "published" &&
-            (await ctx.db
-              .query("bids")
-              .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-              .first()) !== null,
+            (await hasCurrentSaleBid(ctx, lot)),
         }))
       ),
     };

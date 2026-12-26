@@ -20,6 +20,10 @@ vi.mock("../../lib/auth", () => ({
   requireAdmin: vi.fn(),
 }));
 
+vi.mock("../../browseProjection", () => ({
+  reconcileBrowseProjection: vi.fn().mockResolvedValue(false),
+}));
+
 const { updateCounter } = vi.hoisted(() => ({
   updateCounter: vi.fn().mockResolvedValue(undefined),
 }));
@@ -37,6 +41,7 @@ const { issueNextLotNumber } = vi.hoisted(() => ({
 
 vi.mock("../../lib/lotCounters", () => ({
   issueNextLotNumber,
+  resetBidCount: vi.fn().mockResolvedValue(undefined),
   syncAuctionLotCount: vi.fn().mockResolvedValue(undefined),
 }));
 

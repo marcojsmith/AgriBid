@@ -8,6 +8,7 @@ import { HelmetProvider } from "react-helmet-async";
 
 import { ReportSellerForm } from "@/components/seller/ReportSellerSheet";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
+import { FixtureWatchIdentity } from "@/contexts/WatchIdentity";
 import SellerPage from "@/pages/SellerPage";
 
 import { fixtureClient, useFixtureAuth } from "./fixtureClient";
@@ -143,7 +144,7 @@ function buildFrames(now: number): Frame[] {
   const base = {
     [nameOf(api.sellers.getSellerPage)]: page(),
     [nameOf(api.sellers.getSellerPageLots)]: lots,
-    [nameOf(api.watchlist.getWatchedLotIds)]: ["lot2"],
+    [nameOf(api.watchlist.getWatchedLotIdsForLots)]: ["lot2"],
     [nameOf(api.admin.platformSettings.getPlatformSettings)]: {
       watchAlertsEnabled: false,
       pushRemindersEnabled: false,
@@ -287,32 +288,36 @@ function FrameView({ frame }: { frame: Frame }): ReactNode {
     node.appendChild(el);
     const root = createRoot(el);
     root.render(
-      <ConvexProviderWithAuth
-        client={fixtureClient(frame.answers)}
-        useAuth={useFixtureAuth}
-      >
-        <BrandingProvider>
-          <HelmetProvider>
-            <MemoryRouter initialEntries={["/sellers/wolmaransstad-boerdery"]}>
-              {frame.report ? (
-                <div className="mx-auto max-w-lg rounded-t-lg border border-border bg-card px-4 pt-4 pb-5">
-                  <h3 className="mb-2 font-display text-xl font-semibold">
-                    Report this seller
-                  </h3>
-                  <ReportSellerForm
-                    sellerName="Wolmaransstad Boerdery"
-                    onSubmit={() => undefined}
-                  />
-                </div>
-              ) : (
-                <Routes>
-                  <Route path="/sellers/:slug" element={<SellerPage />} />
-                </Routes>
-              )}
-            </MemoryRouter>
-          </HelmetProvider>
-        </BrandingProvider>
-      </ConvexProviderWithAuth>
+      <FixtureWatchIdentity>
+        <ConvexProviderWithAuth
+          client={fixtureClient(frame.answers)}
+          useAuth={useFixtureAuth}
+        >
+          <BrandingProvider>
+            <HelmetProvider>
+              <MemoryRouter
+                initialEntries={["/sellers/wolmaransstad-boerdery"]}
+              >
+                {frame.report ? (
+                  <div className="mx-auto max-w-lg rounded-t-lg border border-border bg-card px-4 pt-4 pb-5">
+                    <h3 className="mb-2 font-display text-xl font-semibold">
+                      Report this seller
+                    </h3>
+                    <ReportSellerForm
+                      sellerName="Wolmaransstad Boerdery"
+                      onSubmit={() => undefined}
+                    />
+                  </div>
+                ) : (
+                  <Routes>
+                    <Route path="/sellers/:slug" element={<SellerPage />} />
+                  </Routes>
+                )}
+              </MemoryRouter>
+            </HelmetProvider>
+          </BrandingProvider>
+        </ConvexProviderWithAuth>
+      </FixtureWatchIdentity>
     );
     return () => {
       setTimeout(() => {

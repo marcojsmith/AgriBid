@@ -2,6 +2,7 @@ import { getCounter, updateCounter } from "../admin_utils";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { getLotCounterKey } from "../lots/mutations/helpers";
+import { isCurrentSaleBid } from "./bidRank";
 import { bidCounterName } from "./lotCounters";
 
 /**
@@ -46,9 +47,12 @@ export async function recalculateCounters(ctx: MutationCtx): Promise<void> {
   const allBids = await ctx.db.query("bids").collect();
   await updateCounter(ctx, "bids", "total", allBids.length, true);
   // Per-lot valid-bid counters feed the engagement ranking.
+  const lotsById = new Map(allLots.map((lot) => [lot._id, lot]));
   const validBidsByLot = new Map<Id<"lots">, number>();
   for (const bid of allBids) {
     if (bid.status === "voided") continue;
+    const lot = lotsById.get(bid.lotId);
+    if (lot && !isCurrentSaleBid(bid, lot)) continue;
     validBidsByLot.set(bid.lotId, (validBidsByLot.get(bid.lotId) ?? 0) + 1);
   }
   for (const [lotId, count] of validBidsByLot) {

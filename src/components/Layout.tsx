@@ -146,7 +146,7 @@ export const Layout = ({ children }: LayoutProps) => {
     <UserProfileProvider>
       <BrandingProvider>
         <LayoutHelmet location={location} seoSettings={seoSettings} />
-        <div className="min-h-screen flex flex-col bg-background text-foreground">
+        <div className="min-h-screen flex flex-col bg-background text-foreground print:min-h-0">
           {isSignedIn && <PresenceListener />}
           <Header />
           {/* At least a screen high (admin has no footer), so the footer is never
@@ -154,8 +154,9 @@ export const Layout = ({ children }: LayoutProps) => {
           <main
             className={cn(
               "flex-1",
-              !isAdminPage && "min-h-svh",
-              !isFullBleed && "container mx-auto px-4 md:px-8 py-4 md:py-8"
+              !isAdminPage && "min-h-svh print:min-h-0",
+              !isFullBleed &&
+                "container mx-auto px-4 md:px-8 py-4 md:py-8 print:py-0"
             )}
           >
             {children}

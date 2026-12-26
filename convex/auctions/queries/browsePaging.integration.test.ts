@@ -344,6 +344,51 @@ describe("active browsing", () => {
     ]);
   });
 
+  // Future read switch: populate the projection, assert order and no duplicates,
+  // and exercise close-time changes between pages. The projection is dormant.
+  it.skip("reaches open lots without paging through a large unsettled staggered backlog", async () => {
+    const auctionId = await addSale({
+      endTime: NOW - 2_500_000,
+      lotCloseGapSeconds: 1,
+    });
+    // Newer closed lots precede the older open lots in the default ordering.
+    await addLots(
+      names(21).map((title, i) => ({
+        title: `open-${title}`,
+        auctionId,
+        lotNumber: 2502 + i,
+      }))
+    );
+    await addLots(
+      names(2500).map((title, i) => ({
+        title: `closed-${title}`,
+        auctionId,
+        lotNumber: i + 1,
+      }))
+    );
+
+    const titles: string[] = [];
+    let cursor: string | null = null;
+    let isDone = false;
+    for (let pages = 0; pages < 15 && !isDone; pages++) {
+      const next: Awaited<ReturnType<typeof page>> = await page(
+        { view: "card" },
+        24,
+        cursor
+      );
+      titles.push(...next.titles);
+      cursor = next.cursor;
+      isDone = next.isDone;
+    }
+    expect(isDone).toBe(true);
+    expect(titles).toEqual(
+      names(21)
+        .map((title) => `open-${title}`)
+        .reverse()
+    );
+    expect(new Set(titles).size).toBe(21);
+  }, 30_000);
+
   it("does not spend pages on a fully closed staggered sale", async () => {
     const open = await addSale();
     await addLots([{ title: "open", auctionId: open }]);

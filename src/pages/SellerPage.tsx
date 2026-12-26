@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -8,25 +8,24 @@ import {
   useQuery,
 } from "convex/react";
 import { api } from "convex/_generated/api";
-import type { Id } from "convex/_generated/dataModel";
 import { toast } from "sonner";
 
 import { PermissionPrompt } from "@/components/ds/PermissionPrompt";
-import { showToast } from "@/components/ds/showToast";
 import { ReportSellerSheet } from "@/components/seller/ReportSellerSheet";
 import {
   AboutSection,
   CurrentSalesSection,
+  NoCurrentLots,
   ReviewsSection,
   SellerHeader,
   SellerPageSkeleton,
   SoldSection,
 } from "@/components/seller/SellerSections";
 import { useNow } from "@/hooks/useNow";
-import { useWatchAlerts } from "@/hooks/useWatchAlerts";
+import { useCardWatch } from "@/hooks/useCardWatch";
+import { isWatchVisible } from "@/lib/watchVisibility";
 import { buildCanonical, SITE_NAME } from "@/lib/seo";
-import { getErrorMessage } from "@/lib/utils";
-import { getRateLimit } from "@/lib/rateLimitError";
+import { cn, getErrorMessage } from "@/lib/utils";
 import type { ReportReason } from "@/types/profile";
 
 import NotFound from "./NotFound";
@@ -38,7 +37,7 @@ const REVIEWS_ALL = 50;
 
 /**
  * The public seller page at `/sellers/:slug`: the seller's public name, "In the
- * current sale" lots, Sold, Reviews (only when the server returns them) and
+ * current sale" lots, Sold (unless an admin has switched it off), Reviews (only when the server returns them) and
  * About. It reads the private-safe slug queries only, so it never holds a user
  * id, KYC or bid data. An old slug redirects to the current one.
  *
@@ -60,7 +59,6 @@ export default function SellerPage() {
 function SellerPageBody({ slug }: { slug: string }) {
   const navigate = useNavigate();
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const watchAlerts = useWatchAlerts();
   // Ticks every 5 s so the closing times follow the real clock.
   const now = useNow(5000);
   const [reportOpen, setReportOpen] = useState(false);
@@ -77,15 +75,23 @@ function SellerPageBody({ slug }: { slug: string }) {
     ok?.reviews ? { slug: ok.slug } : "skip",
     { initialNumItems: REVIEWS_PREVIEW }
   );
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
+  const displayedIds = (lots?.currentSales ?? []).flatMap((sale) =>
+    (lots?.current ?? [])
+      .filter((lot) => lot.auctionId === sale.auctionId)
+      .slice(0, 4)
+      .filter((lot) => {
+        const end = lot.extendedEndTime ?? lot.auctionEndTime;
+        return (
+          end === undefined ||
+          isWatchVisible({ status: lot.status, effectiveEndTime: end }, now)
+        );
+      })
+      .map((lot) => lot._id)
   );
-  const watchedSet = useMemo(
-    () => new Set<string>(watchedIds ?? []),
-    [watchedIds]
+  const watch = useCardWatch(
+    `/login?callbackUrl=${encodeURIComponent(`/sellers/${slug}`)}`,
+    displayedIds
   );
-  const toggleWatchlist = useMutation(api.watchlist.toggleWatchlist);
   const reportSeller = useMutation(api.profileFlags.reportSellerBySlug);
 
   const redirectSlug = page?.kind === "redirect" ? page.slug : null;
@@ -104,23 +110,6 @@ function SellerPageBody({ slug }: { slug: string }) {
   const here = `/sellers/${seller.slug}`;
   const toSignIn = () => {
     void navigate(`/login?callbackUrl=${encodeURIComponent(here)}`);
-  };
-
-  const handleToggleWatch = async (lotId: string) => {
-    // While sign-in is still being restored a signed-in visitor looks signed out.
-    if (isLoading) return;
-    if (!isAuthenticated) {
-      toast.info("Please sign in to watch a lot");
-      toSignIn();
-      return;
-    }
-    try {
-      const watching = await toggleWatchlist({ lotId: lotId as Id<"lots"> });
-      if (watching) showToast(await watchAlerts.afterWatch());
-      else toast.success("Removed from watchlist");
-    } catch (error) {
-      toast.error(getRateLimit(error)?.message ?? "Failed to update watchlist");
-    }
   };
 
   const handleReport = async (
@@ -160,7 +149,7 @@ function SellerPageBody({ slug }: { slug: string }) {
       />
     ) : null;
   const soldSection =
-    lots && (sold.length > 0 || !hasCurrent) ? (
+    sold.length > 0 ? (
       <SoldSection sold={sold} noCurrent={!hasCurrent} />
     ) : null;
 
@@ -175,7 +164,15 @@ function SellerPageBody({ slug }: { slug: string }) {
         />
       </Helmet>
       <div className="mx-auto max-w-page lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12">
-        <div className="lg:col-start-1 lg:row-start-1 lg:rounded-t-md lg:border lg:border-b-0 lg:border-border lg:p-5 lg:pb-4">
+        <div
+          className={cn(
+            "lg:col-start-1 lg:row-start-1 lg:border lg:border-border lg:p-5 lg:pb-4",
+            // About, when there is one, closes the box from below.
+            seller.bio
+              ? "lg:rounded-t-md lg:border-b-0"
+              : "lg:self-start lg:rounded-md"
+          )}
+        >
           <SellerHeader
             publicName={seller.publicName}
             location={seller.location}
@@ -207,15 +204,16 @@ function SellerPageBody({ slug }: { slug: string }) {
                 lots={currentLots}
                 sales={lots.currentSales}
                 now={now}
-                watchedIds={watchedSet}
+                watchedIds={watch.watchedIds}
+                loadingIds={watch.loadingIds}
                 onToggleWatch={(id) => {
-                  void handleToggleWatch(id);
+                  void watch.toggleWatch(id);
                 }}
               />
               {soldSection}
             </>
           ) : (
-            soldSection
+            (soldSection ?? <NoCurrentLots />)
           )}
           {reviewsSection}
         </div>
@@ -234,7 +232,7 @@ function SellerPageBody({ slug }: { slug: string }) {
           void handleReport(reason, details);
         }}
       />
-      <PermissionPrompt {...watchAlerts.promptProps} />
+      <PermissionPrompt {...watch.promptProps} />
     </>
   );
 }

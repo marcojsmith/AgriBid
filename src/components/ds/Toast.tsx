@@ -15,8 +15,8 @@ interface ToastProps {
 
 /**
  * The toast: a dark 6px-radius message with a check icon and white 15px text.
- * The error tone swaps the icon for an alert and tints the background
- * destructive.
+ * The error tone swaps the icon for an alert and uses the destructive fill and
+ * its foreground colour.
  * It floats 16px from both sides and 24px above the bottom of the screen; the
  * floating layer is the one place shadows are allowed.
  *
@@ -37,8 +37,10 @@ export function Toast({ children, tone = "success", className }: ToastProps) {
       data-slot="toast"
       data-tone={tone}
       className={cn(
-        "flex w-full items-start gap-2.5 rounded-md px-3.5 py-3 text-body leading-snug text-white shadow-toast",
-        tone === "error" ? "bg-destructive" : "bg-toast/96",
+        "flex w-full items-start gap-2.5 rounded-md px-3.5 py-3 text-body leading-snug shadow-toast",
+        tone === "error"
+          ? "bg-destructive text-destructive-foreground"
+          : "bg-toast/96 text-white",
         className
       )}
     >

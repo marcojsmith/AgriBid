@@ -9,7 +9,8 @@ import { lotCloseTime } from "../../lib/lotClose";
 import { logActivity } from "../../userActivity";
 import { notifyOutbidWatcher } from "../../watchAlerts";
 import { notify, saleScope } from "../../lib/notify";
-import { getMostRecentBid, handleNewBid } from "../proxy_bidding";
+import { currentSaleLeadingBid } from "../../lib/saleLeader";
+import { handleNewBid } from "../proxy_bidding";
 import { MAX_BID_AMOUNT } from "../../constants";
 
 /**
@@ -139,7 +140,7 @@ export const placeBidHandler = async (
     throw new ConvexError("Auction ended");
   }
 
-  const previousLeader = await getMostRecentBid(ctx, args.lotId);
+  const previousLeader = (await currentSaleLeadingBid(ctx, lot)) ?? null;
 
   // Use handleNewBid for all bidding logic (including proxy and regular)
   const result = await handleNewBid(
@@ -147,12 +148,13 @@ export const placeBidHandler = async (
     args.lotId,
     userId,
     args.amount,
-    args.maxBid
+    args.maxBid,
+    { lot, sale: auction, previousLeader }
   );
 
   // Outbid alert: compare the leader before and after, which also covers a
   // proxy counter-bid that keeps the previous leader on top.
-  const newLeader = await getMostRecentBid(ctx, args.lotId);
+  const newLeader = await currentSaleLeadingBid(ctx, lot);
   if (newLeader) {
     await notifyOutbidWatcher(ctx, {
       lot,

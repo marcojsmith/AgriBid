@@ -29,6 +29,16 @@ export interface PayoutAmounts {
 }
 
 /**
+ * A fraction as a percentage, to two decimals at most: 0.075 is "7.5%".
+ *
+ * @param rate - The fraction
+ * @returns The text
+ */
+export function percentText(rate: number): string {
+  return `${String(Math.round(rate * 10_000) / 100)}%`;
+}
+
+/**
  * The commission label: "Commission (8%)", or "Commission" when the fees are
  * not a single percentage.
  *
@@ -38,7 +48,7 @@ export interface PayoutAmounts {
 export function commissionLabel(rate: number | undefined): string {
   return rate === undefined
     ? "Commission"
-    : `Commission (${String(Math.round(rate * 1000) / 10)}%)`;
+    : `Commission (${percentText(rate)})`;
 }
 
 /**
@@ -153,7 +163,7 @@ export function validateMarkPaid(form: {
 }
 
 /** The Finance page tabs (`?tab=`). */
-export type FinanceTabValue = "overview" | "payouts";
+export type FinanceTabValue = "overview" | "payouts" | "accounting";
 
 /**
  * Reads the Finance tab from the URL; anything unknown is Overview.
@@ -162,7 +172,7 @@ export type FinanceTabValue = "overview" | "payouts";
  * @returns The tab
  */
 export function parseFinanceTab(raw: string | null): FinanceTabValue {
-  return raw === "payouts" ? "payouts" : "overview";
+  return raw === "payouts" || raw === "accounting" ? raw : "overview";
 }
 
 /** The Payouts views (`?view=`): still to pay, or paid. */

@@ -73,7 +73,7 @@ export function BulkActionDialog({
           <AlertDialogAction
             onClick={onConfirm}
             disabled={isProcessing}
-            className="rounded-md bg-primary text-primary-foreground font-semibold text-xs"
+            className="rounded-md bg-primary text-primary-foreground dark:hover:bg-primary/90 font-semibold text-xs"
           >
             {isProcessing ? (
               <LoadingIndicator size="sm" className="mr-2" />

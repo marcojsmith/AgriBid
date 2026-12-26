@@ -8,7 +8,7 @@ Accounting needs the money records out of the app: fees, lot payments, registrat
 
 ## Decision
 
-- **Four admin-only exports** in `convex/admin/accountingExports.ts`: `exportFees` (`lotFees`), `exportLotPayments`, `exportDeposits` and `exportPayouts`. No screen yet.
+- **Four admin-only exports** in `convex/admin/accountingExports.ts`: `exportFees` (`lotFees`), `exportLotPayments`, `exportDeposits` and `exportPayouts`. The screen is Admin → Finance → Accounting (v0.87.0): the browser asks for every page, then saves one file or reports one result, and reports neither after a failure or cancel.
 - **One page of CSV per call.** `{ from, to, cursor, pageSize }` gives `{ csv, rowCount, isDone, continueCursor }`, at most 200 rows. The caller repeats until `isDone` and joins the strings; only the first page has the byte order mark and header. There is no row cap on a range, so nothing is cut off.
 - **They are mutations,** so that each page can write an `ACCOUNTING_EXPORT` audit entry with the export, range and row count. Auditing only the first page would let a kept cursor read more rows without an entry.
 - **Dates are South African calendar days, both ends included.** Every export filters on the row's `createdAt`, the one date every row has in every status, so each row falls in exactly one period and never moves to another:

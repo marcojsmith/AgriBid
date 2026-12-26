@@ -146,6 +146,13 @@ describe("Footer", () => {
     ]);
   });
 
+  it("offers the theme choice, so guests can reach it", () => {
+    renderFooter();
+    expect(
+      screen.getByRole("radiogroup", { name: "Theme" })
+    ).toBeInTheDocument();
+  });
+
   it("shows the copyright", () => {
     renderFooter();
     expect(

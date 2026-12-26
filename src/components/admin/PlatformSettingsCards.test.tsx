@@ -20,6 +20,7 @@ vi.mock("convex/_generated/api", () => ({
         updateFinanceContact: "ps:finance",
         updatePushReminders: "ps:push",
         updateWatchAlerts: "ps:watch",
+        updateSellerSoldLots: "ps:sold",
         updateMinPhotos: "ps:photos",
         getDepositBankDetails: "ps:bank",
         updateDepositBankDetails: "ps:bankUpdate",
@@ -40,6 +41,7 @@ const settings = {
   pushRemindersEnabled: false,
   watchAlertsEnabled: false,
   minPhotosPerLot: 8,
+  sellerPagesShowSoldLots: true,
 };
 
 const emptyBank = {
@@ -96,6 +98,7 @@ describe("PlatformSettingsCards", () => {
       "ps:finance",
       "ps:push",
       "ps:watch",
+      "ps:sold",
       "ps:photos",
       "ps:bankUpdate",
       "ps:holidayAdd",
@@ -131,6 +134,32 @@ describe("PlatformSettingsCards", () => {
     storedHolidays = undefined;
     render(<PlatformSettingsCards />);
     expect(screen.getByText(/Loading holidays/)).toBeInTheDocument();
+  });
+
+  it("saves whether seller pages show sold lots", async () => {
+    render(<PlatformSettingsCards />);
+    const save = screen.getByRole("button", { name: "Save seller pages" });
+    expect(save).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Show sold lots" }));
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() => {
+      expect(mutations["ps:sold"]).toHaveBeenCalledWith({ show: false });
+    });
+    expect(toast.success).toHaveBeenCalledWith("Seller pages saved");
+  });
+
+  it("reports a failed seller pages save", async () => {
+    mutations["ps:sold"].mockRejectedValue(new Error("Not authorised"));
+    render(<PlatformSettingsCards />);
+    fireEvent.click(screen.getByRole("switch", { name: "Show sold lots" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save seller pages" }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalled();
+    });
   });
 
   it("adds a proclaimed holiday", async () => {

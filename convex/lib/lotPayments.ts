@@ -22,6 +22,7 @@ import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
 import { isDemoBidder } from "./wbtImport";
+import { emitWebhook } from "./webhookEvents";
 
 /** How many times a unique payment reference is retried before giving up. */
 const REFERENCE_ATTEMPTS = 5;
@@ -173,8 +174,12 @@ export async function createLotPayment(
   });
   // Credits the buyer's earliest awaiting payment (this one, unless an older
   // one is still waiting) when their deposit is received and not yet used.
-  await applyDepositCredit(ctx, winnerId, at);
-  const current = await ctx.db.get("lotPayments", paymentId);
+  const credited = await applyDepositCredit(ctx, winnerId, at);
+  // Read again only when the credit went elsewhere: settlement is near its
+  // read limit.
+  const current =
+    (credited?._id === paymentId ? credited : null) ??
+    (await ctx.db.get("lotPayments", paymentId));
 
   if (current?.status !== "confirmed") {
     await notifyBestEffort(ctx, {
@@ -193,9 +198,8 @@ export async function createLotPayment(
     });
   }
 
-  const created = await ctx.db.get("lotPayments", paymentId);
-  if (!created) throw new ConvexError("Couldn't create the payment record.");
-  return created;
+  if (!current) throw new ConvexError("Couldn't create the payment record.");
+  return current;
 }
 
 /**
@@ -313,6 +317,11 @@ export async function notifyPaymentConfirmed(
     target,
     snapshot,
     eventKey: `buyer-paid:${payment._id}`,
+  });
+  await emitWebhook(ctx, {
+    type: "payment.confirmed",
+    lotId: payment.lotId,
+    occurredAt: Date.now(),
   });
 }
 

@@ -73,11 +73,7 @@ export function ResumeDraft({
       <div className="flex items-center gap-3 border-y border-border py-3">
         <div className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-md bg-muted">
           {cover ? (
-            <img
-              src={cover}
-              alt=""
-              className="size-full object-cover dark:brightness-[.92]"
-            />
+            <img src={cover} alt="" className="size-full object-cover" />
           ) : null}
         </div>
         <div className="min-w-0 flex-1">

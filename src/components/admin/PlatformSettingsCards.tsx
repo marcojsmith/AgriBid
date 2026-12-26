@@ -683,6 +683,40 @@ function WatchAlertsForm({ settings }: { settings: PlatformSettings }) {
 }
 
 /**
+ * Site-wide switch for the sold lots on public seller pages.
+ *
+ * @param props - Component props
+ * @param props.settings - Stored settings
+ * @returns The section element
+ */
+function SellerPagesForm({ settings }: { settings: PlatformSettings }) {
+  const update = useMutation(api.admin.platformSettings.updateSellerSoldLots);
+  const [show, setShow] = useState(settings.sellerPagesShowSoldLots);
+
+  return (
+    <SettingsSection
+      id="seller-pages"
+      title="Sold lots on seller pages"
+      description="Applies to every seller. Lot and sale pages still show sold results."
+      error={null}
+      unchanged={show === settings.sellerPagesShowSoldLots}
+      saveLabel="Save seller pages"
+      successMessage="Seller pages saved"
+      onSave={() => update({ show })}
+    >
+      <div className="flex items-center gap-3">
+        <Switch
+          id="seller-pages-sold"
+          checked={show}
+          onCheckedChange={setShow}
+        />
+        <Label htmlFor="seller-pages-sold">Show sold lots</Label>
+      </div>
+    </SettingsSection>
+  );
+}
+
+/**
  * Minimum photos per lot form.
  *
  * @param props - Component props
@@ -826,8 +860,8 @@ function ProclaimedHolidaysForm() {
 
 /**
  * Admin sections for the platform settings: buyer's premium, registration
- * deposit, seller costs, finance contact, push reminders, minimum photos and
- * proclaimed holidays.
+ * deposit, seller costs, finance contact, push reminders, watched-lot alerts,
+ * sold lots on seller pages, minimum photos and proclaimed holidays.
  *
  * @returns The settings sections, or a loading line while they load
  */
@@ -867,6 +901,10 @@ export function PlatformSettingsCards() {
       />
       <WatchAlertsForm
         key={`watch-${String(settings.watchAlertsEnabled)}`}
+        settings={settings}
+      />
+      <SellerPagesForm
+        key={`sold-${String(settings.sellerPagesShowSoldLots)}`}
         settings={settings}
       />
       <MinPhotosForm

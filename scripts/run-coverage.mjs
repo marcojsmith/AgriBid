@@ -36,5 +36,6 @@ child.stderr.on("data", (data) => {
 child.on("close", (code) => {
   writeFileSync(outputFile, output, "utf-8");
   console.log(`\nCoverage output saved to: ${outputFile}`);
-  process.exit(code ?? 0);
+  // A null code means a signal ended Vitest; that must fail CI, not pass it.
+  process.exit(code ?? 1);
 });

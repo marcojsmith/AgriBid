@@ -14,6 +14,9 @@ import type { MutationCtx } from "../../_generated/server";
 // themselves are covered in uploads.test.ts and sell.integration.test.ts.
 // Covered against a real database in `photoSizes.integration.test.ts`.
 vi.mock("../../lib/photoSizes", () => ({ syncLotPhotoSizes: vi.fn() }));
+vi.mock("../../browseProjection", () => ({
+  reconcileBrowseProjection: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("../../lib/uploads", async () => {
   const storage = await import("../../lib/storage");
   type Ctx = Parameters<typeof storage.safeDelete>[0];

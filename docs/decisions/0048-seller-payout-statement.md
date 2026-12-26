@@ -12,6 +12,7 @@ A seller needs the money for one payout on one page: hammer price, commission, V
 - **Amounts are the `sellerPayouts` row** (ADR 0021): sale price, commission, VAT rate, VAT, net, due date, and the transfer date and reference once paid. No current setting or rate is read.
 - **A statement, not a tax invoice.** It has no invoice wording, VAT number or number of its own. Its reference is the sale's payment reference (`lotPayments.reference`).
 - **Nothing about the buyer**, and no bank details, ID numbers or addresses.
+- **It names the caller**, from their own profile only (`sellerName`): `companyName`, else the registration `fullName`, else `firstName` and `lastName`, else the account `name`. Not shortened as the public seller name is; left out when none is set.
 - **Fee lines** are the lot's seller rows in `lotFees` written up to the payout row (a later row was not part of it) and always add up to the stored commission:
   - when the rows add up to it, they are shown as they are;
   - when they are short and there is no percentage row, the difference is added as a derived commission line. Lots settled before snapshot commissions were written to the ledger (before 2026-11-23, #412) have this shape: the payout charged the lot's `resolvedSellerCommissionPct` with no row;
@@ -23,4 +24,4 @@ A seller needs the money for one payout on one page: hammer price, commission, V
 - A derived line is not in the ledger. The reconciliation check (ADR 0046) reports such a lot as `commission_differs`, or `no_ledger_rows` when it has no rows at all. The statement writes and corrects nothing.
 - The statement does not say which lines are derived.
 - A sale confirmed before payout records existed has no statement until the backfill writes its row (ADR 0021).
-- There is no screen or PDF yet; a screen needs an approved mockup first.
+- The screen is `/dashboard/listings/:lotId/statement`, linked from Sale details only when the query returns a statement. There is no PDF backend: it is saved with the browser's print dialog, and a print style hides the header, footer, buttons and toasts.

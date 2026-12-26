@@ -70,7 +70,7 @@ export function PromoteAdminDialog({
           <AlertDialogAction
             onClick={onConfirm}
             disabled={isProcessing}
-            className="rounded-md bg-destructive text-destructive-foreground font-semibold text-xs"
+            className="rounded-md bg-destructive text-destructive-foreground dark:hover:bg-destructive/90 font-semibold text-xs"
           >
             {isProcessing ? (
               <LoadingIndicator size="sm" className="mr-2" />

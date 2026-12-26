@@ -8,12 +8,23 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Deploys
 
+- 2026-12-26 - Imported closed lots keep the source's bid count in `bids:<lotId>` with one bid row or none, so `migrations:backfillBidCounts` would lower them → do not run it where the catalogue is imported; correct single lots instead.
+- 2026-12-26 - A capped list that mixes active and revoked rows (newest 200 keys) can push an old active one out, so it can no longer be revoked → read active and revoked rows with separate bounded queries.
+- 2026-12-26 - On Windows, stopping a background `bun run dev` can leave the Vite `node` child holding its port, so the next `--strictPort` start fails → stop the `node` process that owns the port (check its command line is your worktree's).
+- 2026-12-26 - `/design-system` mounts the real `UserDropdown`, so the signed-in account menu (dropdown and phone sheet) can be checked in a browser without signing in.
+- 2026-12-25 - `src` can import `convex/_generated/...` by that bare path, but `convex/lib/...` resolves to the npm `convex` package and fails → import shared backend code by relative path (`../../convex/lib/...`).
 - 2026-12-24 - Loading Clerk earlier on every page made a signed-in visitor's Home 1.2 s slower: `ConvexProviderWithClerk` calls `setAuth` as soon as Clerk has loaded, and the Convex client then holds every new query until the token arrives, public ones included → judge an auth speed-up on public pages while signed in, not only on the guarded page it helps (ADR 0037).
 - 2026-12-24 - The mobile audit served the build over HTTP/1.1, while production is HTTP/2. Six connections per host queued Home's 60 small chunks, so Home's queries seemed to start 4 s after the header's and every first visit looked seconds slower (Home ready 8.6 s, 5 s over HTTP/2) → a load test must use the protocol production uses; check it (ALPN) before reading a waterfall.
 
 - 2026-12-23 - In `vercel.json` `routes`, headers for existing files only go after `{ "handle": "hit" }` (with `continue: true`): a route before `filesystem` also matches missing files. A missing asset is not a hit, so its 404 route sets its own `no-store`.
 
 ## Frontend
+
+- 2026-12-26 - A queued toggle can be sent after the browser switches accounts, even if the client checked first → bind the request to the expected identity and compare it inside the authenticated mutation before touching the watch (ADR 0056).
+
+- 2026-12-26 - A group key derived from its original members can collide when removed IDs reappear after compaction → allocate a fresh monotonic key for every new watch group and test removal and re-addition together.
+
+- 2026-12-26 - Passing a newly constructed request object to Convex `useQueries` on every render recreated its subscription and caused a render loop in a fixture → stabilize dynamic query requests by their canonical arguments and exercise them with the real hook.
 
 - 2026-12-24 - Hiding an auth-dependent button while `useConvexAuth` is loading hides it from guests too, for as long as Clerk takes, and for good if Clerk never loads. Gate on `useGuestHold`, not on `isLoading` (performance G2, ADR 0039).
 - 2026-12-24 - Grouping the Radix and floating-ui popup code into one file to reduce small files put it back into every guest's download: a `codeSplitting` group is fetched whole by anything that needs one module of it → group only what every page needs, and compare each route's downloads (`scripts/perf/firstload.mjs`), not the entry file.
@@ -23,6 +34,20 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-26 - A bounded bid read cannot prove that later history is safe to delete; preserve the whole lot when the read reaches its cleanup limit, and bound bidder-number cleanup too.
 
+- 2026-12-26 - Demo retiming changes a sale in its first transaction and walks lots in later batches; real bids preserve a lot's soft-close extension. Reconcile from the final lot and sale state, and do not treat an incomplete batch chain as projection readiness.
+
+- 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.
+
+- 2026-12-26 - A direct per-lot projection lookup and delete during settlement still exceeded the 75% transaction headroom gate (3,091 of 4,096 with 100 populated projections in the test fixture) → do not add it to settlement until its read budget is reduced and a populated fixture passes.
+- 2026-12-26 - Known notification defect: an automatic bid timestamped one millisecond ahead can sort after a higher manual bid placed in the same millisecond, causing a missed outbid alert and an incorrect seller top-bid amount. The bid-read optimization preserves existing behavior; fix leader ordering separately.
+
+- 2026-12-26 - Calling `.paginate()` twice in one Convex function is rejected, so the old watched-ID query silently returned an empty list above 100 rows in convex-test → use a single bounded `.take()` for the legacy endpoint and test the actual registered query with more than one page of data.
+
+- 2026-12-25 - Fast-forwarding a worktree can update a patched dependency without refreshing `node_modules`; the old `convex-test` 10,000-pump limit then breaks scheduled tests; run `bun install --frozen-lockfile` before diagnosing the failures.
+
+- 2026-12-25 - On the `agribid-perf` test container every `"use node"` action fails with `ECONNREFUSED` when it calls a query or mutation: the action calls back on `CONVEX_CLOUD_ORIGIN`, which is the host's port 3240 → override it to `http://127.0.0.1:3210` with a second compose file while testing Node actions.
+- 2026-12-25 - `convex/schema.ts` is type-checked by `tsconfig.node.json` (no DOM types) through the scripts, so a schema import that reaches `_generated/api` drags every module in and the build fails on unrelated files → keep validators the schema needs in a module with no other imports (`lib/webhookValidators.ts`).
+- 2026-12-25 - One extra read per settled lot broke the settlement headroom test → anything added to a sale's path must save a read elsewhere (#536).
 - 2026-12-24 - A paginated query's first page has no cursor, and Convex refuses its journaled end cursor once the `.filter()` changes, so a filter built from `Date.now()` reset the list 25 times in one closing window (`convex-test` does not model it) → build filters only from data and one-off time events, and count resets on a real backend (#578)
 - 2026-12-24 - `paginate` counts only rows that pass `.filter()`, so rows a handler drops afterwards still use up the page: 2,500 unstarted lots meant 212 page subscriptions for 41 results, while the `convex-test` check passed on one short page → exclude bulk rows in the query (closed, unsettled lots count too), test a page's contents rather than its emptiness, and check paging on a real backend (#578)
 - 2026-12-24 - A seller payout can hold a commission the fee ledger has no row for: before 2026-11-23 (#412) a lot's snapshot commission was charged without writing `lotFees` → anything that itemises a payout must reconcile to the stored `commission`, not sum the ledger (ADR 0048).
@@ -50,7 +75,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-23 - `convex-test` never moves `_creationTime` backwards, so `vi.setSystemTime` in the past does not make an older row once a newer one exists: store first, then move the clock forward. Fake timers also fake `hrtime`; time a test with `vi.getRealSystemTime()` (#514).
 - 2026-12-23 - A hook that times out leaves its child process running, and removing the folder it writes to then fails with ENOTEMPTY: give `execFile` a `timeout` shorter than the hook's. Compiling `api/share.ts` also emits every Convex module, through the types in `convex/_generated/api.d.ts` (#514).
 - 2026-12-23 - Catching a nested mutation per item keeps the good items, but the run then "succeeds" → report the failures to job health, and record success only when the run reached every due item: a failed item keeps its queue place, so a full batch ahead of it never attempts it (#491).
-- 2026-12-23 - `.dark` tokens exist but nothing in the app sets the class, so emulating `prefers-color-scheme: dark` changes nothing → to check dark, add `class="dark"` to `<html>` in the browser. The dev deployment was paused; a local Vite pointed at the live backend (`VITE_CONVEX_URL`) is enough for signed-out pages, but new query arguments are not there until deploy.
+- 2026-12-23 - Until v0.89.0 nothing set the `.dark` class. Now the theme follows `prefers-color-scheme` unless the browser stored a choice, so emulating it works (ADR 0054). The dev deployment was paused; a local Vite pointed at the live backend (`VITE_CONVEX_URL`) is enough for signed-out pages, but new query arguments are not there until deploy.
 - 2026-12-22 - When splitting a Convex module, the function paths follow the file that registers them → keep the `internalMutation`s where they are and move only handlers; compare `exportArgs`/`exportReturns` of every registered function before and after. `bunx convex codegen` talks to the configured deployment, so the new module entries in `_generated/api.d.ts` can be added by hand (#302).
 - 2026-12-22 - `setTimeout` fires at once for a delay over 2147483647 ms (24.8 days), so a timer to a far sale opening reported it as open → clamp the delay and re-arm (`src/hooks/useTimeReached.ts`).
 - 2026-12-22 - Clerk's own styles outrank Tailwind classes passed in `appearance.elements`, even with `cssLayerName`, and its inputs are capped by `max-height: 2.25rem`, so `height` alone does nothing → pass style objects, override `maxHeight` too, and check the computed size in a browser; a unit test of the appearance object proves nothing about the screen.
@@ -126,8 +151,17 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
+- 2026-12-26 - The self-hosted Convex container runs functions with `NODE_ENV=production`, so `ALLOW_DEV_ADMIN_PROMOTION` makes the deploy fail → make the first admin of a throwaway backend by importing its `profiles` row (`e2e/stack.mjs`).
+- 2026-12-26 - A test container that publishes another host port than it listens on breaks `"use node"` actions or photo URLs → move the backend's own `--port` to the published one (`e2e/compose.yaml`).
+- 2026-12-26 - Under load, a p95 over all bid submissions hides slow bids: refusals for a stale price are quick and can be most of them (60 ms overall, 3.2 s accepted at 200 bidders). Judge accepted bids separately (`e2e/loadStats.mjs`).
+- 2026-12-26 - In a browser test, "You're leading" after a second bid by the leader is already on screen, and the confirm button is renamed while saving → wait for the bid sheet to close before reading the backend (`e2e/steps.mjs`).
+- 2026-12-26 - A script that wraps a test run must exit non-zero when the child's exit code is `null` (ended by a signal): `run-coverage.mjs` used `code ?? 0`, which would have passed CI.
+- 2026-12-26 - DOM tests run in the `vmThreads` pool (ADR 0057), where jsdom's `window`, `document` and `location` cannot be redefined: a test fails with `TypeError: Cannot redefine property: location` (or `document`, `window`) → add the file to `DOM_FORKS_TESTS` in `vitest.config.ts` with the reason.
+- 2026-12-26 - The coverage thresholds in `vitest.config.ts` were enforced by neither CI nor the pre-commit hook (both ran `test --run` without coverage) → since v0.91.5 the CI `Test` job runs `test:coverage` (#600, ADR 0058).
+- 2026-12-26 - Local storage URLs come from `CONVEX_CLOUD_ORIGIN`: a second test container that points it at its own inner port (for Node actions) shows every photo broken in the browser.
 - 2026-12-24 - With Vitest projects (`test.projects`), `--exclude` on the command line is ignored and the excluded files still run → select with `--project`.
-- 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause not proven: if it recurs, check that test's scheduled chain before calling it flaky.
+- 2026-12-24 - In a full parallel run `notifications.integration.test.ts` once failed with `finishAllScheduledFunctions: ... 10000 timer pumps` ("re-adding a lot to the same published sale"), after adding a lot to a published sale started scheduling saved-search matching (#588). It passed 5 of 5 runs alone and in CI. Cause found 2026-12-25 (next line).
+- 2026-12-25 - `convex-test` 0.0.59 gave a scheduled function 10,000 event loop turns (about 0.2 to 0.5 s), but its first run imports and compiles its module, so loaded full runs failed with `10000 timer pumps` and the unfinished job ran on into the next test (extra webhook bodies). Patched as in 0.0.76: wait until done, stop if the timers are restored (`convex/scheduledDrain.test.ts`; drop the backport on upgrade). Fixed wall-clock budgets fail the same way, hence 30 s test and 5 s `findBy` timeouts. To reproduce, run the suite beside CPU hogs, or delay one module's loader.
 - 2026-12-24 - Faking only `Date` in a Convex test leaves scheduled push delivery on real timers. A delivery log can reach Vitest after worker teardown. Fake the scheduler timers when the test only inspects the queued push.
 - 2026-12-22 - axe in jsdom sees no CSS: a sidebar hidden by a breakpoint class still counts, and colour contrast cannot be computed. Hide what CSS would hide in the test, and check contrast from the tokens. `vitest-axe` is unmaintained; `src/test/axe.ts` calls `axe-core` directly.
 - 2026-12-18 - jsdom 31.3.0 loads on newer Node releases, but its Undici dependency stops Vitest before DOM tests run on Node 22.14.0. Check the Node engine intersection across lint, test and build dependencies, and pin CI to the exact oldest version the project declares. [ADR 0027](decisions/0027-jsdom-node-compatibility.md)
@@ -144,6 +178,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## UI
 
+- 2026-12-26 - Browsers print without backgrounds, so dark-theme text prints nearly invisible → keep the `.dark` tokens and the `dark:` variant inside `@media screen`.
+- 2026-12-26 - `AlertDialogAction` passes its `className` to the Radix child, so it is joined, not merged: a custom `bg-*` without its own hover keeps the button's `hover:bg-btn/90`. A screenshot taken with the pointer on the button is what showed it → give a recoloured action a matching `hover:` fill.
 - 2026-12-24 - Radix keeps a closing sheet mounted during its exit animation, so a live payment update can still change visible controls. Keep the payment sheet read-only for both reported and confirmed payments (#549).
 - 2026-12-23 - A link to My Bids can open Bidding while a buyer has a live bid. Use `tab=won` for payment notices and look up the linked lot through the buyer's own payment, since the lot can be outside the first page of wins.
 - 2026-12-22 - A deploy replaces the hashed `/assets/*` chunks, so an open tab fails on the next lazy route, and "Try again" cannot fix it because `React.lazy` keeps the rejected import → reload on that error, at most once in ten minutes (`src/lib/chunkReload.ts`). Never reload from `componentDidCatch` itself: unmount effects, where a form saves what is left, have not run yet.
@@ -152,7 +188,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-10 - Most admin pages rendered `AdminLayout` themselves while `AdminRoute` also wrapped them in it, so every page showed two menus and two headings (#462). Pages own the layout because they pass the title, subtitle and actions; `AdminRoute` only guards. A routed test over every admin route (`src/App.adminRoutes.test.tsx`) is what catches a new page that breaks this; a component test of one page cannot.
 - 2026-12-10 - Windows file names are case-insensitive: `adminNav.ts` next to `AdminNav.tsx` made `import "./adminNav"` resolve to the component, so a hook import came back `undefined` ("Element type is invalid") with no hint. Never give two files in one folder names that differ only by case; the menu model is `adminMenu.ts`.
 - 2026-12-10 - `Layout` renders the site `Header` on every route, admin pages included, so a bell added to `AdminLayout` shows two bells. Before adding a header control to a page shell, check what `Layout.tsx` already renders.
-- 2026-12-01 - The dark theme is a `.dark` class, not `prefers-color-scheme`, and nothing set `color-scheme`. Native date and time inputs therefore drew a black calendar icon and a light picker on the dark card. `TextField` now sets `dark:[color-scheme:dark]` on its input, and any other native control in dark mode needs the same.
+- 2026-12-01 - The dark theme is a `.dark` class, and `.dark` alone does not set `color-scheme`, so native date and time inputs drew a black calendar icon and a light picker on the dark card. Since v0.89.0 the theme module sets `color-scheme` on `<html>`, so no per-input class is needed.
 - 2026-09 - `react-hooks/purity` errors on `Date.now()` in render; `react-hooks/set-state-in-effect` errors on prop-reset effects → lazy `useState(() => Date.now())`, and track failed image URLs (content-addressed) instead of a boolean reset.
 - 2026-09 - `MobileMenu` mounts regardless of auth state, so an authenticated `useQuery` at top level throws for logged-out users → put it in a child rendered inside `<Authenticated>`.
 - 2026-09 - `#bidding-panel` id in `AuctionDetail.tsx` is the scroll target for `MobileBidBar` → keep it when restructuring.

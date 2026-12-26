@@ -18,6 +18,7 @@ import {
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { toCents } from "./lib/money";
+import { encryptPII } from "./lib/encryption";
 import { createSellerPayout } from "./lib/sellerPayouts";
 
 /**
@@ -102,6 +103,7 @@ describe("getMyPayoutStatement", () => {
       title: "Kubota M110",
       lotNumber: 7,
       saleTitle: "Spring Clearance",
+      sellerName: "We Buy Tractors",
       paymentReference: "AB-PAY01",
       buyerPaymentConfirmedAt: sast("2026-12-02T12:00:00"),
       dueAt: sast("2026-12-09T12:00:00"),
@@ -298,6 +300,63 @@ describe("getMyPayoutStatement", () => {
     ]) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  describe("seller name", () => {
+    const setProfile = (t: Ctx, patch: Partial<Doc<"profiles">>) =>
+      t.run(async (ctx) => {
+        const row = await ctx.db
+          .query("profiles")
+          .withIndex("by_userId", (q) => q.eq("userId", SELLER))
+          .unique();
+        if (row) await ctx.db.patch("profiles", row._id, patch);
+      });
+
+    it.each([
+      [
+        "the company name first",
+        { companyName: "  Karoo Boerdery  ", fullName: "Sipho Dlamini" },
+        "Karoo Boerdery",
+      ],
+      [
+        "else the registration full name",
+        { fullName: "Sipho Dlamini", firstName: "S", lastName: "D" },
+        "Sipho Dlamini",
+      ],
+      [
+        "else the first and last names",
+        { firstName: "Sipho", lastName: "Dlamini" },
+        "Sipho Dlamini",
+      ],
+      ["else the account name", { companyName: " " }, "We Buy Tractors"],
+    ])("is %s", async (_case, patch, expected) => {
+      const t = makeContext();
+      const { lotId } = await seedSale(t);
+      await setProfile(t, patch);
+
+      expect((await statement(t, lotId))?.sellerName).toBe(expected);
+    });
+
+    it("decrypts a stored name, and skips one that cannot be read", async () => {
+      const t = makeContext();
+      const { lotId } = await seedSale(t);
+      const stored = await encryptPII("Sipho Dlamini");
+      await setProfile(t, { fullName: stored });
+      expect((await statement(t, lotId))?.sellerName).toBe("Sipho Dlamini");
+
+      await setProfile(t, {
+        fullName: `${"A".repeat(16)}.${"B".repeat(32)}`,
+      });
+      expect((await statement(t, lotId))?.sellerName).toBe("We Buy Tractors");
+    });
+
+    it("is left out when the profile has no name", async () => {
+      const t = makeContext();
+      const { lotId } = await seedSale(t);
+      await setProfile(t, { name: undefined });
+
+      expect(await statement(t, lotId)).not.toHaveProperty("sellerName");
+    });
   });
 
   describe("returns null", () => {

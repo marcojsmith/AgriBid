@@ -50,6 +50,17 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0049 | [Sold-price history by make and model](0049-sold-price-history.md)                                            | 2026-12-24 |
 | 0050 | [Saved searches and their alerts](0050-saved-search-alerts.md)                                                | 2026-12-24 |
 | 0051 | [Maintained totals for the admin fee and error screens](0051-admin-totals.md)                                 | 2026-12-24 |
+| 0052 | [Sold lots on seller pages](0052-seller-page-sold-lots.md)                                                    | 2026-12-25 |
+| 0053 | [Read API and signed webhooks](0053-read-api-and-webhooks.md)                                                 | 2026-12-25 |
+| 0054 | [Theme choice is per browser](0054-theme-choice.md)                                                           | 2026-12-26 |
+| 0055 | [Scoped watch state for displayed lots](0055-scoped-watch-state.md)                                           | 2026-12-26 |
+| 0056 | [Queue a heart while sign-in resolves](0056-pending-watch-intent.md)                                          | 2026-12-26 |
+| 0057 | [DOM tests run in the vmThreads pool](0057-dom-test-pool.md)                                                  | 2026-12-26 |
+| 0058 | [CI enforces coverage; no tests in the commit hook](0058-coverage-in-ci.md)                                   | 2026-12-26 |
+| 0059 | [Prepare a dormant browse projection](0059-dormant-browse-projection.md)                                      | 2026-12-26 |
+| 0060 | [A relisted lot starts afresh](0060-relisted-lot-starts-afresh.md)                                            | 2026-12-26 |
+| 0061 | [Browser tests run on a throwaway local backend](0061-browser-test-harness.md)                                | 2026-12-26 |
+| 0062 | [The load test acts as its bidders with the admin key](0062-load-test-acting-identities.md)                   | 2026-12-26 |
 
 ## Template
 

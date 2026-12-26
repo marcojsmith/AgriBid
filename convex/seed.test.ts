@@ -9,6 +9,7 @@ vi.mock("./_generated/server", () => ({
   query: vi.fn((q: unknown) => q),
   mutation: vi.fn((m: unknown) => m),
   internalMutation: vi.fn((m: unknown) => m),
+  internalQuery: vi.fn((q: unknown) => q),
 }));
 
 vi.mock("./lib/auth", async (importOriginal) => ({

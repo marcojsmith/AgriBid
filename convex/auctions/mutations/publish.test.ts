@@ -13,6 +13,10 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { findWinningBid as FindWinningBid } from "../internal";
 import type { MutationCtx } from "../../_generated/server";
 
+vi.mock("../../browseProjection", () => ({
+  reconcileBrowseProjection: vi.fn(),
+}));
+
 vi.mock("../../_generated/server", () => ({
   mutation: vi.fn((config: unknown) => config),
   query: vi.fn((config: unknown) => config),

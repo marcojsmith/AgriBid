@@ -24,6 +24,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { rateLimited } from "../../lib/rateLimit";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 /**
  * Tables `deleteUpload` looks through for a use of the file, by id or URL.
@@ -171,6 +172,7 @@ export const deleteDraftHandler = async (
   await removeLotWatchData(ctx, args.lotId);
   await clearBidderNumbers(ctx, args.lotId);
   await ctx.db.delete("lots", args.lotId);
+  await reconcileBrowseProjection(ctx, args.lotId);
   await updateCounter(ctx, "lots", "draft", -1);
   await updateCounter(ctx, "lots", "total", -1);
 

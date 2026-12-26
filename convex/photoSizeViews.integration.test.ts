@@ -401,10 +401,14 @@ describe("small fixed views", () => {
     expect(result?.photoUrl).toBe(w.urls.small);
   });
 
-  it("the lot page adds a thumbnail beside each original", async () => {
+  it("the lot page adds thumbnail and display copies beside each original", async () => {
     const sized = await t.query(api.auctions.getLotById, { lotId: w.sized });
     expect(sized?.photos).toEqual([
-      { url: w.urls.original, thumbUrl: w.urls.thumb },
+      {
+        url: w.urls.original,
+        thumbUrl: w.urls.thumb,
+        displayUrl: w.urls.large,
+      },
     ]);
     // The lot page reads `photos`; a second list of the same URLs is not sent.
     expect(sized).not.toHaveProperty("images");

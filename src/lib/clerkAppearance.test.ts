@@ -64,3 +64,23 @@ describe("clerkAppearance", () => {
     });
   });
 });
+
+describe("clerk appearance in dark", () => {
+  it("overrides the submit and social buttons under `.dark` only", () => {
+    expect(appearance.elements).toMatchObject({
+      formButtonPrimary: {
+        ".dark &": {
+          backgroundColor: "hsl(var(--btn))",
+          color: "hsl(var(--btn-foreground))",
+        },
+        ".dark &:hover": { backgroundColor: "hsl(var(--btn) / 0.9)" },
+      },
+      socialButtonsBlockButton: {
+        ".dark &": { color: "hsl(var(--foreground))" },
+      },
+    });
+    expect(appearance.elements).not.toHaveProperty(
+      "socialButtonsBlockButton.color"
+    );
+  });
+});

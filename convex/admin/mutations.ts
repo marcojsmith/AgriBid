@@ -27,9 +27,12 @@ import {
 } from "../auctions/internal";
 import { notifyBestEffort, saleScope } from "../lib/notify";
 import { logAudit, updateCounter } from "../admin_utils";
+import { isCurrentSaleBid } from "../lib/bidRank";
 import { adjustBidCount } from "../lib/lotCounters";
+import { currentSaleLeadingBid } from "../lib/saleLeader";
 import { getLotPaymentByLot } from "../lib/lotPayments";
 import { sellerResponseTimeValidator } from "../lib/provinces";
+import { reconcileBrowseProjection } from "../browseProjection";
 
 // --- Re-export specialized mutation modules ---
 
@@ -83,10 +86,11 @@ export const voidBid = mutation({
     if (bid.status === "voided") return { success: true };
 
     await ctx.db.patch("bids", args.bidId, { status: "voided" });
-    await adjustBidCount(ctx, bid.lotId, -1);
 
     const lot = await ctx.db.get("lots", bid.lotId);
     if (!lot) throw new Error("Lot not found");
+    // The count covers the lot's latest sale only (ADR 0060).
+    if (isCurrentSaleBid(bid, lot)) await adjustBidCount(ctx, bid.lotId, -1);
 
     // A sold lot with a payment record has amounts and a deposit credit built on
     // this bid; changing the winner after the sale is not supported yet. Throwing
@@ -115,6 +119,7 @@ export const voidBid = mutation({
         ? await rankForSettlement(ctx, lot, Date.now())
         : liveRanking;
     if (ranking === null || lot.status === "pending_review") {
+      await reconcileBrowseProjection(ctx, lot._id);
       await logAudit(ctx, {
         action: "VOID_BID",
         targetId: args.bidId,
@@ -146,6 +151,7 @@ export const voidBid = mutation({
             message: `${lot.title}: your bid of ${formatNotificationRand(top.amount)} is now the top bid and is with the seller, who has until their deadline to accept it.`,
           });
         }
+        await reconcileBrowseProjection(ctx, lot._id);
       } else {
         // Nothing left to accept: close it as not sold.
         await resolveConsideration(
@@ -194,6 +200,7 @@ export const voidBid = mutation({
     }
 
     await ctx.db.patch("lots", bid.lotId, patchData);
+    await reconcileBrowseProjection(ctx, lot._id);
 
     await logAudit(ctx, {
       action: "VOID_BID",
@@ -385,7 +392,8 @@ export const createAnnouncement = mutation({
 // --- Maintenance ---
 
 /**
- * Maintenance mutation to synchronize winnerId with the highest bidder for all lots.
+ * Maintenance mutation to synchronize winnerId with the highest bidder of each
+ * lot's latest sale.
  *
  * Processes lots in batches to avoid runtime/memory limits.
  * Returns a cursor if more lots need processing.
@@ -425,16 +433,10 @@ export const syncLotWinners = mutation({
       if (lot.status === "sold" && (await getLotPaymentByLot(ctx, lot._id))) {
         continue;
       }
-      const highestBid = await ctx.db
-        .query("bids")
-        .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-        .order("desc")
-        .filter((q) => q.neq(q.field("status"), "voided"))
-        .first();
+      const leader = await currentSaleLeadingBid(ctx, lot);
+      const currentWinnerId = leader?.bidderId ?? null;
 
-      const currentWinnerId = highestBid ? highestBid.bidderId : null;
-
-      if (lot.winnerId !== currentWinnerId) {
+      if ((lot.winnerId ?? null) !== currentWinnerId) {
         await ctx.db.patch("lots", lot._id, {
           winnerId: currentWinnerId,
         });

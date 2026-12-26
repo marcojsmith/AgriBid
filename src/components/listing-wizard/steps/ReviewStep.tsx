@@ -138,11 +138,7 @@ export function ReviewStep({
       <div className="mt-0.5 mb-2 flex items-center gap-3">
         <div className="aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-md bg-muted">
           {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt=""
-              className="size-full object-cover dark:brightness-[.92]"
-            />
+            <img src={coverUrl} alt="" className="size-full object-cover" />
           ) : null}
         </div>
         <div className="min-w-0">

@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 ## How to keep this file useful
 
@@ -14,13 +14,43 @@ Last updated: 2026-12-24
 
 ## In progress
 
-- Import bid history guard (v0.85.3, `fix/wbt-import-bid-guard`): preserve protected or oversized histories during re-import.
+- Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): preserve protected or oversized histories during re-import.
 
+- Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`perf/efficiency-lifecycle-writers`, v0.91.23): imported lot batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`perf/browse-projection-sale-lifecycle`, v0.91.22): normal sale publication reconciles the dormant projection after numbering; import, settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`feat/browse-projection-sale-lifecycle`, v0.91.21): published sale date and gap edits reconcile the dormant projection; import and scheduled settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`perf/browse-projection-lifecycle-sync`, v0.91.20): admin early closure reconciles the dormant projection; sale changes and scheduled settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`perf/browse-projection-lifecycle`, v0.91.19): bid voids synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`feat/browse-projection-lifecycle`, v0.91.18): seller withdrawal reconciles the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`perf/browse-projection-sync`, v0.91.17): consideration decisions and expiry reconcile the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Load test of the closing minutes (`test/closing-minutes-load`, v0.91.16, #530): `bun run test:load`; p95 under 200 ms held to 25 bidders and 50 watchers, missed from 50 bidders ([figures](../e2e/README.md#load-test-of-the-closing-minutes)). Not in CI.
+- Browser tests of the failure paths (`test/e2e-failure-paths`, v0.91.13, #530): unverified, suspended, bid after close and reserve not met ([README](../e2e/README.md)); CI remains.
+- Efficiency #2 (`perf/lifecycle-projection-sync`, v0.91.15): flag hide, dismissal restore and seller draft deletion reconcile the dormant projection; other lifecycle paths remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
+- Efficiency #2 (`feat/projection-lifecycle-sync`, v0.91.14): assignment and manual unassignment synchronize the dormant projection; bounded duplicate repair and remaining writers are tracked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Browser test of a whole sale (`test/e2e-browser-harness`, v0.91.12, #530 first two items): `bun run test:e2e` on a throwaway local backend ([README](../e2e/README.md), ADR 0061); failure paths follow below.
+- Efficiency #2 (`fix/browse-projection-admin-status`, v0.91.9): admin single and bulk status edits synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #2 (`feat/sync-browse-projection`, v0.91.8): bid extensions synchronize the dormant projection; other lifecycle writers, safe backfill and the public read switch remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #5 (`perf/reduce-bid-lookups`, v0.91.6): reuse transaction-local bid state; review pending ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Coverage enforced in CI (v0.91.5, `chore/issue-600-coverage-hook`, closes #600): the `Test` job runs with coverage and the pre-commit hook no longer runs the full suite (ADR 0058).
+- Faster test, lint and CI runs (v0.91.4, `chore/issue-600-timings`, #600): DOM tests on `vmThreads` (ADR 0057), threaded lint, CI Build runs alongside the other checks.
+- Efficiency review #6 (`perf/heart-tap-feedback`, v0.91.3): pending heart feedback and identity-bound toggles implemented; checks passed, review pending; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+- Efficiency review #8 (`perf/scale-watch-state-lookups`, v0.91.2): scoped lookups and legacy query repair are in review; review fixes retain card groups through reordering and closing; see the [track](../conductor/tracks/efficiency-10x_20261225/plan.md).
+- [Efficiency review](../conductor/tracks/efficiency-10x_20261225/plan.md): #1 lead media in progress on `perf/lead-photo-critical-path`; further packages follow the track.
 - Browse paging from an index (v0.83.0, `feature/perf-p9b-paging`, performance P9 second of two, part of #534): no 1,000-lot limit when browsing, smaller browse rows (ADR 0047). Merged (#578).
-- Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages.
+- Buyer catalogue clarity (v0.74.1, `bugfix/catalogue-clarity`, #568): use auction wording for imported showroom stock, explain the reserve near the bid, and keep empty live sales out of the gallery while preserving their direct pages. Merged (#568).
 - No guest "Register to bid" flash for signed-in users (v0.73.24, `feature/perf-g-guest-cta`, performance G): lot and sale pages hold guest prompts until sign-in resolves (ADR 0039). Merged and deployed (#565).
 - Home offers guests "Register to bid" without waiting for sign-in (v0.83.1, `fix/perf-g2-home-banner`, performance G2): a likely signed-in visitor is held, for at most 10 s. Merged (#586).
-- Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off.
+- Buyer deposit activation guard (v0.73.18, `bugfix/deposit-activation-guard`): require usable EFT details before enabling deposits, offer payment help when details are unavailable, and keep a report route for outstanding references after deposits are switched off. Merged (#559).
 - Buyer payment handoff (v0.73.9, `bugfix/buyer-payment-handoff`): payment notices open the linked lot in Won, with clear confirmation and collection states. Merged (#549).
 - Track [`platform-improvements`](../conductor/tracks/platform-improvements_20261223/plan.md): reliability, fraud controls, auction formats, money trail, discovery and community (#529 to #534, #536). #535 (fork and run, plan in #506) waits for owner approval.
 - Track [`issue-backlog`](../conductor/tracks/issue-backlog/plan.md): WP1 to WP8 and WP19 are merged (#489, #490, #492 to #497, #499). WP21 is merged (#500). WP20 (#502, remove the unused listing fee setting) is merged. WP9 (admin Today gaps, #503) is merged. WP10 (structured-data logo, part of #265, #504) is merged. WP11 (account suspension, #259 item 13, #505) is merged. WP12 (background job health and overdue settlement warning, #259 item 14, #508) is merged. WP13 (rate limits on public writes, #259 item 6, #509) is merged. WP14 (content checks on lot photo, video and banner uploads, #259 item 20, #512) is merged. WP15 (automated accessibility checks and fixes, #259 item 18, #513) is merged. WP16 (clear production lint exceptions, #171, branch `chore/wp16-lint-exceptions`, #516) is merged. WP17 (split oversized modules, #302, one PR per module; first: `convex/auctions/internal.ts`, #518, is merged; second: `convex/seed.ts`, #519, is merged; third: `convex/admin/settings.ts`, #521, is merged; fifth: `src/pages/admin/AdminLots.tsx`, #522, is merged; fourth: `src/pages/AuctionDetail.tsx`, #525, is merged). WP18 (mobile audit, v0.71.1, #523) is merged; signed-in and admin screens still need a visual mobile check.
@@ -32,7 +62,7 @@ Last updated: 2026-12-24
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
-- P6 (#591): after it deploys, run the [admin totals backfill](runbooks/backfill-admin-totals.md) on production, after a backup, and verify.
+- WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Switch it on before 28 March 2027, when all eight sales close. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
@@ -47,8 +77,8 @@ Production was checked read-only on 2026-12-23, and what was done or not needed 
 
 Follow-ups not in the plan's work packages:
 
-- From [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md) (all packages live): owner answers on overnight outbid alerts, in-app outbid notices while watched-lot alerts are off, and reports on live lots; many imported lots are titled only "Tractor" with no make, model or year.
-- Not tested with real accounts: sign-up to approval, a real push, a won lot's payment screens, "Allow more time", and the registration deposit switched on.
+- From [`buyer-simplicity`](../conductor/tracks/buyer-simplicity/plan.md) (all packages and the follow-up fixes #549, #559 and #568 are merged; see the plan for what is left): owner answers on overnight outbid alerts, in-app outbid notices while watched-lot alerts are off, and reports on live lots; many imported lots are titled only "Tractor" with no make, model or year.
+- Not tested with real accounts: Clerk sign-up, a real push, "Allow more time", and the registration deposit switched on.
 - Light theme: `text-warning` on a `bg-warning/10` or `/15` tint is 4.05 to 4.5:1 (lot review flags, several badges), and `text-muted-foreground/50` or `/60` small text is 2.6 to 3.2:1; input and divider borders are about 1.5:1. Palette decision for the owner (found in WP15).
 - Two moderate `minimatch` 10.x advisories remain through TypeScript ESLint (noted in #483): [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249), [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - A dedicated support email in Business Info for locked-out users (#454).
@@ -57,7 +87,8 @@ Follow-ups not in the plan's work packages:
 - Splitting Moderation into Lot reports, Seller reports and Verify buyers (#474).
 - Live search in `AdminLots` is not deferred and some listeners are always on (left from #303, closed).
 - Per-queue deep links from Admin Today such as `?view=review` are not built (#474).
-- No browser E2E tests yet; they need a Clerk test user and a live Convex deployment (#299, closed).
+- The browser test (`e2e/`) runs by hand only; #530 still needs its CI run.
+- The closing-minutes load test misses 200 ms from 50 bidders on the test PC (#530): profile what a bid makes each open lot page re-read.
 
 ## Owner decisions (2026-12-22)
 
@@ -72,21 +103,21 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-26 · A relisted lot starts at its starting price with no bids from its earlier sale (v0.91.11, `fix/relisted-lot-reset`, ADR 0060).
+- 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
+- 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
 - 2026-12-24 · A link to another page opens at the top (v0.85.2, `bugfix/scroll-to-top-on-navigation`).
 - 2026-12-24 · Admin fee and error totals come from counters (v0.85.1, #591, performance P6, ADR 0051); its [backfill](runbooks/backfill-admin-totals.md) is owed.
 - 2026-12-24 · Backend tests run in Node instead of jsdom (v0.84.1, #589, performance P2).
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
-- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen needs a mockup first.
-- 2026-12-24 · Admins see and retry lots that failed to settle (v0.74.0 backend, v0.80.0 screen, #566, #582).
-- 2026-12-24 · Sold lots hidden by reports are off the public seller page (v0.79.2, #581); the admin show/hide option (#570) needs a mockup first.
-- 2026-12-24 · A proxy maximum is bid in full and ties go to the earlier bidder (v0.79.1, #579).
+- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
 
-Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test --run`, `bun run type-check`, `bun run build`. Full command list: `AGENTS.md` (Quick reference).
+Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test --run path/to/a/test` for what you changed, `bun run type-check`, `bun run build`. CI runs the full suite with coverage. Full command list: `AGENTS.md` (Quick reference).
 
 - Dev server: `bun run dev` (HTTPS, cert in git-ignored `certs/`; regeneration in `AGENTS.md`)
 - Convex backend: `bunx convex dev`

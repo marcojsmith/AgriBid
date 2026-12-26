@@ -34,6 +34,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { rateLimited } from "../../lib/rateLimit";
 import { syncLotSearchText } from "../../lib/lotSearchText";
+import { reconcileBrowseProjection } from "../../browseProjection";
 
 /** Statuses a seller can send for approval from. */
 const SUBMITTABLE_STATUSES: readonly Doc<"lots">["status"][] = [
@@ -247,6 +248,7 @@ export const withdrawLotHandler = async (
     updatedAt: Date.now(),
   });
   await adjustLotStatusCounters(ctx, "pending_review", "draft");
+  await reconcileBrowseProjection(ctx, args.lotId);
   return { success: true };
 };
 

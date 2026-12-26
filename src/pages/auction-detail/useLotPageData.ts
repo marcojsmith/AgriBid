@@ -3,6 +3,8 @@ import { api } from "convex/_generated/api";
 import type { Id } from "convex/_generated/dataModel";
 
 import { useVatRate } from "@/hooks/useVatRate";
+import { useDisplayedWatches } from "@/hooks/useDisplayedWatches";
+import { isWatchVisible } from "@/lib/watchVisibility";
 
 /**
  * The lot page's query subscriptions. Signed-in queries are skipped for
@@ -12,13 +14,17 @@ import { useVatRate } from "@/hooks/useVatRate";
  * @param isAuthenticated - Whether Convex has a signed-in viewer
  * @param moreNear - Whether "More in this sale" is near the screen
  * @param historyOpen - Whether the full bid history was asked for
+ * @param now - Current time for card visibility
+ * @param authLoading - Whether authentication is being restored
  * @returns Each query's result, `undefined` while loading or skipped
  */
 export function useLotPageData(
   lotId: Id<"lots"> | undefined,
   isAuthenticated: boolean,
   moreNear: boolean,
-  historyOpen: boolean
+  historyOpen: boolean,
+  now: number,
+  authLoading: boolean
 ) {
   const lot = useQuery(
     api.auctions.queries.browse.getLotById,
@@ -61,9 +67,23 @@ export function useLotPageData(
     api.registration.getMyBidEligibility,
     isAuthenticated ? {} : "skip"
   );
-  const watchedIds = useQuery(
-    api.watchlist.getWatchedLotIds,
-    isAuthenticated ? {} : "skip"
+  const primaryWatches = useDisplayedWatches(
+    lotId ? [lotId] : [],
+    isAuthenticated && !authLoading
+  );
+  const watching =
+    lotId && !primaryWatches.loadingIds.has(lotId)
+      ? primaryWatches.watchedIds.has(lotId)
+      : undefined;
+  const relatedIds = (moreLots ?? [])
+    .filter((row) => row._id !== lotId)
+    .slice(0, 4)
+    .filter((row) => isWatchVisible(row, now))
+    .map((row) => row._id)
+    .sort();
+  const relatedWatches = useDisplayedWatches(
+    relatedIds,
+    isAuthenticated && !authLoading
   );
 
   return {
@@ -78,6 +98,9 @@ export function useLotPageData(
     historyLoading: historyOpen && allBids === undefined,
     myBidState,
     bidEligibility,
-    watchedIds,
+    relatedWatches,
+    primaryWatches,
+    relatedIds,
+    watching,
   };
 }

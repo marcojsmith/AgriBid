@@ -30,3 +30,15 @@ Models: workers Sonnet 5.6, diff reviews Opus 5.6 (owner, 2026-12-22). One worke
 - ~~How long does payment confirmation take?~~ Answered 2026-12-23: within 1 business day, for payments and deposits.
 - Outbid pushes that fall between 21:00 and 06:00 are dropped, not sent in the morning. Owner decides.
 - While the admin switch for watched-lot alerts is off, no outbid notice is written, not even in the app. Owner decides.
+
+## Follow-up after the first-time buyer review (closed 2026-12-25)
+
+A second review of the buyer journey led to three fixes, all merged:
+
+- Payment notices open the linked lot in Won, and a reported payment shows as being checked (#549).
+- Deposits cannot be enabled without usable EFT details (#559). Real bank details still have to be entered in Admin before the deposit is switched on.
+- The imported showroom stock reads as an auction, the reserve is explained beside the bid, and empty live sales are left out of the gallery (#568). Not checked in a browser on production.
+
+Left, and tracked elsewhere:
+
+- The signed-in journey from sign-up to collection is untested. It needs a Clerk development instance and a non-production Convex deployment (#530, platform improvements WP16).
