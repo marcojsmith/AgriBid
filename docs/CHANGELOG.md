@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Keep consideration decisions in the dormant browse projection (v0.91.17).** Acceptance, decline, expiry and ambiguous decisions sent to review reconcile private rows atomically. The projection remains unused by public browsing; other writers and verified readiness remain outstanding.
+
 - **Load test of the closing minutes (v0.91.16, part of #530).** Tooling only, nothing changes in the app. `bun run test:load` puts many bidders and watchers on one closing lot of a throwaway local backend and reports p95 bid latency ([how, and the figures](../e2e/README.md#load-test-of-the-closing-minutes)). As measured the 200 ms target held up to 25 bidders and was missed at 50. Also fixes a clock-skew flake in the browser tests of the failure paths.
 - **Keep moderation and draft deletion in the dormant browse projection (v0.91.15).** Flag-driven hide and restoration and seller draft deletion reconcile stale private rows in the same transaction. Public browsing remains unchanged; other writers and verified readiness remain outstanding.
 
