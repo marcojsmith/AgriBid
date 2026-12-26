@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Efficiency #2 (`perf/browse-projection-lifecycle`, v0.91.19): bid voids synchronize the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #2 (`feat/browse-projection-lifecycle`, v0.91.18): seller withdrawal reconciles the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`perf/browse-projection-sync`, v0.91.17): consideration decisions and expiry reconcile the dormant projection; settlement and other writers remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
