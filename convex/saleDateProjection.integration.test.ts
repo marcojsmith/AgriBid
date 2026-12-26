@@ -120,7 +120,7 @@ describe("sale date projection", () => {
       (await f.t.run((ctx) => ctx.db.get("lots", f.ids[0])))?.extendedEndTime
     ).toBeUndefined();
   });
-  it("rolls back both writes and leaves overflow untouched on retry", async () => {
+  it("rolls back the sale and leaves overflow untouched on retry", async () => {
     const f = await fixture(1);
     await f.t.run(async (ctx) => {
       for (let i = 0; i < 2; i++)
