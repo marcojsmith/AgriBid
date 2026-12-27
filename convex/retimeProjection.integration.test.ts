@@ -27,6 +27,7 @@ async function fixture() {
         location: "Pretoria",
         sellerId: "wbt-seller",
         auctionId: saleId,
+        saleAssignedAt: 42,
         lotNumber: Math.min(i + 1, 100),
         status: "assigned",
         startingPrice: 1000,
@@ -41,6 +42,7 @@ async function fixture() {
       for (const bidderId of ["mock-buyer-1", "real-buyer"]) {
         await ctx.db.insert("bids", {
           lotId,
+          saleAssignedAt: 42,
           bidderId,
           amount: 1200,
           timestamp: 1,

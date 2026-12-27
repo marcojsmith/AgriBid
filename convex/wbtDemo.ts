@@ -17,8 +17,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCounter, updateCounter } from "./admin_utils";
 import { reconcileBrowseProjection } from "./browseProjection";
-import { currentSaleLeadingBid } from "./lib/saleLeader";
-import { isCurrentSaleBid } from "./lib/bidRank";
+import { isCurrentSaleBid, outranksBid } from "./lib/bidRank";
 import { insertBid } from "./lib/bidderNumbers";
 import {
   bidCounterName,
@@ -37,7 +36,7 @@ import {
   shiftTimestamp,
 } from "./lib/wbtImport";
 
-/** Lots handled per scheduled batch (keeps each mutation well inside limits). */
+/** Nominal batch size; dense histories can approach transaction limits. */
 const LOTS_PER_BATCH = 100;
 
 /** How many live lots get demo bids and watchers. */
@@ -103,7 +102,20 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   // A full page cannot prove that all history was examined. Preserve the lot;
   // this does not undo the sale timing change or repair an earlier batch.
   if (bids.length === 500) return;
-  const hasDemoBids = bids.some((bid) => isDemoBidder(bid.bidderId));
+  const watchers = await ctx.db
+    .query("watchlist")
+    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+    .take(500);
+  if (watchers.length === 500) return;
+  const hasDemoBids = bids.some(
+    (bid) => isDemoBidder(bid.bidderId) && bid.status !== "voided"
+  );
+  // Unstamped real history cannot be scoped safely after the sale moves.
+  if (
+    lot.saleAssignedAt === undefined &&
+    bids.some((bid) => !isDemoBidder(bid.bidderId) && bid.status !== "voided")
+  )
+    return;
   const numbers = hasDemoBids
     ? await ctx.db
         .query("lotBidders")
@@ -114,7 +126,7 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   let realBids = 0;
   let removed = 0;
   for (const bid of bids) {
-    if (isDemoBidder(bid.bidderId)) {
+    if (isDemoBidder(bid.bidderId) && bid.status !== "voided") {
       await ctx.db.delete("bids", bid._id);
       removed++;
     } else if (bid.status !== "voided" && isCurrentSaleBid(bid, lot)) {
@@ -126,7 +138,9 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
     // A completely numbered one keeps its numbers, including reserved demo
     // numbers, so later bidders cannot reuse them.
     const storedIds = new Set(numbers.map((row) => row.bidderId));
-    const realHistory = bids.filter((bid) => !isDemoBidder(bid.bidderId));
+    const realHistory = bids.filter(
+      (bid) => !isDemoBidder(bid.bidderId) || bid.status === "voided"
+    );
     if (
       realHistory.length === 0 ||
       realHistory.some((bid) => !storedIds.has(bid.bidderId))
@@ -136,10 +150,6 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   }
   await updateCounter(ctx, bidCounterName(lot._id), "total", realBids, true);
 
-  const watchers = await ctx.db
-    .query("watchlist")
-    .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-    .take(500);
   let realWatchers = 0;
   for (const row of watchers) {
     if (isDemoBidder(row.userId)) {
@@ -177,11 +187,21 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
       auctionId: lot.auctionId,
       hiddenByFlags: lot.hiddenByFlags,
     });
-  } else if (lot.status === "under_consideration") {
-    // Only real bids remain: the seller is now deciding on the best of those,
-    // not on a demo bid that was just deleted. Still under consideration, so
-    // the sale's visible-lot count is unchanged.
-    const top = await currentSaleLeadingBid(ctx, lot);
+  } else if (
+    removed > 0 &&
+    (lot.status === "under_consideration" || lot.status === "assigned")
+  ) {
+    // The removed demo bid may have been the leader on either kind of lot.
+    const candidates = bids.filter(
+      (bid) =>
+        !isDemoBidder(bid.bidderId) &&
+        bid.status !== "voided" &&
+        isCurrentSaleBid(bid, lot)
+    );
+    const top = candidates.reduce<Doc<"bids"> | undefined>(
+      (best, bid) => (!best || outranksBid(bid, best) ? bid : best),
+      undefined
+    );
     if (top) {
       await ctx.db.patch("lots", lot._id, {
         currentPrice: top.amount,
@@ -306,7 +326,8 @@ export const retimeBatch = internalMutation({
 /**
  * Gives a few live lots a short demo bid history and some demo watchers so the
  * hero's "most engaged lot", bid counts and watcher counts are populated. Only
- * lots nobody has bid on are touched, and every row uses a `mock-*` id so the
+ * lots with a complete scan containing no non-voided bids are touched, and
+ * every row uses a `mock-*` id so the
  * next reset can remove it again.
  */
 export const seedLiveDemo = internalMutation({
@@ -354,8 +375,43 @@ export const seedLiveDemo = internalMutation({
       const existing = await ctx.db
         .query("bids")
         .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+        .take(500);
+      // A full scan cannot prove that later valid bids are absent.
+      if (
+        existing.length === 500 ||
+        existing.some(
+          (bid) => bid.status !== "voided" || !isDemoBidder(bid.bidderId)
+        )
+      )
+        continue;
+
+      // Do not introduce partial stored labels over unnumbered retained history.
+      if (existing.length > 0) {
+        const numbers = await ctx.db
+          .query("lotBidders")
+          .withIndex("by_lotId_and_number", (q) => q.eq("lotId", lot._id))
+          .take(501);
+        const numbered = new Set(numbers.map((row) => row.bidderId));
+        if (
+          numbers.length > 500 ||
+          existing.some((bid) => !numbered.has(bid.bidderId))
+        )
+          continue;
+      }
+
+      // Account for all planned additions before the bounded counter read.
+      const watcherCount = Math.max(1, 6 - position);
+      const watchers = await ctx.db
+        .query("watchlist")
+        .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+        .take(500);
+      if (watchers.length + watcherCount > 500) continue;
+      // A proxy row may be standing even without a visible non-voided bid.
+      const proxy = await ctx.db
+        .query("proxy_bids")
+        .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
         .first();
-      if (existing) continue;
+      if (proxy) continue;
 
       // The best machine (position 0) gets the longest history
       // (FEATURED_DEMO_BID_COUNT bids) and the most watchers, so it is the most
@@ -389,7 +445,7 @@ export const seedLiveDemo = internalMutation({
         plan.length,
         true
       );
-      await addDemoWatchers(ctx, lot._id, Math.max(1, 6 - position));
+      await addDemoWatchers(ctx, lot._id, watcherCount);
       decorated++;
     }
     await ctx.scheduler.runAfter(

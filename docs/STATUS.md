@@ -2,7 +2,7 @@
 
 **This is the live source of truth for what is done, in progress, and next.** Read it at the start of every session (human or agent) and update it in the same PR as the work it describes. Full history is in [`CHANGELOG.md`](./CHANGELOG.md), lessons in [`LESSONS.md`](./LESSONS.md), decisions in [`decisions/`](./decisions/), detailed plans in `conductor/tracks/`.
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## How to keep this file useful
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-26
 - One line per item; link to a track, issue or PR instead of copying detail.
 
 ## In progress
+
+- Demo retiming integrity (`fix/retiming-integrity-slice`, v0.91.27): retain voided demo bids and allow bounded redecorating when only numbered voided demo bids remain and watcher and proxy checks pass, correct stamped assigned real leaders after demo deletion, and hold unstamped non-voided real histories and full watcher scans; sale-wide coordination, legacy jobs and cursor completeness remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). The operational hold remains; production settings are unverified.
 
 - Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.26): protect bidder labels and hold oversized lots during demo cleanup; sale-wide timing and mixed-bid price defects remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.
 
