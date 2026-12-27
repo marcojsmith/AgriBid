@@ -17,6 +17,8 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 
 ## Follow-ups
 
+- #3 activation is held: normal unsold settlement clears `auctionId` and yields null, whereas admin early-close unsold retains it and yields state. Null also conflates moved, hidden and deleted; decide how the UI reconciles each. A same-sale unassign/reassign needs an assignment/version token. `currentPrice` is the opening price without bids; `closesAt` can remain in the future after early close, and the result omits `startTime`. The internal query reads the full lot and reads the sale through both visibility and the handler; its reactive dependencies and real backend costs need measurement. These are state fixtures, not tests of the settlement mutations themselves.
+
 - #9: The stale-score sweep persists a bounded page cursor, wrapping after the last page. This prevents published rows at the start from starving later stale rows; it does not reduce the existing score refresh reads, cover every eligible lot, or implement dirty tracking. Real-backend pagination and contention are unmeasured.
 - #10: If an admin changes an added lot from assigned to unsold and back without a new alert event, a batch that runs between those changes stops and remaining searches can miss that event.
 - #10: Text-search matching for an added lot filters by its id only after taking up to `MAX_SALE_LOTS` search hits. A matching added lot beyond that cap may be missed in an oversized sale. Preserve Convex search semantics when fixing the cap; do not approximate search with a string predicate.
