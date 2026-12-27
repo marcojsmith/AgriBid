@@ -14,7 +14,9 @@ Last updated: 2026-12-27
 
 ## In progress
 
-- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.29): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
+- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.30): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
+
+- Efficiency #10 (`perf/saved-search-stale-fanout`, v0.91.29): skip search fan-out for added lots that are no longer eligible; candidate indexing and oversized text-search correctness remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #9 (`perf/efficiency-10x-slice`, v0.91.28): the bounded stale engagement sweep resumes across refreshes; dirty-score refresh and complete reconciliation remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
