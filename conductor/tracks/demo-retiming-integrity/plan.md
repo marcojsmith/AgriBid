@@ -2,9 +2,9 @@
 
 Spec: [spec.md](./spec.md)
 
-- [~] Preserve existing real bidder-number rows during demo cleanup; the first
-  slice retains all numbers when a real number is present or a read reaches its
-  bound. Mixed legacy histories with missing numbers need further work.
+- [~] Preserve stored real bidder numbers for completely numbered histories;
+  partly numbered histories fall back to derived labels and may be relabelled.
+  Lots whose bounded scans fill are left unchanged.
 - [ ] Design and implement bounded sale-wide coordination with transactional
       protection against new bids, assignment changes, settlement, overlapping
       runs and retries. A multi-transaction scan alone is not a safety certificate.
@@ -18,5 +18,7 @@ Spec: [spec.md](./spec.md)
       retain the authoritative public reader until separate readiness work lands.
 
 The bidder-number slice does not make retiming safe to run: the existing job
-can still move a sale before later batches and reset a lot despite a real bid
-past its 500-row limit. It does not cancel or alter already scheduled jobs.
+can still move a sale before later batches, and an assigned lot can retain a
+deleted demo bid's price when a lower real bid remains. It can still delete
+voided demo bids on lots below the scan bound. It does not cancel or alter
+already scheduled jobs. Keep the import and seed hold in the runbook.

@@ -93,9 +93,9 @@ export async function getStoredBidderNumbers(
 }
 
 /**
- * Deletes a lot's numbers. Call it wherever a lot or any of its bids is
- * deleted: the history numbers the bids that are left, so kept rows would no
- * longer match them.
+ * Deletes a lot's numbers so any remaining history uses the fallback. Demo
+ * retiming has a bounded exception for completely numbered real histories;
+ * see ADR 0064.
  *
  * @param ctx - Mutation context
  * @param lotId - The lot

@@ -14,7 +14,7 @@ Last updated: 2026-12-26
 
 ## In progress
 
-- Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.26): preserve stored real bidder numbers during demo cleanup; sale-wide safety and the 500-bid reset defect remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.
+- Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.26): protect bidder labels and hold oversized lots during demo cleanup; sale-wide timing and mixed-bid price defects remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.
 
 - Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): protect histories in lot upsert only; scheduled retiming remains unsafe for real bidding (see import runbook).
 
