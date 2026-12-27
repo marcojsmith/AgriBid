@@ -86,4 +86,8 @@ This change adds no showcase state transition. Relist and live under-considerati
 
 New cursor-bearing jobs are incompatible with the older retiming validator. Before rolling back, stop scheduling and account for all pending and running retime and decoration jobs; do not blindly replay or restart a partially processed sale. Preserve the stopped legacy job arguments and logs, especially the original delta for closed sales. The exact set already processed may be unknowable from a numeric cursor alone; no safe general recovery procedure is established.
 
+Stopped legacy jobs return successfully, so job success does not mean the sale was fully processed. Search function logs for the exact message `Stopped legacy demo retiming batch; inspect sale before recovery` and export the accompanying arguments, phase and timestamp promptly. A prior batch may have moved the sale and updated only some lots.
+
+For a failed new-style `wbtDemo:retimeBatch`, promptly export the scheduled job's full arguments, including `cursor`, `delta`, sale id, role and target times, together with its failure and timestamp. Scheduled-job retention may be approximately seven days; retention on the self-hosted deployment is unverified, so do not rely on that window. Preserve these records securely for investigation. Never restart with `cursor: null`: that starts a new chain and can shift already processed closed lots twice. Do not replay any continuation until a recovery procedure has been established and the partial sale has been investigated.
+
 Imported rows are identified by the `wbt:` `seedId` prefix. Deleting a sale does not delete its lots; remove the catalogue with the admin tools, or `seed:clearAuctions` on a non-production deployment.
