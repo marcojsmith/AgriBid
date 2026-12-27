@@ -1208,12 +1208,190 @@ describe("wbtDemo", () => {
     }
   );
 
+  it("does not rewrite a real leader when no demo bid is removed", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "old",
+        amount: 500000,
+        timestamp: 1,
+        status: "valid",
+      });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "current",
+        amount: 50000,
+        timestamp: 2,
+        status: "valid",
+      });
+      await ctx.db.patch("lots", lot._id, {
+        currentPrice: 50000,
+        winnerId: "current",
+      });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
+      currentPrice: 50000,
+      winnerId: "current",
+    });
+  });
+
+  it("holds ambiguous unstamped mixed history before changing bids, watchers or lot", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "old-real",
+        amount: 500000,
+        timestamp: 1,
+        status: "valid",
+      });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        amount: 60000,
+        timestamp: 2,
+        status: "valid",
+      });
+      await ctx.db.insert("watchlist", {
+        lotId: lot._id,
+        userId: "mock-buyer-1",
+      });
+    });
+    const before = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+      watches: await ctx.db.query("watchlist").collect(),
+    }));
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    const after = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+      watches: await ctx.db.query("watchlist").collect(),
+    }));
+    expect(after).toEqual(before);
+  });
+
+  it("ranks the current stamped real bids, including proxy ties, and retains voided history and numbers", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, {
+        saleAssignedAt: 42,
+        currentPrice: 90000,
+        winnerId: "mock-buyer-1",
+      });
+      for (const bid of [
+        {
+          bidderId: "old",
+          amount: 500000,
+          timestamp: 1,
+          saleAssignedAt: 41,
+          status: "valid" as const,
+        },
+        {
+          bidderId: "real-a",
+          amount: 50000,
+          timestamp: 2,
+          saleAssignedAt: 42,
+          status: "valid" as const,
+        },
+        {
+          bidderId: "real-b",
+          amount: 50000,
+          timestamp: 3,
+          saleAssignedAt: 42,
+          status: "valid" as const,
+          winsTie: true,
+        },
+        {
+          bidderId: "real-c",
+          amount: 40000,
+          timestamp: 4,
+          saleAssignedAt: 42,
+          status: "valid" as const,
+        },
+        {
+          bidderId: "real-void",
+          amount: 80000,
+          timestamp: 5,
+          saleAssignedAt: 42,
+          status: "voided" as const,
+        },
+        {
+          bidderId: "mock-buyer-1",
+          amount: 90000,
+          timestamp: 6,
+          saleAssignedAt: 42,
+          status: "valid" as const,
+        },
+        {
+          bidderId: "mock-buyer-2",
+          amount: 95000,
+          timestamp: 7,
+          saleAssignedAt: 42,
+          status: "voided" as const,
+        },
+      ])
+        await insertBid(ctx, { lotId: lot._id, ...bid });
+    });
+    const beforeNumbers = await t.run((ctx) =>
+      ctx.db.query("lotBidders").collect()
+    );
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+      numbers: await ctx.db.query("lotBidders").collect(),
+      counter: await getCounter(ctx, bidCounterName(lot._id)),
+    }));
+    expect(state.lot).toMatchObject({
+      currentPrice: 50000,
+      winnerId: "real-b",
+    });
+    expect(state.bids.map((bid) => bid.bidderId)).toContain("mock-buyer-2");
+    expect(state.bids.map((bid) => bid.bidderId)).toContain("real-void");
+    expect(state.numbers).toEqual(beforeNumbers);
+    expect(state.counter?.total).toBe(3);
+  });
+
   it("preserves voided demo history and corrects an assigned real leader", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 1);
     const lot = await t.run((ctx) => ctx.db.query("lots").first());
     if (!lot) throw new Error("Missing lot");
     await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, { saleAssignedAt: 42 });
       for (const [bidderId, amount, status] of [
         ["real-buyer", 50000, "valid"],
         ["mock-buyer-1", 60000, "valid"],
@@ -1221,6 +1399,7 @@ describe("wbtDemo", () => {
       ] as const) {
         await ctx.db.insert("bids", {
           lotId: lot._id,
+          saleAssignedAt: 42,
           bidderId,
           amount,
           timestamp: amount,
@@ -1411,6 +1590,7 @@ describe("wbtDemo", () => {
     const lot = await t.run((ctx) => ctx.db.query("lots").first());
     if (!lot) throw new Error("Missing lot");
     await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, { saleAssignedAt: 42 });
       for (const [i, bidderId] of [
         "mock-buyer-1",
         "real-a",
@@ -1422,6 +1602,7 @@ describe("wbtDemo", () => {
       ].entries()) {
         await ctx.db.insert("bids", {
           lotId: lot._id,
+          saleAssignedAt: 42,
           bidderId,
           amount: 120000 + i,
           timestamp: i + 1,
@@ -1658,6 +1839,10 @@ describe("wbtDemo", () => {
   it("decorates a few live lots with demo bids and watchers, then resets them", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 30);
+    await t.run(async (ctx) => {
+      for (const lot of await ctx.db.query("lots").collect())
+        await ctx.db.patch("lots", lot._id, { saleAssignedAt: 42 });
+    });
     const decorated = await t.mutation(internal.wbtDemo.seedLiveDemo, {
       auctionId: sale,
     });
@@ -1676,6 +1861,7 @@ describe("wbtDemo", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("bids", {
         lotId: bidLot,
+        saleAssignedAt: 42,
         bidderId: "user_real",
         amount: 999999,
         timestamp: Date.now(),
@@ -1820,8 +2006,10 @@ describe("wbtDemo", () => {
     const [lot] = await t.run((ctx) => ctx.db.query("lots").collect());
     const deadline = Date.now() + MS_PER_DAY;
     await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, { saleAssignedAt: 42 });
       await ctx.db.insert("bids", {
         lotId: lot._id,
+        saleAssignedAt: 42,
         bidderId: "user_real",
         amount: 50000,
         timestamp: 1,
@@ -1829,6 +2017,7 @@ describe("wbtDemo", () => {
       });
       await ctx.db.insert("bids", {
         lotId: lot._id,
+        saleAssignedAt: 42,
         bidderId: "mock-buyer-1",
         amount: 60000,
         timestamp: 2,

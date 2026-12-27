@@ -36,7 +36,7 @@ import {
   shiftTimestamp,
 } from "./lib/wbtImport";
 
-/** Lots handled per scheduled batch (keeps each mutation well inside limits). */
+/** Nominal batch size; dense histories can approach transaction limits. */
 const LOTS_PER_BATCH = 100;
 
 /** How many live lots get demo bids and watchers. */
@@ -110,6 +110,12 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   const hasDemoBids = bids.some(
     (bid) => isDemoBidder(bid.bidderId) && bid.status !== "voided"
   );
+  // Unstamped real history cannot be scoped safely after the sale moves.
+  if (
+    lot.saleAssignedAt === undefined &&
+    bids.some((bid) => !isDemoBidder(bid.bidderId))
+  )
+    return;
   const numbers = hasDemoBids
     ? await ctx.db
         .query("lotBidders")
@@ -182,8 +188,8 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
       hiddenByFlags: lot.hiddenByFlags,
     });
   } else if (
-    lot.status === "under_consideration" ||
-    lot.status === "assigned"
+    removed > 0 &&
+    (lot.status === "under_consideration" || lot.status === "assigned")
   ) {
     // The removed demo bid may have been the leader on either kind of lot.
     const candidates = bids.filter(
