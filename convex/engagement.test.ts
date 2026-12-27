@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
@@ -758,36 +759,45 @@ describe("refreshEngagementScores", () => {
     ).toEqual({ auctions: 0, upserted: 0, removed: 0 });
   });
 
-  it("clears an invalid cursor without rolling back score updates", async () => {
-    const t = makeContext();
-    const auctionId = await makeAuction(t);
-    await makeLot(t, auctionId, 1);
-    await t.run(async (ctx) => {
-      await ctx.db.insert("engagementSweepState", { cursor: "broken" });
-      const query = ctx.db.query.bind(ctx.db);
-      vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
-        const result = query(table as "engagementScores");
-        if (table === "engagementScores") {
-          vi.spyOn(result, "paginate").mockRejectedValueOnce(
-            new Error("InvalidCursor")
-          );
-        }
-        return result;
-      }) as typeof ctx.db.query);
-      expect((await refreshEngagementScoresHandler(ctx)).upserted).toBe(1);
-      vi.restoreAllMocks();
-    });
-    expect(await scoreRows(t)).toHaveLength(1);
-    expect(
-      await t.run(
-        async (ctx) =>
-          (await ctx.db.query("engagementSweepState").first())?.cursor
-      )
-    ).toBeNull();
-    await expect(
-      t.mutation(internal.engagement.refreshEngagementScores, {})
-    ).resolves.toMatchObject({ upserted: 0 });
-  });
+  it.each([
+    new Error("InvalidCursor"),
+    new Error("Failed to parse cursor"),
+    new Error("Key is invalid for instance other"),
+    new ConvexError({
+      isConvexSystemError: true,
+      paginationError: "InvalidCursor",
+    }),
+  ])(
+    "clears an invalid cursor without rolling back score updates: %s",
+    async (failure) => {
+      const t = makeContext();
+      const auctionId = await makeAuction(t);
+      await makeLot(t, auctionId, 1);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("engagementSweepState", { cursor: "broken" });
+        const query = ctx.db.query.bind(ctx.db);
+        vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
+          const result = query(table as "engagementScores");
+          if (table === "engagementScores") {
+            vi.spyOn(result, "paginate").mockRejectedValueOnce(failure);
+          }
+          return result;
+        }) as typeof ctx.db.query);
+        expect((await refreshEngagementScoresHandler(ctx)).upserted).toBe(1);
+        vi.restoreAllMocks();
+      });
+      expect(await scoreRows(t)).toHaveLength(1);
+      expect(
+        await t.run(
+          async (ctx) =>
+            (await ctx.db.query("engagementSweepState").first())?.cursor
+        )
+      ).toBeNull();
+      await expect(
+        t.mutation(internal.engagement.refreshEngagementScores, {})
+      ).resolves.toMatchObject({ upserted: 0 });
+    }
+  );
 
   it("propagates unrelated pagination failures", async () => {
     const t = makeContext();

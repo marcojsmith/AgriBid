@@ -1010,7 +1010,7 @@ export default defineSchema({
     .index("by_auctionId_and_score", ["auctionId", "score"])
     .index("by_lotId", ["lotId"]),
 
-  // One continuation for the bounded stale engagement sweep. Invalid cursors
+  // One continuation for the bounded stale engagement sweep. Recognized invalid cursors
   // are reset so an import or backend change cannot block score refreshes.
   engagementSweepState: defineTable({
     cursor: v.union(v.string(), v.null()),

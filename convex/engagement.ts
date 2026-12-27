@@ -380,9 +380,12 @@ async function sweepStaleEngagementScores(ctx: MutationCtx): Promise<number> {
       numItems: constants.ENGAGEMENT_SWEEP_SCAN,
     });
   } catch (error) {
-    // Match the InvalidCursor handling used by Convex's pagination client.
+    // Convex also emits these plain errors for corrupted and foreign cursors.
     const invalid =
-      (error instanceof Error && error.message.includes("InvalidCursor")) ||
+      (error instanceof Error &&
+        (error.message.includes("InvalidCursor") ||
+          error.message === "Failed to parse cursor" ||
+          /^Key is invalid for instance .+$/.test(error.message))) ||
       (error instanceof ConvexError &&
         typeof error.data === "object" &&
         error.data !== null &&
