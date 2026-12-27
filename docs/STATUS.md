@@ -14,6 +14,8 @@ Last updated: 2026-12-27
 
 ## In progress
 
+- Efficiency #3 (`perf/efficiency-track-next-slice`, v0.91.30): internal-only compact public lot state experiment; existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #10 (`perf/saved-search-stale-fanout`, v0.91.29): skip search fan-out for added lots that are no longer eligible; candidate indexing and oversized text-search correctness remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #9 (`perf/efficiency-10x-slice`, v0.91.28): the bounded stale engagement sweep resumes across refreshes; dirty-score refresh and complete reconciliation remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

@@ -64,6 +64,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0063 | [Bound import bid cleanup conservatively](0063-import-bid-history.md)                                         | 2026-12-26 |
 | 0064 | [Retain bidder numbers when demo bids are removed](0064-demo-bidder-number-retention.md)                      | 2026-12-27 |
 | 0065 | [Resume the stale engagement sweep](0065-engagement-sweep-cursor.md)                                          | 2026-12-27 |
+| 0066 | [Keep the compact live state experiment internal](0066-internal-live-state-experiment.md)                     | 2026-12-27 |
 
 ## Template
 
