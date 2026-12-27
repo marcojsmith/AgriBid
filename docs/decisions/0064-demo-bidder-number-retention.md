@@ -10,7 +10,7 @@ demo bid. That changed real bidders' labels, including those with voided bids.
 ## Decision
 
 Hold a lot unchanged when the bid scan reaches 500 rows or the number scan
-exceeds 500. With complete scans, keep numbers only when every retained bidder, including voided demo bidders, has one. Unstamped lots with real history are held before per-lot writes. This reserves demo numbers and prevents their reuse. Clear the
+exceeds 500. With complete scans, keep numbers only when every retained bidder, including voided demo bidders, has one. Unstamped lots with non-voided real history are held before per-lot writes. This reserves demo numbers and prevents their reuse. Clear the
 numbers for partially numbered or demo-only histories, so all visible pages use
 the same fallback.
 

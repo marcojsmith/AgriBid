@@ -113,7 +113,7 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
   // Unstamped real history cannot be scoped safely after the sale moves.
   if (
     lot.saleAssignedAt === undefined &&
-    bids.some((bid) => !isDemoBidder(bid.bidderId))
+    bids.some((bid) => !isDemoBidder(bid.bidderId) && bid.status !== "voided")
   )
     return;
   const numbers = hasDemoBids

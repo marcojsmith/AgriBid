@@ -1247,6 +1247,140 @@ describe("wbtDemo", () => {
     });
   });
 
+  it("does not rerank a stamped lot without deleting a demo bid", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, {
+        saleAssignedAt: 42,
+        currentPrice: 100,
+        winnerId: "stored",
+      });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        saleAssignedAt: 42,
+        bidderId: "ranked",
+        amount: 200,
+        timestamp: 1,
+        status: "valid",
+      });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
+      currentPrice: 100,
+      winnerId: "stored",
+    });
+  });
+
+  it("ranks ordinary ties by earlier bid and clears numbers for unnumbered retained voided demo history", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.patch("lots", lot._id, {
+        saleAssignedAt: 42,
+        currentPrice: 900,
+        winnerId: "mock-buyer-1",
+      });
+      for (const [bidderId, amount, timestamp, status] of [
+        ["earlier", 500, 1, "valid"],
+        ["later", 500, 2, "valid"],
+        ["mock-buyer-1", 900, 3, "valid"],
+      ] as const)
+        await insertBid(ctx, {
+          lotId: lot._id,
+          saleAssignedAt: 42,
+          bidderId,
+          amount,
+          timestamp,
+          status,
+        });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        saleAssignedAt: 42,
+        bidderId: "mock-buyer-2",
+        amount: 1000,
+        timestamp: 4,
+        status: "voided",
+      });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+      numbers: await ctx.db.query("lotBidders").collect(),
+    }));
+    expect(state.lot).toMatchObject({ currentPrice: 500, winnerId: "earlier" });
+    expect(state.bids.some((bid) => bid.bidderId === "mock-buyer-2")).toBe(
+      true
+    );
+    expect(state.numbers).toHaveLength(0);
+  });
+
+  it("resets an unstamped demo leader with only voided real history", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await insertBid(ctx, {
+        lotId: lot._id,
+        bidderId: "real-void",
+        amount: 100,
+        timestamp: 1,
+        status: "voided",
+      });
+      await insertBid(ctx, {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        amount: 200,
+        timestamp: 2,
+        status: "valid",
+      });
+      await ctx.db.patch("lots", lot._id, {
+        status: "sold",
+        currentPrice: 200,
+        winnerId: "mock-buyer-1",
+      });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+      numbers: await ctx.db.query("lotBidders").collect(),
+    }));
+    expect(state.lot?.status).toBe("assigned");
+    expect(state.lot?.winnerId).toBeUndefined();
+    expect(state.bids.map((bid) => bid.bidderId)).toEqual(["real-void"]);
+    expect(state.numbers.some((row) => row.bidderId === "real-void")).toBe(
+      true
+    );
+  });
+
   it("holds ambiguous unstamped mixed history before changing bids, watchers or lot", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 1);
