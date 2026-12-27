@@ -806,6 +806,9 @@ describe("refreshEngagementScores", () => {
 
   it.each([
     new Error("database unavailable"),
+    Object.assign(new ConvexError({ paginationError: "InvalidCursor" }), {
+      message: "database unavailable",
+    }),
     Object.assign(new ConvexError({ code: "other" }), {
       message: "database unavailable",
     }),
