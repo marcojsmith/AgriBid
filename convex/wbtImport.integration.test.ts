@@ -18,7 +18,7 @@ import {
   buildLotInput,
   type RawLot,
 } from "./lib/wbtImport";
-import { bidCounterName } from "./lib/lotCounters";
+import { bidCounterName, watcherCounterName } from "./lib/lotCounters";
 import { getCounter, updateCounter } from "./admin_utils";
 import { insertBid } from "./lib/bidderNumbers";
 
@@ -1784,7 +1784,7 @@ describe("wbtDemo", () => {
     await t.run((ctx) =>
       ctx.db.insert("bids", {
         lotId: lot._id,
-        bidderId: "old",
+        bidderId: "mock-buyer-1",
         amount: 100,
         timestamp: 1,
         status: "voided",
@@ -1841,6 +1841,48 @@ describe("wbtDemo", () => {
         await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
       ).toBe(0);
       expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toEqual(lot);
+    }
+  );
+
+  it.each([
+    { count: 494, decorated: 1 },
+    { count: 495, decorated: 0 },
+  ])(
+    "handles $count watchers before six planned additions",
+    async ({ count, decorated }) => {
+      const t = createTestContext();
+      const sale = await importLive(t, 1);
+      const lot = await t.run((ctx) => ctx.db.query("lots").first());
+      if (!lot) throw new Error("Missing lot");
+      await t.run(async (ctx) => {
+        for (let i = 0; i < count; i++)
+          await ctx.db.insert("watchlist", {
+            lotId: lot._id,
+            userId: `real-${String(i)}`,
+          });
+        await updateCounter(
+          ctx,
+          watcherCounterName(lot._id),
+          "total",
+          count,
+          true
+        );
+      });
+      expect(
+        await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+      ).toBe(decorated);
+      const state = await t.run(async (ctx) => ({
+        lot: await ctx.db.get("lots", lot._id),
+        watchers: await ctx.db.query("watchlist").collect(),
+        bids: await ctx.db.query("bids").collect(),
+        counter: await getCounter(ctx, watcherCounterName(lot._id)),
+      }));
+      expect(state.watchers).toHaveLength(decorated ? 500 : 495);
+      expect(state.counter?.total).toBe(decorated ? 500 : 495);
+      if (!decorated) {
+        expect(state.lot).toEqual(lot);
+        expect(state.bids).toHaveLength(0);
+      }
     }
   );
 
