@@ -10,12 +10,14 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [~] #5 Reuse bid state; verify proxy, ties, extensions and concurrent consistency.
 - [~] #2 Active browse: dormant projection and bounded manual reconciliation; bid extensions, assignment, unassignment and single/bulk admin status edits, flag hide and restore, and seller draft deletion, seller withdrawal, bid voids, consideration resolution and expiry, admin early closure, published sale date and gap edits, normal sale publication, imported lot batches and demo retiming batches synchronize in their transactions. Other lifecycle synchronization, verified migration, cursor generation and public read path remain.
 - [ ] #4 Sale pagination and summaries; verify close, cursor and counts.
-- [ ] #3 Live projection; verify bid consistency and public visibility.
+- [~] #3 Live state: internal-only compact query foundation; no public reader or subscription switch. Bid consistency and visibility across subscriptions remain to be designed and verified.
 - [~] #9 Bounded dirty engagement refresh and reconciliation: stale-score sweeping now advances over runs; dirty tracking and full reconciliation remain.
 - [~] #10 Candidate filtering for saved-search alerts: stale added-lot events stop before search fan-out; broader candidate filtering remains.
 - [ ] #7 Public bootstrap and caching; verify fail-closed visibility and purge before any rollout.
 
 ## Follow-ups
+
+- #3 activation is held: normal unsold settlement clears `auctionId` and yields null, whereas admin early-close unsold retains it and yields state. Null also conflates moved, hidden and deleted; decide how the UI reconciles each. A same-sale unassign/reassign needs an assignment/version token: `saleAssignedAt` is strictly increasing for new assignments, but can be absent on legacy lots. `currentPrice` is the opening price without bids; `closesAt` can remain in the future after early close, and the result omits `startTime`. The internal query reads the full lot and reads the sale through both visibility and the handler; its reactive dependencies and real backend costs need measurement. Consideration decline or expiry, whole-sale early close and pending review can also clear the assignment and return null; an admin status edit to unsold can retain it. Activation requires tests exercising actual mutations, including future scheduled close times after early close. These are state fixtures, not tests of the settlement mutations themselves.
 
 - #9: The stale-score sweep persists a bounded page cursor, wrapping after the last page. This prevents published rows at the start from starving later stale rows; it does not reduce the existing score refresh reads, cover every eligible lot, or implement dirty tracking. Real-backend pagination and contention are unmeasured.
 - #10: If an admin changes an added lot from assigned to unsold and back without a new alert event, a batch that runs between those changes stops and remaining searches can miss that event.
@@ -26,6 +28,8 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - #5: A proxy response stamped one millisecond ahead can sort above a higher manual bid placed within that millisecond, suppressing an outbid alert and reporting the wrong seller top amount. Fix notification leader selection separately. Coordinate integration with PR #601: its current-sale leader can be undefined and changes relisted-lot leader semantics; recheck types and preserve bid validation behavior when combining the branches.
 
 ## Measurement and gates
+
+2026-12-27 #3: A convex-test fixture with a 3,500-character description yielded 128 bytes of JSON for compact state and 4,078 bytes for the existing lot detail; this compares different fields and is not network or latency evidence. The internal query reads authoritative lot and sale documents, checks public visibility, and rejects an unexpected sale. It does not reduce document reads, include bid history, reserve state or bidder-specific data, or establish consistency between independent subscriptions. Activation requires a public access design, lifecycle and permission parity, atomic bid-state handling, handling stale detail and assignment changes, and real-backend measurement. Current subscriptions are unchanged.
 
 2026-12-27 #10: In convex-test, an added lot hidden before processing with 53 matching saved searches previously scheduled 51 jobs in the first batch (50 searches and one continuation); it now schedules zero. This is a logical job count, not a production latency or physical-read measurement. Other added-lot states and soft-close extensions are covered. Publication fan-out, search candidate indexing and the oversized text-search cap remain. Final matching still rechecks eligibility.
 

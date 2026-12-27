@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 
 import { query, type QueryCtx } from "./shared";
+import { internalQuery } from "../../_generated/server";
 import { EventLotValidator, loadEventLots, toEventLotCard } from "./eventLots";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { getAuthUser, resolveUserId } from "../../lib/auth";
@@ -23,7 +24,11 @@ import {
 } from "../../constants";
 import { pickLeadImageRef } from "../../lib/lotSpecs";
 import { resolveSizedUrl } from "../../lib/photoViews";
-import { canViewLot, visibleLots } from "../../lib/lotVisibility";
+import {
+  canViewLot,
+  publicLotCheck,
+  visibleLots,
+} from "../../lib/lotVisibility";
 import { isLotStillOn } from "../../lib/returnLot";
 import { lotCloseTime } from "../../lib/lotClose";
 
@@ -36,6 +41,47 @@ export const PUBLIC_STATUSES: readonly string[] = [
 ];
 
 export { LOT_BID_HISTORY_LIMIT };
+
+/** Internal experiment: current public lot state bound to the expected sale. */
+export const getCompactLiveState = internalQuery({
+  args: { lotId: v.id("lots"), auctionId: v.id("auctions") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      auctionId: v.id("auctions"),
+      currentPrice: v.number(),
+      status: v.union(
+        v.literal("assigned"),
+        v.literal("under_consideration"),
+        v.literal("sold"),
+        v.literal("unsold")
+      ),
+      saleStatus: v.union(v.literal("published"), v.literal("closed")),
+      closesAt: v.number(),
+    })
+  ),
+  handler: async (ctx, { lotId, auctionId }) => {
+    const lot = await ctx.db.get("lots", lotId);
+    if (lot?.auctionId !== auctionId || !(await publicLotCheck(ctx)(lot)))
+      return null;
+    const sale = await ctx.db.get("auctions", auctionId);
+    if (!sale || sale.status === "draft") return null;
+    if (
+      lot.status !== "assigned" &&
+      lot.status !== "under_consideration" &&
+      lot.status !== "sold" &&
+      lot.status !== "unsold"
+    )
+      return null;
+    return {
+      auctionId,
+      currentPrice: lot.currentPrice,
+      status: lot.status,
+      saleStatus: sale.status,
+      closesAt: lotCloseTime(lot, sale),
+    };
+  },
+});
 
 /** Bids read to find the caller's own highest bid on one lot. */
 const MY_BIDS_READ_CAP = 200;
