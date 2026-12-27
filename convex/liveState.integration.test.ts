@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
@@ -9,6 +9,7 @@ import { getCompactLiveState } from "./auctions/queries/lotPage";
 const modules = import.meta.glob("./**/*.*s");
 
 describe("internal compact live state", () => {
+  afterEach(() => vi.useRealTimers());
   it("is registered as internal", () => {
     expect(getCompactLiveState.isInternal).toBe(true);
     expect("isPublic" in getCompactLiveState).toBe(false);
@@ -119,6 +120,7 @@ describe("internal compact live state", () => {
     expect(await read()).toBeNull();
   });
   it("tracks assignment identity across real unassignment and reassignment, including legacy lots", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const t = convexTest(schema, modules);
     const now = Date.now();
     const { lotId, saleId } = await t.run(async (ctx) => {
@@ -192,9 +194,7 @@ describe("internal compact live state", () => {
     await t.run((ctx) =>
       ctx.db.patch("auctions", saleId, { status: "published" })
     );
-    expect((await read())?.saleAssignedAt).toBeGreaterThan(
-      first?.saleAssignedAt ?? 0
-    );
+    expect((await read())?.saleAssignedAt).toBe(now + 1);
   });
 
   it("distinguishes actual early closure from normal unsold settlement", async () => {
