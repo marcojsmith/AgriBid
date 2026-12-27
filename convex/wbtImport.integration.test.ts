@@ -1776,6 +1776,35 @@ describe("wbtDemo", () => {
     );
   });
 
+  it("does not decorate partially numbered voided demo history", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await insertBid(ctx, {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        amount: 100,
+        timestamp: 1,
+        status: "voided",
+      });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "mock-buyer-2",
+        amount: 200,
+        timestamp: 2,
+        status: "voided",
+      });
+    });
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(0);
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
+      2
+    );
+  });
+
   it("does not mix new stored bidder numbers with unnumbered voided history", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 1);
