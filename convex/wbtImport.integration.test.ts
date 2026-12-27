@@ -1776,6 +1776,85 @@ describe("wbtDemo", () => {
     );
   });
 
+  it("does not mix new stored bidder numbers with unnumbered voided history", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run((ctx) =>
+      ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "old",
+        amount: 100,
+        timestamp: 1,
+        status: "voided",
+      })
+    );
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(0);
+    expect(
+      await t.run((ctx) => ctx.db.query("lotBidders").collect())
+    ).toHaveLength(0);
+  });
+
+  it("does not decorate when a full voided page can hide a later real bid", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 500; i++)
+        await ctx.db.insert("bids", {
+          lotId: lot._id,
+          bidderId: "mock-buyer-1",
+          amount: 100,
+          timestamp: i,
+          status: "voided",
+        });
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "real",
+        amount: 200,
+        timestamp: 501,
+        status: "valid",
+      });
+    });
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(0);
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
+      501
+    );
+  });
+
+  it("decorates again after a demo bid is voided and retimed", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(1);
+    await t.run(async (ctx) => {
+      const bid = await ctx.db.query("bids").first();
+      if (!bid) throw new Error("Missing demo bid");
+      await ctx.db.patch("bids", bid._id, { status: "voided" });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(1);
+    const bids = await t.run((ctx) => ctx.db.query("bids").collect());
+    expect(bids.some((bid) => bid.status === "voided")).toBe(true);
+    expect(bids.some((bid) => bid.status === "valid")).toBe(true);
+  });
+
   it("tags demo bids with the lot's current sale assignment", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 3);

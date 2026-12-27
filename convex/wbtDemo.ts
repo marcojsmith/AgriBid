@@ -326,7 +326,8 @@ export const retimeBatch = internalMutation({
 /**
  * Gives a few live lots a short demo bid history and some demo watchers so the
  * hero's "most engaged lot", bid counts and watcher counts are populated. Only
- * lots nobody has bid on are touched, and every row uses a `mock-*` id so the
+ * lots with a complete scan containing no non-voided bids are touched, and
+ * every row uses a `mock-*` id so the
  * next reset can remove it again.
  */
 export const seedLiveDemo = internalMutation({
@@ -374,8 +375,27 @@ export const seedLiveDemo = internalMutation({
       const existing = await ctx.db
         .query("bids")
         .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
-        .first();
-      if (existing) continue;
+        .take(500);
+      // A full scan cannot prove that later valid bids are absent.
+      if (
+        existing.length === 500 ||
+        existing.some((bid) => bid.status !== "voided")
+      )
+        continue;
+
+      // Do not introduce partial stored labels over unnumbered retained history.
+      if (existing.length > 0) {
+        const numbers = await ctx.db
+          .query("lotBidders")
+          .withIndex("by_lotId_and_number", (q) => q.eq("lotId", lot._id))
+          .take(501);
+        const numbered = new Set(numbers.map((row) => row.bidderId));
+        if (
+          numbers.length > 500 ||
+          existing.some((bid) => !numbered.has(bid.bidderId))
+        )
+          continue;
+      }
 
       // The best machine (position 0) gets the longest history
       // (FEATURED_DEMO_BID_COUNT bids) and the most watchers, so it is the most
