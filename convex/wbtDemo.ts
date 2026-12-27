@@ -20,7 +20,7 @@ import { getCounter, updateCounter } from "./admin_utils";
 import { reconcileBrowseProjection } from "./browseProjection";
 import { currentSaleLeadingBid } from "./lib/saleLeader";
 import { isCurrentSaleBid } from "./lib/bidRank";
-import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
+import { insertBid } from "./lib/bidderNumbers";
 import {
   bidCounterName,
   syncAuctionLotCount,
@@ -111,7 +111,22 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
       realBids++;
     }
   }
-  if (removed > 0) await clearBidderNumbers(ctx, lot._id);
+  if (removed > 0) {
+    // Preserve real labels, including voided and unscanned bids. Keeping the
+    // demo rows also prevents their numbers being reused for another bidder.
+    // Overflow fails closed; clearing an incomplete list could erase real rows.
+    const numbers = await ctx.db
+      .query("lotBidders")
+      .withIndex("by_lotId_and_number", (q) => q.eq("lotId", lot._id))
+      .take(501);
+    if (
+      bids.length < 500 &&
+      numbers.length <= 500 &&
+      numbers.every((row) => isDemoBidder(row.bidderId))
+    ) {
+      for (const row of numbers) await ctx.db.delete("lotBidders", row._id);
+    }
+  }
   await updateCounter(ctx, bidCounterName(lot._id), "total", realBids, true);
 
   const watchers = await ctx.db

@@ -14,6 +14,8 @@ Last updated: 2026-12-26
 
 ## In progress
 
+- Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.25): preserve stored real bidder numbers during demo cleanup; sale-wide safety and the 500-bid reset defect remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.
+
 - Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #2 (`perf/efficiency-lifecycle-writers`, v0.91.23): imported lot batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
