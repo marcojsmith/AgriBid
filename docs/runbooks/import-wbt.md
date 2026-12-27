@@ -47,10 +47,10 @@ The script calls only `internal` functions (`convex/wbtImport.ts`), which accept
 
 Only proceed when the safety hold above permits it.
 
-1. Deploy the functions and schema first (`auctions.seedId` is new): `bunx convex deploy` (production: the self-hosted deploy flow in `docs/architecture/overview.md`).
+1. Complete the [cursor-change deployment preflight](#cursor-change-deployment-preflight), then deploy the functions and schema first (`auctions.seedId` is new): `bunx convex deploy` (production: the self-hosted deploy flow in `docs/architecture/overview.md`).
 2. Set the variables in your shell (read the key from where you keep it; do not echo it).
 3. Import: `bun scripts/import-wbt.ts C:/path/to/wbt-data.json`. It prints sales, lots created/updated and photos uploaded/failed. The last step schedules the re-time, so the live sale is live straight away.
-4. Run `bunx convex run seed:weeklyReset` once so the reference seed and counters are current.
+4. Before running `bunx convex run seed:weeklyReset`, verify that every retime and decoration job from step 3 finished and that no sale is partially processed. Stop and investigate if completion cannot be established; do not start another chain. Only then, and only if the hold permits it, run the reset once so the reference seed and counters are current.
 
 ### Local anonymous deployment (what reviews use)
 
@@ -92,7 +92,7 @@ This change adds no showcase state transition. Relist and live under-considerati
 
 ## Rollback
 
-New cursor-bearing jobs are incompatible with the older retiming validator. Before rolling back, stop scheduling and account for all pending and running retime and decoration jobs; do not blindly replay or restart a partially processed sale. Preserve the stopped legacy job arguments and logs, especially the original delta for closed sales. The exact set already processed may be unknowable from a numeric cursor alone; no safe general recovery procedure is established.
+New cursor-bearing jobs are incompatible with the older retiming validator. Before rolling back, stop scheduling and account for all pending and running retime and decoration jobs. Hold rollback while any cursor-bearing job remains pending or running; do not blindly replay or restart a partially processed sale. Preserve the stopped legacy job arguments and logs, especially the original delta for closed sales. The exact set already processed may be unknowable from a numeric cursor alone; no safe general recovery procedure is established.
 
 Stopped legacy jobs return successfully, so job success does not mean the sale was fully processed. Search function logs for the exact message `Stopped legacy demo retiming batch; inspect sale before recovery` and export the accompanying arguments, phase and timestamp promptly. Logs are secondary evidence: upstream defaults retain only the last 1,000 executions, which may disappear within hours or on restart; self-hosted retention is unverified. A prior batch may have moved the sale and updated only some lots.
 
