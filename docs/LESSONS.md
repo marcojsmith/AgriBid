@@ -32,7 +32,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
-- 2026-12-27 - Import finalization schedules a separate retime: protecting the upsert alone does not protect a real bid past the retime read limit or prevent sale timing changes. Hold import and weekly reset on sales with real bidding until the entire scheduled flow is fixed.
+- 2026-12-27 - Import finalization schedules a separate retime: protecting the upsert alone does not protect a real bid past the retime read limit or prevent sale timing changes. Hold import, `seed:runSeed` and weekly reset on sales with real bidding until the entire scheduled flow is fixed.
 
 - 2026-12-26 - A bounded bid read cannot prove that later history is safe to delete; preserve the whole lot when the read reaches its cleanup limit, and bound bidder-number cleanup too.
 

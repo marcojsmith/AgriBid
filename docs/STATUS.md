@@ -64,7 +64,7 @@ Production was checked read-only on 2026-12-23, and what was done or not needed 
 
 - WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
-- #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on; real-bid sales need manual closure while settlement is off. The orphan sweep was switched on 2026-12-22 (owner).
+- #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on; settlement is deployment-wide, so all sales need manual closure while it is off. The orphan sweep was switched on 2026-12-22 (owner).
 - #421: subject to the [retiming safety hold](runbooks/import-wbt.md#safety-hold), retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
 - #430: the VAPID keys are set and the pair matches. Push reminders are off, and a real send is untested.
 - #432: "Watched-lot alerts" are off (owner switches them on in Admin settings).
