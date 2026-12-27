@@ -12,7 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Bound demo retiming pages (v0.91.32).** Index cursors include unnumbered and duplicate lot numbers. Queued legacy retime batches stop; inspect any partially moved sales before recovery. The [operational hold](runbooks/import-wbt.md#safety-hold) remains and production settings are unverified (ADR 0066).
+- **Bound demo retiming pages (v0.91.34).** Index cursors include unnumbered and duplicate lot numbers. Queued legacy retime batches stop; inspect any partially moved sales before recovery. The [operational hold](runbooks/import-wbt.md#safety-hold) remains and production settings are unverified (ADR 0066).
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
 

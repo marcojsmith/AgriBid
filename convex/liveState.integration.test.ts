@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
@@ -9,6 +9,7 @@ import { getCompactLiveState } from "./auctions/queries/lotPage";
 const modules = import.meta.glob("./**/*.*s");
 
 describe("internal compact live state", () => {
+  afterEach(() => vi.useRealTimers());
   it("is registered as internal", () => {
     expect(getCompactLiveState.isInternal).toBe(true);
     expect("isPublic" in getCompactLiveState).toBe(false);
@@ -117,5 +118,229 @@ describe("internal compact live state", () => {
     expect(await read()).toBeNull();
     await t.run((ctx) => ctx.db.delete("auctions", saleId));
     expect(await read()).toBeNull();
+  });
+  it("tracks assignment identity across real unassignment and reassignment, including legacy lots", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = convexTest(schema, modules);
+    const now = Date.now();
+    const { lotId, saleId } = await t.run(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: "admin",
+        name: "Admin",
+        role: "admin",
+        isVerified: true,
+        kycStatus: "verified",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const saleId = await ctx.db.insert("auctions", {
+        title: "Sale",
+        status: "published",
+        startTime: now - 1000,
+        endTime: now + 3600000,
+        createdBy: "admin",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const lotId = await ctx.db.insert("lots", {
+        title: "Lot",
+        make: "Ford",
+        model: "A",
+        year: 2020,
+        operatingHours: 1,
+        location: "x",
+        reservePrice: 0,
+        startingPrice: 100,
+        currentPrice: 100,
+        minIncrement: 10,
+        sellerId: "seller",
+        status: "assigned",
+        auctionId: saleId,
+        images: [],
+      });
+      return { lotId, saleId };
+    });
+    const read = () =>
+      t.query(internal.auctions.queries.lotPage.getCompactLiveState, {
+        lotId,
+        auctionId: saleId,
+      });
+    expect(await read()).toMatchObject({ saleAssignedAt: null });
+    const admin = t.withIdentity({ subject: "admin" });
+    await admin.mutation(api.auctions.mutations.assignment.unassignLot, {
+      lotId,
+      auctionId: saleId,
+    });
+    expect(await read()).toBeNull();
+    await t.run((ctx) => ctx.db.patch("auctions", saleId, { status: "draft" }));
+    await admin.mutation(api.auctions.mutations.assignment.assignLotToAuction, {
+      lotId,
+      auctionId: saleId,
+    });
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", saleId, { status: "published" })
+    );
+    const first = await read();
+    expect(first?.saleAssignedAt).toBe(now);
+    await admin.mutation(api.auctions.mutations.assignment.unassignLot, {
+      lotId,
+      auctionId: saleId,
+    });
+    await t.run((ctx) => ctx.db.patch("auctions", saleId, { status: "draft" }));
+    await admin.mutation(api.auctions.mutations.assignment.assignLotToAuction, {
+      lotId,
+      auctionId: saleId,
+    });
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", saleId, { status: "published" })
+    );
+    expect((await read())?.saleAssignedAt).toBe(now + 1);
+  });
+
+  it("distinguishes actual early closure from normal unsold settlement", async () => {
+    const t = convexTest(schema, modules);
+    const now = Date.now();
+    const { saleId, earlyId, dueId } = await t.run(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: "admin",
+        name: "Admin",
+        role: "admin",
+        isVerified: true,
+        kycStatus: "verified",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const saleId = await ctx.db.insert("auctions", {
+        title: "Sale",
+        status: "published",
+        startTime: now - 10000,
+        endTime: now + 3600000,
+        createdBy: "admin",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const lot = {
+        title: "Lot",
+        make: "Ford",
+        model: "A",
+        year: 2020,
+        operatingHours: 1,
+        location: "x",
+        reservePrice: 0,
+        startingPrice: 100,
+        currentPrice: 100,
+        minIncrement: 10,
+        sellerId: "seller",
+        status: "assigned" as const,
+        auctionId: saleId,
+        images: [],
+      };
+      const earlyId = await ctx.db.insert("lots", lot);
+      const dueId = await ctx.db.insert("lots", {
+        ...lot,
+        extendedEndTime: now - 1,
+      });
+      return { saleId, earlyId, dueId };
+    });
+    const read = (lotId: typeof earlyId) =>
+      t.query(internal.auctions.queries.lotPage.getCompactLiveState, {
+        lotId,
+        auctionId: saleId,
+      });
+    await t
+      .withIdentity({ subject: "admin" })
+      .mutation(api.auctions.mutations.publish.closeLotEarly, {
+        lotId: earlyId,
+      });
+    expect(await read(earlyId)).toMatchObject({
+      status: "unsold",
+      closesAt: now + 3600000,
+    });
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", saleId, { endTime: now - 1 })
+    );
+    await t.mutation(internal.auctions.internal.settleDueLot, {
+      lotId: dueId,
+      now,
+    });
+    expect(await read(dueId)).toBeNull();
+    expect(
+      await t.query(api.auctions.getLotById, { lotId: dueId })
+    ).not.toBeNull();
+  });
+
+  it("keeps public-only visibility distinct from privileged detail access", async () => {
+    const t = convexTest(schema, modules);
+    const now = Date.now();
+    const { lotId, saleId } = await t.run(async (ctx) => {
+      for (const [userId, role] of [
+        ["admin", "admin"],
+        ["seller", "seller"],
+      ] as const) {
+        await ctx.db.insert("profiles", {
+          userId,
+          name: userId,
+          role,
+          isVerified: true,
+          kycStatus: "verified",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      const saleId = await ctx.db.insert("auctions", {
+        title: "Sale",
+        status: "draft",
+        startTime: now,
+        endTime: now + 1000,
+        createdBy: "admin",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const lotId = await ctx.db.insert("lots", {
+        title: "Lot",
+        make: "Ford",
+        model: "A",
+        year: 2020,
+        operatingHours: 1,
+        location: "x",
+        reservePrice: 0,
+        startingPrice: 100,
+        currentPrice: 100,
+        minIncrement: 10,
+        sellerId: "seller",
+        status: "assigned",
+        auctionId: saleId,
+        images: [],
+      });
+      return { lotId, saleId };
+    });
+    const compact = () =>
+      t.query(internal.auctions.queries.lotPage.getCompactLiveState, {
+        lotId,
+        auctionId: saleId,
+      });
+    expect(await compact()).toBeNull();
+    expect(await t.query(api.auctions.getLotById, { lotId })).toBeNull();
+    for (const subject of ["admin", "seller"]) {
+      expect(
+        await t
+          .withIdentity({ subject })
+          .query(api.auctions.getLotById, { lotId })
+      ).not.toBeNull();
+    }
+    await t.run(async (ctx) => {
+      await ctx.db.patch("auctions", saleId, { status: "published" });
+      await ctx.db.patch("lots", lotId, { hiddenByFlags: true });
+    });
+    expect(await compact()).toBeNull();
+    expect(await t.query(api.auctions.getLotById, { lotId })).toBeNull();
+    expect(
+      await t
+        .withIdentity({ subject: "admin" })
+        .query(api.auctions.getLotById, { lotId })
+    ).not.toBeNull();
+    await t.run((ctx) => ctx.db.delete("lots", lotId));
+    expect(await compact()).toBeNull();
+    expect(await t.query(api.auctions.getLotById, { lotId })).toBeNull();
   });
 });

@@ -50,6 +50,7 @@ export const getCompactLiveState = internalQuery({
     v.object({
       auctionId: v.id("auctions"),
       currentPrice: v.number(),
+      saleAssignedAt: v.union(v.number(), v.null()),
       status: v.union(
         v.literal("assigned"),
         v.literal("under_consideration"),
@@ -76,6 +77,7 @@ export const getCompactLiveState = internalQuery({
     return {
       auctionId,
       currentPrice: lot.currentPrice,
+      saleAssignedAt: lot.saleAssignedAt ?? null,
       status: lot.status,
       saleStatus: sale.status,
       closesAt: lotCloseTime(lot, sale),
