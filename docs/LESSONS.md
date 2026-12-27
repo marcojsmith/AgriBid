@@ -34,6 +34,10 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 - 2026-12-27 - Demo retiming cleared every stored bidder number after deleting a demo bid, including numbers for real and voided bids; a 500-row bid scan can also miss real history. Preserve stored numbers on mixed or bounded histories, and do not treat a partial scan as proof a lot is safe to reset.
 
+- 2026-12-27 - Import finalization schedules a separate retime: protecting the upsert alone does not protect a real bid past the retime read limit or prevent sale timing changes. Hold import, `seed:runSeed` and weekly reset on sales with real bidding until the entire scheduled flow is fixed.
+
+- 2026-12-26 - A bounded bid read cannot prove that later history is safe to delete; preserve the whole lot when the read reaches its cleanup limit, and bound bidder-number cleanup too.
+
 - 2026-12-26 - Demo retiming changes a sale in its first transaction and walks lots in later batches; real bids preserve a lot's soft-close extension. Reconcile from the final lot and sale state, and do not treat an incomplete batch chain as projection readiness.
 
 - 2026-12-26 - Dormant projection duplicates must not reject bids: bound live repair, leave overflow for a separate repair, and verify before any read cutover.

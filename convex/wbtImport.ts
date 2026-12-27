@@ -57,6 +57,9 @@ const roleValidator = v.union(
  */
 export const MAX_LOTS_PER_CALL = 10;
 
+/** Maximum history rows eligible for cleanup per lot, leaving room for photos. */
+const MAX_CLEANUP_ROWS = 20;
+
 /** The titles the retired US/Cloud demo seed gave its sales (they had no seedId). */
 export const OLD_DEMO_AUCTION_TITLES: readonly string[] = [
   "Harvest Equipment — August Clearance",
@@ -406,13 +409,20 @@ export async function upsertLotsHandler(
       const existingBids = await ctx.db
         .query("bids")
         .withIndex("by_lot", (q) => q.eq("lotId", lotId))
-        .take(500);
-      const hasRealBid = existingBids.some(
-        (bid) => !isDemoBidder(bid.bidderId) && bid.status !== "voided"
-      );
-      if (hasRealBid) {
-        // A real person has bid: refresh the descriptive fields only, never
-        // the price, status, winner or bid history.
+        .take(MAX_CLEANUP_ROWS + 1);
+      const bidderNumbers = await ctx.db
+        .query("lotBidders")
+        .withIndex("by_lotId_and_number", (q) => q.eq("lotId", lotId))
+        .take(MAX_CLEANUP_ROWS + 1);
+      const preserveHistory =
+        existingBids.length > MAX_CLEANUP_ROWS ||
+        bidderNumbers.length > MAX_CLEANUP_ROWS ||
+        existingBids.some(
+          (bid) => !isDemoBidder(bid.bidderId) || bid.status === "voided"
+        );
+      if (preserveHistory) {
+        // Preserve bidding state when history is protected or the bounded
+        // reads cannot prove that cleanup would be complete.
         await ctx.db.patch("lots", existing._id, {
           ...fields,
           currentPrice: existing.currentPrice,
@@ -441,7 +451,9 @@ export async function upsertLotsHandler(
       for (const bid of existingBids) {
         await ctx.db.delete("bids", bid._id);
       }
-      await clearBidderNumbers(ctx, lotId);
+      for (const row of bidderNumbers) {
+        await ctx.db.delete("lotBidders", row._id);
+      }
     } else {
       lotId = await ctx.db.insert("lots", { ...fields, createdAt: now });
       await syncAuctionLotCount(ctx, null, {

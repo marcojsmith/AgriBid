@@ -1,4 +1,4 @@
-# 0063: Retain bidder numbers when demo bids are removed
+# 0064: Retain bidder numbers when demo bids are removed
 
 2026-12-27
 
