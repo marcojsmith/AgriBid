@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-27 - Compact public live state can return null for a lot whose detail remains visible to its seller or an admin, and normal unsold settlement removes its sale while early closure retains it. Test real lifecycle mutations and privileged access before joining independent subscriptions.
+
 - 2026-12-27 - A bounded `take` sweep restarted at the beginning each run: 500 still-published engagement rows could permanently hide a later stale row. Persist a continuation and wrap after the last page; a bounded page alone does not guarantee eventual coverage.
 
 - 2026-12-27 - A bounded watcher read must finish before deleting bids or resetting counters; a full page cannot establish the total. Holding the lot still does not protect a sale moved by an earlier transaction.

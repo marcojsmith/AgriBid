@@ -14,7 +14,7 @@ Last updated: 2026-12-27
 
 ## In progress
 
-- Efficiency #3 (`perf/efficiency-track-next-slice`, v0.91.31): internal-only compact public lot state experiment; existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #10 (`perf/saved-search-stale-fanout`, v0.91.29): skip search fan-out for added lots that are no longer eligible; candidate indexing and oversized text-search correctness remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 

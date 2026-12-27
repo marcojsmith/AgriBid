@@ -186,6 +186,46 @@ describe("wbtImport", () => {
     ).rejects.toThrow(/prefix/);
   });
 
+  it("can reattach an imported lot without changing its assignment timestamp", async () => {
+    const t = createTestContext();
+    const sale = await makeSale(t, "live", "wbt:auction:1");
+    const input = buildLotInput(
+      raw(),
+      { role: "live", seedId: "wbt:auction:1" },
+      0,
+      1,
+      1,
+      []
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing imported lot");
+    await t.run((ctx) =>
+      ctx.db.patch("lots", lot._id, {
+        saleAssignedAt: 123,
+        auctionId: undefined,
+        status: "approved",
+        currentPrice: 999,
+      })
+    );
+    await t.mutation(internal.wbtImport.upsertLots, {
+      auctionId: sale,
+      lots: [input],
+    });
+    const state = await t.query(
+      internal.auctions.queries.lotPage.getCompactLiveState,
+      { lotId: lot._id, auctionId: sale }
+    );
+    expect(state).toMatchObject({
+      auctionId: sale,
+      saleAssignedAt: 123,
+      currentPrice: input.currentPrice,
+    });
+  });
+
   it("imports lots idempotently with the auction premium snapshot", async () => {
     const t = createTestContext();
     const sale = await makeSale(t, "live", "wbt:auction:1");
