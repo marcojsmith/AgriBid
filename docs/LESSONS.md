@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-27 - A bounded `take` sweep restarted at the beginning each run: 500 still-published engagement rows could permanently hide a later stale row. Persist a continuation and wrap after the last page; a bounded page alone does not guarantee eventual coverage.
+
 - 2026-12-27 - A bounded watcher read must finish before deleting bids or resetting counters; a full page cannot establish the total. Holding the lot still does not protect a sale moved by an earlier transaction.
 
 - 2026-12-27 - Demo retiming cleared real and voided bidders' stored numbers, but retaining them on a partly numbered lot makes labels change with the visible page. Preserve them only with complete numbered history; hold lots when a bounded scan fills. Neither check proves sale-wide retiming safe.
