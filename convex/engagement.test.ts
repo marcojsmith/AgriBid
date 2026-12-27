@@ -8,6 +8,7 @@ import { computeEngagementScore } from "./engagement";
 import {
   ENGAGEMENT_CANDIDATE_CAP,
   ENGAGEMENT_REFRESH_AUCTION_CAP,
+  ENGAGEMENT_SWEEP_SCAN,
   LOT_ANON_VIEW_CAP_PER_HOUR,
   LOT_DATA_DELETE_BATCH,
   LOT_VIEWER_RETENTION_MS,
@@ -752,6 +753,49 @@ describe("refreshEngagementScores", () => {
     expect(
       await t.mutation(internal.engagement.refreshEngagementScores, {})
     ).toEqual({ auctions: 0, upserted: 0, removed: 0 });
+  });
+
+  it("advances the bounded stale sweep past published rows and wraps", async () => {
+    const t = makeContext();
+    const live = await makeAuction(t, { startTime: Date.now() + MS_PER_HOUR });
+    const stale = await makeAuction(t, { status: "closed" });
+    const lot = await makeLot(t, live, 1);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < ENGAGEMENT_SWEEP_SCAN; i++) {
+        await ctx.db.insert("engagementScores", {
+          lotId: lot,
+          auctionId: live,
+          bids: 0,
+          watchers: 0,
+          views: 0,
+          score: 0,
+          updatedAt: Date.now(),
+        });
+      }
+      await ctx.db.insert("engagementScores", {
+        lotId: lot,
+        auctionId: stale,
+        bids: 0,
+        watchers: 0,
+        views: 0,
+        score: 0,
+        updatedAt: Date.now(),
+      });
+    });
+    expect(
+      (await t.mutation(internal.engagement.refreshEngagementScores, {}))
+        .removed
+    ).toBe(0);
+    expect(
+      (await t.mutation(internal.engagement.refreshEngagementScores, {}))
+        .removed
+    ).toBe(1);
+    await t.run((ctx) => ctx.db.patch("auctions", live, { status: "closed" }));
+    expect(
+      (await t.mutation(internal.engagement.refreshEngagementScores, {}))
+        .removed
+    ).toBe(ENGAGEMENT_SWEEP_SCAN);
+    expect(await scoreRows(t)).toEqual([]);
   });
 
   it("sweeps rows whose auction is closed, a draft or gone", async () => {

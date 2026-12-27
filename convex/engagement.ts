@@ -364,16 +364,31 @@ export async function refreshEngagementScoresHandler(
 /**
  * Deletes `engagementScores` rows whose auction is gone or no longer
  * `published` (closed, or sent back to draft), scanning at most
- * `ENGAGEMENT_SWEEP_SCAN` rows. Covers closes that bypassed the close paths
+ * `ENGAGEMENT_SWEEP_SCAN` rows, resuming across runs and wrapping at the end.
+ * Covers closes that bypassed the close paths
  * and rows left by a bounded delete.
  *
  * @param ctx - Mutation context
  * @returns The number of rows deleted
  */
 async function sweepStaleEngagementScores(ctx: MutationCtx): Promise<number> {
-  const scanned = await ctx.db
-    .query("engagementScores")
-    .take(constants.ENGAGEMENT_SWEEP_SCAN);
+  const state = await ctx.db.query("engagementSweepState").first();
+  const {
+    page: scanned,
+    isDone,
+    continueCursor,
+  } = await ctx.db.query("engagementScores").paginate({
+    cursor: state?.cursor ?? null,
+    numItems: constants.ENGAGEMENT_SWEEP_SCAN,
+  });
+  const nextCursor = isDone ? null : continueCursor;
+  if (state && state.cursor !== nextCursor) {
+    await ctx.db.patch("engagementSweepState", state._id, {
+      cursor: nextCursor,
+    });
+  } else if (!state && nextCursor !== null) {
+    await ctx.db.insert("engagementSweepState", { cursor: nextCursor });
+  }
   const published = new Map<Id<"auctions">, boolean>();
   let removed = 0;
   for (const row of scanned) {

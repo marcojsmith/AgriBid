@@ -1010,6 +1010,11 @@ export default defineSchema({
     .index("by_auctionId_and_score", ["auctionId", "score"])
     .index("by_lotId", ["lotId"]),
 
+  // One continuation for the bounded stale engagement sweep.
+  engagementSweepState: defineTable({
+    cursor: v.union(v.string(), v.null()),
+  }),
+
   presence: defineTable({
     userId: v.string(),
     updatedAt: v.number(),
