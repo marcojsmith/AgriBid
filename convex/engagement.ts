@@ -373,14 +373,26 @@ export async function refreshEngagementScoresHandler(
  */
 async function sweepStaleEngagementScores(ctx: MutationCtx): Promise<number> {
   const state = await ctx.db.query("engagementSweepState").first();
-  const {
-    page: scanned,
-    isDone,
-    continueCursor,
-  } = await ctx.db.query("engagementScores").paginate({
-    cursor: state?.cursor ?? null,
-    numItems: constants.ENGAGEMENT_SWEEP_SCAN,
-  });
+  let result;
+  try {
+    result = await ctx.db.query("engagementScores").paginate({
+      cursor: state?.cursor ?? null,
+      numItems: constants.ENGAGEMENT_SWEEP_SCAN,
+    });
+  } catch (error) {
+    // Match the InvalidCursor handling used by Convex's pagination client.
+    const invalid =
+      (error instanceof Error && error.message.includes("InvalidCursor")) ||
+      (error instanceof ConvexError &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        error.data.isConvexSystemError === true &&
+        error.data.paginationError === "InvalidCursor");
+    if (!state?.cursor || !invalid) throw error;
+    await ctx.db.patch("engagementSweepState", state._id, { cursor: null });
+    return 0;
+  }
+  const { page: scanned, isDone, continueCursor } = result;
   const nextCursor = isDone ? null : continueCursor;
   if (state && state.cursor !== nextCursor) {
     await ctx.db.patch("engagementSweepState", state._id, {

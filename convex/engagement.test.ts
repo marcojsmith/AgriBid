@@ -4,7 +4,10 @@ import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
 import { handleNewBid } from "./auctions/proxy_bidding";
-import { computeEngagementScore } from "./engagement";
+import {
+  computeEngagementScore,
+  refreshEngagementScoresHandler,
+} from "./engagement";
 import {
   ENGAGEMENT_CANDIDATE_CAP,
   ENGAGEMENT_REFRESH_AUCTION_CAP,
@@ -753,6 +756,58 @@ describe("refreshEngagementScores", () => {
     expect(
       await t.mutation(internal.engagement.refreshEngagementScores, {})
     ).toEqual({ auctions: 0, upserted: 0, removed: 0 });
+  });
+
+  it("clears an invalid cursor without rolling back score updates", async () => {
+    const t = makeContext();
+    const auctionId = await makeAuction(t);
+    await makeLot(t, auctionId, 1);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("engagementSweepState", { cursor: "broken" });
+      const query = ctx.db.query.bind(ctx.db);
+      vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
+        const result = query(table as "engagementScores");
+        if (table === "engagementScores") {
+          vi.spyOn(result, "paginate").mockRejectedValueOnce(
+            new Error("InvalidCursor")
+          );
+        }
+        return result;
+      }) as typeof ctx.db.query);
+      expect((await refreshEngagementScoresHandler(ctx)).upserted).toBe(1);
+      vi.restoreAllMocks();
+    });
+    expect(await scoreRows(t)).toHaveLength(1);
+    expect(
+      await t.run(
+        async (ctx) =>
+          (await ctx.db.query("engagementSweepState").first())?.cursor
+      )
+    ).toBeNull();
+    await expect(
+      t.mutation(internal.engagement.refreshEngagementScores, {})
+    ).resolves.toMatchObject({ upserted: 0 });
+  });
+
+  it("propagates unrelated pagination failures", async () => {
+    const t = makeContext();
+    await expect(
+      t.run(async (ctx) => {
+        await ctx.db.insert("engagementSweepState", { cursor: "cursor" });
+        const query = ctx.db.query.bind(ctx.db);
+        vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
+          const result = query(table as "engagementScores");
+          if (table === "engagementScores") {
+            vi.spyOn(result, "paginate").mockRejectedValueOnce(
+              new Error("database unavailable")
+            );
+          }
+          return result;
+        }) as typeof ctx.db.query);
+        await refreshEngagementScoresHandler(ctx);
+      })
+    ).rejects.toThrow("database unavailable");
+    vi.restoreAllMocks();
   });
 
   it("advances the bounded stale sweep past published rows and wraps", async () => {

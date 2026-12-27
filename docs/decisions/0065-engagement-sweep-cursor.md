@@ -13,3 +13,5 @@ Keep one internal continuation cursor, advance it transactionally with the sweep
 ## Consequences
 
 The sweep adds a state read and, for multi-page scans, a state write. Concurrent refreshes contend on that state; real-backend contention and cursor behavior have not been measured. This does not implement dirty score tracking or remove the existing caps on scoring lots and sales.
+
+An `InvalidCursor` error resets the stored continuation in the same transaction as score updates; the sweep retries from the beginning on the next run. Other errors still abort the transaction. Convex client code recognizes the error message or structured system error; real-backend recovery remains unverified.
