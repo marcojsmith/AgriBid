@@ -1208,6 +1208,87 @@ describe("wbtDemo", () => {
     }
   );
 
+  it("preserves voided demo history and corrects an assigned real leader", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      for (const [bidderId, amount, status] of [
+        ["real-buyer", 50000, "valid"],
+        ["mock-buyer-1", 60000, "valid"],
+        ["mock-buyer-2", 70000, "voided"],
+      ] as const) {
+        await ctx.db.insert("bids", {
+          lotId: lot._id,
+          bidderId,
+          amount,
+          timestamp: amount,
+          status,
+        });
+      }
+      await ctx.db.patch("lots", lot._id, {
+        currentPrice: 60000,
+        winnerId: "mock-buyer-1",
+      });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    const state = await t.run(async (ctx) => ({
+      lot: await ctx.db.get("lots", lot._id),
+      bids: await ctx.db.query("bids").collect(),
+    }));
+    expect(state.lot).toMatchObject({
+      currentPrice: 50000,
+      winnerId: "real-buyer",
+    });
+    expect(state.bids.map((bid) => bid.bidderId).sort()).toEqual([
+      "mock-buyer-2",
+      "real-buyer",
+    ]);
+  });
+
+  it("leaves the lot and its history untouched when the watcher scan fills", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("bids", {
+        lotId: lot._id,
+        bidderId: "mock-buyer-1",
+        amount: 123,
+        timestamp: 1,
+      });
+      for (let i = 0; i < 500; i++)
+        await ctx.db.insert("watchlist", {
+          lotId: lot._id,
+          userId: `watcher-${String(i)}`,
+        });
+    });
+    await t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: sale,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toEqual(lot);
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
+      1
+    );
+    expect(
+      await t.run((ctx) => ctx.db.query("watchlist").collect())
+    ).toHaveLength(500);
+  });
+
   it("holds the lot when 500 demo bids precede unnumbered real history", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 1);

@@ -17,8 +17,6 @@ Spec: [spec.md](./spec.md)
 - [ ] Verify transaction headroom, settlement timing and projection consistency;
       retain the authoritative public reader until separate readiness work lands.
 
-The bidder-number slice does not make retiming safe to run: the existing job
-can still move a sale before later batches, and an assigned lot can retain a
-deleted demo bid's price when a lower real bid remains. It can still delete
-voided demo bids on lots below the scan bound. It does not cancel or alter
+The per-lot slices retain voided demo bids, recalculate assigned real leaders after demo deletion, and leave lots unchanged when a watcher scan fills. They do not make retiming safe to run: the existing job
+can still move a sale before later batches, and a full watcher scan leaves that lot unchanged after the sale has moved. It does not cancel or alter
 already scheduled jobs. Keep the import and seed hold in the runbook.

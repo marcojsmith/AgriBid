@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-27 - A bounded watcher read must finish before deleting bids or resetting counters; a full page cannot establish the total. Holding the lot still does not protect a sale moved by an earlier transaction.
+
 - 2026-12-27 - Demo retiming cleared real and voided bidders' stored numbers, but retaining them on a partly numbered lot makes labels change with the visible page. Preserve them only with complete numbered history; hold lots when a bounded scan fills. Neither check proves sale-wide retiming safe.
 
 - 2026-12-27 - Import finalization schedules a separate retime: protecting the upsert alone does not protect a real bid past the retime read limit or prevent sale timing changes. Hold import, `seed:runSeed` and weekly reset on sales with real bidding until the entire scheduled flow is fixed.
