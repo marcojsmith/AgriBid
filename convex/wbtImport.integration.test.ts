@@ -6,7 +6,7 @@
  * featured lot.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
 import { api, internal } from "./_generated/api";
@@ -2534,30 +2534,37 @@ describe("wbtDemo", () => {
   });
 
   it("chains to the next batch when a sale has more than one batch of lots", async () => {
-    const t = createTestContext();
-    const sale = await importLive(t, 105);
-    await t.mutation(internal.wbtDemo.retimeBatch, {
-      auctionId: sale,
-      role: "upcoming",
-      startTime: Date.now() + MS_PER_DAY,
-      endTime: Date.now() + 5 * MS_PER_DAY,
-      status: "published",
-      cursor: null,
-    });
-    // The sale moves before later batches; this is not sale-wide safety.
-    const auction = await t.run((ctx) => ctx.db.get("auctions", sale));
-    expect(auction?.startTime).toBeGreaterThan(Date.now());
-    await t.mutation(internal.wbtDemo.retimeBatch, {
-      auctionId: sale,
-      role: "upcoming",
-      startTime: Date.now() + MS_PER_DAY,
-      endTime: Date.now() + 5 * MS_PER_DAY,
-      status: "published",
-      afterLotNumber: 100,
-      delta: 0,
-    });
-    const done = await t.run((ctx) => ctx.db.get("auctions", sale));
-    expect(done?.startTime).toBeGreaterThan(Date.now());
+    vi.useFakeTimers();
+    try {
+      const t = createTestContext();
+      const sale = await importLive(t, 105);
+      await t.run(async (ctx) => {
+        for (const lot of await ctx.db.query("lots").collect())
+          await ctx.db.patch("lots", lot._id, {
+            currentPrice: lot.startingPrice + 100,
+          });
+      });
+      await t.mutation(internal.wbtDemo.retimeBatch, {
+        auctionId: sale,
+        role: "upcoming",
+        startTime: Date.now() + MS_PER_DAY,
+        endTime: Date.now() + 5 * MS_PER_DAY,
+        status: "published",
+        cursor: null,
+      });
+      // The sale moves before later batches; this is not sale-wide safety.
+      const auction = await t.run((ctx) => ctx.db.get("auctions", sale));
+      expect(auction?.startTime).toBeGreaterThan(Date.now());
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const lots = await t.run((ctx) => ctx.db.query("lots").collect());
+      expect(
+        lots
+          .filter((lot) => (lot.lotNumber ?? 0) > 100)
+          .every((lot) => lot.currentPrice === lot.startingPrice)
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

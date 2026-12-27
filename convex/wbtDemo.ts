@@ -267,7 +267,7 @@ export const retimeBatch = internalMutation({
     if (args.cursor === undefined) {
       console.warn(
         "Stopped legacy demo retiming batch; inspect sale before recovery",
-        args.auctionId
+        { ...args, phase: args.delta === undefined ? "first" : "continuation" }
       );
       return null;
     }

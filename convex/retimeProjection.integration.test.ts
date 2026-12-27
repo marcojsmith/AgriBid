@@ -64,7 +64,66 @@ async function fixture() {
 }
 
 describe("demo retiming projection", () => {
+  it("rejects malformed continuations without moving the sale", async () => {
+    const f = await fixture();
+    const before = await f.t.run((ctx) => ctx.db.get("auctions", f.saleId));
+    await expect(
+      f.t.mutation(internal.wbtDemo.retimeBatch, {
+        auctionId: f.saleId,
+        role: "closed",
+        startTime: 10000,
+        endTime: 20000,
+        status: "closed",
+        cursor: null,
+        delta: 1,
+      })
+    ).rejects.toThrow("Invalid demo retiming continuation");
+    expect(await f.t.run((ctx) => ctx.db.get("auctions", f.saleId))).toEqual(
+      before
+    );
+  });
+
+  it("shifts each closed lot and demo bid once across pages", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      const sale = await f.t.run(async (ctx) => {
+        for (const id of f.ids)
+          await ctx.db.patch("lots", id, { settledAt: 500 });
+        return await ctx.db.get("auctions", f.saleId);
+      });
+      if (!sale) throw new Error("Missing sale");
+      const delta = 20000 - sale.endTime;
+      await f.t.mutation(internal.wbtDemo.retimeBatch, {
+        auctionId: f.saleId,
+        role: "closed",
+        startTime: 10000,
+        endTime: 20000,
+        status: "closed",
+        cursor: null,
+      });
+      await drain(f.t);
+      const state = await f.t.run(async (ctx) => ({
+        lots: await ctx.db.query("lots").collect(),
+        bids: await ctx.db.query("bids").collect(),
+      }));
+      expect(state.lots.every((lot) => lot.settledAt === 500 + delta)).toBe(
+        true
+      );
+      expect(
+        state.bids.every(
+          (bid) =>
+            bid.timestamp === (bid.bidderId === "real-buyer" ? 1 : 1 + delta)
+        )
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("stops a queued legacy continuation without changing any data or scheduling more work", async () => {
+    const warning = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
     const f = await fixture();
     const before = await f.t.run(async (ctx) => ({
       sale: await ctx.db.get("auctions", f.saleId),
@@ -88,6 +147,18 @@ describe("demo retiming projection", () => {
       jobs: await ctx.db.system.query("_scheduled_functions").collect(),
     }));
     expect(after).toEqual(before);
+    expect(warning).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        auctionId: f.saleId,
+        role: "upcoming",
+        afterLotNumber: 98,
+        delta: 100,
+        phase: "continuation",
+        startTime: 10000,
+        endTime: 20000,
+      })
+    );
     await f.t.mutation(internal.wbtDemo.retimeBatch, {
       auctionId: f.saleId,
       role: "upcoming",
@@ -99,6 +170,23 @@ describe("demo retiming projection", () => {
     expect(await f.t.run((ctx) => ctx.db.get("auctions", f.saleId))).toEqual(
       before.sale
     );
+    expect(warning).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        auctionId: f.saleId,
+        phase: "first",
+        afterLotNumber: 0,
+      })
+    );
+    expect(
+      await f.t.run(async (ctx) => ({
+        sale: await ctx.db.get("auctions", f.saleId),
+        lots: await ctx.db.query("lots").collect(),
+        bids: await ctx.db.query("bids").collect(),
+        jobs: await ctx.db.system.query("_scheduled_functions").collect(),
+      }))
+    ).toEqual(before);
+    warning.mockRestore();
   });
 
   it("processes unnumbered lots and a duplicate group larger than a page", async () => {

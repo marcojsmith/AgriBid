@@ -13,7 +13,7 @@ moved the sale and changed lots.
 
 Use Convex's opaque index continuation for new batch chains, and cap each
 page at 100 lots. Keep accepting the old argument shape but stop those jobs
-before writes or scheduling, with a log identifying the sale. Do not infer a
+before writes or scheduling, with a log containing the original arguments. Do not infer a
 new cursor or restart a partially completed chain.
 
 ## Consequences
