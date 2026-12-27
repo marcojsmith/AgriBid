@@ -845,7 +845,24 @@ describe("the importer", () => {
       const images = [];
       for (let photo = 0; photo < 10; photo++) images.push(await storeFile());
       const seedId = `wbt:lot:${i.toString()}`;
-      await insertLot({ seedId, sellerId: "wbt-seller", images });
+      const lotId = await insertLot({ seedId, sellerId: "wbt-seller", images });
+      await t.run(async (ctx) => {
+        for (let bid = 0; bid < 20; bid++) {
+          const bidderId = `mock-${bid.toString()}`;
+          await ctx.db.insert("bids", {
+            lotId,
+            bidderId,
+            amount: bid + 1,
+            timestamp: bid,
+            status: "valid",
+          });
+          await ctx.db.insert("lotBidders", {
+            lotId,
+            bidderId,
+            number: bid + 1,
+          });
+        }
+      });
       lots.push({
         seedId,
         title: "Tractor",

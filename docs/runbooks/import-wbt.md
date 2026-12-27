@@ -2,6 +2,10 @@
 
 The demo shows real data from webuytractors.shop (owned by the AgriBid owner): the open Year End sale, the 5 most recent closed sales and the fixed-price listings. `scripts/import-wbt.ts` loads it into a Convex deployment; `seed:weeklyReset` then keeps it fresh.
 
+## Safety hold
+
+Before real bidding, confirm the **Weekly mock data reset** switch on `/admin/performance` (stored key `cron_enabled_weekly_mock_data_reset`, job key `weekly_mock_data_reset`) is off and keep it off: the `weeklyMockDataReset` cron runs weekly when enabled (default off). Do not run the importer, `seed:weeklyReset` or `seed:runSeed` on imported sales with real bidding. Both seed functions and import finalization schedule retiming, which reads only the first 500 bids and can miss a later real bid, delete history and reset price, winner, counter and extension; it also changes sale timing. The lot-upsert guard does not protect this scheduled work. The importer also changes sale times in `upsertSale` before finalization. When reset removes a demo bid, it also clears all bidder numbers for that lot, including real bidders, even below 500 bids; fix and verify this before lifting the hold. Keep automatic settlement off deployment-wide until retiming is fixed and verified; all sales require manual closure while it is off. The bulk `setAllCronJobsEnabled` action can enable both weekly reset and settlement. This hold is documentation only.
+
 ## What it creates
 
 | Source                       | Becomes                  | Timeline (relative to now)                                         |
@@ -33,12 +37,16 @@ The script calls only `internal` functions (`convex/wbtImport.ts`), which accept
 
 ## Run it
 
+Only proceed when the safety hold above permits it.
+
 1. Deploy the functions and schema first (`auctions.seedId` is new): `bunx convex deploy` (production: the self-hosted deploy flow in `docs/architecture/overview.md`).
 2. Set the variables in your shell (read the key from where you keep it; do not echo it).
 3. Import: `bun scripts/import-wbt.ts C:/path/to/wbt-data.json`. It prints sales, lots created/updated and photos uploaded/failed. The last step schedules the re-time, so the live sale is live straight away.
 4. Run `bunx convex run seed:weeklyReset` once (idempotent) so the reference seed and counters are current.
 
 ### Local anonymous deployment (what reviews use)
+
+Only proceed when the safety hold above permits it.
 
 `CONVEX_AGENT_MODE=anonymous bunx convex dev`, set `ALLOW_PII_DEV_FALLBACK=true` and `CLERK_JWT_ISSUER_DOMAIN` with `bunx convex env set` (see `LESSONS.md`), then take the key from the git-ignored `.convex/local/default/config.json` without printing it:
 
@@ -61,7 +69,7 @@ Lots with no `seedId` (created by real users) and every other sale are never del
 
 ## What `seed:weeklyReset` does now
 
-It deletes nothing. It re-applies the insert-if-absent reference seed, then re-times every sale that has an `auctions.seedId` to its place on the timeline, resets bidding on the live and upcoming sales (only `mock-*` bids and watches are removed; a lot a real person has bid on is left alone), shifts closed sales' settle times and re-adds the demo bids. Photos and the catalogue are never touched. With nothing imported it only runs the reference seed. Work is scheduled in batches of 100 lots per sale to stay inside Convex mutation limits.
+It deletes nothing. It re-applies the insert-if-absent reference seed, then re-times every sale that has an `auctions.seedId` to its place on the timeline, resets bidding on the live and upcoming sales (the bounded read can miss real bids and delete voided demo bids; see the safety hold above), shifts closed sales' settle times and re-adds the demo bids. Photos and the catalogue are never touched. With nothing imported it only runs the reference seed. Work is scheduled in batches of 100 lots per sale to stay inside Convex mutation limits.
 
 ## Catalogue check and data gaps (2026-12-12)
 

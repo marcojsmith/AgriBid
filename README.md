@@ -89,11 +89,11 @@ Follow the [setup steps in `CONTRIBUTING.md`](CONTRIBUTING.md#setup): clone, cre
 
 The seed entry points are Convex functions, run from the project root with `bunx convex run <module:function> '<args>'`.
 
-- **Local development (never production):** `seed:runSeed` loads the reference data and mock auctions.
+- **Local development (never production):** Subject to the [safety hold](docs/runbooks/import-wbt.md#safety-hold), `seed:runSeed` loads the reference data and mock auctions.
   1. On the local deployment only, set `NODE_ENV=development` and `ALLOW_DEV_SEED=true` (`bunx convex env set ALLOW_DEV_SEED true`). The CLI has no signed-in admin, so `runSeed` accepts only this dev path or a `SEED_SECRET` passed as `providedSeed`.
-  2. `runSeed` promotes the mock seller `mock-seller@farm.com`, so that profile must exist first. Run `seed:weeklyReset` once (it creates the profile) or sign in once as that user.
+  2. `runSeed` promotes the mock seller `mock-seller@farm.com`, so that profile must exist first. Run `seed:weeklyReset` once (it creates the profile) only if the [safety hold](docs/runbooks/import-wbt.md#safety-hold) permits, or sign in once as that user.
   3. `bunx convex run seed:runSeed '{}'`
-- **Showcase (weekly reset):** `bunx convex run seed:weeklyReset '{}'` re-applies the reference seed and re-times the imported webuytractors.shop sales. It removes demo (`mock-*`) bids and watches before rebuilding the demo activity. It preserves lots, photos and sales. Importing the catalogue and the production steps are in the [import runbook](docs/runbooks/import-wbt.md).
+- **Showcase (weekly reset):** Subject to the [safety hold](docs/runbooks/import-wbt.md#safety-hold), `bunx convex run seed:weeklyReset '{}'` re-applies the reference seed and re-times the imported webuytractors.shop sales. It removes demo (`mock-*`) bids and watches before rebuilding the demo activity. It preserves lots, photos and sales. Importing the catalogue and the production steps are in the [import runbook](docs/runbooks/import-wbt.md).
 
 ---
 
