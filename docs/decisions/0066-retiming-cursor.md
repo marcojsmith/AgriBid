@@ -1,4 +1,4 @@
-# 0065: Demo retiming cursor and legacy batches
+# 0066: Demo retiming cursor and legacy batches
 
 Date: 2026-12-27 | Status: Accepted
 

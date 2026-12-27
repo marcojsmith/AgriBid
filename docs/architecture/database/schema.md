@@ -659,6 +659,10 @@ below 0.
 
 ---
 
+## engagementSweepState
+
+Internal singleton storing the nullable `cursor` continuation for the bounded stale engagement-score sweep. An absent row or null cursor starts at the beginning. See [ADR 0065](../../decisions/0065-engagement-sweep-cursor.md) for recovery and limitations.
+
 ## engagementScores
 
 Precomputed engagement score of each assigned lot in a live auction, rebuilt

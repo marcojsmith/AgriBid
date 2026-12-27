@@ -364,16 +364,46 @@ export async function refreshEngagementScoresHandler(
 /**
  * Deletes `engagementScores` rows whose auction is gone or no longer
  * `published` (closed, or sent back to draft), scanning at most
- * `ENGAGEMENT_SWEEP_SCAN` rows. Covers closes that bypassed the close paths
+ * `ENGAGEMENT_SWEEP_SCAN` rows, resuming across runs and wrapping at the end.
+ * Covers closes that bypassed the close paths
  * and rows left by a bounded delete.
  *
  * @param ctx - Mutation context
  * @returns The number of rows deleted
  */
 async function sweepStaleEngagementScores(ctx: MutationCtx): Promise<number> {
-  const scanned = await ctx.db
-    .query("engagementScores")
-    .take(constants.ENGAGEMENT_SWEEP_SCAN);
+  const state = await ctx.db.query("engagementSweepState").first();
+  let result;
+  try {
+    result = await ctx.db.query("engagementScores").paginate({
+      cursor: state?.cursor ?? null,
+      numItems: constants.ENGAGEMENT_SWEEP_SCAN,
+    });
+  } catch (error) {
+    // Convex also emits these plain errors for corrupted and foreign cursors.
+    const invalid =
+      (error instanceof Error &&
+        (error.message.includes("InvalidCursor") ||
+          error.message === "Failed to parse cursor" ||
+          /^Key is invalid for instance .+$/.test(error.message))) ||
+      (error instanceof ConvexError &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        error.data.isConvexSystemError === true &&
+        error.data.paginationError === "InvalidCursor");
+    if (state?.cursor == null || !invalid) throw error;
+    await ctx.db.patch("engagementSweepState", state._id, { cursor: null });
+    return 0;
+  }
+  const { page: scanned, isDone, continueCursor } = result;
+  const nextCursor = isDone ? null : continueCursor;
+  if (state && state.cursor !== nextCursor) {
+    await ctx.db.patch("engagementSweepState", state._id, {
+      cursor: nextCursor,
+    });
+  } else if (!state && nextCursor !== null) {
+    await ctx.db.insert("engagementSweepState", { cursor: nextCursor });
+  }
   const published = new Map<Id<"auctions">, boolean>();
   let removed = 0;
   for (const row of scanned) {
