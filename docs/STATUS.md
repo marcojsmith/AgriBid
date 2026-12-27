@@ -14,6 +14,8 @@ Last updated: 2026-12-27
 
 ## In progress
 
+- Efficiency #10 (`perf/saved-search-stale-fanout`, v0.91.29): skip search fan-out for added lots that are no longer eligible; candidate indexing and oversized text-search correctness remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+
 - Efficiency #9 (`perf/efficiency-10x-slice`, v0.91.28): the bounded stale engagement sweep resumes across refreshes; dirty-score refresh and complete reconciliation remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Demo retiming integrity (`fix/retiming-integrity-slice`, v0.91.27): retain voided demo bids and allow bounded redecorating when only numbered voided demo bids remain and watcher and proxy checks pass, correct stamped assigned real leaders after demo deletion, and hold unstamped non-voided real histories and full watcher scans; sale-wide coordination, legacy jobs and cursor completeness remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). The operational hold remains; production settings are unverified.

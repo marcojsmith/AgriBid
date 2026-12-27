@@ -12,7 +12,7 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - [ ] #4 Sale pagination and summaries; verify close, cursor and counts.
 - [ ] #3 Live projection; verify bid consistency and public visibility.
 - [~] #9 Bounded dirty engagement refresh and reconciliation: stale-score sweeping now advances over runs; dirty tracking and full reconciliation remain.
-- [ ] #10 Candidate filtering for saved-search alerts.
+- [~] #10 Candidate filtering for saved-search alerts: stale added-lot events stop before search fan-out; broader candidate filtering remains.
 - [ ] #7 Public bootstrap and caching; verify fail-closed visibility and purge before any rollout.
 
 ## Follow-ups
@@ -25,6 +25,8 @@ Iteration order subject to dependencies: #1, #8, #6, #5, #2, #4, #3, #9, #10, #7
 - #5: A proxy response stamped one millisecond ahead can sort above a higher manual bid placed within that millisecond, suppressing an outbid alert and reporting the wrong seller top amount. Fix notification leader selection separately. Coordinate integration with PR #601: its current-sale leader can be undefined and changes relisted-lot leader semantics; recheck types and preserve bid validation behavior when combining the branches.
 
 ## Measurement and gates
+
+2026-12-27 #10: In convex-test, an added lot hidden before processing with 53 matching saved searches previously scheduled 51 jobs in the first batch (50 searches and one continuation); it now schedules zero. This is a logical job count, not a production latency or physical-read measurement. Other added-lot states and soft-close extensions are covered. Publication fan-out, search candidate indexing and the oversized text-search cap remain. Final matching still rechecks eligibility.
 
 2026-12-26 #2 demo retiming: each lot reconciles after its reset or closed-lot shift. A convex-test live batch of 119 lots (including 20 sharing the boundary number), each with a 5 KB description, real and demo bids and watches, an extension and two stale projection rows, used 955 of 4,096 queries, 1,550 of 32,000 document reads, 715 of 16,000 writes, 1,529,571 of 16,777,216 bytes read and 98,403 of 16,777,216 bytes written; one function was scheduled. All simulated metrics stayed below 75%. This is not a worst-case or real-backend contention measurement; existing bid and watch reads can be much larger. Independent review measured 30,503 of 32,000 reads with 100 lots each having 150 real bids and 150 watches, and 15,401 of 16,000 writes with 150 demo bids per lot. A preserved real-bid extension can predate the retimed sale. A sale changes before subsequent batches complete, so projection readiness and public reads remain off until race-safe completion and verification. Overflow duplicates remain for repair. Unnumbered lots are skipped by the initial cursor; lot-number cursor handling takes at most 20 rows sharing the boundary and may skip further duplicates; this predates the change and needs repair before relying on retiming for readiness.
 

@@ -48,7 +48,15 @@ export const matchSale = internalMutation({
     if (sale?.status !== "published") return null;
     const added =
       args.lotId === undefined ? null : await ctx.db.get("lots", args.lotId);
-    if (args.lotId !== undefined && !added) return null;
+    if (
+      args.lotId !== undefined &&
+      (added?.auctionId !== args.auctionId ||
+        added.status !== "assigned" ||
+        lotCloseTime(added, sale) <= Date.now() ||
+        !(await publicLotCheck(ctx)(added)))
+    ) {
+      return null;
+    }
 
     const { page, isDone, continueCursor } = await ctx.db
       .query("savedSearches")
