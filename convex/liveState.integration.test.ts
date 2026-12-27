@@ -181,7 +181,7 @@ describe("internal compact live state", () => {
       ctx.db.patch("auctions", saleId, { status: "published" })
     );
     const first = await read();
-    expect(first?.saleAssignedAt).toEqual(expect.any(Number));
+    expect(first?.saleAssignedAt).toBe(now);
     await admin.mutation(api.auctions.mutations.assignment.unassignLot, {
       lotId,
       auctionId: saleId,
