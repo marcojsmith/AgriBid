@@ -14,7 +14,7 @@ Last updated: 2026-12-27
 
 ## In progress
 
-- Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.34): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
+- Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.35): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 

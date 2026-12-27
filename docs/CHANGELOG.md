@@ -12,7 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Include the opening time in experimental live state (v0.91.34).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
+- **Include the opening time in experimental live state (v0.91.35).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
 
