@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
+
 - **Advance the stale engagement sweep (v0.91.28).** Bounded refresh runs continue through score rows and eventually revisit the start, so old rows after a full page of published-sale rows can be removed. Dirty-score refresh remains future work.
 
 - **Protect bidder labels during demo cleanup (v0.91.26).** Completely numbered real histories retain their numbers; partly numbered histories use the fallback consistently, and oversized lots are held. Sale-wide retiming remains unsafe for real bidding; retain the [operational hold](runbooks/import-wbt.md#safety-hold) (ADR 0064).

@@ -509,6 +509,87 @@ describe("alerts", () => {
     await runJobs();
   });
 
+  it.each<[string, Partial<Doc<"lots">>]>([
+    ["hidden", { hiddenByFlags: true }],
+    ["unassigned", { status: "approved" }],
+    ["sold", { status: "sold" }],
+    ["unsold", { status: "unsold" }],
+    ["under consideration", { status: "under_consideration" }],
+    ["closed", { extendedEndTime: NOW - 1 }],
+  ])(
+    "does not queue search jobs for an added lot that is %s",
+    async (_label, fields) => {
+      await save("ann");
+      const sale = await addSale();
+      const lotId = await addLot(sale, fields);
+      await t.mutation(internal.savedSearchAlerts.matchSale, {
+        auctionId: sale,
+        lotId,
+        eventAt: Date.now(),
+        cursor: null,
+      });
+      const jobs = await t.run((ctx) =>
+        ctx.db.system.query("_scheduled_functions").collect()
+      );
+      expect(jobs).toHaveLength(0);
+    }
+  );
+
+  it("stops before paging a stale addition even with more than one batch of searches", async () => {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < SAVED_SEARCH_ALERT_BATCH + 3; i++) {
+        await ctx.db.insert("savedSearches", {
+          userId: `user${String(i)}`,
+          authId: `user${String(i)}`,
+          name: "n",
+          make: "John Deere",
+          alertsEnabled: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        });
+      }
+    });
+    vi.advanceTimersByTime(1000);
+    const sale = await addSale();
+    const lotId = await addLot(sale, { hiddenByFlags: true });
+    await t.mutation(internal.savedSearchAlerts.matchSale, {
+      auctionId: sale,
+      lotId,
+      eventAt: Date.now(),
+      cursor: null,
+    });
+    expect(
+      await t.run((ctx) =>
+        ctx.db.system.query("_scheduled_functions").collect()
+      )
+    ).toHaveLength(0);
+  });
+
+  it("still alerts an extended lot after the sale's scheduled close", async () => {
+    await save("ann");
+    const sale = await addSale({ endTime: NOW - 1 });
+    const lotId = await addLot(sale, { extendedEndTime: NOW + HOUR });
+    await alertSale(sale, lotId);
+    expect(await notices("ann")).toHaveLength(1);
+  });
+
+  it("does not queue searches when an added lot moved to another sale", async () => {
+    await save("ann");
+    const sale = await addSale();
+    const other = await addSale();
+    const lotId = await addLot(other);
+    await t.mutation(internal.savedSearchAlerts.matchSale, {
+      auctionId: sale,
+      lotId,
+      eventAt: Date.now(),
+      cursor: null,
+    });
+    const jobs = await t.run((ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect()
+    );
+    expect(jobs).toHaveLength(0);
+  });
+
   it.each<[string, Partial<Doc<"auctions">>, Partial<Doc<"lots">>]>([
     ["a lot of a draft sale", { status: "draft" }, {}],
     ["a lot of a closed sale", { status: "closed" }, {}],
