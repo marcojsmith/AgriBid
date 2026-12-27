@@ -1798,6 +1798,73 @@ describe("wbtDemo", () => {
     ).toHaveLength(0);
   });
 
+  it.each(["voided real", "proxy", "overflow numbers"] as const)(
+    "holds decoration for %s",
+    async (reason) => {
+      const t = createTestContext();
+      const sale = await importLive(t, 1);
+      const lot = await t.run((ctx) => ctx.db.query("lots").first());
+      if (!lot) throw new Error("Missing lot");
+      await t.run(async (ctx) => {
+        if (reason === "voided real")
+          await insertBid(ctx, {
+            lotId: lot._id,
+            bidderId: "real",
+            amount: 100,
+            timestamp: 1,
+            status: "voided",
+          });
+        if (reason === "proxy")
+          await ctx.db.insert("proxy_bids", {
+            lotId: lot._id,
+            bidderId: "real",
+            maxBid: 1000,
+            updatedAt: 1,
+          });
+        if (reason === "overflow numbers") {
+          await insertBid(ctx, {
+            lotId: lot._id,
+            bidderId: "mock-buyer-1",
+            amount: 100,
+            timestamp: 1,
+            status: "voided",
+          });
+          for (let i = 2; i <= 501; i++)
+            await ctx.db.insert("lotBidders", {
+              lotId: lot._id,
+              bidderId: `mock-other-${String(i)}`,
+              number: i,
+            });
+        }
+      });
+      expect(
+        await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+      ).toBe(0);
+      expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toEqual(lot);
+    }
+  );
+
+  it("does not decorate when existing watchers fill the bounded scan", async () => {
+    const t = createTestContext();
+    const sale = await importLive(t, 1);
+    const lot = await t.run((ctx) => ctx.db.query("lots").first());
+    if (!lot) throw new Error("Missing lot");
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 600; i++)
+        await ctx.db.insert("watchlist", {
+          lotId: lot._id,
+          userId: `real-${String(i)}`,
+        });
+    });
+    expect(
+      await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
+    ).toBe(0);
+    expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
+      0
+    );
+    expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toEqual(lot);
+  });
+
   it("does not decorate when a full voided page can hide a later real bid", async () => {
     const t = createTestContext();
     const sale = await importLive(t, 1);
@@ -1805,7 +1872,7 @@ describe("wbtDemo", () => {
     if (!lot) throw new Error("Missing lot");
     await t.run(async (ctx) => {
       for (let i = 0; i < 500; i++)
-        await ctx.db.insert("bids", {
+        await insertBid(ctx, {
           lotId: lot._id,
           bidderId: "mock-buyer-1",
           amount: 100,
@@ -1853,6 +1920,25 @@ describe("wbtDemo", () => {
     const bids = await t.run((ctx) => ctx.db.query("bids").collect());
     expect(bids.some((bid) => bid.status === "voided")).toBe(true);
     expect(bids.some((bid) => bid.status === "valid")).toBe(true);
+    const state = await t.run(async (ctx) => {
+      const lot = await ctx.db.query("lots").first();
+      if (!lot) throw new Error("Missing lot");
+      return {
+        lot,
+        numbers: await ctx.db.query("lotBidders").collect(),
+        counter: await getCounter(ctx, bidCounterName(lot._id)),
+      };
+    });
+    const valid = bids.filter((bid) => bid.status === "valid");
+    expect(state.counter?.total).toBe(valid.length);
+    expect(state.lot.currentPrice).toBe(
+      Math.max(...valid.map((bid) => bid.amount))
+    );
+    expect(
+      bids.every((bid) =>
+        state.numbers.some((row) => row.bidderId === bid.bidderId)
+      )
+    ).toBe(true);
   });
 
   it("tags demo bids with the lot's current sale assignment", async () => {

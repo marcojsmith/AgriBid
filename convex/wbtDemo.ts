@@ -379,7 +379,9 @@ export const seedLiveDemo = internalMutation({
       // A full scan cannot prove that later valid bids are absent.
       if (
         existing.length === 500 ||
-        existing.some((bid) => bid.status !== "voided")
+        existing.some(
+          (bid) => bid.status !== "voided" || !isDemoBidder(bid.bidderId)
+        )
       )
         continue;
 
@@ -396,6 +398,20 @@ export const seedLiveDemo = internalMutation({
         )
           continue;
       }
+
+      // Account for all planned additions before the bounded counter read.
+      const watcherCount = Math.max(1, 6 - position);
+      const watchers = await ctx.db
+        .query("watchlist")
+        .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+        .take(500);
+      if (watchers.length + watcherCount > 500) continue;
+      // A proxy row may be standing even without a visible non-voided bid.
+      const proxy = await ctx.db
+        .query("proxy_bids")
+        .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
+        .first();
+      if (proxy) continue;
 
       // The best machine (position 0) gets the longest history
       // (FEATURED_DEMO_BID_COUNT bids) and the most watchers, so it is the most
@@ -429,7 +445,7 @@ export const seedLiveDemo = internalMutation({
         plan.length,
         true
       );
-      await addDemoWatchers(ctx, lot._id, Math.max(1, 6 - position));
+      await addDemoWatchers(ctx, lot._id, watcherCount);
       decorated++;
     }
     await ctx.scheduler.runAfter(
