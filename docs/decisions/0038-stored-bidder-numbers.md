@@ -11,7 +11,7 @@ The public bid history labels bidders "Bidder N" in first-bid order, voided bids
 - A `lotBidders` table holds one row per lot and bidder: `{lotId, bidderId, number}`. `insertBid` (`convex/lib/bidderNumbers.ts`) writes it in the bid's transaction, and every bid is written through it. Two bids at once both read the lot's highest number, so Convex retries the second.
 - A number on each bid row was not used: finding the next number needs the lot's highest one, which `by_lot` cannot give.
 - A lot is numbered from its first bid or not at all. A lot that already had unnumbered bids stores nothing, and the history numbers it from its bids as before. If any bidder on screen has no row, the whole answer is worked out that way.
-- Deleting a lot or any of its bids deletes all the lot's rows (`clearBidderNumbers`), because the history numbers the bids that are left. A lot with remaining bids then stays on the old read.
+- Deleting a lot or its bids normally deletes all the lot's rows (`clearBidderNumbers`), so remaining history uses the old read. Demo retiming has a bounded exception for completely numbered real histories; see ADR 0064.
 - Voiding a bid changes nothing.
 - No backfill. The weekly demo reset clears demo bids, so those lots are numbered again once no bid is left.
 

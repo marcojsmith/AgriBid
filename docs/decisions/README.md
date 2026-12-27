@@ -62,6 +62,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0061 | [Browser tests run on a throwaway local backend](0061-browser-test-harness.md)                                | 2026-12-26 |
 | 0062 | [The load test acts as its bidders with the admin key](0062-load-test-acting-identities.md)                   | 2026-12-26 |
 | 0063 | [Bound import bid cleanup conservatively](0063-import-bid-history.md)                                         | 2026-12-26 |
+| 0064 | [Retain bidder numbers when demo bids are removed](0064-demo-bidder-number-retention.md)                      | 2026-12-27 |
 
 ## Template
 

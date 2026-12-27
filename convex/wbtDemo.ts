@@ -6,9 +6,8 @@
  * to now, resets bidding on the live and upcoming sales, then decorates a few
  * live lots with demo bids and watchers.
  *
- * Production safety: it only touches imported sales and their lots, deletes
- * only rows made by the synthetic demo bidders (`mock-*`), never deletes a lot,
- * photo or auction, and never writes company details.
+ * The reset is not safe for sales with real bidding. See the safety hold in
+ * docs/runbooks/import-wbt.md before running import or seed operations.
  */
 import { v } from "convex/values";
 
@@ -20,7 +19,7 @@ import { getCounter, updateCounter } from "./admin_utils";
 import { reconcileBrowseProjection } from "./browseProjection";
 import { currentSaleLeadingBid } from "./lib/saleLeader";
 import { isCurrentSaleBid } from "./lib/bidRank";
-import { clearBidderNumbers, insertBid } from "./lib/bidderNumbers";
+import { insertBid } from "./lib/bidderNumbers";
 import {
   bidCounterName,
   syncAuctionLotCount,
@@ -101,6 +100,17 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
     .query("bids")
     .withIndex("by_lot", (q) => q.eq("lotId", lot._id))
     .take(500);
+  // A full page cannot prove that all history was examined. Preserve the lot;
+  // this does not undo the sale timing change or repair an earlier batch.
+  if (bids.length === 500) return;
+  const hasDemoBids = bids.some((bid) => isDemoBidder(bid.bidderId));
+  const numbers = hasDemoBids
+    ? await ctx.db
+        .query("lotBidders")
+        .withIndex("by_lotId_and_number", (q) => q.eq("lotId", lot._id))
+        .take(501)
+    : [];
+  if (numbers.length > 500) return;
   let realBids = 0;
   let removed = 0;
   for (const bid of bids) {
@@ -111,7 +121,19 @@ async function resetOpenLot(ctx: MutationCtx, lot: Doc<"lots">): Promise<void> {
       realBids++;
     }
   }
-  if (removed > 0) await clearBidderNumbers(ctx, lot._id);
+  if (removed > 0) {
+    // A partly numbered history must use the fallback for every visible page.
+    // A completely numbered one keeps its numbers, including reserved demo
+    // numbers, so later bidders cannot reuse them.
+    const storedIds = new Set(numbers.map((row) => row.bidderId));
+    const realHistory = bids.filter((bid) => !isDemoBidder(bid.bidderId));
+    if (
+      realHistory.length === 0 ||
+      realHistory.some((bid) => !storedIds.has(bid.bidderId))
+    ) {
+      for (const row of numbers) await ctx.db.delete("lotBidders", row._id);
+    }
+  }
   await updateCounter(ctx, bidCounterName(lot._id), "total", realBids, true);
 
   const watchers = await ctx.db

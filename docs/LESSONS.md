@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-27 - Demo retiming cleared real and voided bidders' stored numbers, but retaining them on a partly numbered lot makes labels change with the visible page. Preserve them only with complete numbered history; hold lots when a bounded scan fills. Neither check proves sale-wide retiming safe.
+
 - 2026-12-27 - Import finalization schedules a separate retime: protecting the upsert alone does not protect a real bid past the retime read limit or prevent sale timing changes. Hold import, `seed:runSeed` and weekly reset on sales with real bidding until the entire scheduled flow is fixed.
 
 - 2026-12-26 - A bounded bid read cannot prove that later history is safe to delete; preserve the whole lot when the read reaches its cleanup limit, and bound bidder-number cleanup too.
@@ -313,6 +315,6 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 - 2026-12-24 - Most layout shift was the footer: a short loading state leaves it in view, and the content then pushes it away (0.96 on My bids). `<main>` is at least a screen high for this. A loading placeholder with content under it needs the same, or the shape of what replaces it.
 - 2026-12-24 - The scripts in `scripts/perf` have CRLF line endings, so a multi-line string replace written with `\n` matches nothing and says nothing. Assert that each replacement matched.
 - 2026-12-24 - `CostBox` and `DepositLines` default to sample numbers (a 400 000 bid, 15% VAT, a 5 000 deposit). Render them only with real values; hold their place with `CostBoxSpace` / `DepositLinesSpace`.
-- 2026-12-24 - Bidder numbers are stored (`lotBidders`), but the fallback numbers whatever bids are left. Anything that writes a bid must use `insertBid`, and anything that deletes bids or a lot must call `clearBidderNumbers`, or labels drift.
+- 2026-12-24 - Bidder numbers are stored (`lotBidders`), but the fallback numbers whatever bids are left. Anything that writes a bid must use `insertBid`; deletion normally clears numbers to avoid label drift. Demo retiming has the bounded exception described in ADR 0064.
 - 2026-12-24 - Settlement's heaviest run sits close to the tested transaction headroom (`settlementLoop.integration.test.ts`, 75%): a `db.get` and a patch per ledger row went over it. Keep per-row work in settlement to what it needs.
 - 2026-12-24 - `BrowserRouter` keeps the scroll position on a new page (`ScrollRestoration` needs a data router). `ScrollToTop` sits inside the routes' `Suspense`: so it does nothing while the first page is still loading (after that, navigation is a transition and waits for a lazy page anyway). It is a layout effect, so a page's own scroll to a `#hash` target runs after it and wins.

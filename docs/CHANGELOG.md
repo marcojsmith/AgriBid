@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Protect bidder labels during demo cleanup (v0.91.26).** Completely numbered real histories retain their numbers; partly numbered histories use the fallback consistently, and oversized lots are held. Sale-wide retiming remains unsafe for real bidding; retain the [operational hold](runbooks/import-wbt.md#safety-hold) (ADR 0064).
+
 - **The import lot upsert preserves protected bid history (v0.91.25).** The upsert retains bidding state and history for lots with real or voided bids or over 20 bids or bidder numbers. The subsequent scheduled retime is not protected: do not run the importer, `seed:weeklyReset` or `seed:runSeed` on sales with real bidding until that separate risk is fixed (ADR 0063).
 
 - **Keep published sales in the dormant browse projection (v0.91.22).** Normal publication reconciles sale lots after numbering and publishing. Imports and other lifecycle writers remain outstanding; public browsing remains unchanged.
