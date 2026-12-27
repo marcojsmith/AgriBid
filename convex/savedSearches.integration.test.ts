@@ -512,6 +512,9 @@ describe("alerts", () => {
   it.each<[string, Partial<Doc<"lots">>]>([
     ["hidden", { hiddenByFlags: true }],
     ["unassigned", { status: "approved" }],
+    ["sold", { status: "sold" }],
+    ["unsold", { status: "unsold" }],
+    ["under consideration", { status: "under_consideration" }],
     ["closed", { extendedEndTime: NOW - 1 }],
   ])(
     "does not queue search jobs for an added lot that is %s",
