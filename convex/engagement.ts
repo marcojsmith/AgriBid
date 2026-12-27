@@ -391,7 +391,7 @@ async function sweepStaleEngagementScores(ctx: MutationCtx): Promise<number> {
         error.data !== null &&
         error.data.isConvexSystemError === true &&
         error.data.paginationError === "InvalidCursor");
-    if (!state?.cursor || !invalid) throw error;
+    if (state?.cursor == null || !invalid) throw error;
     await ctx.db.patch("engagementSweepState", state._id, { cursor: null });
     return 0;
   }

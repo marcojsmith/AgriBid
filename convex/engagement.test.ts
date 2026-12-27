@@ -1,5 +1,5 @@
-import { ConvexError } from "convex/values";
 /// <reference types="vite/client" />
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 
@@ -763,10 +763,13 @@ describe("refreshEngagementScores", () => {
     new Error("InvalidCursor"),
     new Error("Failed to parse cursor"),
     new Error("Key is invalid for instance other"),
-    new ConvexError({
-      isConvexSystemError: true,
-      paginationError: "InvalidCursor",
-    }),
+    Object.assign(
+      new ConvexError({
+        isConvexSystemError: true,
+        paginationError: "InvalidCursor",
+      }),
+      { message: "pagination failed" }
+    ),
   ])(
     "clears an invalid cursor without rolling back score updates: %s",
     async (failure) => {
@@ -774,7 +777,9 @@ describe("refreshEngagementScores", () => {
       const auctionId = await makeAuction(t);
       await makeLot(t, auctionId, 1);
       await t.run(async (ctx) => {
-        await ctx.db.insert("engagementSweepState", { cursor: "broken" });
+        await ctx.db.insert("engagementSweepState", {
+          cursor: failure.message === "Failed to parse cursor" ? "" : "broken",
+        });
         const query = ctx.db.query.bind(ctx.db);
         vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
           const result = query(table as "engagementScores");
@@ -799,7 +804,12 @@ describe("refreshEngagementScores", () => {
     }
   );
 
-  it("propagates unrelated pagination failures", async () => {
+  it.each([
+    new Error("database unavailable"),
+    Object.assign(new ConvexError({ code: "other" }), {
+      message: "database unavailable",
+    }),
+  ])("propagates unrelated pagination failures", async (failure) => {
     const t = makeContext();
     await expect(
       t.run(async (ctx) => {
@@ -808,9 +818,7 @@ describe("refreshEngagementScores", () => {
         vi.spyOn(ctx.db, "query").mockImplementation(((table: string) => {
           const result = query(table as "engagementScores");
           if (table === "engagementScores") {
-            vi.spyOn(result, "paginate").mockRejectedValueOnce(
-              new Error("database unavailable")
-            );
+            vi.spyOn(result, "paginate").mockRejectedValueOnce(failure);
           }
           return result;
         }) as typeof ctx.db.query);
