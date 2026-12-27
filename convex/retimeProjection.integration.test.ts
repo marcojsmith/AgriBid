@@ -64,6 +64,76 @@ async function fixture() {
 }
 
 describe("demo retiming projection", () => {
+  it("stops a queued legacy continuation without changing any data or scheduling more work", async () => {
+    const f = await fixture();
+    const before = await f.t.run(async (ctx) => ({
+      sale: await ctx.db.get("auctions", f.saleId),
+      lots: await ctx.db.query("lots").collect(),
+      bids: await ctx.db.query("bids").collect(),
+      jobs: await ctx.db.system.query("_scheduled_functions").collect(),
+    }));
+    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: f.saleId,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 98,
+      delta: 100,
+    });
+    const after = await f.t.run(async (ctx) => ({
+      sale: await ctx.db.get("auctions", f.saleId),
+      lots: await ctx.db.query("lots").collect(),
+      bids: await ctx.db.query("bids").collect(),
+      jobs: await ctx.db.system.query("_scheduled_functions").collect(),
+    }));
+    expect(after).toEqual(before);
+    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+      auctionId: f.saleId,
+      role: "upcoming",
+      startTime: 10000,
+      endTime: 20000,
+      status: "published",
+      afterLotNumber: 0,
+    });
+    expect(await f.t.run((ctx) => ctx.db.get("auctions", f.saleId))).toEqual(
+      before.sale
+    );
+  });
+
+  it("processes unnumbered lots and a duplicate group larger than a page", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        for (const [index, id] of f.ids.entries()) {
+          await ctx.db.patch("lots", id, {
+            lotNumber: index < 3 ? undefined : 5,
+          });
+        }
+      });
+      await f.t.mutation(internal.wbtDemo.retimeBatch, {
+        auctionId: f.saleId,
+        role: "upcoming",
+        startTime: 10000,
+        endTime: 20000,
+        status: "published",
+        cursor: null,
+      });
+      await drain(f.t);
+      const state = await f.t.run(async (ctx) => ({
+        bids: await ctx.db.query("bids").collect(),
+        rows: await ctx.db.query("browseProjection").collect(),
+      }));
+      expect(state.bids).toHaveLength(f.ids.length);
+      expect(state.bids.every((bid) => bid.bidderId === "real-buyer")).toBe(
+        true
+      );
+      expect(state.rows).toHaveLength(f.ids.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("reconciles a populated batch within simulated headroom while preserving real bids", async () => {
     const f = await fixture();
     const metrics = await f.t.run(async (ctx) => {
@@ -73,7 +143,7 @@ describe("demo retiming projection", () => {
         startTime: 10000,
         endTime: 20000,
         status: "published",
-        afterLotNumber: 0,
+        cursor: null,
       });
       return ctx.meta.getTransactionMetrics();
     });
@@ -85,12 +155,16 @@ describe("demo retiming projection", () => {
       bids: await ctx.db.query("bids").collect(),
       lots: await ctx.db.query("lots").collect(),
     }));
-    expect(state.rows).toHaveLength(119);
+    expect(state.rows).toHaveLength(138);
     expect(
-      state.rows.every((row) => row.startsAt === 10000 && row.closesAt === 5000)
-    ).toBe(true);
-    expect(state.bids).toHaveLength(119);
-    expect(state.bids.every((bid) => bid.bidderId === "real-buyer")).toBe(true);
+      state.rows.filter(
+        (row) => row.startsAt === 10000 && row.closesAt === 5000
+      )
+    ).toHaveLength(100);
+    expect(state.bids).toHaveLength(138);
+    expect(
+      state.bids.filter((bid) => bid.bidderId === "real-buyer")
+    ).toHaveLength(119);
     expect(state.lots).toHaveLength(119);
   });
   it("removes closed-sale rows and leaves duplicate overflow for repair", async () => {
@@ -109,15 +183,15 @@ describe("demo retiming projection", () => {
       startTime: 10000,
       endTime: 20000,
       status: "closed",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await f.t.run(async (ctx) => ({
       rows: await ctx.db.query("browseProjection").collect(),
       bids: await ctx.db.query("bids").collect(),
       lots: await ctx.db.query("lots").collect(),
     }));
-    expect(state.rows).toHaveLength(3);
-    expect(state.rows.every((row) => row.lotId === f.ids[0])).toBe(true);
+    expect(state.rows).toHaveLength(41);
+    expect(state.rows.filter((row) => row.lotId === f.ids[0])).toHaveLength(3);
     expect(state.bids).toHaveLength(238);
     expect(state.lots).toHaveLength(119);
   });
@@ -138,7 +212,7 @@ describe("demo retiming projection", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await f.t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", f.ids[0]),
@@ -164,7 +238,7 @@ describe("demo retiming projection", () => {
         startTime: 10000,
         endTime: 20000,
         status: "published" as const,
-        afterLotNumber: 0,
+        cursor: null,
       };
       await f.t.mutation(internal.wbtDemo.retimeBatch, args);
       const rows = () =>
@@ -199,7 +273,7 @@ describe("demo retiming projection", () => {
           startTime: 10000,
           endTime: 20000,
           status: "published",
-          afterLotNumber: 0,
+          cursor: null,
         });
         throw new Error("forced rollback");
       })

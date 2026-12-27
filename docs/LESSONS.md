@@ -32,6 +32,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
+- 2026-12-27 - A lot-number cursor cannot resume within a duplicate group or include missing numbers; an opaque index cursor supplies the tie-break, but cannot certify a stable sale across transactions. Legacy continuations cannot be safely translated and must stop for investigation (ADR 0065).
+
 - 2026-12-27 - A bounded watcher read must finish before deleting bids or resetting counters; a full page cannot establish the total. Holding the lot still does not protect a sale moved by an earlier transaction.
 
 - 2026-12-27 - Demo retiming cleared real and voided bidders' stored numbers, but retaining them on a partly numbered lot makes labels change with the visible page. Preserve them only with complete numbered history; hold lots when a bounded scan fills. Neither check proves sale-wide retiming safe.

@@ -80,7 +80,7 @@ export async function scheduleRetime(
       startTime: window.startTime,
       endTime: window.endTime,
       status: window.status,
-      afterLotNumber: 0,
+      cursor: null,
     });
     scheduled++;
   }
@@ -241,14 +241,13 @@ async function shiftClosedLot(
 }
 
 /**
- * One batch of a sale re-time. Walks the sale's lots in lot-number order
- * (`afterLotNumber` is the cursor).
+ * One batch of a sale re-time. Uses the database cursor, including the
+ * implicit tie-breaker, to walk numbered and unnumbered lots.
  *
  * The first batch (no `delta` yet) computes how far the sale moves and moves
- * the sale itself straight away, then hands `delta` to every later batch. That
- * way a second overlapping chain sees an already-moved sale (a near-zero
- * delta) instead of shifting lots twice, and the settle cron never sees a
- * past-due sale with freshly reset lots.
+ * the sale itself straight away, then hands `delta` to every later batch.
+ * This does not coordinate overlapping chains or protect bidding and
+ * settlement between batches. The operational hold remains in force.
  */
 export const retimeBatch = internalMutation({
   args: {
@@ -257,11 +256,24 @@ export const retimeBatch = internalMutation({
     startTime: v.number(),
     endTime: v.number(),
     status: statusValidator,
-    afterLotNumber: v.number(),
+    // Kept in the validator so queued jobs from older deployments can stop
+    // cleanly without attempting an unsafe conversion to the new cursor.
+    afterLotNumber: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
     delta: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (args.cursor === undefined) {
+      console.warn(
+        "Stopped legacy demo retiming batch; inspect sale before recovery",
+        args.auctionId
+      );
+      return null;
+    }
+    if ((args.cursor === null) !== (args.delta === undefined)) {
+      throw new Error("Invalid demo retiming continuation");
+    }
     const auction = await ctx.db.get("auctions", args.auctionId);
     if (!auction?.seedId?.startsWith(WBT_SEED_PREFIX)) return null;
     const delta = args.delta ?? args.endTime - auction.endTime;
@@ -274,28 +286,14 @@ export const retimeBatch = internalMutation({
       });
     }
 
-    const lots = await ctx.db
+    const page = await ctx.db
       .query("lots")
       .withIndex("by_auctionId_lotNumber", (q) =>
-        q.eq("auctionId", args.auctionId).gt("lotNumber", args.afterLotNumber)
+        q.eq("auctionId", args.auctionId)
       )
-      .take(LOTS_PER_BATCH);
-    const lastNumber = lots[lots.length - 1]?.lotNumber;
-    if (lots.length === LOTS_PER_BATCH && lastNumber !== undefined) {
-      // Lots sharing the boundary number must not be skipped by the cursor.
-      const seen = new Set(lots.map((lot) => lot._id));
-      const sameNumber = await ctx.db
-        .query("lots")
-        .withIndex("by_auctionId_lotNumber", (q) =>
-          q.eq("auctionId", args.auctionId).eq("lotNumber", lastNumber)
-        )
-        .take(20);
-      for (const lot of sameNumber) {
-        if (!seen.has(lot._id)) lots.push(lot);
-      }
-    }
+      .paginate({ cursor: args.cursor, numItems: LOTS_PER_BATCH });
 
-    for (const lot of lots) {
+    for (const lot of page.page) {
       if (args.role === "closed") {
         await shiftClosedLot(ctx, lot, delta);
       } else {
@@ -304,12 +302,15 @@ export const retimeBatch = internalMutation({
       await reconcileBrowseProjection(ctx, lot._id);
     }
 
-    if (lots.length >= LOTS_PER_BATCH) {
-      const last = lastNumber ?? args.afterLotNumber;
+    if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.wbtDemo.retimeBatch, {
-        ...args,
+        auctionId: args.auctionId,
+        role: args.role,
+        startTime: args.startTime,
+        endTime: args.endTime,
+        status: args.status,
         delta,
-        afterLotNumber: last,
+        cursor: page.continueCursor,
       });
       return null;
     }

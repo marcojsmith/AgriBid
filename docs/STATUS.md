@@ -14,6 +14,8 @@ Last updated: 2026-12-27
 
 ## In progress
 
+- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.28): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Sale-wide coordination and recovery remain; the operational hold and unverified production settings remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
+
 - Demo retiming integrity (`fix/retiming-integrity-slice`, v0.91.27): retain voided demo bids and allow bounded redecorating when only numbered voided demo bids remain and watcher and proxy checks pass, correct stamped assigned real leaders after demo deletion, and hold unstamped non-voided real histories and full watcher scans; sale-wide coordination, legacy jobs and cursor completeness remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). The operational hold remains; production settings are unverified.
 
 - Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.26): protect bidder labels and hold oversized lots during demo cleanup; sale-wide timing and mixed-bid price defects remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.

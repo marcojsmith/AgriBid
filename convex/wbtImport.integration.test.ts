@@ -1190,7 +1190,7 @@ describe("wbtDemo", () => {
         startTime: 10000,
         endTime: 20000,
         status: "published",
-        afterLotNumber: 0,
+        cursor: null,
       });
       const rows = await t.run((ctx) => ctx.db.query("lotBidders").collect());
       expect(rows.find((row) => row.bidderId === "real-buyer")?.number).toBe(2);
@@ -1239,7 +1239,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
       currentPrice: 50000,
@@ -1273,7 +1273,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toMatchObject({
       currentPrice: 100,
@@ -1320,7 +1320,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", lot._id),
@@ -1366,7 +1366,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", lot._id),
@@ -1417,7 +1417,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const after = await t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", lot._id),
@@ -1501,7 +1501,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", lot._id),
@@ -1551,7 +1551,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const state = await t.run(async (ctx) => ({
       lot: await ctx.db.get("lots", lot._id),
@@ -1591,7 +1591,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     expect(await t.run((ctx) => ctx.db.get("lots", lot._id))).toEqual(lot);
     expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
@@ -1629,7 +1629,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const rows = await t.run((ctx) => ctx.db.query("lotBidders").collect());
     expect(rows).toHaveLength(1);
@@ -1664,7 +1664,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const rows = await t.run((ctx) => ctx.db.query("lotBidders").collect());
     expect(rows).toHaveLength(502);
@@ -1707,7 +1707,7 @@ describe("wbtDemo", () => {
         startTime: 10000,
         endTime: 20000,
         status: "published",
-        afterLotNumber: 0,
+        cursor: null,
       });
       expect(await t.run((ctx) => ctx.db.query("bids").collect())).toHaveLength(
         remaining
@@ -1760,7 +1760,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const full = await t.query(api.auctions.getLotBidHistory, {
       lotId: lot._id,
@@ -1983,7 +1983,7 @@ describe("wbtDemo", () => {
       startTime: 10000,
       endTime: 20000,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     expect(
       await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
@@ -2158,7 +2158,7 @@ describe("wbtDemo", () => {
         startTime: Date.now() - 2 * MS_PER_DAY,
         endTime: end,
         status: "published",
-        afterLotNumber: 0,
+        cursor: null,
       });
       expect(
         await t.mutation(internal.wbtDemo.seedLiveDemo, { auctionId: sale })
@@ -2255,7 +2255,7 @@ describe("wbtDemo", () => {
       startTime: Date.now() - 2 * MS_PER_DAY,
       endTime: end,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const after = await t.run((ctx) => ctx.db.query("bids").collect());
     expect(after.filter((b) => b.bidderId.startsWith("mock-"))).toHaveLength(0);
@@ -2306,7 +2306,7 @@ describe("wbtDemo", () => {
       startTime: Date.now() + MS_PER_DAY,
       endTime: Date.now() + 5 * MS_PER_DAY,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const reset = await t.run((ctx) => ctx.db.get("lots", lots[0]._id));
     expect(reset).toMatchObject({ status: "assigned" });
@@ -2352,7 +2352,7 @@ describe("wbtDemo", () => {
       startTime: Date.now() + MS_PER_DAY,
       endTime: Date.now() + 5 * MS_PER_DAY,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
 
     const reset = await t.run((ctx) => ctx.db.get("lots", target._id));
@@ -2408,7 +2408,7 @@ describe("wbtDemo", () => {
       startTime: Date.now() + MS_PER_DAY,
       endTime: Date.now() + 5 * MS_PER_DAY,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
 
     const after = await t.run((ctx) => ctx.db.get("lots", lot._id));
@@ -2453,7 +2453,7 @@ describe("wbtDemo", () => {
       startTime: newEnd - 4 * MS_PER_DAY,
       endTime: newEnd,
       status: "closed",
-      afterLotNumber: 0,
+      cursor: null,
     });
 
     const after = await t.run((ctx) => ctx.db.get("lots", lot._id));
@@ -2493,7 +2493,7 @@ describe("wbtDemo", () => {
       startTime: newEnd - 4 * MS_PER_DAY,
       endTime: newEnd,
       status: "closed",
-      afterLotNumber: 0,
+      cursor: null,
     });
     const after = await t.run((ctx) => ctx.db.query("lots").collect());
     for (const lot of after) {
@@ -2525,7 +2525,7 @@ describe("wbtDemo", () => {
         startTime: 1,
         endTime: 5,
         status: "published",
-        afterLotNumber: 0,
+        cursor: null,
       })
     ).resolves.toBeNull();
     await expect(
@@ -2542,10 +2542,9 @@ describe("wbtDemo", () => {
       startTime: Date.now() + MS_PER_DAY,
       endTime: Date.now() + 5 * MS_PER_DAY,
       status: "published",
-      afterLotNumber: 0,
+      cursor: null,
     });
-    // The first batch moves the sale itself straight away, so the settle
-    // cron never sees a past-due sale with freshly reset lots.
+    // The sale moves before later batches; this is not sale-wide safety.
     const auction = await t.run((ctx) => ctx.db.get("auctions", sale));
     expect(auction?.startTime).toBeGreaterThan(Date.now());
     await t.mutation(internal.wbtDemo.retimeBatch, {
