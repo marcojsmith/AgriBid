@@ -12,12 +12,12 @@ Run it when no sale is closing: it rewrites lot rows, which bids on those lots a
 
 1. Deploy the functions first (the production Vercel build does).
 2. Use a checkout **without** `.env.local` (that file points at a dev backend). Set, in your shell only:
-   - `CONVEX_SELF_HOSTED_URL`: the production backend, `http://127.0.0.1:3230` on its own machine
+   - `CONVEX_SELF_HOSTED_URL`: the production backend's address
    - `CONVEX_SELF_HOSTED_ADMIN_KEY`: that backend's admin key. Never echo or commit it.
 
    `CONVEX_DEPLOY_KEY` and `CONVEX_DEPLOYMENT` must be unset.
 
-3. Confirm the target. `echo $CONVEX_SELF_HOSTED_URL` (PowerShell: `$env:CONVEX_SELF_HOSTED_URL`) shows port 3230, there is no `.env.local` in the folder, and `bunx convex data auctions` lists the sales the live site shows.
+3. Confirm the target. `echo $CONVEX_SELF_HOSTED_URL` (PowerShell: `$env:CONVEX_SELF_HOSTED_URL`) shows the production address, there is no `.env.local` in the folder, and `bunx convex data auctions` lists the sales the live site shows.
 4. Back up:
 
 ```bash

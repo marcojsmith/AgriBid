@@ -9,7 +9,7 @@ It adds rows to `adminTotals` and sets `counted: true` on `lotFees` and `errorRe
 ## Run it
 
 1. Deploy the functions first (the production Vercel build does).
-2. Use a checkout **without** `.env.local` (that file points at a dev backend). Set, in your shell only, `CONVEX_SELF_HOSTED_URL` (`http://127.0.0.1:3230` on the backend's machine) and `CONVEX_SELF_HOSTED_ADMIN_KEY`. Never echo or commit the key. `CONVEX_DEPLOY_KEY` and `CONVEX_DEPLOYMENT` must be unset.
+2. Use a checkout **without** `.env.local` (that file points at a dev backend). Set, in your shell only, `CONVEX_SELF_HOSTED_URL` (the production backend's address) and `CONVEX_SELF_HOSTED_ADMIN_KEY`. Never echo or commit the key. `CONVEX_DEPLOY_KEY` and `CONVEX_DEPLOYMENT` must be unset.
 3. Confirm the target: `bunx convex data auctions` lists the sales the live site shows.
 4. Back up:
 

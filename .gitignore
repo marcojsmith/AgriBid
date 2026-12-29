@@ -64,3 +64,6 @@ conductor/tracks/*/screenshots/
 
 # Browser test output
 e2e/artifacts/
+
+# Untracked notes about the maintainer's machine
+.local/

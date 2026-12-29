@@ -13,7 +13,7 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 | #     | Package                                                                                                                                                  | Review | Needs                |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
 | WP1   | [x] Safety: remove the `admin@agribid.com` promotion; `setup:makeAdmin` (#660)                                                                           | Opus   |                      |
-| WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                                            | none   | Owner approves them  |
+| WP2   | [~] Mockups, mobile first: Branding and theme editor, Region, category fields. Drawn; awaiting owner approval (no admin screen is built until then)      | none   | Owner approves them  |
 | WP3   | [ ] Parity baseline                                                                                                                                      | none   |                      |
 | WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor                        | Opus   |                      |
 | WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                                       | Opus   | WP3                  |
@@ -62,6 +62,13 @@ Owner answers (2026-12-29): name `open-auction-platform`; importer removal appro
 **Order after WP2:** importer removal, then the tidy-up (TIDY, spec section 8), then the first brand steps (WP3 to WP5) while the owner reviews the mockups. One white-label worker at a time; the other slot belongs to auction-page speed. Tell the requesting coordinator when everything a rename needs is ready, including the README with screenshots.
 
 WP1 brief: [wp1-brief.md](./wp1-brief.md).
+
+## Mockup changes for the build briefs (2026-12-29)
+
+1. Publish dialog: **Open checklist** is the main button, **Publish anyway** is secondary.
+2. Use "Categories" in both the menu and the page title.
+3. The "Second step" tag never ships, and the custom-fields section is hidden until fields are built.
+4. Region: the line "The rate stays in Settings" links straight to the rate.
 
 ## Notes
 

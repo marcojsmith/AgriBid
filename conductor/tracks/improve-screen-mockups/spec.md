@@ -1,5 +1,7 @@
 # Spec: New screen design + AgriBid design system
 
+> `mockups.html` was removed on 2026-12-29 once the build merged; Git history keeps it.
+
 ## Goal
 
 1. Ship the approved mockup board (`mockups.html`, rubric round 10) for the three core screens: **Home** (`/`), **Auction event** (`/auctions/:id`), **Lot detail** (`/auction/:id`).

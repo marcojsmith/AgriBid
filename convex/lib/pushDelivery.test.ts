@@ -81,7 +81,7 @@ describe("isAllowedPushEndpoint", () => {
     "https://127.0.0.1/x",
     "https://10.0.0.5/x",
     "https://192.168.1.10/x",
-    "https://trio5700x.taila18a1c.ts.net/x",
+    "https://my-host.example-tailnet.ts.net/x",
     "http://fcm.googleapis.com/fcm/send/abc",
     "https://fcm.googleapis.com:8443/fcm/send/abc",
     "https://evil.push.apple.com.attacker.com/x",
