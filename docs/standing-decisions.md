@@ -21,7 +21,6 @@ The owner's standing rules for agents. Coordinators put this page in every brief
 - No silent model swaps: if a model is unavailable or at its limit, say so and propose a replacement.
 - At most two workers across all tracks, unless the owner asks for more (owner, 2026-12-24).
 - Fable 5.2 and GPT-6.2 Astra only when the owner names them (owner, 2026-12-10; source: `thread-orchestrator` skill).
-- **(to confirm)** Routing aliases: no owner rule that defines a model alias was found in the repo or in recent threads. A 2026-12-14 coordinator handoff says routing comes from recent failed runs, not from `model-router/quota.md`, which was stale.
 
 ## Production
 
