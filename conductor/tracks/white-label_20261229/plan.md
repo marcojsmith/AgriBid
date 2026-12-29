@@ -2,57 +2,54 @@
 
 Spec: [spec.md](./spec.md) · Decision: [ADR draft](../../../docs/decisions/draft-white-label.md) · Issue: #535 · Branch: `docs/white-label-track`
 
-**Not approved. Build nothing until the owner approves.**
+**Approved in outline (2026-12-29). The safety fix may start; everything else waits for the reviewed admin-first design. New admin screens need an approved mockup (mobile first). Production writes and Vercel settings need the owner's explicit OK.** Questions and milestone reports go to the requesting coordinator thread.
 
 ## Models (owner, 2026-12-29)
 
-Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only schema or data migrations, settings migrations, and anything touching money, VAT or bidding. Claude only. At most two workers across all AgriBid tracks.
+Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only schema or data migrations, settings migrations, and anything touching money, VAT or bidding (plus WP1, as asked). Claude only. At most two workers across all AgriBid tracks.
 
 ## Work packages (in order, one PR each)
 
-| #    | Package                                                                                                           | Review | Needs             |
-| ---- | ----------------------------------------------------------------------------------------------------------------- | ------ | ----------------- |
-| WP1  | [ ] Fork safety: remove the `admin@agribid.com` promotion, replace the open admin switch with `setup:makeAdmin`   | Sonnet | Approval          |
-| WP2  | [ ] Move demo helpers to a neutral module, then remove the WeBuyTractors importer and showcase reset              | Opus   | Ops A             |
-| WP3  | [ ] Capture the parity baseline                                                                                   | none   |                   |
-| WP4  | [ ] Brand folder, prebuild pack script, brand copy, SEO, manifest, share images; AgriBid still the default        | Sonnet | WP3               |
-| WP5  | [ ] Neutral identifiers, reference prefix, webhook headers                                                        | Opus   | Ops B             |
-| WP6  | [ ] Make the brand default neutral (name, colours, icons) with the no-brand-in-code test                          | Sonnet | Ops C and parity  |
-| WP7  | [ ] Widening only: `listingProfile`, province, `national_id`, validators. Deploys alone; it is the rollback floor | Opus   |                   |
-| WP8  | [ ] Locale presets: money, tax label, regions, phone, ID, postcode, starter text (default `za`)                   | Opus   | WP7, WP21b merged |
-| WP9  | [ ] Locale presets: time zone, holidays, deadlines and quiet hours (default `za`)                                 | Opus   | WP8               |
-| WP10 | [ ] `general` listing profile (split into server and screens)                                                     | Opus   | WP7               |
-| WP11 | [ ] Switch the locale default to `generic`                                                                        | Opus   | Ops D             |
-| WP12 | [ ] `setup:init`, `demo:load`, README, screenshots, quick start, deploy guide, repository tidy                    | Sonnet | WP6, WP10, WP11   |
-| WP13 | [ ] Final parity check, clean-clone walkthrough, docs sweep                                                       | Sonnet | All               |
+| #     | Package                                                                                                                           | Review | Needs                |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
+| WP1   | [ ] Safety: remove the `admin@agribid.com` promotion; replace the open admin switch with `setup:makeAdmin`                        | Opus   | A free worker slot   |
+| WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                     | none   | Owner approves them  |
+| WP3   | [ ] Parity baseline                                                                                                               | none   |                      |
+| WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor | Opus   |                      |
+| WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                | Opus   | WP3                  |
+| WP6   | [ ] Branding screen: theme editor, crop and icons, text (closes #269, #265, #253); split if large                                 | Sonnet | WP2, WP5             |
+| WP7   | [ ] Locale settings: money, tax label, regions, phone, ID, postcode, starter text                                                 | Opus   | WP4, WP21b merged    |
+| WP8   | [ ] Time zone, holidays, deadlines, quiet hours                                                                                   | Opus   | WP7                  |
+| WP9   | [ ] Region screen and setting locks                                                                                               | Opus   | WP2, WP7, WP8        |
+| WP10  | [ ] Neutral identifiers, reference prefix, webhook headers                                                                        | Opus   | Ops B                |
+| WP11  | [ ] Categories without vehicle details: server gates, wizard, read pages                                                          | Opus   | WP4                  |
+| WP12  | [ ] **Second step:** own fields. Widening release, then editor and validation; wizard; lot pages, API and search                  | Opus   | WP2, WP11, owner     |
+| WP13  | [ ] **Second step:** own-field filters                                                                                            | Sonnet | WP12                 |
+| WP14  | [ ] Migration that saves live installs' locale and VAT rate; switch fallbacks to neutral; no-brand-in-code test                   | Opus   | Ops C                |
+| WP15  | [ ] `setup:init`, setup checklist, `demo:load`, README, screenshots, deploy, backup and upgrade guides                            | Sonnet | WP6, WP9, WP11, WP14 |
+| WP15b | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                  | none   | WP15                 |
+| WP16  | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                        | Sonnet | All                  |
+| Hold  | [ ] Remove the WeBuyTractors importer (spec section 6)                                                                            | Opus   | Owner's decision     |
 
-The README comes after the locale and listing work, so it only claims what works.
+## Owner ops (each needs the owner's explicit OK)
 
-## Owner ops (the coordinator does these after the owner's OK)
-
-- **A, before WP2 deploys:** the import runbook's full read-only preflight on production; weekly reset switch off; repeat just before the deploy.
-- **B, before WP5 merges:** set `REFERENCE_PREFIX=AB` on production Convex. Confirm whether any webhook receiver is connected.
-- **C, before WP6 merges:** create the brand pack repository from the WP4 files; set `BRAND_PACK_URL`, `VITE_SITE_URL` and `SITE_URL` in Vercel (production and preview); deploy; run the parity check. Check `business.name` in Admin.
-- **D, before WP11 merges:** set `LOCALE=za` on production Convex and `VITE_LOCALE=za` in Vercel; save the VAT rate in Admin; confirm both sides report `za`.
-- **After approval, any time:** the owner renames the repository and sets its description and topics.
+- **A, importer removal only:** read-only preflight from the import runbook on production.
+- **B, before WP10 merges:** confirm whether any webhook receiver is connected.
+- **C, before WP14 merges:** write AgriBid's brand (including its exact colour values), region and reference-prefix values into production; set `SITE_URL` in Vercel; confirm the public brand reader returns AgriBid's values; run the parity check.
+- Closing #506 and removing old archives: waiting for the owner.
 
 ## Coordination
 
-- VAT and settings files are shared with "Platform improvements coordinator 3". Agree the order before WP2, WP7 and WP8.
+- VAT and settings files are shared with "Platform improvements coordinator 3". Agree the order before WP5, WP7 and WP8.
+- The auction-page speed coordinator uses the same public brand reader (WP5).
 - After PR #654 merges, briefs use `docs/changelog.d/` fragments and `bun run adr:new`; no hand-set versions.
-- Verify in WP4, on a preview share image, that files written by the prebuild reach Vercel's `api/` functions (the Convex CLI already runs the build before pushing functions).
+- Verify in WP5 on a preview: edge caching of the brand files and the speed cost of `/brand.js`.
 
-## Owner decisions
-
-1. Approve this plan in place of PR #506.
-2. Listing kinds: two (`machinery`, `general`), no custom fields yet.
-3. AgriBid brand pack: a small separate public repository.
-4. Importer removal: live sample sales stay but can no longer be re-timed.
-5. Repository tidy as in spec section 8.
-6. WP1 first, since it protects the live site too.
-7. Repository name.
+WP1 brief: [wp1-brief.md](./wp1-brief.md).
 
 ## Notes
 
 - 2026-12-29: design written by the coordinator; both worker slots were in use by other tracks.
 - 2026-12-29: Opus plan review folded in. Declined: keeping the AgriBid pack as an example folder in the repository (contradicts the owner's decision).
+- 2026-12-29: owner moved configuration into admin; hosted brand pack and locale variables dropped. Categories gained admin-defined fields. Importer removal put on hold; safety fix approved.
+- 2026-12-29: second Opus review folded in (503 fallback, style block, exact-colour overrides, own fields as a second step) and the useful points of #506 (spec section 11).

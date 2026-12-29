@@ -8,12 +8,13 @@ The public repository presents AgriBid, a South African farm-equipment auction. 
 
 ## Decision
 
-One repository ships a neutral brand, a generic locale and a general listing kind. A deployment supplies its brand as a small pack fetched at build time, picks a locale preset with an environment variable, and marks each category as `machinery` or `general`. AgriBid is one such deployment. No multi-tenancy, plugins or per-category custom fields.
+One repository ships neutral defaults. Brand, theme, icons, locale and category fields are admin-edited settings stored in Convex; each deployment's values live in its own database. Environment variables are left only for secrets and for what is needed before the database can be reached. No multi-tenancy or plugins.
 
 Details and reasons: [spec](../../conductor/tracks/white-label_20261229/spec.md).
 
 ## Consequences
 
-- AgriBid's settings must be in place before each neutral default ships, or the live site changes.
+- AgriBid's values must be written to its database before fallbacks turn neutral, or the live site changes.
+- Pages depend on a small brand reader at first paint, with cached and neutral fallbacks.
 - Schema changes are widening only; stored data is not rewritten.
-- Forks that need other fields or another locale add code.
+- Forks configure fields in admin; a country with its own identity or holiday rules adds code.
