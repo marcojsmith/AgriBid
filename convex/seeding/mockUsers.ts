@@ -1,6 +1,7 @@
 import { MS_PER_DAY } from "../constants";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { updateCounter } from "../admin_utils";
 import {
   MOCK_BUYER_PROFILES,
   MOCK_EXTRA_SELLER_PROFILES,
@@ -16,6 +17,10 @@ import {
  * The seller is found by its `mock-*` userId, never by e-mail: anyone can
  * register an e-mail address, and seeding must not pick or change a real
  * account. The synthetic profile cannot sign in.
+ *
+ * A new profile is added to the dashboard counters, for `weeklyReset`, which
+ * does not recalculate them. A run that does recalculate writes absolute
+ * values afterwards, so nothing is counted twice.
  *
  * @param ctx - Mutation context.
  * @returns The synthetic seller's profile.
@@ -44,6 +49,8 @@ async function ensureMockSellerProfile(
     createdAt: now,
     updatedAt: now,
   });
+  await updateCounter(ctx, "profiles", "total", 1);
+  await updateCounter(ctx, "profiles", "verified", 1);
   const created = await find();
   if (!created) throw new Error("Could not create the mock seller profile");
   return created;

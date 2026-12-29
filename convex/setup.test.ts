@@ -19,18 +19,19 @@ const createTestContext = () => convexTest(schema, modules);
 type TestContext = ReturnType<typeof createTestContext>;
 
 /**
- * Inserts an unverified buyer with the given e-mail.
+ * Inserts a buyer, unverified unless `extra` says otherwise, with the given e-mail.
  *
  * @param t - The convex-test context.
  * @param userId - The profile's user id.
  * @param extra - Extra fields.
  * @param extra.suspendedAt - When the account was suspended.
+ * @param extra.isVerified - Whether the account is already verified.
  * @returns The profile id.
  */
 async function insertProfile(
   t: TestContext,
   userId = "user_owner",
-  extra: { suspendedAt?: number } = {}
+  extra: { suspendedAt?: number; isVerified?: boolean } = {}
 ) {
   return await t.run((ctx) =>
     ctx.db.insert("profiles", {
@@ -47,6 +48,14 @@ async function insertProfile(
 
 const profiles = (t: TestContext) =>
   t.run((ctx) => ctx.db.query("profiles").collect());
+const verifiedCount = (t: TestContext) =>
+  t.run(async (ctx) => {
+    const counter = await ctx.db
+      .query("counters")
+      .withIndex("by_name", (q) => q.eq("name", "profiles"))
+      .unique();
+    return counter?.verified ?? 0;
+  });
 const auditLogs = (t: TestContext) =>
   t.run((ctx) => ctx.db.query("auditLogs").collect());
 
@@ -73,6 +82,26 @@ describe("setup.makeAdmin", () => {
     ]);
     expect(logs[0].details).toContain("ow***@example.com");
     expect(logs[0].details).not.toContain(EMAIL);
+  });
+
+  it("counts a newly verified account once, however often it runs", async () => {
+    const t = createTestContext();
+    await insertProfile(t);
+
+    await t.mutation(internal.setup.makeAdmin, { email: EMAIL });
+    await t.mutation(internal.setup.makeAdmin, { email: EMAIL });
+
+    expect(await verifiedCount(t)).toBe(1);
+  });
+
+  it("does not count an account that was already verified", async () => {
+    const t = createTestContext();
+    await insertProfile(t, "user_owner", { isVerified: true });
+
+    await t.mutation(internal.setup.makeAdmin, { email: EMAIL });
+
+    expect((await profiles(t))[0].role).toBe("admin");
+    expect(await verifiedCount(t)).toBe(0);
   });
 
   it("is harmless when run twice", async () => {

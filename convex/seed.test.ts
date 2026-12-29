@@ -629,6 +629,84 @@ describe("Seed Coverage", () => {
     );
   });
 
+  describe("real admin and seller using the mock seller's address", () => {
+    it.each(["admin", "seller"])(
+      "leaves a verified %s and their lots unchanged",
+      async (role) => {
+        vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+        const account = {
+          userId: "user_real",
+          email: "mock-seller@farm.com",
+          name: "Real Person",
+          role,
+          isVerified: true,
+          kycStatus: "verified",
+          createdAt: 1,
+          updatedAt: 1,
+        };
+        const id = mockDb.db.insert("profiles", { ...account });
+        const lotId = mockDb.db.insert("lots", {
+          title: "Real lot",
+          sellerId: "user_real",
+          status: "assigned",
+        });
+        const ctx = mockCtx as unknown as MutationCtx;
+
+        for (const entry of [runSeed, weeklyReset, weeklyReset]) {
+          await handlerOf(entry)(ctx, {});
+
+          expect(
+            mockDb.rows("profiles").find((p) => p._id === id)
+          ).toStrictEqual({ ...account, _id: id });
+          expect(
+            mockDb.rows("lots").find((l) => l._id === lotId)?.sellerId
+          ).toBe("user_real");
+        }
+      }
+    );
+  });
+
+  describe("profile counters", () => {
+    const counter = () =>
+      mockDb.rows("counters").find((c) => c.name === "profiles");
+    const expectCountersToMatchRows = () => {
+      const profiles = mockDb.rows("profiles");
+      expect(counter()).toMatchObject({
+        total: profiles.length,
+        verified: profiles.filter((p) => p.isVerified).length,
+      });
+    };
+
+    it("counts the mock seller once when runSeed recalculates", async () => {
+      vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+      await handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {});
+
+      expectCountersToMatchRows();
+    });
+
+    it("counts a mock seller that weeklyReset recreates", async () => {
+      vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+      const ctx = mockCtx as unknown as MutationCtx;
+      await handlerOf(runSeed)(ctx, {});
+      const seller = mockDb
+        .rows("profiles")
+        .find((p) => p.userId === "mock-seller");
+      mockDb.db.delete("profiles", seller?._id ?? "");
+      const before = counter();
+      mockDb.db.patch("counters", before?._id ?? "", {
+        total: Number(before?.total) - 1,
+        verified: Number(before?.verified) - 1,
+      });
+
+      await handlerOf(weeklyReset)(ctx, {});
+      expectCountersToMatchRows();
+
+      await handlerOf(weeklyReset)(ctx, {});
+      expectCountersToMatchRows();
+    });
+  });
+
   describe("weeklyReset", () => {
     /**
      * Inserts an imported sale with one lot, as the import script would.

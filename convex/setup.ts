@@ -5,7 +5,7 @@
 import { v } from "convex/values";
 
 import { internalMutation } from "./_generated/server";
-import { logAudit } from "./admin_utils";
+import { logAudit, updateCounter } from "./admin_utils";
 import { isSuspended } from "./lib/suspension";
 
 /**
@@ -46,6 +46,9 @@ export const makeAdmin = internalMutation({
       isVerified: true,
       updatedAt: Date.now(),
     });
+    if (!profile.isVerified) {
+      await updateCounter(ctx, "profiles", "verified", 1);
+    }
 
     await logAudit(ctx, {
       action: "promote_to_admin",
