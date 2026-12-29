@@ -12,7 +12,7 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 
 | #     | Package                                                                                                                           | Review | Needs                |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
-| WP1   | [~] Safety: remove the `admin@agribid.com` promotion; replace the open admin switch with `setup:makeAdmin`                        | Opus   | A free worker slot   |
+| WP1   | [x] Safety: remove the `admin@agribid.com` promotion; `setup:makeAdmin` (#660)                                                    | Opus   |                      |
 | WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                     | none   | Owner approves them  |
 | WP3   | [ ] Parity baseline                                                                                                               | none   |                      |
 | WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor | Opus   |                      |
@@ -29,7 +29,7 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 | WP15  | [ ] `setup:init`, setup checklist, `demo:load`, README, screenshots, deploy, backup and upgrade guides                            | Sonnet | WP6, WP9, WP11, WP14 |
 | WP15b | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                  | none   | WP15                 |
 | WP16  | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                        | Sonnet | All                  |
-| Hold  | [ ] Remove the WeBuyTractors importer (spec section 6)                                                                            | Opus   | Owner's decision     |
+| IMP   | [ ] Remove the WeBuyTractors importer, keep a generic demo re-dating tool (spec section 6)                                        | Opus   | WP2, ops A           |
 
 ## Owner ops (each needs the owner's explicit OK)
 
@@ -52,7 +52,9 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 - AgriBid's exact colours are hidden per-token values, protected on save and reset (spec section 2).
 - WP2 (mockups) takes the worker slot straight after WP1: mobile first, phone and desktop, light and dark: theme editor, logo and icon crop, region, category settings (with room for own fields) and the setup checklist. The requesting coordinator gets the owner's approval.
 
-Still open with the owner: importer removal, archive removal, closing #506.
+Owner answers (2026-12-29): name `open-auction-platform`; importer removal approved, with the demo re-dating tool kept; #506 and the repository tidy approved (the requesting coordinator closes #506); the live admin and seller account check went to Platform coordinator 3.
+
+**Order after WP2:** importer removal, then the tidy-up (TIDY, spec section 8), then the first brand steps (WP3 to WP5) while the owner reviews the mockups. One white-label worker at a time; the other slot belongs to auction-page speed. Tell the requesting coordinator when everything a rename needs is ready, including the README with screenshots.
 
 WP1 brief: [wp1-brief.md](./wp1-brief.md).
 
