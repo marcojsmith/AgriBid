@@ -17,6 +17,8 @@ format and for upgrade notes.
     - Invoicing is off until the admin business details hold a VAT number, the new registered legal name (`business.legalName`), street address, town and postal code.
     - Until then each payment confirmation adds two waiting invoices, due 21 days later.
 
+- **Bound demo retiming pages (v0.91.39).** Index cursors include unnumbered and duplicate lot numbers. Queued legacy retime batches stop; inspect any partially moved sales before recovery. The [operational hold](runbooks/import-wbt.md#safety-hold) remains and production settings are unverified (ADR 0066).
+- **Include the opening time in experimental live state (v0.91.38).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
 - **Group page speed by page type (v0.91.37).** Speed Insights reports each address under its route pattern, such as `/auction/:id`, so all lots count as one page instead of one row per lot.
 
 - **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.

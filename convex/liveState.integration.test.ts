@@ -197,6 +197,86 @@ describe("internal compact live state", () => {
     expect((await read())?.saleAssignedAt).toBe(now + 1);
   });
 
+  it("tracks the sale opening time through the actual admin schedule writer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = convexTest(schema, modules);
+    const now = Date.now();
+    const { lotId, saleId } = await t.run(async (ctx) => {
+      await ctx.db.insert("profiles", {
+        userId: "admin",
+        role: "admin",
+        isVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const createdSale = await ctx.db.insert("auctions", {
+        title: "Sale",
+        status: "published",
+        startTime: now + 100000,
+        endTime: now + 10000000,
+        createdBy: "admin",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const createdLot = await ctx.db.insert("lots", {
+        title: "Lot",
+        make: "Ford",
+        model: "A",
+        year: 2020,
+        operatingHours: 1,
+        location: "x",
+        reservePrice: 0,
+        startingPrice: 100,
+        currentPrice: 100,
+        minIncrement: 10,
+        sellerId: "seller",
+        status: "assigned",
+        auctionId: createdSale,
+        lotNumber: 2,
+        images: [],
+      });
+      return { lotId: createdLot, saleId: createdSale };
+    });
+    const read = () =>
+      t.query(internal.auctions.queries.lotPage.getCompactLiveState, {
+        lotId,
+        auctionId: saleId,
+      });
+    expect(await read()).toMatchObject({ startsAt: now + 100000 });
+    await t
+      .withIdentity({ subject: "admin" })
+      .mutation(api.auctions.mutations.adminCrud.updateAuction, {
+        auctionId: saleId,
+        startTime: now + 200000,
+        endTime: now + 11000000,
+        lotCloseGapSeconds: 30,
+      });
+    expect(await read()).toMatchObject({
+      startsAt: now + 200000,
+      closesAt: now + 11030000,
+    });
+    vi.setSystemTime(now + 300000);
+    await expect(
+      t
+        .withIdentity({ subject: "admin" })
+        .mutation(api.auctions.mutations.adminCrud.updateAuction, {
+          auctionId: saleId,
+          startTime: now + 400000,
+        })
+    ).rejects.toThrow();
+    expect(await read()).toMatchObject({
+      startsAt: now + 200000,
+      closesAt: now + 11030000,
+    });
+    await t.run((ctx) =>
+      ctx.db.patch("auctions", saleId, { status: "closed" })
+    );
+    expect(await read()).toMatchObject({
+      startsAt: now + 200000,
+      saleStatus: "closed",
+    });
+  });
+
   it("distinguishes actual early closure from normal unsold settlement", async () => {
     const t = convexTest(schema, modules);
     const now = Date.now();
