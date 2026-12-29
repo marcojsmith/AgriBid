@@ -15,6 +15,7 @@ Last updated: 2026-12-29
 ## In progress
 
 - Release numbering at merge (`chore/release-numbering-at-merge`): PRs add changelog fragments and draft ADRs; after merging, run the [release step](../CONTRIBUTING.md#releases). Open PRs with a hand-picked version, changelog entry or ADR number must convert them.
+- Worker tooling (v0.92.1, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
 - VAT tax invoices, backend (v0.92.0, `feat/vat-invoices-backend`, WP21a, #533): issuing, waiting list, credit notes and user and admin functions (ADR 0068); screens are WP21b ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 
 - Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.39): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
