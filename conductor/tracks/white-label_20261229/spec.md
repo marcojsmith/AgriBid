@@ -137,15 +137,13 @@ The public API keeps its shape (`""` and `null` when unused) and, with own field
 
 **AgriBid's values** are written into its production database once (with the owner's OK), from a file kept outside the repository, before any default turns neutral. Until then the code's fallbacks equal today's behaviour.
 
-## 6. Removing the importer (**on hold**)
+## 6. Removing the importer, keeping a demo re-dating tool
 
-On hold while the owner decides: removing it also removes the re-dating of sample sales on the live site. Plan if it goes ahead:
+Owner, 2026-12-29: remove WeBuyTractors, keep the re-dating of demo sales. It becomes a small generic demo tool with no WeBuyTractors names, keeping #639's safety guards, that only ever touches sales marked as demo data.
 
-Remove the importer, its retiming jobs, the weekly showcase reset, its runbook, scripts and tests. Move to a neutral module **first**: the demo-bidder check (keeps demo money out of invoices, payments and accounts), the demo-lot prefix test used by sold prices and photo backfill, and the upload-link function the backfill borrows. Keep `catalogueSaleCopy`, which rewrites old imported sale titles on public pages and invoices, until an approved data fix.
+Move to a neutral module first: the demo-bidder check (keeps demo money out of invoices, payments and accounts), the demo-lot prefix test, and the upload-link function the photo backfill borrows. Keep `catalogueSaleCopy`, live demo lots and bids, and stored `wbt:` seed ids. Detail: [importer brief](./importer-brief.md).
 
-Consequences: live imported lots and photos stay, but their sales can no longer be re-timed. Before deploying, run the full preflight in the import runbook on production (nothing queued or running, no half-moved sale), stop new scheduling, and check again just before the deploy (read-only, needs the owner's OK). This also ends the `demo-retiming-integrity` track.
-
-The live demo lots and bids stay (owner, 24 December). `demo:load` is only for fresh installs and refuses production.
+Before the deploy, run the read-only preflight on production (nothing queued or running under the old names, no half-moved sale). Any live change needs the owner's OK first.
 
 ## 7. Safety for people who fork
 
@@ -169,7 +167,7 @@ Found in the survey, and relevant to the live site too. The first item is approv
 
 Keep: code, tests, setup and deploy guides, architecture docs, decisions, changelog, contributing, security policy and working notes.
 
-Proposed to remove, **waiting for the owner's answer**: `conductor/archive`, `docs/archive`, finished mockups, unused agent-tool folders, and personal machine details (host names, server address) in `AGENTS.md`, status and runbooks.
+To remove (owner approved, 2026-12-29): `conductor/archive`, `docs/archive`, finished mockups, unused agent-tool folders, and details of the owner's PC and server in `AGENTS.md`, status and runbooks. First check nothing in use refers to them (docs links, `AGENTS.md`, scripts, running tracks and their worktrees). Details agents still need move to an untracked local file. A real secret found on the way is reported as file and type only, since removal leaves it in Git history.
 
 ## 9. Being found
 
@@ -179,7 +177,7 @@ Proposed to remove, **waiting for the owner's answer**: `conductor/archive`, `do
 - Quick start: needs free Convex and Clerk accounts; aim for one page. Claim a time only after timing a clean run.
 - Description: "Open-source real-time auction platform: timed online auctions with live and proxy bidding, reserves, seller listings and an admin dashboard. React, Convex, Clerk."
 - Topics: `auction`, `auction-platform`, `online-auction`, `auction-software`, `bidding`, `marketplace`, `real-time`, `white-label`, `react`, `typescript`, `convex`, `clerk`.
-- The repository name is being handled between the owner and the requesting coordinator.
+- Project name: **`open-auction-platform`** (owner, 2026-12-29). Use it in new README, docs and package metadata. Publish no links to a new address until the owner renames the repository.
 
 ### GitHub items this track prepares
 
