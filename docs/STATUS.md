@@ -16,8 +16,6 @@ Last updated: 2026-12-29
 
 - VAT tax invoices, backend (v0.92.0, `feat/vat-invoices-backend`, WP21a, #533): issuing, waiting list, credit notes and user and admin functions (ADR 0068); screens are WP21b ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 
-- Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
-
 - Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
 - Efficiency #10 (`perf/saved-search-stale-fanout`, v0.91.29): skip search fan-out for added lots that are no longer eligible; candidate indexing and oversized text-search correctness remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
@@ -118,6 +116,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-29 · Page speed from real visits is reported to Vercel (v0.91.36, #650) and grouped by page type (v0.91.37).
 - 2026-12-26 · A relisted lot starts at its starting price with no bids from its earlier sale (v0.91.11, `fix/relisted-lot-reset`, ADR 0060).
 - 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
@@ -127,7 +126,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
-- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
