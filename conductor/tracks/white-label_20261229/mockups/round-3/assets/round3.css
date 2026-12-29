@@ -366,3 +366,46 @@
   gap: 6px 12px;
   font-weight: 500;
 }
+
+/* Makes and models, and inactive states */
+.mkrow {
+  border-top: 1px solid hsl(var(--border));
+  margin-bottom: -24px;
+}
+.lockbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  background: hsl(var(--muted));
+}
+.find .fi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask .f {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.ask .f.on {
+  border: 2px solid hsl(var(--primary));
+  padding: 7px 11px;
+  color: hsl(var(--foreground));
+}
+.drop {
+  border: 1px solid hsl(var(--input));
+  border-radius: 6px;
+  padding: 4px 0;
+  display: grid;
+}
+.drop span {
+  padding: 7px 12px;
+  font-weight: 500;
+}
+.drop .now2 {
+  background: hsl(var(--primary-soft));
+}
