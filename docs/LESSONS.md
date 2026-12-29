@@ -228,6 +228,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Build/CI
 
+- 2026-12-29 - Query changes could not be checked on a real backend: the Convex Cloud dev deployment `useful-blackbird-263` is paused, and every call answers "Cannot run functions while this deployment is paused" → resume it in the Convex dashboard, or run `bun run test:real-backend` with `REAL_BACKEND_URL` set to a local throwaway backend (checked on `agribid-perf`, 127.0.0.1:3240).
 - 2026-12-24 - `bunx convex codegen` also rewrites `AGENTS.md`, creates `CLAUDE.md` and re-sorts all of `convex/_generated` → check `git status` after it and keep only the lines your change needs.
 - 2026-12-19 - Vite and Vitest resolved an extensionless import in `src/lib/currency.ts` that crashed both Vercel link-preview functions under Node ESM. Use emitted `.js` paths for relative runtime imports throughout the function dependency graph and smoke-test the actual entries in plain Node with unbundled output.
 - 2026-12-19 - Under Node, `@vercel/og` 1.4.0 uses Sharp to rasterize Satori's SVG output and falls back to Resvg WASM if Sharp cannot be imported. `api/_lib/og.test.ts` exercises the Sharp path with the checked-in WOFF fonts and verifies the JPEG format and dimensions for home, lot, sale and fallback cards. The Resvg WASM path needs a separate check with Sharp unavailable.

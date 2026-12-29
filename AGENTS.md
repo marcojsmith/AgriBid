@@ -6,18 +6,19 @@ This file holds rules and commands only. Everything else has one home; follow th
 
 # Where things live
 
-| Question                                     | Read                                                                                                                    |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| What is in progress / next / blocked?        | [`docs/STATUS.md`](docs/STATUS.md) — **read at the start of every session**                                             |
-| What shipped?                                | [`docs/CHANGELOG.md`](docs/CHANGELOG.md)                                                                                |
-| What have we learned? Check before you build | [`docs/LESSONS.md`](docs/LESSONS.md)                                                                                    |
-| Why was X chosen?                            | [`docs/decisions/`](docs/decisions/)                                                                                    |
-| How does the repo work? Tech stack?          | [`docs/architecture/overview.md`](docs/architecture/overview.md) (+ data-flow, database, security, ui-design beside it) |
-| Product vision, roadmap                      | [`docs/product/`](docs/product/)                                                                                        |
-| How is feature X planned?                    | `conductor/tracks/<name>/spec.md` + `plan.md` ([`conductor/README.md`](conductor/README.md))                            |
-| Backlog and bugs                             | GitHub Issues                                                                                                           |
-| Convex rules                                 | `.claude/rules/convex_rules.md`                                                                                         |
-| Schema                                       | `convex/schema.ts`                                                                                                      |
+| Question                                                             | Read                                                                                                                    |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| What is in progress / next / blocked?                                | [`docs/STATUS.md`](docs/STATUS.md) — **read at the start of every session**                                             |
+| What shipped?                                                        | [`docs/CHANGELOG.md`](docs/CHANGELOG.md)                                                                                |
+| What have we learned? Check before you build                         | [`docs/LESSONS.md`](docs/LESSONS.md)                                                                                    |
+| The owner's standing rules (merge, review, models, prod, test users) | [`docs/standing-decisions.md`](docs/standing-decisions.md)                                                              |
+| Why was X chosen?                                                    | [`docs/decisions/`](docs/decisions/)                                                                                    |
+| How does the repo work? Tech stack?                                  | [`docs/architecture/overview.md`](docs/architecture/overview.md) (+ data-flow, database, security, ui-design beside it) |
+| Product vision, roadmap                                              | [`docs/product/`](docs/product/)                                                                                        |
+| How is feature X planned?                                            | `conductor/tracks/<name>/spec.md` + `plan.md` ([`conductor/README.md`](conductor/README.md))                            |
+| Backlog and bugs                                                     | GitHub Issues                                                                                                           |
+| Convex rules                                                         | `.claude/rules/convex_rules.md`                                                                                         |
+| Schema                                                               | `convex/schema.ts`                                                                                                      |
 
 When you start, finish or change the scope of work, update `docs/STATUS.md` in the same PR. When something non-obvious happens (a bug's real cause, a gotcha, a surprising tool behaviour), add a dated line to `docs/LESSONS.md`. When a real choice is made, add a draft ADR (`bun run adr:new <slug>`). Do not rely on chat history for state.
 
@@ -36,6 +37,8 @@ When you start, finish or change the scope of work, update `docs/STATUS.md` in t
 | `bun run test:coverage`                        | Run tests with coverage - saves to test-coverage/latest-coverage-output.txt |
 | `bun run build`                                | Production build (uses tsgo)                                                |
 | `bun run format`                               | Format code with Prettier                                                   |
+| `bun run worktree:bootstrap`                   | Ready a new worktree: copy `.env.local`, install dependencies if needed     |
+| `bun run test:real-backend`                    | Run the hottest queries on a real non-production backend                    |
 | `bunx vercel`                                  | Deploy to staging                                                           |
 | `bunx vercel --prod`                           | Deploy to production                                                        |
 
@@ -65,6 +68,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 
 - Every module needs tests; cover success and failure paths; mock external dependencies.
 - Run targeted tests for what you changed before committing. CI runs the full suite with coverage and blocks the merge if a test or a coverage threshold in `vitest.config.ts` (global and per-file) fails.
+- **Any PR that changes a query, index or schema** also runs `bun run test:real-backend` and reports the result, because the tests use mocks. Push your functions to the backend you check first, or it passes on old code: `bunx convex dev --once` for the Cloud dev deployment; `bunx convex deploy --env-file <file>` for a local one, where the file names that local address and never production (for `agribid-perf`, see [`scripts/perf/README.md`](scripts/perf/README.md)). It reads `.env.local` and only accepts the Cloud dev deployment, or a local throwaway backend named in `REAL_BACKEND_URL` (ports 3210, 3240, 3250), never production. A skipped query is not verified.
 - The latest coverage report is `test-coverage/latest-coverage-output.txt`; run `bun run test:coverage` to refresh it.
 
 ## Type safety and style
@@ -110,7 +114,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 2. **Test** — Write or update tests _before_ building; they should fail first.
 3. **Build** — Implement (schema → backend → frontend).
 4. **Verify** — `bun run lint` → `bun run test --run path/to/changed/tests` → `bun run type-check` → `bun run build`. All must pass. For UI changes, also check in the browser (Chrome DevTools MCP) across breakpoints.
-5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: Sonnet for standard changes, Opus for crucial ones (auth or client scope, schema, money, save/merge, state machines, validators and mutations, shared helpers, other people's data), unless the owner confirmed other review models for the work. Fix real findings.
+5. **Review** — Run a read-only review agent on `git diff origin/main...HEAD` with the change's goal: on the model for its tier in [`standing-decisions.md`](docs/standing-decisions.md), unless the owner confirmed other review models for the work. Fix real findings.
 6. **Push** — Branch, commit, push, open a PR, and update `docs/STATUS.md` in that PR.
 
 ## Branching and commits
