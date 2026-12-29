@@ -138,6 +138,11 @@ function withoutDocumentRefs(
   | "kycDocuments"
   | "kycDocumentsEncrypted"
   | "collectionAddress"
+  | "invoiceName"
+  | "invoiceStreetAddress"
+  | "invoiceTown"
+  | "invoicePostalCode"
+  | "invoiceVatNumber"
   | "registrationClearedAt"
   | "registrationLotId"
   | "suspendedAt"
@@ -148,6 +153,11 @@ function withoutDocumentRefs(
   delete rest.kycDocuments;
   delete rest.kycDocumentsEncrypted;
   delete rest.collectionAddress;
+  delete rest.invoiceName;
+  delete rest.invoiceStreetAddress;
+  delete rest.invoiceTown;
+  delete rest.invoicePostalCode;
+  delete rest.invoiceVatNumber;
   delete rest.registrationClearedAt;
   delete rest.registrationLotId;
   delete rest.suspendedAt;
@@ -158,6 +168,11 @@ function withoutDocumentRefs(
     | "kycDocuments"
     | "kycDocumentsEncrypted"
     | "collectionAddress"
+    | "invoiceName"
+    | "invoiceStreetAddress"
+    | "invoiceTown"
+    | "invoicePostalCode"
+    | "invoiceVatNumber"
     | "registrationClearedAt"
     | "registrationLotId"
   >;
