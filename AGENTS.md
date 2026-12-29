@@ -68,7 +68,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 
 - Every module needs tests; cover success and failure paths; mock external dependencies.
 - Run targeted tests for what you changed before committing. CI runs the full suite with coverage and blocks the merge if a test or a coverage threshold in `vitest.config.ts` (global and per-file) fails.
-- **Any PR that changes a query, index or schema** also runs `bun run test:real-backend` and reports the result, because the tests use mocks. Push your functions first (`bunx convex dev --once`). It reads `.env.local` and only accepts the Cloud dev deployment, or a local throwaway backend named in `REAL_BACKEND_URL` (ports 3210, 3240, 3250), never production. A skipped query is not verified.
+- **Any PR that changes a query, index or schema** also runs `bun run test:real-backend` and reports the result, because the tests use mocks. Push your functions to the backend you check first, or it passes on old code: `bunx convex dev --once` for the Cloud dev deployment; `bunx convex deploy --env-file <file>` for a local one, where the file names that local address and never production (for `agribid-perf`, see [`scripts/perf/README.md`](scripts/perf/README.md)). It reads `.env.local` and only accepts the Cloud dev deployment, or a local throwaway backend named in `REAL_BACKEND_URL` (ports 3210, 3240, 3250), never production. A skipped query is not verified.
 - The latest coverage report is `test-coverage/latest-coverage-output.txt`; run `bun run test:coverage` to refresh it.
 
 ## Type safety and style

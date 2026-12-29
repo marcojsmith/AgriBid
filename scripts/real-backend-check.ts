@@ -4,8 +4,8 @@
  *
  *   bun run test:real-backend
  *
- * It tests the functions that are deployed there, so push yours first
- * (`bunx convex dev --once`). It only calls public queries, signed out, and
+ * It tests the functions that are deployed there, so push yours to that backend
+ * first (see AGENTS.md). It only calls public queries, signed out, and
  * needs no keys.
  *
  * Environment (bun loads .env.local):

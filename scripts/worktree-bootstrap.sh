@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes a fresh git worktree ready to work in. Safe to run again.
 # Usage: bun run worktree:bootstrap
+# Run through a git alias so that Windows uses Git's bash, not WSL's.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -17,10 +18,15 @@ else
   env_state="missing (none in the main checkout)"
 fi
 
-if [[ ! -d node_modules || bun.lock -nt node_modules ]]; then
+# Left behind by an install that failed or was interrupted.
+unfinished="$(git rev-parse --git-dir)/bootstrap-unfinished"
+
+if [[ ! -d node_modules || -e "$unfinished" || bun.lock -nt node_modules ]]; then
+  touch "$unfinished"
   bun install --frozen-lockfile
   # An install that changes nothing leaves the folder's time as it was.
   touch node_modules
+  rm "$unfinished"
   deps_state="installed"
 else
   deps_state="up to date"
