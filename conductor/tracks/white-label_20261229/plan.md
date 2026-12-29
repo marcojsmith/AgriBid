@@ -13,11 +13,11 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 | #     | Package                                                                                                                                                  | Review | Needs                |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
 | WP1   | [x] Safety: remove the `admin@agribid.com` promotion; `setup:makeAdmin` (#660)                                                                           | Opus   |                      |
-| WP2   | [~] Mockups, mobile first: Branding and theme editor, Region, category fields. Drawn; awaiting owner approval (no admin screen is built until then)      | none   | Owner approves them  |
+| WP2   | [~] Mockups, mobile first. **Branding and Logo approved** and locked in [`mockups/`](./mockups/README.md); Region, Categories and Setup not approved yet | none   | Owner approves them  |
 | WP3   | [ ] Parity baseline                                                                                                                                      | none   |                      |
 | WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor                        | Opus   |                      |
 | WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                                       | Opus   | WP3                  |
-| WP6   | [ ] Branding screen: theme editor, crop and icons, text (closes #269, #265, #253); split if large                                                        | Sonnet | WP2, WP5             |
+| WP6   | [ ] Branding and Logo screens as locked: preview and part editors, crop and icons, logo per place, text (closes #269, #265, #253); split if large        | Sonnet | WP2, WP5             |
 | WP7   | [ ] Locale settings: money, tax label, regions, phone, ID, postcode, starter text                                                                        | Opus   | WP4, WP21b merged    |
 | WP8   | [ ] Time zone, holidays, deadlines, quiet hours                                                                                                          | Opus   | WP7                  |
 | WP9   | [ ] Region screen and setting locks                                                                                                                      | Opus   | WP2, WP7, WP8        |
@@ -69,6 +69,12 @@ WP1 brief: [wp1-brief.md](./wp1-brief.md).
 2. Use "Categories" in both the menu and the page title.
 3. The "Second step" tag never ships, and the custom-fields section is hidden until fields are built.
 4. Region: the line "The rate stays in Settings" links straight to the rate.
+
+## Mockup approval (owner, 2026-12-29)
+
+- **Branding and Logo: approved, direction B** ("I go with option b"): site preview beside a short list, each part with its own editor, no tabs. Build them in plan order only (WP6 after WP5), from [`mockups/`](./mockups/README.md). The logo rules are in [spec section 2](./spec.md#2-theme-editor).
+- **Region, Categories and Setup: not approved yet.** They are being redrawn in the same style. WP9, WP12 and the checklist screen in WP15 wait for that approval.
+- WP6 tests the header caps with wide, tall and square logos.
 
 ## Notes
 
