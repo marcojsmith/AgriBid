@@ -220,7 +220,7 @@ describe("Seed Coverage", () => {
       updatedAt: 2000,
     });
     const sellerId = mockDb.db.insert("profiles", {
-      userId: "clerk-mock-seller",
+      userId: "mock-seller",
       email: "mock-seller@farm.com",
       name: "Farm Seller",
       role: "seller",
@@ -290,17 +290,23 @@ describe("Seed Coverage", () => {
   }
 
   describe("runSeed", () => {
-    it("still throws when the Clerk-synced mock seller profile is missing", async () => {
+    it("seeds without any sign-in, creating the synthetic mock seller", async () => {
       vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
 
-      await expect(
-        handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {})
-      ).rejects.toThrow("Mock seller profile not found");
+      await handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {});
 
-      expect(mockDb.rows("lots").length).toBe(0);
+      expect(
+        mockDb.rows("profiles").find((p) => p.userId === "mock-seller")
+      ).toMatchObject({
+        email: "mock-seller@farm.com",
+        role: "seller",
+        isVerified: true,
+        sellerType: "farming_business",
+        vatRegistered: true,
+      });
     });
 
-    it("seeds the full showcase via the Clerk-synced mock seller", async () => {
+    it("seeds the full showcase and keeps the existing profiles", async () => {
       vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
       const { adminId } = seedExistingProfiles();
 
@@ -313,12 +319,12 @@ describe("Seed Coverage", () => {
       expect(mockDb.rows("bids").length).toBe(0);
       expect(mockDb.rows("platformFees").length).toBe(2);
 
-      // The Clerk-synced profiles are reused, and no synthetic mock seller
-      // stand-in is created when the real profile exists.
+      // An existing admin is not demoted, and the mock seller is not duplicated.
       const profiles = mockDb.rows("profiles");
-      expect(profiles.some((p) => p._id === adminId)).toBe(true);
-      expect(profiles.some((p) => p.userId === "clerk-mock-seller")).toBe(true);
-      expect(profiles.some((p) => p.userId === "mock-seller")).toBe(false);
+      expect(profiles.find((p) => p._id === adminId)?.role).toBe("admin");
+      expect(profiles.filter((p) => p.userId === "mock-seller")).toHaveLength(
+        1
+      );
 
       // Synthetic buyers and extra sellers were inserted directly.
       expect(profiles.some((p) => p.userId === "mock-buyer-1")).toBe(true);
@@ -393,7 +399,7 @@ describe("Seed Coverage", () => {
         sellerType: "private_farmer",
         vatRegistered: false,
       });
-      expect(byUser("clerk-mock-seller")).toMatchObject({
+      expect(byUser("mock-seller")).toMatchObject({
         sellerType: "farming_business",
         vatRegistered: true,
       });
@@ -403,7 +409,7 @@ describe("Seed Coverage", () => {
       });
     });
 
-    it("keeps a seller type already set on the Clerk-synced seller", async () => {
+    it("keeps a seller type already set on the mock seller", async () => {
       vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
       const { sellerId } = seedExistingProfiles();
       mockDb.db.patch("profiles", sellerId, {
@@ -579,41 +585,48 @@ describe("Seed Coverage", () => {
       expect(second?.vatRegistered).toBe(false);
       expect(second?.sellerType).toBeDefined();
     });
+  });
 
-    it("promotes synced profiles that have the wrong role", async () => {
-      vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
-      mockDb.db.insert("profiles", {
-        userId: "clerk-mock-seller",
-        email: "mock-seller@farm.com",
-        name: "Farm Seller",
-        role: "buyer",
-        isVerified: false,
-        createdAt: 1,
-        updatedAt: 1,
-      });
-      mockDb.db.insert("profiles", {
-        userId: "clerk-admin-user",
-        email: "admin@agribid.com",
-        name: "Showcase Admin",
-        role: "seller",
-        isVerified: false,
-        createdAt: 1,
-        updatedAt: 1,
-      });
+  describe("real accounts that use a mock address", () => {
+    const entryPoints = [
+      ["runSeed", runSeed],
+      ["weeklyReset", weeklyReset],
+    ] as const;
+    const addresses = ["admin@agribid.com", "mock-seller@farm.com"] as const;
 
-      await handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {});
+    it.each(
+      entryPoints.flatMap(([name, entry]) =>
+        addresses.map((email) => [name, email, entry] as const)
+      )
+    )(
+      "%s leaves the account signed up as %s unchanged",
+      async (_name, email, entry) => {
+        vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+        const account = {
+          userId: "user_real",
+          email,
+          name: "Real Person",
+          role: "buyer",
+          isVerified: false,
+          createdAt: 1,
+          updatedAt: 1,
+        };
+        const id = mockDb.db.insert("profiles", { ...account });
 
-      const seller = mockDb
-        .rows("profiles")
-        .find((p) => p.email === "mock-seller@farm.com");
-      const admin = mockDb
-        .rows("profiles")
-        .find((p) => p.email === "admin@agribid.com");
-      expect(seller?.role).toBe("seller");
-      expect(seller?.isVerified).toBe(true);
-      expect(admin?.role).toBe("admin");
-      expect(admin?.isVerified).toBe(true);
-    });
+        await handlerOf(entry)(mockCtx as unknown as MutationCtx, {});
+
+        expect(mockDb.rows("profiles").find((p) => p._id === id)).toStrictEqual(
+          { ...account, _id: id }
+        );
+        // The showcase seller is always the synthetic profile.
+        expect(
+          mockDb.rows("profiles").find((p) => p.userId === "mock-seller")
+        ).toMatchObject({ role: "seller", isVerified: true });
+        expect(
+          mockDb.rows("userActivity").some((a) => a.userId === "user_real")
+        ).toBe(false);
+      }
+    );
   });
 
   describe("weeklyReset", () => {

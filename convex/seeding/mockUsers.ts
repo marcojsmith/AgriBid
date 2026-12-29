@@ -1,7 +1,7 @@
 import { MS_PER_DAY } from "../constants";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
-  MOCK_ADMIN_EMAIL,
   MOCK_BUYER_PROFILES,
   MOCK_EXTRA_SELLER_PROFILES,
   MOCK_PRIMARY_SELLER_VAT,
@@ -11,22 +11,27 @@ import {
 } from "./mockData";
 
 /**
- * Ensures a profile exists for the mock seller email so `performSeed`'s
- * Clerk-dependent lookup can resolve it.
+ * Ensures the synthetic showcase seller exists.
  *
- * `runSeed` still requires the profile to have been created by a real Clerk
- * sign-in (see the pr254 review fix), but the weekly cron reset deletes all
- * non-admin profiles — including the mock seller's. This recreates a
- * synthetic, display-only stand-in so consecutive resets keep working.
+ * The seller is found by its `mock-*` userId, never by e-mail: anyone can
+ * register an e-mail address, and seeding must not pick or change a real
+ * account. The synthetic profile cannot sign in.
  *
  * @param ctx - Mutation context.
+ * @returns The synthetic seller's profile.
  */
-export async function ensureMockSellerProfile(ctx: MutationCtx): Promise<void> {
-  const existing = await ctx.db
-    .query("profiles")
-    .filter((q) => q.eq(q.field("email"), MOCK_SELLER_EMAIL))
-    .first();
-  if (existing) return;
+async function ensureMockSellerProfile(
+  ctx: MutationCtx
+): Promise<Doc<"profiles">> {
+  const find = () =>
+    ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) =>
+        q.eq("userId", MOCK_SELLER_FALLBACK_USER_ID)
+      )
+      .unique();
+  const existing = await find();
+  if (existing) return existing;
 
   const now = Date.now();
   await ctx.db.insert("profiles", {
@@ -39,51 +44,30 @@ export async function ensureMockSellerProfile(ctx: MutationCtx): Promise<void> {
     createdAt: now,
     updatedAt: now,
   });
+  const created = await find();
+  if (!created) throw new Error("Could not create the mock seller profile");
+  return created;
 }
 
 /**
- * Resolves the mock seller and admin profiles and inserts the synthetic users.
+ * Ensures the synthetic showcase users exist. It never changes the role or
+ * verification of a real account.
  *
  * @param ctx - Mutation context.
  * @param now - Timestamp for `updatedAt`.
  * @returns The mock seller's userId.
- * @throws Error if the mock seller profile does not exist.
  */
 export async function seedMockUsers(
   ctx: MutationCtx,
   now: number
 ): Promise<string> {
-  // 2. Resolve the Mock Seller Profile (Clerk-dependent)
-  // Note: with Clerk, a profile only exists once its owner has signed in at
-  // least once (syncUser creates it on first login) — this seed step only
-  // promotes an already-synced profile matching the mock email, it cannot
-  // provision a brand-new Clerk identity. The weekly cron reset recreates a
-  // synthetic stand-in (see ensureMockSellerProfile) so this lookup keeps
-  // succeeding there.
-  const sellerProfile = await ctx.db
-    .query("profiles")
-    .filter((q) => q.eq(q.field("email"), MOCK_SELLER_EMAIL))
-    .first();
-
-  if (!sellerProfile) {
-    throw new Error(
-      `Mock seller profile not found. Sign in as ${MOCK_SELLER_EMAIL} via Clerk first, then re-run the seed.`
-    );
-  }
-
-  const sellerId: string = sellerProfile.userId;
-
-  if (sellerProfile.role !== "seller") {
-    await ctx.db.patch("profiles", sellerProfile._id, {
-      role: "seller",
-      isVerified: true,
-      updatedAt: now,
-    });
-  }
+  // 2. The synthetic showcase seller
+  const sellerProfile = await ensureMockSellerProfile(ctx);
+  const sellerId = sellerProfile.userId;
 
   // The mock seller is a VAT-registered farming business. Applied only while
-  // the profile has no seller type, so a value set by the seller or an admin
-  // is never overwritten.
+  // the profile has no seller type, so a value set by an admin is never
+  // overwritten.
   if (
     sellerProfile.sellerType === undefined ||
     sellerProfile.vatRegistered === undefined
@@ -95,20 +79,6 @@ export async function seedMockUsers(
       ...(sellerProfile.vatRegistered === undefined && {
         vatRegistered: MOCK_PRIMARY_SELLER_VAT.vatRegistered,
       }),
-      updatedAt: now,
-    });
-  }
-
-  // 2.5. Promote Mock Admin User Profile (Idempotent)
-  const adminProfile = await ctx.db
-    .query("profiles")
-    .filter((q) => q.eq(q.field("email"), MOCK_ADMIN_EMAIL))
-    .first();
-
-  if (adminProfile && adminProfile.role !== "admin") {
-    await ctx.db.patch("profiles", adminProfile._id, {
-      role: "admin",
-      isVerified: true,
       updatedAt: now,
     });
   }

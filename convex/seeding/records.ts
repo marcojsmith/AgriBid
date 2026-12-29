@@ -111,7 +111,7 @@ export async function seedActivityFeeds(
         userId: seller.userId,
         createdDaysAgo: seller.createdDaysAgo,
       })),
-      { userId: sellerId, createdDaysAgo: 180 }, // Clerk-synced mock seller
+      { userId: sellerId, createdDaysAgo: 180 }, // The mock seller
     ];
 
     for (const user of mockUsers) {
