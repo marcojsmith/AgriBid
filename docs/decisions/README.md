@@ -71,6 +71,7 @@ Create one with `bun run adr:new <slug>`. It stays `draft-<slug>.md`, and out of
 | 0068 | [Numbered VAT tax invoices](0068-numbered-vat-invoices.md)                                                    | 2026-12-29 |
 | 0069 | [Release automatically when fragments build up](0069-automatic-releases.md)                                   | 2026-12-29 |
 | 0070 | [Number versions and ADRs after merge](0070-number-releases-after-merge.md)                                   | 2026-12-29 |
+| 0071 | [White-label platform with configuration in admin](0071-white-label.md) | 2026-12-29 |
 
 ## Template
 
