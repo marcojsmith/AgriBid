@@ -14,6 +14,16 @@ The WeBuyTractors importer is gone. What re-dates demo sales survives as a small
 4. **Keep:** `convex/lib/catalogueSaleCopy.ts`; schema fields `seedId`, `demoRole`, `demoOrder` and their indexes; every stored value on the live site, including `wbt:` seed ids (that literal may stay, with a comment, because live rows carry it). History in the changelog, ADRs and old tracks stays.
 5. Update `README.md`, `docs/STATUS.md`, `docs/LESSONS.md`, the white-label track, and add ADR draft if a real choice was made. Add a changelog fragment (`bump: patch`) with an upgrade note on the preflight and on queued `wbtDemo` jobs.
 
+## Live facts (read-only check, 29 December)
+
+- Weekly reload off (nothing stored, default off), nothing queued, last run 24 November. `ALLOW_DEV_ADMIN_PROMOTION` unset; no `admin@agribid.com` profile.
+- Two kinds of demo seller exist: the sample sellers (the mock seller's id is `mock-seller`) and the importer's `wbt-seller`, which owns the imported demo lots. The tool must work for both and never change a lot's seller; test both. Removing the importer must not orphan those lots: the `wbt-seller` profile and its slug stay, and the literal may stay in the neutral module.
+- The public name "We Buy Tractors" lives in stored data (that profile, imported sale text) and in `catalogueSaleCopy`. Do not rename anything stored. Neutralise it in code-only fixtures such as `src/pages/DesignSystemPayouts.tsx`.
+
+## Open tabs
+
+**Keep open tabs working (#665).** A tab opened before a deploy keeps calling the old backend. When you remove or change a public Convex function the web app calls, including its arguments or result shape, keep the old one working for one release and remove it in a later PR. Internal functions, and public ones no screen calls, can go straight away. The importer functions are internal; confirm that for everything you remove or change, and report any public one.
+
 ## Boundaries
 
 No deployment, no live reads or writes. Do not change retiming behaviour beyond what is listed: report any hazard you notice instead of fixing it. Do not change invoice, payment or accounting rules.
