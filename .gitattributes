@@ -1,2 +1,7 @@
 # bun applies these byte for byte.
 patches/*.patch text eol=lf
+
+# Scripts and the lockfile stay LF on Windows: bash cannot run CRLF.
+*.sh text eol=lf
+.husky/* text eol=lf
+bun.lock text eol=lf
