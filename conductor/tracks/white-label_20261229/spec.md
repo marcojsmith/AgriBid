@@ -1,6 +1,6 @@
 # Spec: white-label, open-source auction platform
 
-Status: **approved by the owner in outline (2026-12-29); revised to admin-first and reviewed by Opus.** Nothing is built. Surveyed on `main` at `e821c506`. Replaces the unapproved plan in PR #506 (issue #535; see section 11). Builds on #269 (theming settings, previously "not now"), #265 (logo and share image) and #253 (icon upload and cropping).
+Status: **approved design (owner approved the redesign in outline, 2026-12-29).** Nothing is built yet. Surveyed on `main` at `e821c506`. Supersedes the unapproved plan in PR #506 (issue #535; see section 11; closing #506 is still open). Builds on #269 (theming settings, previously "not now"), #265 (logo and share image) and #253 (icon upload and cropping).
 
 ## Goal
 
@@ -44,7 +44,8 @@ Part of the Branding screen, deliberately small (#269, #265, #253):
 
 - Three light colours: brand, accent (the `--secondary` token, not the pale `--accent`) and page background. Dark colours are derived, with optional overrides for the same three.
 - One function derives the brand and neutral tokens: hue from an input, fixed lightness for soft, hero, muted, border and text tokens, capped saturation for neutrals, button text chosen by contrast. Tests run extreme colours for contrast. Status, success, warning, error, watch, chip, overlay, toast and chart colours stay fixed.
-- **Exact parity:** today's tokens use more hues than three inputs can produce. So the saved theme may also hold per-token values, set from the command line and not shown in the editor. AgriBid's database holds today's exact values. Saving new colours in the editor drops them, after a confirmation.
+- **Exact parity:** today's tokens use more hues than three inputs can produce. So the saved theme may also hold per-token values, set from the command line and not shown in the editor. AgriBid's database holds today's exact values. They are kept unless a colour is actually changed: saving the editor with unchanged colours never overwrites them. Changing a colour drops them, after a confirmation.
+- **Reset and undo:** reset asks for confirmation (on a live site it replaces the whole look), and the previous theme is kept so one click restores it, hidden values included.
 - Colours are **stored as three bounded, finite numbers (hue, saturation, lightness), never as CSS text**, and the server rejects anything else. Generated output is one `<style>` block (`:root`, then `@media screen { .dark }`), never inline styles, which would break dark mode and printing. The browser-bar colour in `src/lib/theme.ts` and `index.html` follows the brand.
 - Fonts: Inter with Lora (today), Inter only, or the device's own. No uploads. Only the chosen files are loaded. Corner radius: three choices.
 - Logo and icons: upload an image of any size, pan and zoom it in a square crop, preview every size, then confirm. PNG, JPEG or WebP only, never SVG. The server decodes and re-encodes each image (`sharp`, to be proven on the self-hosted backend), and only checked storage IDs are accepted, never URLs. An optional second tab icon for dark mode keeps what `favicon.svg` does today.
@@ -108,7 +109,7 @@ Storage: `equipmentCategories.vehicleDetails` (optional boolean), later `fields`
 
 Filters: choice and yes/no match a value; number takes a range (and must exclude lots without the value, both in the query and in `matchesLotFilter`). Shown only once a category is chosen, applied in the same browse query, keys checked on the server; pages can be sparse (ADR 0047). Search indexes cannot filter on these keys, so with a search term the filter runs after the result cap and can miss matches; say so in the screen. Sale pages do not get own-field filters at first. Text fields are not filters; their values go into the search text ahead of the description. Saved searches do not store own-field filters at first, so saving is disabled while one is active.
 
-**Cost:** two fixed kinds (the switch) are about 2 packages; own fields add about 4 (editor and validation; sell wizard and drafts; lot pages, API and search; filters). The main risk is a value silently dropped on one of the many write paths (new draft, resume, seller and admin edit, lot reads). Recommendation: **ship the switch first, then own fields as a second step** in this track. The new-install README does not wait for them.
+**Cost:** two fixed kinds (the switch) are about 2 packages; own fields add about 4 (editor and validation; sell wizard and drafts; lot pages, API and search; filters). The main risk is a value silently dropped on one of the many write paths (new draft, resume, seller and admin edit, lot reads). Recommendation: **ship the switch first, then own fields as a second step** (decided 2026-12-29). Own fields stay in scope and must be finished before the track closes. The README does not claim them until they ship.
 
 Work needed for switch-off categories:
 
@@ -157,7 +158,7 @@ Found in the survey, and relevant to the live site too. The first item is approv
 
 ## 7a. Running it for real
 
-- **Setup checklist in admin** ("before your first sale"): first admin, company details, region saved, tax, payment details, deposit, automatic settlement, published legal pages. Publishing a sale with items open asks for confirmation. It is a warning, not a block, because AgriBid keeps settlement off on purpose. `setup:init` switches settlement **on** for an empty database, so a newcomer's sale does settle.
+- **Setup checklist in admin** ("before your first sale"): first admin, company details, region saved, tax, payment details, deposit, automatic settlement, published legal pages. Publishing a sale with items open asks for confirmation. It is a warning, not a block, because AgriBid keeps settlement off on purpose. The settlement warning says plainly that lots will not close or be marked sold on their own while it is off. `setup:init` switches settlement **on** for an empty database, so a newcomer's sale does settle.
 - **Upgrades:** a fork pulls the new release and deploys. Its settings live in its database, so nothing is merged by hand. Releases only widen the schema, list any manual step under "Upgrade notes", and name the oldest version they upgrade from. Rehearse once: previous release, custom brand and data, upgrade, check.
 - **Backup and restore:** a guide using Convex export and import with file storage, and keeping the encryption keys separately. Rehearsed once.
 - **Releases:** tagged releases already exist; the README says to install the latest one.

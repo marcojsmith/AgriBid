@@ -2,7 +2,7 @@
 
 Spec: [spec.md](./spec.md) · Decision: [ADR draft](../../../docs/decisions/draft-white-label.md) · Issue: #535 · Branch: `docs/white-label-track`
 
-**Approved in outline (2026-12-29). The safety fix may start; everything else waits for the reviewed admin-first design. New admin screens need an approved mockup (mobile first). Production writes and Vercel settings need the owner's explicit OK.** Questions and milestone reports go to the requesting coordinator thread.
+**Design approved (2026-12-29). New admin screens need an approved mockup (mobile first). Every production write, including saving AgriBid's brand values, and every Vercel setting needs the owner's explicit OK.** Questions and milestone reports go to the requesting coordinator thread.
 
 ## Models (owner, 2026-12-29)
 
@@ -12,7 +12,7 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 
 | #     | Package                                                                                                                           | Review | Needs                |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
-| WP1   | [ ] Safety: remove the `admin@agribid.com` promotion; replace the open admin switch with `setup:makeAdmin`                        | Opus   | A free worker slot   |
+| WP1   | [~] Safety: remove the `admin@agribid.com` promotion; replace the open admin switch with `setup:makeAdmin`                        | Opus   | A free worker slot   |
 | WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                     | none   | Owner approves them  |
 | WP3   | [ ] Parity baseline                                                                                                               | none   |                      |
 | WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor | Opus   |                      |
@@ -44,6 +44,15 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 - The auction-page speed coordinator uses the same public brand reader (WP5).
 - After PR #654 merges, briefs use `docs/changelog.d/` fragments and `bun run adr:new`; no hand-set versions.
 - Verify in WP5 on a preview: edge caching of the brand files and the speed cost of `/brand.js`.
+
+## Sequencing calls (product manager, 2026-12-29; the owner can overrule)
+
+- The vehicle-details switch ships first; own fields (WP12, WP13) are a second step and must be done before the track closes. The README claims them only once shipped.
+- The setup checklist warns and asks for confirmation; the settlement warning is explicit.
+- AgriBid's exact colours are hidden per-token values, protected on save and reset (spec section 2).
+- WP2 (mockups) takes the worker slot straight after WP1: mobile first, phone and desktop, light and dark: theme editor, logo and icon crop, region, category settings (with room for own fields) and the setup checklist. The requesting coordinator gets the owner's approval.
+
+Still open with the owner: importer removal, archive removal, closing #506.
 
 WP1 brief: [wp1-brief.md](./wp1-brief.md).
 
