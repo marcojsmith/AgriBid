@@ -12,7 +12,10 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Worker tooling (v0.91.37).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
+- **Worker tooling (v0.91.39).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
+
+- **Include the opening time in experimental live state (v0.91.38).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
+- **Group page speed by page type (v0.91.37).** Speed Insights reports each address under its route pattern, such as `/auction/:id`, so all lots count as one page instead of one row per lot.
 
 - **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.
 

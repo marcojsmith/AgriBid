@@ -14,8 +14,9 @@ Last updated: 2026-12-29
 
 ## In progress
 
-- Worker tooling (v0.91.37, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
+- Worker tooling (v0.91.39, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
 
+- Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.38): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
 
 - Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
@@ -117,6 +118,7 @@ Follow-ups not in the plan's work packages:
 
 ## Done (last 10)
 
+- 2026-12-29 · Page speed from real visits is reported to Vercel (v0.91.36, #650) and grouped by page type (v0.91.37).
 - 2026-12-26 · A relisted lot starts at its starting price with no bids from its earlier sale (v0.91.11, `fix/relisted-lot-reset`, ADR 0060).
 - 2026-12-26 · Leader checks read only a relisted lot's current sale, and the earliest equal proxy maximum always wins (v0.91.10, #601, closes #580).
 - 2026-12-26 · Dark mode: the Device / Light / Dark switch (v0.89.0, #602) and every screen checked and fixed in dark (v0.91.1, #606), [track](../conductor/tracks/dark-mode/plan.md).
@@ -126,7 +128,6 @@ Follow-ups not in the plan's work packages:
 - 2026-12-24 · Saved searches with alerts, backend only (v0.85.0, #588); the screens need mockups first.
 - 2026-12-24 · Sold-price history by make and model, backend only, signed-in only by default (v0.84.0, #587); the screen needs a mockup first.
 - 2026-12-24 · Each new version is tagged and released on GitHub (v0.82.1, #585).
-- 2026-12-24 · Seller statement per payout, backend only (v0.82.0, #584); the screen is in progress.
 - Older items: see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Operations
