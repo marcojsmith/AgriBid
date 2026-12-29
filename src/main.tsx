@@ -6,6 +6,7 @@ import { ClerkProvider, useAuth } from "@clerk/clerk-react";
 import { HelmetProvider } from "react-helmet-async";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { WatchIdentityProvider } from "./contexts/WatchIdentity";
@@ -43,6 +44,7 @@ createRoot(rootElement).render(
               <App />
               <Toaster position="top-center" richColors />
               <Analytics />
+              <SpeedInsights />
             </ErrorBoundary>
           </ConvexProviderWithClerk>
         </WatchIdentityProvider>
