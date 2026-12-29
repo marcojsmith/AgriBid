@@ -12,7 +12,7 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Worker tooling (v0.91.40).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
+- **Worker tooling (v0.92.1).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
 
 - **Numbered VAT tax invoices, backend only (v0.92.0, part of #533).** Once the admin's business details include a VAT number, legal name and address, confirming a buyer's payment issues numbered invoices for the buyer's premium and the seller's commission, with credit notes and corrected invoices; until then they wait with a 21-day due date. No screens yet, and payments confirmed before this shipped are never invoiced (ADR 0068).
   - **Upgrade notes.**
