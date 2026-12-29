@@ -99,7 +99,7 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.2.6",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "patchedDependencies": {
     "convex-test@0.0.59": "patches/convex-test@0.0.59.patch"
