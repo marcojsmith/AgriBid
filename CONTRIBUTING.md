@@ -96,24 +96,29 @@ The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.ke
 ## Pull requests
 
 1. Run `bun run lint`, `bun run test --run path/to/a/test` for what you changed, `bun run type-check` and `bun run build`.
-2. Update the docs your change affects: `docs/STATUS.md`, and where they apply `docs/CHANGELOG.md`, `docs/LESSONS.md` and an ADR in `docs/decisions/`.
-3. Bump `version` in `package.json` for code changes: patch for fixes and UI tweaks, minor for non-breaking features, major for breaking changes or major refactors.
+2. Update the docs your change affects: `docs/STATUS.md`, and where they apply `docs/LESSONS.md` and a draft ADR (`bun run adr:new <slug>`).
+3. Add one [changelog fragment](docs/changelog.d/README.md) saying how big the change is (`bump: patch`, `minor` or `major`). Leave `version` in `package.json` and `docs/CHANGELOG.md` alone; CI fails a pull request that edits them or numbers an ADR.
 4. Open one pull request per feature or fix against `main`, reference the issue (for example `Closes #n`) and fill in the template checklist.
 
 The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers squash-merge pull requests.
 
 ## Releases
 
-When CI passes on `main` for a `version` in `package.json` that has no release, the `Release` workflow tags the commit that set the version `vX.Y.Z` and publishes a GitHub release. If CI did not pass on that commit, it tags the first later one it can that did. The notes are that version's entries in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) as of the commit CI passed on, so every version bump needs one:
+Versions and ADR numbers are given out after merging, so that parallel pull requests cannot pick the same one. This is automatic. The `Auto release` workflow runs when CI passes on `main`, daily at 04:00 UTC and by hand. It releases when any of these is true:
 
-```markdown
-- **What changed (vX.Y.Z, part of #n).** Details.
-  - **Upgrade notes.**
-    - Run `bunx convex run <module>:<backfill> '{}'` once.
-    - Set the new `SOME_VARIABLE` environment variable.
-```
+- 5 or more fragments are pending;
+- a `minor` or `major` fragment is at least 24 hours old, so that related pull requests can land with it;
+- the oldest fragment is 3 or more days old;
+- a fragment has `release: now` in its front matter (hotfixes and security fixes).
 
-- The version goes in the bold title. A missing or empty entry fails the workflow.
-- **Upgrade notes** are optional. Add them only when someone running the app has to do something: a backfill, a new setting or environment variable, or another manual step. Indent the line by two spaces and its items by four. They appear under their own heading in the release.
+To release at once, run the workflow by hand with `force`; if that run shows as cancelled because a newer one replaced it, run it again. It does nothing while a `release/` pull request is open, or with no fragments.
+
+It compiles the fragments: the largest `bump` sets `version` in `package.json`, [`docs/CHANGELOG.md`](docs/CHANGELOG.md) gets one dated section, the fragments are deleted, and each `docs/decisions/draft-*.md` gets the next free number. Claude writes the section's highlights and groups the entries, and may raise (never lower) the bump with a reason in the pull request; if that step fails, the entries are listed as written. The workflow then opens a `release/vX.Y.Z` pull request, waits for the required checks and merges it, skipping the code owner review for that pull request only. If `main` moves while the checks run, the pull request is closed and the next run rebuilds it. If a check fails, the pull request stays open and the run fails: fix the cause, then close it (or merge it) so releases resume.
+
+It needs two repository secrets: `CLAUDE_CODE_OAUTH_TOKEN`, and `RELEASE_TOKEN`, an admin's token with read and write access to contents and pull requests. To compile by hand instead, run `bun run release:compile` on a `release/` branch off `origin/main` and merge it as a pull request.
+
+When CI passes on `main` for a `version` in `package.json` that has no release, the `Release` workflow tags the commit that set the version `vX.Y.Z` and publishes a GitHub release. If CI did not pass on that commit, it tags the first later one it can that did. The notes are that version's entries in `docs/CHANGELOG.md` as of the commit CI passed on.
+
+- **Upgrade notes** are optional. Add them to a fragment only when someone running the app has to do something: a backfill, a new setting or environment variable, or another manual step. Indent the line by two spaces and its items by four. They appear under their own heading in the release.
 
 A version with a published release is left alone. A tag with no release gets one, on that tag. A draft release fails the workflow until you publish or delete it. If the workflow failed, fix the cause; the next push that passes CI, or a manual run of the workflow on `main`, publishes the current version.

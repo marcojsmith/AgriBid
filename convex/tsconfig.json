@@ -11,6 +11,8 @@
     "jsx": "react-jsx",
     "skipLibCheck": true,
     "allowSyntheticDefaultImports": true,
+    // The release scripts import each other by ".ts" path, which Node needs.
+    "allowImportingTsExtensions": true,
     "types": ["node"],
 
     /* These compiler options are required by Convex */

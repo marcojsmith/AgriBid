@@ -14,7 +14,11 @@ Last updated: 2026-12-29
 
 ## In progress
 
-- White-label, open-source platform (`docs/white-label-track`): design waiting for owner approval; replaces the plan in #506 for #535 ([track](../conductor/tracks/white-label_20261229/plan.md)).
+- White-label, open-source platform: design approved, safety fix (WP1) in progress; importer removal, archive removal and closing #506 are still open ([track](../conductor/tracks/white-label_20261229/plan.md)).
+
+- Automatic releases (`chore/auto-release`, stacked on #654): the `Auto release` workflow compiles, checks and merges releases ([rules](../CONTRIBUTING.md#releases)). Watch its first run.
+
+- Release numbering at merge (`chore/release-numbering-at-merge`): PRs add changelog fragments and draft ADRs; after merging, run the [release step](../CONTRIBUTING.md#releases). Open PRs with a hand-picked version, changelog entry or ADR number must convert them.
 - Worker tooling (v0.92.1, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
 - VAT tax invoices, backend (v0.92.0, `feat/vat-invoices-backend`, WP21a, #533): issuing, waiting list, credit notes and user and admin functions (ADR 0068); screens are WP21b ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 

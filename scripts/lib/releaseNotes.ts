@@ -1,8 +1,9 @@
 /**
  * Release notes for one version, taken from `docs/CHANGELOG.md`.
  *
- * An entry is a top-level `- ` bullet with the version in its bold title (or, in
- * old entries, in the first bracketed group that names a version). Its optional
+ * A version with its own `## vX.Y.Z - date` section is published whole. Older
+ * entries are top-level `- ` bullets with the version in the bold title (or in
+ * the first bracketed group that names a version). Either way, each
  * `- **Upgrade notes.**` sub-bullet is moved under its own heading.
  */
 
@@ -46,6 +47,25 @@ function splitEntries(changelog: string): string[][] {
     }
   }
   return entries;
+}
+
+/**
+ * The lines under a version's own heading.
+ *
+ * @param changelog - Contents of the changelog
+ * @param version - Version without the "v"
+ * @returns The section's lines without the heading, or null when there is none
+ */
+function releaseSection(changelog: string, version: string): string[] | null {
+  const lines = changelog.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith(`## v${version} - `));
+  if (start === -1) return null;
+  const end = lines.findIndex(
+    (line, index) => index > start && line.startsWith("## ")
+  );
+  const section = lines.slice(start + 1, end === -1 ? lines.length : end);
+  while (section[0]?.trim() === "") section.shift();
+  return section;
 }
 
 /**
@@ -136,9 +156,14 @@ export function buildReleaseNotes(
   version: string,
   repository: string
 ): string {
-  const entries = splitEntries(changelog)
-    .filter(([firstLine]) => isFor(firstLine, version))
-    .map(splitUpgradeNotes);
+  const section = releaseSection(changelog, version);
+  const entries = (
+    section
+      ? [section]
+      : splitEntries(changelog).filter(([firstLine]) =>
+          isFor(firstLine, version)
+        )
+  ).map(splitUpgradeNotes);
   if (entries.length === 0) {
     throw new Error(`docs/CHANGELOG.md has no entry for v${version}`);
   }
