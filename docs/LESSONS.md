@@ -6,6 +6,10 @@ Format: `YYYY-MM-DD - what happened/surprised us → what to do instead (PR/issu
 
 Dates are the notes' section dates (month-only where the source gave only a month).
 
+## Screens
+
+- 2026-12-29 - jsdom applies no Tailwind, so a screen view and its print-only copy are both in the DOM in tests → scope print assertions to a test id. To check signed-in screens without Clerk, render the real pages with `fixtureClient` from a temporary, uncommitted Vite entry (#533).
+
 ## Releases
 
 - 2026-12-29 - `anthropics/claude-code-action` rejects `push` events ("Unsupported event type") → trigger on `workflow_run` of CI on `main`, `schedule` or `workflow_dispatch`.

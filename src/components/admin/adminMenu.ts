@@ -71,6 +71,11 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { label: "Payouts", to: PAYOUTS_PATH },
       { label: "Finance", to: "/admin/finance" },
       { label: "Accounting", to: "/admin/finance?tab=accounting" },
+      {
+        label: "Invoices",
+        to: "/admin/finance?tab=invoices",
+        alsoPaths: ["/admin/finance/invoices/"],
+      },
       { label: "Fee settings", to: "/admin/fees" },
     ],
   },
@@ -139,8 +144,8 @@ function splitTo(to: string): { path: string; query: string } {
 }
 
 /**
- * Whether an entry matches the URL. An entry with a query matches only when
- * every one of its parameters is in the URL.
+ * Whether an entry matches the URL. On its own path, an entry with a query
+ * matches only when every one of its parameters is in the URL.
  *
  * @param item - The menu entry
  * @param pathname - The current pathname
@@ -159,7 +164,8 @@ function matchesItem(
       also.endsWith("/") ? pathname.startsWith(also) : pathname === also
     );
   if (!pathMatches) return false;
-  if (query === "") return true;
+  // The query names a tab of `path`; the other paths have none.
+  if (query === "" || pathname !== path) return true;
   const current = new URLSearchParams(search);
   return [...new URLSearchParams(query)].every(
     ([key, value]) => current.get(key) === value

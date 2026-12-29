@@ -38,6 +38,7 @@ const AdminMarketplace = lazyPage(
 );
 const AdminUsers = lazyPage(() => import("./pages/admin/AdminUsers"));
 const AdminFinance = lazyPage(() => import("./pages/admin/AdminFinance"));
+const AdminInvoice = lazyPage(() => import("./pages/admin/AdminInvoice"));
 const AdminAnnouncements = lazyPage(
   () => import("./pages/admin/AdminAnnouncements")
 );
@@ -82,6 +83,8 @@ const SaleDetails = lazyPage(() => import("./pages/dashboard/SaleDetails"));
 const SellerStatement = lazyPage(
   () => import("./pages/dashboard/SellerStatement")
 );
+const InvoiceView = lazyPage(() => import("./pages/dashboard/InvoiceView"));
+const InvoiceDetails = lazyPage(() => import("./pages/account/InvoiceDetails"));
 const RegisterIndex = lazyPage(() => import("./pages/register/RegisterIndex"));
 const DetailsStep = lazyPage(() => import("./pages/register/DetailsStep"));
 const IdStep = lazyPage(() => import("./pages/register/IdStep"));
@@ -251,11 +254,31 @@ const routeTree = (
         </RoleProtectedRoute>
       )}
     />
+    <Route
+      path="/dashboard/invoices/:documentId"
+      element={withBoundary(
+        <RoleProtectedRoute allowedRole="any">
+          <InvoiceView />
+        </RoleProtectedRoute>
+      )}
+    />
+    <Route
+      path="/account/invoice-details"
+      element={withBoundary(
+        <RoleProtectedRoute allowedRole="any">
+          <InvoiceDetails />
+        </RoleProtectedRoute>
+      )}
+    />
     <Route path="/admin/dashboard" element={<Navigate to="/admin" replace />} />
     <Route element={<AdminRoute />}>
       <Route path="/admin" element={<AdminDashboard />} />
       <Route path="/admin/lots" element={<AdminLotReview />} />
       <Route path="/admin/finance" element={<AdminFinance />} />
+      <Route
+        path="/admin/finance/invoices/:documentId"
+        element={<AdminInvoice />}
+      />
       <Route path="/admin/moderation" element={<AdminModeration />} />
       <Route path="/admin/marketplace" element={<AdminMarketplace />} />
       <Route path="/admin/auctions" element={<AdminAuctions />} />
@@ -385,10 +408,12 @@ function AppRoutes() {
  * - "/dashboard/listings/:lotId/review" → ReviewTopBid (seller's 48-hour decision)
  * - "/dashboard/listings/:lotId/sale" → SaleDetails (seller payout and collection)
  * - "/dashboard/listings/:lotId/statement" → SellerStatement (printable payout statement)
+ * - "/dashboard/invoices/:documentId" → InvoiceView (printable tax invoice or credit note)
+ * - "/account/invoice-details" → InvoiceDetails (what is printed on the user's invoices)
  * - "/admin/*" → Admin sub-routes (protected, allowedRole="admin"; each page renders AdminLayout once)
  *   - /admin (/admin/dashboard redirects to it), /admin/moderation
  *   - /admin/marketplace, /admin/lots, /admin/auctions, /admin/auctions/:id, /admin/users
- *   - /admin/finance, /admin/announcements, /admin/support
+ *   - /admin/finance, /admin/finance/invoices/:documentId, /admin/announcements, /admin/support
  *   - /admin/audit, /admin/settings, /admin/seo, /admin/faq, /admin/fees
  *   - /admin/performance, /admin/legal, /admin/deposits, /admin/payments
  *   - /admin/seller-bios

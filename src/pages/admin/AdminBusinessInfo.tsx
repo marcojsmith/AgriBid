@@ -4,6 +4,13 @@ import { api } from "convex/_generated/api";
 import { Building2, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
+import { TaxInvoiceSection } from "@/components/admin/invoices/TaxInvoiceSection";
+import {
+  numberingChanges,
+  numberingFields,
+  type NumberingFields,
+} from "@/lib/invoiceNumbering";
+import { cleanVatNumber } from "@/lib/invoices";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { getErrorMessage } from "@/lib/utils";
@@ -26,6 +33,13 @@ import { Textarea } from "@/components/ui/textarea";
 export default function AdminBusinessInfo() {
   const businessInfo = useQuery(api.admin.getBusinessInfo);
   const updateBusinessInfo = useMutation(api.admin.updateBusinessInfo);
+  const invoicing = useQuery(api.admin.invoices.getInvoicingStatus);
+  const updateNumbering = useMutation(api.admin.invoices.updateNumbering);
+  const [legalName, setLegalName] = useState("");
+  // Null until typed in, so it follows the server until then.
+  const [numberingEdit, setNumberingEdit] = useState<NumberingFields | null>(
+    null
+  );
 
   const [businessName, setBusinessName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
@@ -60,6 +74,7 @@ export default function AdminBusinessInfo() {
       setRegistrationNo(businessInfo.registrationNo ?? "");
       setVatNo(businessInfo.vatNo ?? "");
       setWhatsapp(businessInfo.whatsapp ?? "");
+      setLegalName(businessInfo.legalName ?? "");
       initializedRef.current = true;
     }
   }, [businessInfo]);
@@ -129,6 +144,12 @@ export default function AdminBusinessInfo() {
       toast.error("Email must be a valid email address");
       return;
     }
+    const trimmedVat = vatNo.trim();
+    const cleanVat = trimmedVat ? cleanVatNumber(trimmedVat) : "";
+    if (cleanVat === null) {
+      toast.error("A VAT number is 10 digits and starts with 4.");
+      return;
+    }
 
     const sameAsUrls = trimmedSameAs
       ? trimmedSameAs
@@ -145,6 +166,14 @@ export default function AdminBusinessInfo() {
 
     setIsSaving(true);
     try {
+      // Numbering first: saving the details can switch invoicing on, and the
+      // first invoice locks the numbering for good.
+      const changes =
+        invoicing && numberingEdit
+          ? numberingChanges(invoicing, numberingEdit)
+          : null;
+      if (changes) await updateNumbering(changes);
+      setNumberingEdit(null);
       await updateBusinessInfo({
         businessName: businessName.trim(),
         businessDescription: businessDescription.trim(),
@@ -158,8 +187,9 @@ export default function AdminBusinessInfo() {
         logoUrl: trimmedLogoUrl,
         sameAs: sameAsUrls,
         registrationNo: registrationNo.trim(),
-        vatNo: vatNo.trim(),
+        vatNo: cleanVat,
         whatsapp: trimmedWhatsapp,
+        legalName: legalName.trim(),
       });
       toast.success("Business info saved");
       initializedRef.current = false;
@@ -172,6 +202,27 @@ export default function AdminBusinessInfo() {
 
   return (
     <AdminLayout title="Business Info" subtitle="Organization Details for SEO">
+      <TaxInvoiceSection
+        status={invoicing}
+        values={{
+          legalName,
+          vatNo,
+          streetAddress,
+          addressLocality,
+          postalCode,
+        }}
+        onChange={{
+          legalName: setLegalName,
+          vatNo: setVatNo,
+          streetAddress: setStreetAddress,
+          addressLocality: setAddressLocality,
+          postalCode: setPostalCode,
+        }}
+        numbering={
+          numberingEdit ?? (invoicing ? numberingFields(invoicing) : null)
+        }
+        onNumberingChange={setNumberingEdit}
+      />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -219,56 +270,18 @@ export default function AdminBusinessInfo() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
-              <div className="space-y-2">
-                <Label htmlFor="street-address">Street Address</Label>
-                <Input
-                  id="street-address"
-                  type="text"
-                  value={streetAddress}
-                  onChange={(e) => {
-                    setStreetAddress(e.target.value);
-                  }}
-                  placeholder="123 Harvest Road"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address-locality">City / Locality</Label>
-                <Input
-                  id="address-locality"
-                  type="text"
-                  value={addressLocality}
-                  onChange={(e) => {
-                    setAddressLocality(e.target.value);
-                  }}
-                  placeholder="Agricultural Hub"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address-country">Country Code</Label>
-                <Input
-                  id="address-country"
-                  type="text"
-                  value={addressCountry}
-                  onChange={(e) => {
-                    setAddressCountry(e.target.value);
-                  }}
-                  placeholder="ZA"
-                  maxLength={2}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="postal-code">Postal Code</Label>
-                <Input
-                  id="postal-code"
-                  type="text"
-                  value={postalCode}
-                  onChange={(e) => {
-                    setPostalCode(e.target.value);
-                  }}
-                  placeholder="4500"
-                />
-              </div>
+            <div className="space-y-2 border-t pt-4">
+              <Label htmlFor="address-country">Country Code</Label>
+              <Input
+                id="address-country"
+                type="text"
+                value={addressCountry}
+                onChange={(e) => {
+                  setAddressCountry(e.target.value);
+                }}
+                placeholder="ZA"
+                maxLength={2}
+              />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
@@ -338,18 +351,6 @@ export default function AdminBusinessInfo() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="vat-no">VAT No.</Label>
-                <Input
-                  id="vat-no"
-                  type="text"
-                  value={vatNo}
-                  onChange={(e) => {
-                    setVatNo(e.target.value);
-                  }}
-                  placeholder="4123456789"
-                />
-              </div>
-              <div className="space-y-2">
                 <Label htmlFor="whatsapp">WhatsApp</Label>
                 <Input
                   id="whatsapp"
@@ -386,7 +387,11 @@ export default function AdminBusinessInfo() {
 
             <div className="flex justify-end pt-4 border-t">
               <Button type="button" onClick={handleSave} disabled={isSaving}>
-                {isSaving ? "Saving..." : "Save Settings"}
+                {isSaving
+                  ? "Saving..."
+                  : invoicing?.enabled === false
+                    ? "Save and start issuing"
+                    : "Save"}
               </Button>
             </div>
           </CardContent>

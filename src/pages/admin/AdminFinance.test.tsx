@@ -24,6 +24,9 @@ vi.mock("@/components/admin/AdminLayout", () => ({
 vi.mock("@/components/admin/accounting/AccountingPanel", () => ({
   AccountingPanel: () => <p>Accounting content</p>,
 }));
+vi.mock("@/components/admin/invoices/InvoicesPanel", () => ({
+  InvoicesPanel: () => <p>Invoices content</p>,
+}));
 vi.mock("@/components/admin/FinanceTab", () => ({
   FinanceTab: () => <p>Overview content</p>,
 }));
@@ -100,6 +103,13 @@ describe("AdminFinance", () => {
     expect(screen.getByTestId("url")).toHaveTextContent(
       "/admin/finance?tab=accounting"
     );
+  });
+
+  it("opens the Invoices tab", () => {
+    renderAt("/admin/finance?tab=invoices");
+    expect(screen.getByRole("radio", { name: "Invoices" })).toBeChecked();
+    expect(screen.getByText("Invoices content")).toBeVisible();
+    expect(screen.queryByText("Overview content")).toBeNull();
   });
 
   it("keeps the tab and view in the URL", () => {
