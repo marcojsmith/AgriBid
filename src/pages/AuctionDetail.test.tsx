@@ -426,12 +426,12 @@ describe("AuctionDetail (lot page)", () => {
   it("links the seller row to the seller's page", () => {
     setup({
       sellerSlug: "we-buy-tractors",
-      sellerPublicName: "We Buy Tractors",
+      sellerPublicName: "Highveld Implements",
     });
     renderPage();
     expect(
       screen.getByRole("link", {
-        name: "Sold by We Buy Tractors, view seller's page",
+        name: "Sold by Highveld Implements, view seller's page",
       })
     ).toHaveAttribute("href", "/sellers/we-buy-tractors");
     expect(screen.getByText("Private seller")).toBeInTheDocument();

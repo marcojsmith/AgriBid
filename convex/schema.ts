@@ -81,14 +81,15 @@ export default defineSchema({
     // Unset: every lot closes at `endTime`. Frozen once bidding opens.
     lotCloseGapSeconds: v.optional(v.number()),
     createdBy: v.string(), // admin userId
-    // Stable import key (`wbt:auction:<source id>`) set only by the webuytractors.shop
-    // demo import; `seed:weeklyReset` re-times and resets only sales that have one.
+    // Stable key of a demo catalogue sale (stored values start with `wbt:`,
+    // see `lib/demoData`). Never set on a real sale.
     seedId: v.optional(v.string()),
-    // Where an imported sale sits on the demo timeline (see `saleWindow`).
+    // Marks demo data and says where the sale sits on the demo timeline (see
+    // `saleWindow`). Only sales with this are re-timed and reset (`demo.ts`).
     demoRole: v.optional(
       v.union(v.literal("live"), v.literal("upcoming"), v.literal("closed"))
     ),
-    // 1 = the newest closed imported sale; 0 for live and upcoming sales.
+    // 1 = the newest closed demo sale; 0 for live and upcoming sales.
     demoOrder: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),

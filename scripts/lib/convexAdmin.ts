@@ -122,34 +122,24 @@ export class ConvexAdmin implements Backend {
     this.call<T>("mutation", path, args);
 
   /**
-   * Uploads a file through a one-time upload URL.
+   * Uploads one small version of a photo through a one-time upload URL.
    *
-   * @param bytes - The file
-   * @param contentType - Its type
+   * @param bytes - WebP bytes
    * @returns The Convex storage id
    */
-  async uploadFile(bytes: Uint8Array, contentType: string): Promise<string> {
+  upload = async (bytes: Uint8Array): Promise<string> => {
     const uploadUrl = await this.mutation<string>(
-      "wbtImport:generateUploadUrl",
+      "photoBackfill:generateUploadUrl",
       {}
     );
     const response = await fetch(uploadUrl, {
       method: "POST",
-      headers: { "Content-Type": contentType },
+      headers: { "Content-Type": "image/webp" },
       body: bytes,
     });
     if (!response.ok)
       throw new Error(`upload failed: ${response.status.toString()}`);
     const body = (await response.json()) as { storageId: string };
     return body.storageId;
-  }
-
-  /**
-   * Uploads one small version of a photo.
-   *
-   * @param bytes - WebP bytes
-   * @returns The Convex storage id
-   */
-  upload = (bytes: Uint8Array): Promise<string> =>
-    this.uploadFile(bytes, "image/webp");
+  };
 }

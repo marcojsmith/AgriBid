@@ -743,27 +743,6 @@ describe("slug assignment paths", () => {
     expect(Number(slug?.slice("popular-".length))).toBeGreaterThan(50);
   });
 
-  it("the WBT demo seller gets its business name and a slug", async () => {
-    const t = makeContext();
-    const userId = await t.mutation(internal.wbtImport.ensureSeller, {});
-    const created = await load(t, userId);
-    expect(created.companyName).toBe("We Buy Tractors");
-    expect(created.slug).toBe("we-buy-tractors");
-
-    // An older profile without a company name is brought up to date.
-    await t.run(async (ctx) => {
-      await ctx.db.patch("profiles", created._id, {
-        companyName: undefined,
-        publicName: undefined,
-        slug: undefined,
-      });
-    });
-    await t.mutation(internal.wbtImport.ensureSeller, {});
-    const fixed = await load(t, userId);
-    expect(fixed.companyName).toBe("We Buy Tractors");
-    expect(fixed.slug).toBe("we-buy-tractors");
-  });
-
   describe("lot submission", () => {
     /**
      * Seeds the seller and a category, and relaxes the photo minimum.

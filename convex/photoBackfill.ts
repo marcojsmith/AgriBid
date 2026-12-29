@@ -1,7 +1,6 @@
 /**
- * Internal functions that give existing and imported lot photos their small
- * versions, behind `scripts/backfill-photo-sizes.ts` and the importer. Every
- * function here is `internal*`: it needs the deployment's admin key.
+ * Internal functions that give existing lot photos their small versions,
+ * behind `scripts/backfill-photo-sizes.ts`. Every function here is `internal*`: it needs the deployment's admin key.
  *
  * They only add files, `uploads` rows for those files and `lots.photoSizes`
  * entries. A row is never added or changed for an original (that would make a
@@ -21,7 +20,7 @@ import { collectImageRefs } from "./lib/lotSpecs";
 import { isSizesKey } from "./lib/photoSizes";
 import { safeDelete } from "./lib/storage";
 import { getUploadRow, photoSizesValidator, versionIds } from "./lib/uploads";
-import { isRetiredDemoLot } from "./lib/wbtImport";
+import { isRetiredDemoLot } from "./lib/demoData";
 
 /** The most lots one page reads. */
 const MAX_PAGE_SIZE = 50;
@@ -102,20 +101,15 @@ export const listPage = internalQuery({
   },
 });
 
-/** The same for the named lots, for the importer. */
-export const listForSeeds = internalQuery({
-  args: { seedIds: v.array(v.string()) },
-  returns: v.array(lotPhotosValidator),
-  handler: async (ctx, args) => {
-    const lots = [];
-    for (const seedId of args.seedIds.slice(0, MAX_PAGE_SIZE)) {
-      const lot = await ctx.db
-        .query("lots")
-        .withIndex("by_seedId", (q) => q.eq("seedId", seedId))
-        .first();
-      if (lot) lots.push(await describeLot(ctx, lot));
-    }
-    return lots;
+/**
+ * Returns a one-time URL the backfill script POSTs a file to. Internal, so only
+ * the admin key can mint one; the URL itself expires after one hour.
+ */
+export const generateUploadUrl = internalMutation({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
   },
 });
 

@@ -1,6 +1,6 @@
 # Runbook: give existing lot photos their small versions
 
-`scripts/backfill-photo-sizes.ts` makes the thumb (160 px), small (320 px) and large (640 px) WebP copies of every lot photo that has none, and records them in `lots.photoSizes` (ADR 0034). New imports make their own; new uploads get them in the browser. Lists and cards show them (performance P8b2); a photo without copies shows its original.
+`scripts/backfill-photo-sizes.ts` makes the thumb (160 px), small (320 px) and large (640 px) WebP copies of every lot photo that has none, and records them in `lots.photoSizes` (ADR 0034). New uploads get them in the browser. Lists and cards show them (performance P8b2); a photo without copies shows its original.
 
 ## What it may change
 
@@ -12,15 +12,15 @@ Removing a photo, or deleting its lot, deletes its copies from then on, like any
 
 ## Skipped
 
-- **Retired demo lots** (`seedId` set and not starting with `wbt:`, the rule `retireOldDemo` uses), counted as `demoLots`.
+- **Retired demo lots** (`seedId` set and not starting with `wbt:`), counted as `demoLots`.
 - Refs that are not stored files (URLs, legacy values) or whose file is gone, counted in `photosSkipped`.
 
 ## Before you run it
 
 1. The functions must be deployed (`convex/photoBackfill.ts`).
 2. Take a backup: `bunx convex export --path <file>.zip` (add `--include-file-storage` to keep the files too).
-3. Set `CONVEX_URL` and `CONVEX_ADMIN_KEY` in your shell, as for [the import](./import-wbt.md#environment). Never echo or commit the key. The machine must also reach the file URLs the deployment hands out (self-hosted: its `CONVEX_CLOUD_ORIGIN`).
-4. Expect roughly 90 kB of new storage per photo (measured on one production photo), about 200 MB for the 2,191 imported photos.
+3. Set `CONVEX_URL` and `CONVEX_ADMIN_KEY` in your shell, (the deployment URL and its admin key). Never echo or commit the key. The machine must also reach the file URLs the deployment hands out (self-hosted: its `CONVEX_CLOUD_ORIGIN`).
+4. Expect roughly 90 kB of new storage per photo (measured on one production photo), about 200 MB for 2,191 photos.
 
 ## Run it
 

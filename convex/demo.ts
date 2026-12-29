@@ -1,13 +1,14 @@
 /**
- * Demo timeline for the imported webuytractors.shop catalogue.
+ * The demo tool: keeps sales marked as demo data (`auctions.demoRole`) looking
+ * current. It never changes a sale without that mark.
  *
- * `seed:weeklyReset` calls {@link scheduleRetime}, which moves every imported
- * sale (those with an `auctions.seedId`) to its place on the timeline relative
- * to now, resets bidding on the live and upcoming sales, then decorates a few
- * live lots with demo bids and watchers.
+ * `seed:weeklyReset` and `seed:runSeed` call {@link scheduleRetime}, which moves
+ * every demo sale to its place on the timeline relative to now, resets bidding
+ * on the live and upcoming sales, then decorates a few live lots with demo bids
+ * and watchers.
  *
  * The reset is not safe for sales with real bidding. See the safety hold in
- * docs/runbooks/import-wbt.md before running import or seed operations.
+ * docs/runbooks/demo-data.md before running seed operations.
  */
 import { v } from "convex/values";
 
@@ -24,17 +25,15 @@ import {
   syncAuctionLotCount,
   watcherCounterName,
 } from "./lib/lotCounters";
+import { DEMO_BIDDER_IDS, isDemoBidder } from "./lib/demoData";
 import {
-  DEMO_BIDDER_IDS,
   FEATURED_DEMO_BID_COUNT,
-  WBT_SEED_PREFIX,
   countLotImages,
-  isDemoBidder,
   pickShowcaseLots,
   planDemoBids,
   saleWindow,
   shiftTimestamp,
-} from "./lib/wbtImport";
+} from "./lib/demoTimeline";
 
 /** Nominal batch size; dense histories can approach transaction limits. */
 const LOTS_PER_BATCH = 100;
@@ -53,8 +52,9 @@ const roleValidator = v.union(
 );
 
 /**
- * Schedules a re-time of every imported sale relative to `now`. Cheap: it only
- * reads the sale rows and schedules one batch chain per sale.
+ * Schedules a re-time of every demo sale relative to `now`. Cheap: it only
+ * reads sale rows (demo sales carry a `seedId`) and schedules one batch chain
+ * per sale.
  *
  * @param ctx - Mutation context
  * @param now - Current time (ms)
@@ -66,15 +66,14 @@ export async function scheduleRetime(
 ): Promise<number> {
   const sales = await ctx.db
     .query("auctions")
-    .withIndex("by_seedId", (q) =>
-      q.gte("seedId", WBT_SEED_PREFIX).lt("seedId", "wbt;")
-    )
+    .withIndex("by_seedId", (q) => q.gte("seedId", ""))
+    .filter((q) => q.neq(q.field("demoRole"), undefined))
     .take(50);
   let scheduled = 0;
   for (const sale of sales) {
     if (!sale.demoRole) continue;
     const window = saleWindow(sale.demoRole, sale.demoOrder ?? 0, now);
-    await ctx.scheduler.runAfter(0, internal.wbtDemo.retimeBatch, {
+    await ctx.scheduler.runAfter(0, internal.demo.retimeBatch, {
       auctionId: sale._id,
       role: sale.demoRole,
       startTime: window.startTime,
@@ -256,8 +255,8 @@ export const retimeBatch = internalMutation({
     startTime: v.number(),
     endTime: v.number(),
     status: statusValidator,
-    // Kept in the validator so queued jobs from older deployments can stop
-    // cleanly without attempting an unsafe conversion to the new cursor.
+    // A call without a cursor (the shape used before index cursors) stops
+    // before writing; it is never converted to the new cursor.
     afterLotNumber: v.optional(v.number()),
     cursor: v.optional(v.union(v.string(), v.null())),
     delta: v.optional(v.number()),
@@ -275,7 +274,7 @@ export const retimeBatch = internalMutation({
       throw new Error("Invalid demo retiming continuation");
     }
     const auction = await ctx.db.get("auctions", args.auctionId);
-    if (!auction?.seedId?.startsWith(WBT_SEED_PREFIX)) return null;
+    if (!auction?.demoRole) return null;
     const delta = args.delta ?? args.endTime - auction.endTime;
     if (args.delta === undefined) {
       await ctx.db.patch("auctions", auction._id, {
@@ -303,7 +302,7 @@ export const retimeBatch = internalMutation({
     }
 
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.wbtDemo.retimeBatch, {
+      await ctx.scheduler.runAfter(0, internal.demo.retimeBatch, {
         auctionId: args.auctionId,
         role: args.role,
         startTime: args.startTime,
@@ -316,7 +315,7 @@ export const retimeBatch = internalMutation({
     }
 
     if (args.role === "live") {
-      await ctx.scheduler.runAfter(0, internal.wbtDemo.seedLiveDemo, {
+      await ctx.scheduler.runAfter(0, internal.demo.seedLiveDemo, {
         auctionId: auction._id,
       });
     }
@@ -336,7 +335,7 @@ export const seedLiveDemo = internalMutation({
   returns: v.number(),
   handler: async (ctx, args) => {
     const auction = await ctx.db.get("auctions", args.auctionId);
-    if (!auction?.seedId?.startsWith(WBT_SEED_PREFIX)) return 0;
+    if (!auction?.demoRole) return 0;
     const now = Date.now();
     const lots = await ctx.db
       .query("lots")

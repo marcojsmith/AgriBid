@@ -211,57 +211,17 @@ describe("sale date projection", () => {
     );
     expect(projection?.closesAt).toBe(lot?.extendedEndTime ?? endTime);
   });
-  it("retains the existing refusal for imported sales over 100 lots", async () => {
-    const f = await fixture(0);
-    await f.t.mutation(internal.wbtImport.ensureSeller, {});
-    const saleId = await f.t.mutation(internal.wbtImport.upsertSale, {
-      seedId: "wbt:auction:large",
-      role: "live",
-      closedOrder: 0,
-      title: "Imported sale",
-      description: "",
-    });
-    for (let offset = 0; offset < 101; offset += 10) {
-      const lots = Array.from(
-        { length: Math.min(10, 101 - offset) },
-        (_, i) => ({
-          seedId: `wbt:lot:${String(offset + i)}`,
-          title: "Imported lot",
-          make: "Make",
-          model: "Model",
-          year: 2020,
-          operatingHours: 1,
-          location: "Karoo",
-          category: "Tractor",
-          lotNumber: offset + i + 1,
-          photos: [],
-          status: "assigned" as const,
-          startingPrice: 1000,
-          currentPrice: 1000,
-          reservePrice: 0,
-          minIncrement: 100,
-          hasWinningBid: false,
-          bidCount: 0,
-          index: offset + i,
-          total: 101,
-        })
-      );
-      await f.t.mutation(internal.wbtImport.upsertLots, {
-        auctionId: saleId,
-        lots,
-      });
-    }
-    const sale = await f.t.run((ctx) => ctx.db.get("auctions", saleId));
-    if (!sale) throw new Error("missing imported sale");
+  it("retains the existing refusal for sales over 100 lots", async () => {
+    const f = await fixture(101);
     await expect(
       f.admin.mutation(api.auctions.mutations.adminCrud.updateAuction, {
-        auctionId: saleId,
-        endTime: sale.endTime + HOUR,
+        auctionId: f.saleId,
+        endTime: f.sale.endTime + HOUR,
       })
     ).rejects.toThrow(/too many assigned lots/);
     expect(
-      (await f.t.run((ctx) => ctx.db.get("auctions", saleId)))?.endTime
-    ).toBe(sale.endTime);
+      (await f.t.run((ctx) => ctx.db.get("auctions", f.saleId)))?.endTime
+    ).toBe(f.sale.endTime);
   });
   it("reconciles against the latest sale when a reconciliation overlaps an edit", async () => {
     const f = await fixture(1);

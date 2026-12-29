@@ -5,7 +5,7 @@ import { internalMutation, mutation } from "./_generated/server";
 import { getCallerRole } from "./lib/auth";
 import { releaseAllDepositCredits } from "./lib/lotPayments";
 import { getCounter, logAudit, updateCounter } from "./admin_utils";
-import { scheduleRetime } from "./wbtDemo";
+import { scheduleRetime } from "./demo";
 import {
   checkDestructiveAccess,
   type DestructiveAccessPath,
@@ -227,15 +227,15 @@ export const clearAllData = mutation({
  * 1. re-applies the static reference seed (settings defaults, categories,
  *    equipment metadata, mock users, FAQ, legal drafts; all insert-if-absent,
  *    never overwriting an admin-set value),
- * 2. re-times every imported webuytractors.shop sale relative to now (one live
- *    sale, one upcoming, the rest closed in the past), resets bidding on the
- *    live and upcoming sales (only the synthetic `mock-*` bids and watches are
- *    removed) and re-adds a few demo bids so engagement counters stay sane.
+ * 2. re-times every demo sale (`auctions.demoRole`) relative to now (live,
+ *    upcoming, or closed in the past), resets bidding on the live and upcoming
+ *    ones (only the synthetic `mock-*` bids and watches are removed) and re-adds
+ *    a few demo bids so engagement counters stay sane.
  *
  * It never deletes lots, auctions, photos, profiles or real users' data, and
  * never invents company details (the demo finance contact is not seeded).
- * Run `scripts/import-wbt.ts` once to load the catalogue it re-times; with no
- * imported sales this only runs the reference seed.
+ * With no demo sales this only runs the reference seed. See
+ * docs/runbooks/demo-data.md.
  *
  * Deliberately does NOT call `checkDestructiveAccess`: this is an internal
  * mutation, unreachable from the public API or client, and the cron scheduler
@@ -259,9 +259,7 @@ export const weeklyReset = internalMutation({
     await performSeed(ctx, { demoFinanceContact: false, recalculate: false });
 
     const scheduled = await scheduleRetime(ctx, Date.now());
-    console.log(
-      `Scheduled a re-time of ${scheduled.toString()} imported sales.`
-    );
+    console.log(`Scheduled a re-time of ${scheduled.toString()} demo sales.`);
 
     return null;
   },

@@ -10,7 +10,7 @@ import type { QueryCtx } from "../_generated/server";
 import { DAY_MS, parseSastDateKey } from "./sastDay";
 import { getSellerPayoutByLot } from "./sellerPayouts";
 import { resolveDisplayNames } from "./userNames";
-import { isDemoBidder } from "./wbtImport";
+import { isDemoBidder } from "./demoData";
 
 /**
  * Turns two South African calendar days, both included, into instants.

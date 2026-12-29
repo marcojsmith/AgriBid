@@ -45,15 +45,15 @@ describe("ConditionSection", () => {
         <ConditionSection
           sellerLabel="Dealer"
           sellerSlug="we-buy-tractors"
-          sellerPublicName="We Buy Tractors"
+          sellerPublicName="Highveld Implements"
         />
       </MemoryRouter>
     );
     const link = screen.getByRole("link", {
-      name: "Sold by We Buy Tractors, view seller's page",
+      name: "Sold by Highveld Implements, view seller's page",
     });
     expect(link).toHaveAttribute("href", "/sellers/we-buy-tractors");
-    expect(link).toHaveTextContent("Sold by We Buy Tractors");
+    expect(link).toHaveTextContent("Sold by Highveld Implements");
     expect(screen.getByText("Dealer")).toBeInTheDocument();
     expect(screen.queryByText(/^Seller:/)).toBeNull();
     expect(screen.queryByText(/VAT/)).toBeNull();

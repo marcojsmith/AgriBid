@@ -10,7 +10,7 @@ import {
 } from "../../lib/notify";
 import { lotOutcomePushTag } from "../../lib/pushLimits";
 import { emitWebhook } from "../../lib/webhookEvents";
-import { isDemoBidder } from "../../lib/wbtImport";
+import { isDemoBidder } from "../../lib/demoData";
 import { AUTO_BID_TIMESTAMP_OFFSET } from "../../constants";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";

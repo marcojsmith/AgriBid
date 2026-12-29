@@ -21,7 +21,7 @@ import type {
 import { rateUnits, toCents } from "./money";
 import { getSellerPayoutByLot } from "./sellerPayouts";
 import { MOCK_SELLER_EMAIL } from "../seeding/mockData";
-import { isDemoBidder } from "./wbtImport";
+import { isDemoBidder } from "./demoData";
 
 /** Days after payment confirmation by which an invoice is due. */
 export const INVOICE_DUE_DAYS = 21;

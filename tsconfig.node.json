@@ -25,7 +25,6 @@
   "include": [
     "vite.config.ts",
     "vitest.config.ts",
-    "scripts/import-wbt.ts",
     "scripts/backfill-photo-sizes.ts",
     "scripts/real-backend-check.ts",
     "scripts/release-notes.ts",

@@ -1,7 +1,7 @@
 /**
  * The loop that gives lot photos their small versions, over the functions in
- * `convex/photoBackfill.ts`. Used by `scripts/backfill-photo-sizes.ts` and the
- * importer. Downloading, resizing and the deployment are passed in.
+ * `convex/photoBackfill.ts`. Used by `scripts/backfill-photo-sizes.ts`.
+ * Downloading, resizing and the deployment are passed in.
  */
 
 /** Longest edge of each small version (matches the browser's upload). */
@@ -216,52 +216,4 @@ export async function runBackfill(options: {
     if (page.isDone) return totals;
     cursor = page.continueCursor;
   }
-}
-
-/**
- * Attaches the versions the importer made while it downloaded new photos, the
- * same way the backfill does. A photo that fails or is refused (its lot no
- * longer takes versions) is left for the backfill.
- *
- * @param backend - The deployment
- * @param seedIds - The lots just written
- * @param sizes - Versions by the photo's ref
- * @param log - Where failures and refusals are reported
- * @returns How many photos got versions, how many failed and how many were
- * refused
- */
-export async function attachImportedSizes(
-  backend: Backend,
-  seedIds: string[],
-  sizes: ReadonlyMap<string, SizeBytes>,
-  log: (message: string) => void
-): Promise<{ done: number; failed: number; refused: number }> {
-  const lots = await backend.query<LotPhotos[]>("photoBackfill:listForSeeds", {
-    seedIds,
-  });
-  const work = lots.flatMap(({ lotId, photos }) =>
-    photos.flatMap(({ ref }) => {
-      const made = sizes.get(ref);
-      return made ? [{ lotId, ref, sizes: made }] : [];
-    })
-  );
-  let done = 0;
-  let failed = 0;
-  let refused = 0;
-  await pool(work, CONCURRENCY, async (photo) => {
-    try {
-      if (await attachPhotoSizes(backend, photo)) {
-        done++;
-      } else {
-        refused++;
-        log(`lot ${photo.lotId} photo ${photo.ref}: versions refused`);
-      }
-    } catch (error) {
-      failed++;
-      log(
-        `lot ${photo.lotId} photo ${photo.ref}: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  });
-  return { done, failed, refused };
 }

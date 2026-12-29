@@ -108,7 +108,7 @@ async function seedSale(
   await setProfile(
     t,
     SELLER,
-    { companyName: "We Buy Tractors CC" },
+    { companyName: "Highveld Implements CC" },
     {
       ...address("Sam Seller"),
     }
@@ -222,7 +222,7 @@ describe("invoicing off and on", () => {
     expect(buyer.recipient).not.toContain("Thandi");
     expect(
       JSON.parse((await decryptPII(seller.recipient)) ?? "")
-    ).toMatchObject({ name: "We Buy Tractors CC" });
+    ).toMatchObject({ name: "Highveld Implements CC" });
     expect(await waiting(t)).toHaveLength(0);
     const logs = await t.run(async (ctx) =>
       ctx.db.query("auditLogs").collect()
@@ -482,7 +482,7 @@ describe("issuing what waited", () => {
         role: "seller",
         reason: "recipient_address_missing",
         total: 9_200,
-        recipientName: "We Buy Tractors CC",
+        recipientName: "Highveld Implements CC",
         lotNumber: 7,
       },
     ]);

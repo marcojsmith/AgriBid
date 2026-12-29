@@ -15,7 +15,7 @@ import { calculateBuyerTotal } from "./lib/buyerTotal";
 import { addBusinessDays } from "./lib/businessDays";
 import { encryptPII } from "./lib/encryption";
 import { encryptCollectionAddress } from "./lib/lotAddress";
-import { DEMO_BIDDER_IDS } from "./lib/wbtImport";
+import { DEMO_BIDDER_IDS } from "./lib/demoData";
 import {
   createLotPayment,
   generateUniqueReference,
