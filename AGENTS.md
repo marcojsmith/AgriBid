@@ -62,6 +62,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 - If you spot something important — an incorrect import, a structural issue, a potential improvement — raise it, even if unrelated to the current task.
 - Check the code and docs before assuming. For technical choices they don't settle, pick a sensible default and state it. Ask when it is a product decision, or when different readings would lead to materially different work.
 - Read entire files for full context before editing, and make related edits to a file in one pass. If the harness says a file changed since you last read it, re-read it and retry.
+- **Keep open tabs working ([#665](https://github.com/marcojsmith/AgriBid/issues/665)).** A tab opened before a deploy keeps calling the old backend. When you remove or change a public Convex function the web app calls, including its arguments or result shape, keep the old one working for one release and remove it in a later PR. Internal functions, and public ones no screen calls, can go straight away.
 - Ship cohesive changes together: frontend, backend, schema, seed data, tests and docs. Data-related changes need thorough testing.
 
 ## Testing and coverage
