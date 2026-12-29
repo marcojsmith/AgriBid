@@ -58,6 +58,7 @@ export const getCompactLiveState = internalQuery({
         v.literal("unsold")
       ),
       saleStatus: v.union(v.literal("published"), v.literal("closed")),
+      startsAt: v.number(),
       closesAt: v.number(),
     })
   ),
@@ -80,6 +81,7 @@ export const getCompactLiveState = internalQuery({
       saleAssignedAt: lot.saleAssignedAt ?? null,
       status: lot.status,
       saleStatus: sale.status,
+      startsAt: sale.startTime,
       closesAt: lotCloseTime(lot, sale),
     };
   },

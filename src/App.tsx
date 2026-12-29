@@ -14,6 +14,7 @@ import { RoleProtectedRoute } from "./components/RoleProtectedRoute";
 import { LoadingIndicator } from "./components/LoadingIndicator";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { RouteSpeedInsights } from "./components/RouteSpeedInsights";
 import { AdminRoute } from "./components/admin/AdminRoute";
 import { lazyPage, preloadRoute } from "./lib/lazyPage";
 
@@ -414,6 +415,7 @@ function App() {
           <AppRoutes />
         </Suspense>
       </Layout>
+      <RouteSpeedInsights routes={routeObjects} />
     </BrowserRouter>
   );
 }
