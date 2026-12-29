@@ -31,6 +31,8 @@
     "scripts/release-notes.ts",
     "scripts/check-release.ts",
     "scripts/compile-changelog.ts",
-    "scripts/new-adr.ts"
+    "scripts/new-adr.ts",
+    "scripts/should-release.ts",
+    "scripts/wait-for-checks.ts"
   ]
 }

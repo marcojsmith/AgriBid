@@ -1,5 +1,6 @@
 ---
 bump: patch
+release: now
 ---
 
 - **Seeding and dev tools can no longer give a real account extra rights.** Seeding made any account with `admin@agribid.com` an admin, and any with `mock-seller@farm.com` a verified seller. A public dev-only mutation could also make an admin without sign-in. The showcase seller is now always a synthetic profile.

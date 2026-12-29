@@ -131,7 +131,7 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 
 - Add one fragment, `docs/changelog.d/<branch-slug>.md`, with `bump: patch` (fixes, UI tweaks, tooling), `minor` (non-breaking features) or `major` (breaking or major refactors) and the entry: [format](docs/changelog.d/README.md). Not needed for docs, tests or CI only, or with the `no-changelog` label.
 - Create ADRs with `bun run adr:new <slug>`; leave the number and the README index to the release step.
-- After merging, whoever merged runs the [release step](CONTRIBUTING.md#releases) (`bun run release:compile` on a `release/` branch). Workers who don't merge skip it.
+- [Releases](CONTRIBUTING.md#releases) are automatic: don't compile by hand. Add `release: now` to a fragment's front matter for a hotfix or security fix; run the `Auto release` workflow with `force` to release now.
 
 The version flows from `package.json` → Vite build → AdminDashboard display.
 

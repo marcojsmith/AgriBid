@@ -1,0 +1,64 @@
+# Plan: white-label, open-source auction platform
+
+Spec: [spec.md](./spec.md) · Decision: [ADR draft](../../../docs/decisions/draft-white-label.md) · Issue: #535 · Branch: `docs/white-label-track`
+
+**Design approved (2026-12-29). New admin screens need an approved mockup (mobile first). Every production write, including saving AgriBid's brand values, and every Vercel setting needs the owner's explicit OK.** Questions and milestone reports go to the requesting coordinator thread.
+
+## Models (owner, 2026-12-29)
+
+Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only schema or data migrations, settings migrations, and anything touching money, VAT or bidding (plus WP1, as asked). Claude only. At most two workers across all AgriBid tracks.
+
+## Work packages (in order, one PR each)
+
+| #     | Package                                                                                                                           | Review | Needs                |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
+| WP1   | [~] Safety: remove the `admin@agribid.com` promotion; replace the open admin switch with `setup:makeAdmin`                        | Opus   | A free worker slot   |
+| WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                     | none   | Owner approves them  |
+| WP3   | [ ] Parity baseline                                                                                                               | none   |                      |
+| WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor | Opus   |                      |
+| WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                | Opus   | WP3                  |
+| WP6   | [ ] Branding screen: theme editor, crop and icons, text (closes #269, #265, #253); split if large                                 | Sonnet | WP2, WP5             |
+| WP7   | [ ] Locale settings: money, tax label, regions, phone, ID, postcode, starter text                                                 | Opus   | WP4, WP21b merged    |
+| WP8   | [ ] Time zone, holidays, deadlines, quiet hours                                                                                   | Opus   | WP7                  |
+| WP9   | [ ] Region screen and setting locks                                                                                               | Opus   | WP2, WP7, WP8        |
+| WP10  | [ ] Neutral identifiers, reference prefix, webhook headers                                                                        | Opus   | Ops B                |
+| WP11  | [ ] Categories without vehicle details: server gates, wizard, read pages                                                          | Opus   | WP4                  |
+| WP12  | [ ] **Second step:** own fields. Widening release, then editor and validation; wizard; lot pages, API and search                  | Opus   | WP2, WP11, owner     |
+| WP13  | [ ] **Second step:** own-field filters                                                                                            | Sonnet | WP12                 |
+| WP14  | [ ] Migration that saves live installs' locale and VAT rate; switch fallbacks to neutral; no-brand-in-code test                   | Opus   | Ops C                |
+| WP15  | [ ] `setup:init`, setup checklist, `demo:load`, README, screenshots, deploy, backup and upgrade guides                            | Sonnet | WP6, WP9, WP11, WP14 |
+| WP15b | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                  | none   | WP15                 |
+| WP16  | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                        | Sonnet | All                  |
+| Hold  | [ ] Remove the WeBuyTractors importer (spec section 6)                                                                            | Opus   | Owner's decision     |
+
+## Owner ops (each needs the owner's explicit OK)
+
+- **A, importer removal only:** read-only preflight from the import runbook on production.
+- **B, before WP10 merges:** confirm whether any webhook receiver is connected.
+- **C, before WP14 merges:** write AgriBid's brand (including its exact colour values), region and reference-prefix values into production; set `SITE_URL` in Vercel; confirm the public brand reader returns AgriBid's values; run the parity check.
+- Closing #506 and removing old archives: waiting for the owner.
+
+## Coordination
+
+- VAT and settings files are shared with "Platform improvements coordinator 3". Agree the order before WP5, WP7 and WP8.
+- The auction-page speed coordinator uses the same public brand reader (WP5).
+- After PR #654 merges, briefs use `docs/changelog.d/` fragments and `bun run adr:new`; no hand-set versions.
+- Verify in WP5 on a preview: edge caching of the brand files and the speed cost of `/brand.js`.
+
+## Sequencing calls (product manager, 2026-12-29; the owner can overrule)
+
+- The vehicle-details switch ships first; own fields (WP12, WP13) are a second step and must be done before the track closes. The README claims them only once shipped.
+- The setup checklist warns and asks for confirmation; the settlement warning is explicit.
+- AgriBid's exact colours are hidden per-token values, protected on save and reset (spec section 2).
+- WP2 (mockups) takes the worker slot straight after WP1: mobile first, phone and desktop, light and dark: theme editor, logo and icon crop, region, category settings (with room for own fields) and the setup checklist. The requesting coordinator gets the owner's approval.
+
+Still open with the owner: importer removal, archive removal, closing #506.
+
+WP1 brief: [wp1-brief.md](./wp1-brief.md).
+
+## Notes
+
+- 2026-12-29: design written by the coordinator; both worker slots were in use by other tracks.
+- 2026-12-29: Opus plan review folded in. Declined: keeping the AgriBid pack as an example folder in the repository (contradicts the owner's decision).
+- 2026-12-29: owner moved configuration into admin; hosted brand pack and locale variables dropped. Categories gained admin-defined fields. Importer removal put on hold; safety fix approved.
+- 2026-12-29: second Opus review folded in (503 fallback, style block, exact-colour overrides, own fields as a second step) and the useful points of #506 (spec section 11).

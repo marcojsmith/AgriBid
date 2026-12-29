@@ -8,7 +8,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Releases
 
-- 2026-12-29 - Parallel PRs that each pick "the next" version or ADR number collide (five pairs in a week), and a bump without a changelog entry failed the Release workflow → PRs add a fragment and a draft ADR; `bun run release:compile` numbers them after merge ([ADR draft-number-releases-after-merge](decisions/draft-number-releases-after-merge.md)).
+- 2026-12-29 - `anthropics/claude-code-action` rejects `push` events ("Unsupported event type") → trigger on `workflow_run` of CI on `main`, `schedule` or `workflow_dispatch`.
+- 2026-12-29 - Parallel PRs that each pick "the next" version or ADR number collide (five pairs in a week), and a bump without a changelog entry failed the Release workflow → PRs add a fragment and a draft ADR; `bun run release:compile` numbers them after merge ([ADR 0070](decisions/0070-number-releases-after-merge.md)).
 
 ## Deploys
 

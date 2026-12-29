@@ -14,6 +14,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { groupedSection } from "./releaseAutomation.ts";
+import type { ReleaseNotesInput } from "./releaseAutomation.ts";
 import { buildReleaseNotes, parseVersion } from "./releaseNotes.ts";
 
 export const FRAGMENT_DIR = "docs/changelog.d";
@@ -25,6 +27,8 @@ export type Bump = (typeof BUMPS)[number];
 
 export interface Fragment {
   bump: Bump;
+  /** Whether the front matter says `release: now`. */
+  urgent: boolean;
   /** The changelog bullets, without the front matter. */
   body: string;
 }
@@ -34,6 +38,8 @@ export interface CompileResult {
   version: string | null;
   /** Draft ADRs that were given a number. */
   adrs: { from: string; to: string }[];
+  /** Why the bump is higher than the fragments asked for, or null. */
+  raised: { bump: Bump; reason: string } | null;
 }
 
 /**
@@ -80,7 +86,7 @@ export function parseDraft(
  *
  * @param text - Contents of the file
  * @param file - Name used in error messages
- * @returns The bump and the changelog bullets
+ * @returns The bump, urgency and changelog bullets
  * @throws When the front matter or the entry is not in the expected form
  */
 export function parseFragment(text: string, file: string): Fragment {
@@ -96,6 +102,11 @@ export function parseFragment(text: string, file: string): Fragment {
   const bump = BUMPS.find((name) => name === value);
   if (!bump) {
     throw new Error(`${file}: "bump" must be patch, minor or major`);
+  }
+
+  const release = /^release:[ \t]*(.*?)[ \t]*$/m.exec(match[1])?.[1];
+  if (release !== undefined && release !== "now") {
+    throw new Error(`${file}: "release" can only be "now"; otherwise omit it`);
   }
 
   const body = match[2].trim();
@@ -117,7 +128,7 @@ export function parseFragment(text: string, file: string): Fragment {
       );
     }
   }
-  return { bump, body };
+  return { bump, urgent: release === "now", body };
 }
 
 /**
@@ -238,12 +249,14 @@ function addIndexRows(readme: string, rows: string[]): string {
  * @param date - Release date, `YYYY-MM-DD`
  * @param textFiles - Files whose references to draft ADRs are updated,
  * relative to the root with "/" separators
+ * @param notes - Highlights and grouping, or null for the plain list
  * @returns What was released and renumbered
  */
 export function compileRelease(
   root: string,
   date: string,
-  textFiles: string[]
+  textFiles: string[],
+  notes: ReleaseNotesInput | null = null
 ): CompileResult {
   const read = (file: string) => readFileSync(path.join(root, file), "utf8");
   const changed = new Map<string, string>();
@@ -297,18 +310,28 @@ export function compileRelease(
   }
 
   let version: string | null = null;
+  let raised: CompileResult["raised"] = null;
   if (fragmentFiles.length > 0) {
     const fragments = fragmentFiles.map((file) =>
       parseFragment(current(file), file)
     );
     const packageJson = current("package.json");
-    const released = nextVersion(
-      parseVersion(packageJson),
-      fragments.map((fragment) => fragment.bump)
-    );
-    const entries = fragments
-      .map((fragment) => addVersion(fragment.body, released))
-      .join("\n\n");
+    const bumps = fragments.map((fragment) => fragment.bump);
+    const highest = Math.max(...bumps.map((bump) => BUMPS.indexOf(bump)));
+    // A raise can only add to the fragments' bumps, never lower them.
+    if (notes?.raise && BUMPS.indexOf(notes.raise.bump) > highest) {
+      raised = notes.raise;
+      bumps.push(raised.bump);
+    }
+    const released = nextVersion(parseVersion(packageJson), bumps);
+    const versioned = fragments.map((fragment, index) => ({
+      file: fragmentFiles[index],
+      bump: fragment.bump,
+      text: addVersion(fragment.body, released),
+    }));
+    const entries = notes
+      ? groupedSection(notes, versioned)
+      : versioned.map((entry) => entry.text).join("\n\n");
     const changelog = prependSection(
       current(CHANGELOG),
       `## v${released} - ${date}\n\n${entries}`
@@ -332,7 +355,11 @@ export function compileRelease(
   }
   for (const file of fragmentFiles) rmSync(path.join(root, file));
 
-  return { version, adrs: drafts.map(({ from, to }) => ({ from, to })) };
+  return {
+    version,
+    adrs: drafts.map(({ from, to }) => ({ from, to })),
+    raised,
+  };
 }
 
 /**
