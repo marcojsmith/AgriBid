@@ -50,10 +50,7 @@ Part of the Branding screen, deliberately small (#269, #265, #253).
 - **Reset and undo:** reset asks for confirmation (on a live site it replaces the whole look), and the previous theme is kept so one click restores it, hidden values included.
 - Colours are **stored as three bounded, finite numbers (hue, saturation, lightness), never as CSS text**, and the server rejects anything else. Generated output is one `<style>` block (`:root`, then `@media screen { .dark }`), never inline styles, which would break dark mode and printing. The browser-bar colour in `src/lib/theme.ts` and `index.html` follows the brand.
 - Fonts: Inter with Lora (today), Inter only, or the device's own. No uploads. Only the chosen files are loaded. Corner radius: three choices.
-- **Logo per place (owner, 2026-12-29).** One required image, the square mark: browser tab, phone and install icons. Optional images, each with an optional dark version, for the desktop header, phone header, footer, link previews, and invoices and statements. A place without its own image uses the desktop header logo, then the square mark with the site name. Before any image is uploaded, the name shows as text. The site name can be hidden when the logo contains it; it stays as alternative text.
-- **Logo sizes:** small, medium or large per place, with separate desktop and phone values where a place appears on both. Header caps are 40 px high by 220 px wide on desktop and 32 by 140 px on phones: starting values, to be tested in the build with wide, tall and square logos. The header never gets taller. Images have a fixed width and height so nothing jumps, and the smallest suitable file is served.
-- No logo on the sign-in page and no separately uploaded share image; link previews keep their generated picture, with the logo on it.
-- Uploads: the square mark can be any size; pan and zoom it in a square crop, preview every size, then confirm. PNG, JPEG or WebP only, never SVG. The server decodes and re-encodes each image (`sharp`, to be proven on the self-hosted backend), and only checked storage IDs are accepted, never URLs. An optional second tab icon for dark mode keeps what `favicon.svg` does today.
+- Logo and icons (owner, 2026-12-29: different logo sizes for different places, and phone against desktop). One **required square mark** makes the browser tab, phone and install icons and is the fallback everywhere: upload any size, pan and zoom a square crop, preview, confirm. **Optional images per place** that exists in the app: desktop header (may be wide), phone header, footer, link previews, invoices and printed statements. An empty place uses the desktop header logo, then the square mark with the site name (phone header: its own, then desktop, then mark). The sign-in page gets no logo. Each image may have a dark version; the site name can be hidden when the logo contains it and stays as alt text. A simple size control, separate for desktop and phone, capped so a logo never makes the header taller or crowds a 375 px screen: starting caps 40 px high by 220 px wide on desktop and 32 by 140 px on phones, to be tested in the build with wide, tall and square logos. Fixed dimensions (no layout shift), the smallest suitable file per size, no slower first paint. PNG, JPEG or WebP; SVG is refused. There is no separately uploaded share image: link previews keep their generated picture, with the logo on it. The server decodes and re-encodes each image (`sharp`, to be proven on the self-hosted backend); only checked storage IDs are accepted, never URLs. The live header stays a text wordmark until the owner uploads something.
 - Live preview in light and dark, a contrast check that warns before saving low-contrast choices, and "reset to default".
 
 ## 3. How saved settings reach pages
@@ -182,26 +179,15 @@ To remove (owner approved, 2026-12-29): `conductor/archive`, `docs/archive`, fin
 - Quick start: needs free Convex and Clerk accounts; aim for one page. Claim a time only after timing a clean run.
 - Description: "Open-source real-time auction platform: timed online auctions with live and proxy bidding, reserves, seller listings and an admin dashboard. React, Convex, Clerk."
 - Topics: `auction`, `auction-platform`, `online-auction`, `auction-software`, `bidding`, `marketplace`, `real-time`, `white-label`, `react`, `typescript`, `convex`, `clerk`.
-- Project name: **`open-auction-platform`** (owner, 2026-12-29). Use it in new README, docs and package metadata. Publish no links to a new address until the owner renames the repository.
+- Project name: **`open-auction-platform`** (owner, 2026-12-29). Use it in new README, docs and package metadata. Publish no links to the new address until the new repository exists.
 
 ### GitHub items this track prepares
 
 Drafted in the track for the owner to apply; the owner makes the changes on GitHub: repository description, topics, a few starter issues for newcomers, and an update to #535. #506 stays open until the owner agrees to close it.
 
-### What a repository rename touches
+### Publishing
 
-The domain is the Vercel project's name, so renaming the repository does not change it.
-
-| Item                                                                                                     | Action                                                      |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `src/components/Footer.tsx` (repository link) and its test                                               | Code change: make it a neutral constant for the new address |
-| `scripts/release-notes.ts` (fallback name; CI passes the real one)                                       | Code change                                                 |
-| `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/config.yml` | Link updates                                                |
-| Admin setting for error reports (`github_repo_owner`, `github_repo_name`)                                | Owner edits it in admin                                     |
-| Vercel Git connection                                                                                    | Check after the rename; reconnect if needed                 |
-| Local `git` remotes and the T3 project                                                                   | Update                                                      |
-
-GitHub forwards old links until a new repository takes the old name. The code stops depending on the old domain (`agribid-iota.vercel.app`) once the brand delivery package ships (`src/lib/seo.ts`, `vite.config.ts`, `public/robots.txt`, `src/pages/DesignSystem.tsx` and tests).
+The owner chose a new public repository with a clean first commit over renaming this one: see [launch](./launch.md). The live site stays on its free Vercel address. The code stops depending on the old repository name and URL in the brand delivery and README packages (footer link, release script fallback, docs links).
 
 ## 10. Visual parity
 
