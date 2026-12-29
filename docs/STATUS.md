@@ -15,7 +15,7 @@ Last updated: 2026-12-29
 ## In progress
 
 - Seed and dev admin rights (`bugfix/seed-admin-promotion`): seeding no longer changes real accounts by e-mail; the public dev promotion is gone, replaced by the internal `setup:makeAdmin`.
-- White-label, open-source platform: design approved; WP1 is merged (#660), mockups await owner approval, the WeBuyTractors importer is removed with the demo re-dating tool kept (`feature/remove-importer`, run the [demo preflight](runbooks/demo-data.md#deployment-preflight) before merging), and the public-repository tidy-up is merged (#668) ([track](../conductor/tracks/white-label_20261229/plan.md)).
+- White-label, open-source platform: design approved; WP1 is merged (#660), the Branding and Logo mockups are approved and locked, Region, Categories and Setup mockups await approval, the WeBuyTractors importer is removed with the demo re-dating tool kept (`feature/remove-importer`, run the [demo preflight](runbooks/demo-data.md#deployment-preflight) before merging), and the public-repository tidy-up is merged (#668) ([track](../conductor/tracks/white-label_20261229/plan.md)).
 
 - Automatic releases (`chore/auto-release`, stacked on #654): the `Auto release` workflow compiles, checks and merges releases ([rules](../CONTRIBUTING.md#releases)). Watch its first run.
 

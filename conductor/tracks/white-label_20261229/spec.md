@@ -15,12 +15,12 @@ Someone searching for an open-source auction platform can find this repository a
 
 Everything editable lives in the Convex database and is edited in admin. **The AgriBid values live in AgriBid's production database, not in the repository.** The repository ships neutral defaults.
 
-| Admin screen | Holds                                                                                                                                                                                        |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Branding     | Name, short name, tagline, logo (optional; otherwise the name as text), icons, share image (optional), colours, font choice, corner radius, SEO and share text, home headline, footer credit |
-| Region       | Currency and number format, tax name, time zone, regions, phone country, country profile (ID, postcode and phone checks, holiday calendar, starter legal text), reference prefix             |
-| Existing     | Company and contact details, VAT number, tax rate, fees, increments, deposit, bank details, holiday exceptions, legal pages, FAQ                                                             |
-| Categories   | Each category's fields (section 4)                                                                                                                                                           |
+| Admin screen | Holds                                                                                                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Branding     | Name, short name, tagline, logo per place (otherwise the name as text), icons, colours, font choice, corner radius, SEO and share text, home headline, footer credit             |
+| Region       | Currency and number format, tax name, time zone, regions, phone country, country profile (ID, postcode and phone checks, holiday calendar, starter legal text), reference prefix |
+| Existing     | Company and contact details, VAT number, tax rate, fees, increments, deposit, bank details, holiday exceptions, legal pages, FAQ                                                 |
+| Categories   | Each category's fields (section 4)                                                                                                                                               |
 
 The owner's "show sold lots on seller pages" switch already shipped (#593, `sellerPagesShowSoldLots`) and stays in the existing platform settings; nothing here duplicates it.
 
@@ -40,7 +40,9 @@ The owner's "show sold lots on seller pages" switch already shipped (#593, `sell
 
 ## 2. Theme editor
 
-Part of the Branding screen, deliberately small (#269, #265, #253):
+Part of the Branding screen, deliberately small (#269, #265, #253).
+
+**Approved design (owner, 2026-12-29):** a large site preview (desktop and phone, with a **Show dark** button) beside a short list of parts. Each part opens its own editor with Cancel and Save. No tabs or boxed switchers. The Branding and Logo screens are locked in [`mockups/`](./mockups/README.md) and may be built in plan order only. Region, Categories and Setup are **not** approved yet.
 
 - Three light colours: brand, accent (the `--secondary` token, not the pale `--accent`) and page background. Dark colours are derived, with optional overrides for the same three.
 - One function derives the brand and neutral tokens: hue from an input, fixed lightness for soft, hero, muted, border and text tokens, capped saturation for neutrals, button text chosen by contrast. Tests run extreme colours for contrast. Status, success, warning, error, watch, chip, overlay, toast and chart colours stay fixed.
@@ -48,7 +50,7 @@ Part of the Branding screen, deliberately small (#269, #265, #253):
 - **Reset and undo:** reset asks for confirmation (on a live site it replaces the whole look), and the previous theme is kept so one click restores it, hidden values included.
 - Colours are **stored as three bounded, finite numbers (hue, saturation, lightness), never as CSS text**, and the server rejects anything else. Generated output is one `<style>` block (`:root`, then `@media screen { .dark }`), never inline styles, which would break dark mode and printing. The browser-bar colour in `src/lib/theme.ts` and `index.html` follows the brand.
 - Fonts: Inter with Lora (today), Inter only, or the device's own. No uploads. Only the chosen files are loaded. Corner radius: three choices.
-- Logo and icons (owner, 2026-12-29: different logo sizes for different places, and phone against desktop). One **required square mark** makes the browser tab, phone and install icons and is the fallback everywhere: upload any size, pan and zoom a square crop, preview, confirm. **Optional images per place** that exists in the app: desktop header (may be wide), phone header, footer, link previews, invoices and printed statements. An empty place uses the desktop header logo, then the square mark with the site name (phone header: its own, then desktop, then mark). The sign-in page sets no logo today. Each image may have a dark version; the site name can be hidden when the logo contains it and stays as alt text. A simple size control, separate for desktop and phone, capped so a logo never makes the header taller or crowds a 375 px screen. Fixed dimensions (no layout shift), the smallest suitable file per size, no slower first paint. PNG, JPEG or WebP; SVG only if it can be made safe, otherwise refused. The server decodes and re-encodes each image (`sharp`, to be proven on the self-hosted backend); only checked storage IDs are accepted, never URLs. The live header stays a text wordmark until the owner uploads something.
+- Logo and icons (owner, 2026-12-29: different logo sizes for different places, and phone against desktop). One **required square mark** makes the browser tab, phone and install icons and is the fallback everywhere: upload any size, pan and zoom a square crop, preview, confirm. **Optional images per place** that exists in the app: desktop header (may be wide), phone header, footer, link previews, invoices and printed statements. An empty place uses the desktop header logo, then the square mark with the site name (phone header: its own, then desktop, then mark). The sign-in page gets no logo. Each image may have a dark version; the site name can be hidden when the logo contains it and stays as alt text. A simple size control, separate for desktop and phone, capped so a logo never makes the header taller or crowds a 375 px screen: starting caps 40 px high by 220 px wide on desktop and 32 by 140 px on phones, to be tested in the build with wide, tall and square logos. Fixed dimensions (no layout shift), the smallest suitable file per size, no slower first paint. PNG, JPEG or WebP; SVG is refused. There is no separately uploaded share image: link previews keep their generated picture, with the logo on it. The server decodes and re-encodes each image (`sharp`, to be proven on the self-hosted backend); only checked storage IDs are accepted, never URLs. The live header stays a text wordmark until the owner uploads something.
 - Live preview in light and dark, a contrast check that warns before saving low-contrast choices, and "reset to default".
 
 ## 3. How saved settings reach pages
