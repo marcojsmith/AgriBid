@@ -15,6 +15,7 @@ Last updated: 2026-12-29
 ## In progress
 
 - Worker tooling (v0.91.40, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
+- VAT tax invoices, backend (v0.92.0, `feat/vat-invoices-backend`, WP21a, #533): issuing, waiting list, credit notes and user and admin functions (ADR 0068); screens are WP21b ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 
 - Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.39): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
 - Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.38): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
@@ -78,6 +79,7 @@ Last updated: 2026-12-29
 
 Production was checked read-only on 2026-12-23, and what was done or not needed was removed (the #421 item is handled separately). Plain `bunx convex deploy` steps are left out: the production Vercel build runs it (`vercel.json`), and the build for #493 succeeded on 2026-12-22. Run `bunx convex run` commands with `'{}'` unless shown; each source PR or runbook has the detail.
 
+- WP21a (VAT invoices, 0.92.0): invoicing stays off until an admin enters the VAT number, registered legal name and address (the legal name has no screen field before WP21b). Confirmations made meanwhile wait, due 21 days after each; after completing the details run "issue waiting" (screen in WP21b). Whether the business is VAT registered is still unanswered.
 - WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on; settlement is deployment-wide, so all sales need manual closure while it is off. The orphan sweep was switched on 2026-12-22 (owner).

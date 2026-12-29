@@ -232,6 +232,7 @@ describe("company details on Business Info", () => {
         "businessDescription",
         "businessName",
         "email",
+        "legalName",
         "logoUrl",
         "postalCode",
         "registrationNo",

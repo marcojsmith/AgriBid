@@ -81,6 +81,7 @@ export const runSeed = mutation({
         "profileFlags",
         "lotFees",
         "lotPayments",
+        "invoiceWaiting",
         "settlementFailures",
         "counters",
         "lotViewers",
@@ -144,6 +145,7 @@ export const clearAuctions = mutation({
     // Payments belong to the lots just deleted; free the deposits they used.
     await releaseAllDepositCredits(ctx);
     await clearTable(ctx, "lotPayments");
+    await clearTable(ctx, "invoiceWaiting");
     await clearTable(ctx, "settlementFailures");
 
     await resetLotFeeCounters(ctx);
@@ -187,6 +189,7 @@ export const clearAllData = mutation({
       "equipmentMetadata",
       "lotFees",
       "lotPayments",
+      "invoiceWaiting",
       "settlementFailures",
     ];
 

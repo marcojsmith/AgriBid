@@ -31,6 +31,8 @@ export type SeedTableNames =
   | "profileFlags"
   | "lotFees"
   | "lotPayments"
+  // Only the waiting list: issued invoices and their numbers are never cleared.
+  | "invoiceWaiting"
   | "settlementFailures";
 
 const BATCH_SIZE = 500;
