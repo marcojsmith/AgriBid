@@ -19,6 +19,7 @@ const BUSINESS_KEYS = {
   registrationNo: "business.registrationNo",
   vatNo: "business.vatNo",
   whatsapp: "business.whatsapp",
+  legalName: "business.legalName",
 } as const;
 
 /**
@@ -53,6 +54,7 @@ export async function getBusinessInfoHandler(ctx: QueryCtx) {
     registrationNoSetting,
     vatNoSetting,
     whatsappSetting,
+    legalNameSetting,
   ] = settings;
 
   const toText = (
@@ -91,6 +93,7 @@ export async function getBusinessInfoHandler(ctx: QueryCtx) {
     registrationNo: toText(registrationNoSetting),
     vatNo: toText(vatNoSetting),
     whatsapp: toText(whatsappSetting),
+    legalName: toText(legalNameSetting),
   };
 }
 
@@ -112,6 +115,7 @@ export async function getBusinessInfoHandler(ctx: QueryCtx) {
  * @param args.registrationNo - Company registration number (public footer)
  * @param args.vatNo - Company VAT number (public footer)
  * @param args.whatsapp - WhatsApp contact number (public footer)
+ * @param args.legalName - Registered legal name printed on tax invoices
  * @returns Success object
  */
 export async function updateBusinessInfoHandler(
@@ -131,6 +135,7 @@ export async function updateBusinessInfoHandler(
     registrationNo?: string;
     vatNo?: string;
     whatsapp?: string;
+    legalName?: string;
   }
 ) {
   await requireAdmin(ctx);
@@ -233,6 +238,14 @@ export async function updateBusinessInfoHandler(
       key: BUSINESS_KEYS.whatsapp,
       value: args.whatsapp,
       description: "WhatsApp contact number shown in the public footer",
+    });
+  }
+
+  if (args.legalName !== undefined) {
+    updates.push({
+      key: BUSINESS_KEYS.legalName,
+      value: args.legalName,
+      description: "Registered legal name printed on tax invoices",
     });
   }
 

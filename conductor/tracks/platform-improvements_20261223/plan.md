@@ -31,7 +31,8 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |                  |
 | 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |                  |
 | 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |                  |
-| 21  | Numbered VAT invoices                                             | #533  | crucial (money)                      | owner   | blocked |                  |
+| 21a | Numbered VAT invoices: backend (ADR 0068)                         | #533  | crucial (money, schema)              | owner   | review  |                  |
+| 21b | Numbered VAT invoices: screens (mockups approved)                 | #533  | crucial (money, other people's data) | 21a     | todo    |                  |
 
 ## Notes for the briefs
 
@@ -64,7 +65,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - **WP18:** which patterns flag a lot, and what happens next.
 - **WP19:** every admin enrolled in MFA before it is enforced.
 - **WP20:** final legal text.
-- **WP21:** VAT number, invoice numbering format and required wording.
+- **WP21:** the VAT number (and whether the business is VAT registered). Mockups and numbering approved 2026-12-29.
 - **#536:** which paid services to offer and at what price; where a public demo should run.
 
 ## Run log
@@ -104,6 +105,9 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-24: WP6 (#578, performance track) and WP14 (#585, v0.82.1) merged. WP7 backend built (`convex/soldPrices.ts`, ADR 0049, v0.84.0), in review. The #534 item stays unticked until a history screen exists (mockup first).
 - 2026-12-24: WP7 merged (#587, v0.84.0). WP8 backend built (`convex/savedSearches.ts`, `convex/savedSearchAlerts.ts`, ADR 0050, v0.85.0), in review. The #534 item stays unticked until the screens exist (mockup first).
 - 2026-12-24: WP8 merged (#588, v0.85.0), deployed and released. The #570 show/hide mockup was shown to the owner; approval pending. WP15 design question put to the owner.
+- 2026-12-29: owner approved the VAT invoice mockups. Defaults recommended alongside them: invoicing off until a VAT number is entered; series INV-000001 plus CN-000001; no back-issue; hold when the seller has no address; issue at buyer payment confirmation; browser print. Whether the business is VAT registered is still unanswered; the production VAT setting is unchanged.
+- 2026-12-29: "no back-issue" means payments confirmed before WP21a shipped are never invoiced, while later ones held for missing details can be issued (mockup 10).
+- 2026-12-29: WP21a built. Coordinator: invoice details are separate encrypted profile fields (ADR 0068). Deviation: when a deposit covers a lot inside a sale mutation, the invoices are scheduled rather than issued inside it (settlement read limit).
 
 ## Handoff
 

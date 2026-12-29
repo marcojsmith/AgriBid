@@ -12,6 +12,11 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Numbered VAT tax invoices, backend only (v0.92.0, part of #533).** Once the admin's business details include a VAT number, legal name and address, confirming a buyer's payment issues numbered invoices for the buyer's premium and the seller's commission, with credit notes and corrected invoices; until then they wait with a 21-day due date. No screens yet, and payments confirmed before this shipped are never invoiced (ADR 0068).
+  - **Upgrade notes.**
+    - Invoicing is off until the admin business details hold a VAT number, the new registered legal name (`business.legalName`), street address, town and postal code.
+    - Until then each payment confirmation adds two waiting invoices, due 21 days later.
+
 - **Bound demo retiming pages (v0.91.39).** Index cursors include unnumbered and duplicate lot numbers. Queued legacy retime batches stop; inspect any partially moved sales before recovery. The [operational hold](runbooks/import-wbt.md#safety-hold) remains and production settings are unverified (ADR 0066).
 - **Include the opening time in experimental live state (v0.91.38).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
 - **Group page speed by page type (v0.91.37).** Speed Insights reports each address under its route pattern, such as `/auction/:id`, so all lots count as one page instead of one row per lot.

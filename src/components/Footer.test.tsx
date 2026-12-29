@@ -38,6 +38,7 @@ const businessInfo: BusinessInfo = {
   registrationNo: "2019/123456/07",
   vatNo: "4123456789",
   whatsapp: "+27 82 555 0100",
+  legalName: null,
 };
 
 /** Every company field unset, as a fresh install has it. */
@@ -52,6 +53,7 @@ const emptyInfo: BusinessInfo = {
   registrationNo: null,
   vatNo: null,
   whatsapp: null,
+  legalName: null,
 };
 
 describe("Footer", () => {
