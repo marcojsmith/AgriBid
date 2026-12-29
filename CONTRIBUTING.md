@@ -104,19 +104,18 @@ The required checks are `Lint`, `Type check`, `Test` and `Build`. Maintainers sq
 
 ## Releases
 
-Versions and ADR numbers are given out after merging, so that parallel pull requests cannot pick the same one. A maintainer then runs, from a clean checkout:
+Versions and ADR numbers are given out after merging, so that parallel pull requests cannot pick the same one. This is automatic. The `Auto release` workflow runs when CI passes on `main`, daily at 04:00 UTC and by hand. It releases when any of these is true:
 
-```bash
-git fetch origin
-git switch -c release/next origin/main
-bun run release:compile
-git add -A
-git commit -m "chore(release): compile changelog"
-git push -u origin release/next
-gh pr create --fill
-```
+- 5 or more fragments are pending;
+- a `minor` or `major` fragment is at least 24 hours old, so that related pull requests can land with it;
+- the oldest fragment is 3 or more days old;
+- a fragment has `release: now` in its front matter (hotfixes and security fixes).
 
-Merge that pull request once the required checks pass. `release:compile` takes the largest `bump` of the fragments, sets `version` in `package.json`, adds one dated section to [`docs/CHANGELOG.md`](docs/CHANGELOG.md), deletes the fragments, and renames each `docs/decisions/draft-*.md` to the next free number, fixing references and the index. With no fragments the version is unchanged. The branch name must start with `release/`, or the numbering check rejects it. It is a pull request because `main` is protected.
+To release at once, run the workflow by hand with `force`; if that run shows as cancelled because a newer one replaced it, run it again. It does nothing while a `release/` pull request is open, or with no fragments.
+
+It compiles the fragments: the largest `bump` sets `version` in `package.json`, [`docs/CHANGELOG.md`](docs/CHANGELOG.md) gets one dated section, the fragments are deleted, and each `docs/decisions/draft-*.md` gets the next free number. Claude writes the section's highlights and groups the entries, and may raise (never lower) the bump with a reason in the pull request; if that step fails, the entries are listed as written. The workflow then opens a `release/vX.Y.Z` pull request, waits for the required checks and merges it, skipping the code owner review for that pull request only. If `main` moves while the checks run, the pull request is closed and the next run rebuilds it. If a check fails, the pull request stays open and the run fails: fix the cause, then close it (or merge it) so releases resume.
+
+It needs two repository secrets: `CLAUDE_CODE_OAUTH_TOKEN`, and `RELEASE_TOKEN`, an admin's token with read and write access to contents and pull requests. To compile by hand instead, run `bun run release:compile` on a `release/` branch off `origin/main` and merge it as a pull request.
 
 When CI passes on `main` for a `version` in `package.json` that has no release, the `Release` workflow tags the commit that set the version `vX.Y.Z` and publishes a GitHub release. If CI did not pass on that commit, it tags the first later one it can that did. The notes are that version's entries in `docs/CHANGELOG.md` as of the commit CI passed on.
 
