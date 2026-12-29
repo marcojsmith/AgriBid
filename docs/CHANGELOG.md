@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Group page speed by page type (v0.91.37).** Speed Insights reports each address under its route pattern, such as `/auction/:id`, so all lots count as one page instead of one row per lot.
+
 - **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
