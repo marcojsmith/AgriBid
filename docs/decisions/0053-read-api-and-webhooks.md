@@ -6,7 +6,7 @@ Date: 2026-12-25 | Status: Accepted
 
 Integrators want to read the catalogue and hear about events (#536). The owner decided: an admin issues API keys, the API serves public data only, webhooks cover three events (sale published, lot sold, payment confirmed), and the first release had no admin screen (one was added in v0.89.0).
 
-Production is self-hosted on a home network. HTTP actions are already public on port 8443 and nginx passes every path, so nothing in production had to change.
+Production is self-hosted. HTTP actions are already public and the reverse proxy passes every path, so nothing in production had to change.
 
 ## Decision
 

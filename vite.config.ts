@@ -18,12 +18,13 @@ export default defineConfig(({ mode }) => {
   // name (see .env.example) — each developer's tailnet name differs.
   const env = loadEnv(mode, process.cwd(), "");
   const certDir = path.resolve(import.meta.dirname, "./certs");
-  const certName = env.TAILSCALE_CERT_NAME ?? "trio5700x.taila18a1c.ts.net";
-  const keyPath = path.join(certDir, `${certName}.key`);
-  const certPath = path.join(certDir, `${certName}.crt`);
+  const certName = env.TAILSCALE_CERT_NAME;
+  const keyPath = certName && path.join(certDir, `${certName}.key`);
+  const certPath = certName && path.join(certDir, `${certName}.crt`);
 
   /* eslint-disable security/detect-non-literal-fs-filename -- certName comes from the local developer's own .env.local, not external input */
-  const readCertFile = (filePath: string): Buffer | undefined => {
+  const readCertFile = (filePath?: string): Buffer | undefined => {
+    if (!filePath) return undefined;
     try {
       if (!fs.statSync(filePath).isFile()) return undefined;
       fs.accessSync(filePath, fs.constants.R_OK);

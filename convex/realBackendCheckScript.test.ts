@@ -20,7 +20,7 @@ describe("resolveTarget", () => {
   });
 
   it.each([
-    ["the live host", "https://agribid-convex.duckdns.org"],
+    ["the live host", "https://live-backend.duckdns.org"],
     ["the live port", "http://127.0.0.1:3230"],
     ["the live site port", "http://localhost:3231"],
     ["the old Cloud prod", "https://tangible-marmot-95.eu-west-1.convex.cloud"],

@@ -43,7 +43,7 @@ src/                    Frontend
   types/                Shared TypeScript types
   test/                 Test setup
 docs/                   STATUS, CHANGELOG, LESSONS, decisions/, architecture/, product/
-conductor/              Plans for work in flight: tracks/ (spec.md + plan.md), archive/
+conductor/              Plans for work in flight: tracks/ (spec.md + plan.md)
 scripts/, public/       Tooling and static assets
 ```
 
@@ -54,15 +54,15 @@ Build config: `vite.config.ts` (alias `@` -> `src`, `convex/_generated` alias, o
 Decision record: ADR [0016](../decisions/0016-self-hosted-convex-prod.md).
 
 - **Frontend:** Vercel project `agribid`. Production is `https://agribid-iota.vercel.app` (`agribid.vercel.app` belongs to someone else). On production, `vercel.json` runs `bunx convex deploy --cmd 'bun run build'`; previews only run `bun run build`.
-- **Backend:** self-hosted Convex. It's the docker compose project `agribid-local` in `C:\Users\marco\docker\agribid-local` on the owner's PC. The runbook and admin key are local to that folder and never committed.
-  - API and websocket: `https://agribid-convex.duckdns.org`, which nginx proxies to `127.0.0.1:3230`.
-  - HTTP actions: `https://agribid-convex.duckdns.org:8443`, proxied to `127.0.0.1:3231`. Includes the keyed read API under `/v1/` ([docs](../features/public-api.md)).
-  - Dashboard: `http://localhost:6792`, local only.
-- **Vercel production env:** `CONVEX_SELF_HOSTED_URL`, `CONVEX_SELF_HOSTED_ADMIN_KEY` (sensitive), `VITE_CONVEX_URL`, `VITE_CONVEX_SITE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`. The build log masks the deploy target as `[REDACTED]`; confirm a deploy with `docker logs agribid-local-backend-1 | grep finish_push`.
+- **Backend:** self-hosted Convex, run with docker compose on the maintainer's own server. The runbook and admin key live beside it and are never committed; host names, ports and paths are in the maintainer's untracked machine notes.
+  - A reverse proxy serves the API and websocket over HTTPS.
+  - HTTP actions are served over HTTPS on a second port. They include the keyed read API under `/v1/` ([docs](../features/public-api.md)).
+  - The dashboard is reachable from the server only.
+- **Vercel production env:** `CONVEX_SELF_HOSTED_URL`, `CONVEX_SELF_HOSTED_ADMIN_KEY` (sensitive), `VITE_CONVEX_URL`, `VITE_CONVEX_SITE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`. The build log masks the deploy target as `[REDACTED]`; confirm a deploy from the backend container log (`finish_push`).
 - **Backend env:** `CLERK_JWT_ISSUER_DOMAIN`, `PII_ENCRYPTION_KEY` (the same key Cloud prod used), `DOCUMENT_ENCRYPTION_KEY` (base64 of 32 random bytes; encrypts uploaded ID, passport and address files, `openssl rand -base64 32`; the backend fails closed without it), `ALLOWED_ORIGINS` (production aliases), `SEED_SECRET`, `BETTER_AUTH_SECRET` (legacy), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (sensitive) and `VAPID_SUBJECT` (`https://agribid-iota.vercel.app`) for Remind me web push (`bunx web-push generate-vapid-keys --json`; unset means no pushes are sent).
 - **Ops:**
-  - Run one-off functions from a checkout without `.env.local`, with `CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3230` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set.
-  - After changing nginx config, restart it with `Restart-Service nginx` from an elevated shell. `nginx -s reload` is denied because nginx runs as a LocalSystem service.
+  - Run one-off functions from a checkout without `.env.local`, with `CONVEX_SELF_HOSTED_URL` (the backend's address) and `CONVEX_SELF_HOSTED_ADMIN_KEY` set.
+  - After changing the reverse proxy config, restart its service.
   - Back up with `bunx convex export --include-file-storage --path <zip>`.
 
 ### Rollback to Convex Cloud

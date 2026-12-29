@@ -2,7 +2,7 @@
 
 A read-only API over public catalogue data, and signed webhooks for three events. Design: [ADR 0053](../decisions/0053-read-api-and-webhooks.md).
 
-Production base URL: `https://agribid-convex.duckdns.org:8443`.
+Base URL: your deployment's HTTP actions address (`VITE_CONVEX_SITE_URL`), written `https://convex-site.example.com` below.
 
 ## Managing keys and endpoints
 
@@ -27,7 +27,7 @@ A key (`abk_...`) and a signing secret (`whsec_...`) are returned once, when cre
 Send the key in the `X-API-Key` header. It is for server-to-server use: there is no CORS, and a key must not be put in a web page.
 
 ```bash
-curl -H "X-API-Key: $KEY" "https://agribid-convex.duckdns.org:8443/v1/sales"
+curl -H "X-API-Key: $KEY" "https://convex-site.example.com/v1/sales"
 ```
 
 | Request                   | Returns                        |

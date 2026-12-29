@@ -76,7 +76,7 @@ Options: `--bidders=10,50`, `--watchers=2` (per bidder), `--seconds=120`, `--war
 
 ### Measured 2026-12-26
 
-One run on a Ryzen 7 5700X (16 threads, 31.9 GiB). Latencies in ms. CPU is the whole PC's during the measured two minutes; "other programs" is a rough estimate of the part that was neither the backend nor the load generator.
+One run on a 16-thread desktop PC (31.9 GiB). Latencies in ms. CPU is the whole PC's during the measured two minutes; "other programs" is a rough estimate of the part that was neither the backend nor the load generator.
 
 | Bidders + watchers | Submitted / accepted | p95 all | p95 accepted | Watcher sees the price, p95 | PC CPU (other programs) | Reconnects | Target |
 | ------------------ | -------------------- | ------- | ------------ | --------------------------- | ----------------------- | ---------- | ------ |

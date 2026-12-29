@@ -15,7 +15,7 @@ Last updated: 2026-12-29
 ## In progress
 
 - Seed and dev admin rights (`bugfix/seed-admin-promotion`): seeding no longer changes real accounts by e-mail; the public dev promotion is gone, replaced by the internal `setup:makeAdmin`.
-- White-label, open-source platform: design approved, safety fix (WP1) done; the WeBuyTractors importer is removed and the demo re-dating tool kept (`feature/remove-importer`, run the [demo preflight](runbooks/demo-data.md#deployment-preflight) before merging); archive removal and closing #506 are still open ([track](../conductor/tracks/white-label_20261229/plan.md)).
+- White-label, open-source platform: design approved; WP1 is merged (#660), mockups await owner approval, the WeBuyTractors importer is removed with the demo re-dating tool kept (`feature/remove-importer`, run the [demo preflight](runbooks/demo-data.md#deployment-preflight) before merging), and the public-repository tidy-up is merged (#668) ([track](../conductor/tracks/white-label_20261229/plan.md)).
 
 - Automatic releases (`chore/auto-release`, stacked on #654): the `Auto release` workflow compiles, checks and merges releases ([rules](../CONTRIBUTING.md#releases)). Watch its first run.
 
@@ -147,7 +147,7 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 - Convex backend: `bunx convex dev`
 - Seed data (local, subject to the [safety hold](runbooks/demo-data.md#safety-hold)): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first only if the [safety hold](runbooks/demo-data.md#safety-hold) permits). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
 - Showcase reset (subject to the [safety hold](runbooks/demo-data.md#safety-hold)): `bunx convex run seed:weeklyReset '{}'`. What it does and the preflight: [`runbooks/demo-data.md`](./runbooks/demo-data.md).
-- Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (`agribid-local` Docker on the owner's PC, public at `https://agribid-convex.duckdns.org`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
+- Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (Docker on the owner's own server; addresses are in the untracked machine notes, see `AGENTS.md`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
 - Showcase bootstrap needs `seed:weeklyReset` once when there are no Clerk sign-ins, subject to the [safety hold](runbooks/demo-data.md#safety-hold).
 - 2026-12-23: 134 showcase lots with no bids were reset to their opening price, and the sold, sales volume and active counters were corrected, directly in the database after a full backup (no audit log entry). All 235 remaining bids are from demo bidders (`mock-*`) on 209 lots; clear them before real bidding and before automatic settlement is switched on.
 
@@ -155,6 +155,5 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 - Why was Clerk chosen over Better Auth? Not recorded anywhere (see ADR 0001).
 - `phoneVerified`, `bankingVerified` and `taxNumberVerified` have no write path yet (OTP, payments or a manual admin process are undecided).
-- Should `AGENTS.md` keep the Tailscale/Clerk-origin notes, or should they move to an operations doc?
 - The one-off type sizes listed in section 2 of [`design-system.md`](architecture/ui-design/design-system.md) are still open (#455).
 - Product and policy questions are under "Owner decisions" in the [backlog plan](../conductor/tracks/issue-backlog/plan.md#owner-decisions-do-not-guess).
