@@ -19,8 +19,14 @@ on:
         type: boolean
         default: false
 
+# One run at a time. CI runs that are skipped below get their own group, so they
+# cannot replace a pending run (a forced one, say).
 concurrency:
-  group: auto-release
+  group: >-
+    ${{ github.event_name == 'workflow_run' &&
+    (github.event.workflow_run.conclusion != 'success' ||
+    github.event.workflow_run.event != 'push') &&
+    format('auto-release-skip-{0}', github.run_id) || 'auto-release' }}
   cancel-in-progress: false
 
 permissions: {}
@@ -116,7 +122,9 @@ jobs:
   publish:
     name: Publish
     needs: [decide, notes]
-    if: ${{ !cancelled() && needs.decide.outputs.release == 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success' &&
+      needs.decide.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -173,7 +181,17 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           PR: ${{ steps.pr.outputs.url }}
           VERSION: ${{ steps.compile.outputs.version }}
+          BASE: ${{ needs.decide.outputs.sha }}
         run: |
+          # --admin also skips "up to date with main". A release built on an
+          # older main would leave newer changes out of its notes and untested,
+          # so drop it; CI on the newer main starts the next run.
+          git fetch origin main
+          if [[ "$(git rev-parse origin/main)" != "$BASE" ]]; then
+            echo "::notice::main moved while the checks ran; closing $PR to rebuild."
+            gh pr close "$PR" --delete-branch
+            exit 0
+          fi
           gh pr merge "$PR" --squash --admin --delete-branch \
             --match-head-commit "$(git rev-parse HEAD)" \
             --subject "chore(release): v$VERSION"
