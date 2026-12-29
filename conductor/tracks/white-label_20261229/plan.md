@@ -10,26 +10,27 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 
 ## Work packages (in order, one PR each)
 
-| #     | Package                                                                                                                           | Review | Needs                |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
-| WP1   | [x] Safety: remove the `admin@agribid.com` promotion; `setup:makeAdmin` (#660)                                                    | Opus   |                      |
-| WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                     | none   | Owner approves them  |
-| WP3   | [ ] Parity baseline                                                                                                               | none   |                      |
-| WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor | Opus   |                      |
-| WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                | Opus   | WP3                  |
-| WP6   | [ ] Branding screen: theme editor, crop and icons, text (closes #269, #265, #253); split if large                                 | Sonnet | WP2, WP5             |
-| WP7   | [ ] Locale settings: money, tax label, regions, phone, ID, postcode, starter text                                                 | Opus   | WP4, WP21b merged    |
-| WP8   | [ ] Time zone, holidays, deadlines, quiet hours                                                                                   | Opus   | WP7                  |
-| WP9   | [ ] Region screen and setting locks                                                                                               | Opus   | WP2, WP7, WP8        |
-| WP10  | [ ] Neutral identifiers, reference prefix, webhook headers                                                                        | Opus   | Ops B                |
-| WP11  | [ ] Categories without vehicle details: server gates, wizard, read pages                                                          | Opus   | WP4                  |
-| WP12  | [ ] **Second step:** own fields. Widening release, then editor and validation; wizard; lot pages, API and search                  | Opus   | WP2, WP11, owner     |
-| WP13  | [ ] **Second step:** own-field filters                                                                                            | Sonnet | WP12                 |
-| WP14  | [ ] Migration that saves live installs' locale and VAT rate; switch fallbacks to neutral; no-brand-in-code test                   | Opus   | Ops C                |
-| WP15  | [ ] `setup:init`, setup checklist, `demo:load`, README, screenshots, deploy, backup and upgrade guides                            | Sonnet | WP6, WP9, WP11, WP14 |
-| WP15b | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                  | none   | WP15                 |
-| WP16  | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                        | Sonnet | All                  |
-| IMP   | [x] Remove the WeBuyTractors importer, keep a generic demo re-dating tool (spec section 6, [brief](./importer-brief.md))          | Opus   | WP2, ops A           |
+| #     | Package                                                                                                                                                  | Review | Needs                |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------- |
+| WP1   | [x] Safety: remove the `admin@agribid.com` promotion; `setup:makeAdmin` (#660)                                                                           | Opus   |                      |
+| WP2   | [ ] Mockups, mobile first: Branding and theme editor, Region, category fields                                                                            | none   | Owner approves them  |
+| WP3   | [ ] Parity baseline                                                                                                                                      | none   |                      |
+| WP4   | [ ] Widening only: category switch, province, `national_id`, with compatible readers; restore rehearsal first. The rollback floor                        | Opus   |                      |
+| WP5   | [ ] Brand settings and delivery (`/brand.js`, manifest, icons, robots, sitemap, previews, push); fallbacks = today                                       | Opus   | WP3                  |
+| WP6   | [ ] Branding screen: theme editor, crop and icons, text (closes #269, #265, #253); split if large                                                        | Sonnet | WP2, WP5             |
+| WP7   | [ ] Locale settings: money, tax label, regions, phone, ID, postcode, starter text                                                                        | Opus   | WP4, WP21b merged    |
+| WP8   | [ ] Time zone, holidays, deadlines, quiet hours                                                                                                          | Opus   | WP7                  |
+| WP9   | [ ] Region screen and setting locks                                                                                                                      | Opus   | WP2, WP7, WP8        |
+| WP10  | [ ] Neutral identifiers, reference prefix, webhook headers                                                                                               | Opus   | Ops B                |
+| WP11  | [ ] Categories without vehicle details: server gates, wizard, read pages                                                                                 | Opus   | WP4                  |
+| WP12  | [ ] **Second step:** own fields. Widening release, then editor and validation; wizard; lot pages, API and search                                         | Opus   | WP2, WP11, owner     |
+| WP13  | [ ] **Second step:** own-field filters                                                                                                                   | Sonnet | WP12                 |
+| WP14  | [ ] Migration that saves live installs' locale and VAT rate; switch fallbacks to neutral; no-brand-in-code test                                          | Opus   | Ops C                |
+| WP15  | [ ] `setup:init`, setup checklist, `demo:load`, README, screenshots, deploy, backup and upgrade guides                                                   | Sonnet | WP6, WP9, WP11, WP14 |
+| WP15b | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                                         | none   | WP15                 |
+| WP16  | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                                               | Sonnet | All                  |
+| IMP   | [x] Remove the WeBuyTractors importer, keep a generic demo re-dating tool (spec section 6, [brief](./importer-brief.md))                                 | Opus   | WP2, ops A           |
+| REN   | [ ] Separate live change after IMP: rename the demo seller and its sale text, from a before-and-after text list (change nothing until the owner answers) |        | IMP, owner           |
 
 ## Owner ops (each needs the owner's explicit OK)
 
@@ -44,6 +45,10 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 - The auction-page speed coordinator uses the same public brand reader (WP5).
 - After PR #654 merges, briefs use `docs/changelog.d/` fragments and `bun run adr:new`; no hand-set versions.
 - Verify in WP5 on a preview: edge caching of the brand files and the speed cost of `/brand.js`.
+
+## Rules for every brief
+
+- **Keep open tabs working (#665).** A tab opened before a deploy keeps calling the old backend. When you remove or change a public Convex function the web app calls, including its arguments or result shape, keep the old one working for one release and remove it in a later PR. Internal functions, and public ones no screen calls, can go straight away.
 
 ## Sequencing calls (product manager, 2026-12-29; the owner can overrule)
 

@@ -65,6 +65,7 @@ export interface DemoLotSpec {
   photos?: string[];
   /** A closed lot with its one winning demo bid; otherwise open. */
   sold?: boolean;
+  sellerId?: string;
 }
 
 /** The opening price of every fixture lot. */
@@ -110,7 +111,7 @@ export async function insertDemoLots(
         operatingHours: 0,
         location: "Pretoria, Gauteng",
         categoryId,
-        sellerId: "demo-seller",
+        sellerId: spec.sellerId ?? "demo-seller",
         status,
         auctionId: saleId,
         lotNumber: index + 1,

@@ -1466,6 +1466,66 @@ describe("getMostEngagedLotAcrossSales", () => {
   });
 });
 
+describe("demo tool: demo sellers", () => {
+  it.each(["mock-seller", "wbt-seller"])(
+    "re-dates the lots of %s and leaves the seller alone",
+    async (sellerId) => {
+      vi.useFakeTimers();
+      try {
+        const t = createTestContext();
+        await t.run((ctx) =>
+          ctx.db.insert("profiles", {
+            userId: sellerId,
+            role: "seller",
+            isVerified: true,
+            slug: `${sellerId}-page`,
+            createdAt: 1,
+            updatedAt: 1,
+          })
+        );
+        const photo = await storePhoto(t);
+        const live = await makeDemoSale(t, "live", "live");
+        const closed = await makeDemoSale(t, "closed", "closed", 1);
+        const [liveId] = await insertDemoLots(t, live, [
+          { sellerId, photos: [photo, photo, photo, photo] },
+        ]);
+        const [soldId] = await insertDemoLots(t, closed, [
+          { sellerId, sold: true },
+        ]);
+        await t.run((ctx) =>
+          ctx.db.patch("auctions", closed, { startTime: 1, endTime: 2 })
+        );
+        await t.mutation(internal.seed.weeklyReset, {});
+        await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+        const state = await t.run(async (ctx) => ({
+          live: await ctx.db.get("lots", liveId),
+          sold: await ctx.db.get("lots", soldId),
+          closed: await ctx.db.get("auctions", closed),
+          bids: await ctx.db
+            .query("bids")
+            .withIndex("by_lot", (q) => q.eq("lotId", liveId))
+            .collect(),
+        }));
+        expect(state.closed?.endTime).toBeGreaterThan(2);
+        expect(state.bids.length).toBeGreaterThan(0);
+        expect(state.live?.sellerId).toBe(sellerId);
+        expect(state.sold?.sellerId).toBe(sellerId);
+        // The reference seed may fill in a sample seller; its page stays.
+        const profile = await t.run((ctx) =>
+          ctx.db
+            .query("profiles")
+            .withIndex("by_userId", (q) => q.eq("userId", sellerId))
+            .unique()
+        );
+        expect(profile?.slug).toBe(`${sellerId}-page`);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+});
+
 describe("demo tool: sales without the demo mark", () => {
   /**
    * Creates a sale that is not demo data, with a lot and demo-looking rows.
