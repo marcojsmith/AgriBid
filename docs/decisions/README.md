@@ -65,6 +65,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 | 0064 | [Retain bidder numbers when demo bids are removed](0064-demo-bidder-number-retention.md)                      | 2026-12-27 |
 | 0065 | [Resume the stale engagement sweep](0065-engagement-sweep-cursor.md)                                          | 2026-12-27 |
 | 0067 | [Keep the compact live state experiment internal](0067-internal-live-state-experiment.md)                     | 2026-12-27 |
+| 0068 | [Numbered VAT tax invoices](0068-numbered-vat-invoices.md)                                                    | 2026-12-29 |
 
 ## Template
 

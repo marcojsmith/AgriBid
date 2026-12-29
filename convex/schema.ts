@@ -31,6 +31,14 @@ import {
   webhookEventArgs,
   webhookEventTypeValidator,
 } from "./lib/webhookValidators";
+import {
+  creditKindValidator,
+  invoiceHoldReasonValidator,
+  invoiceLotValidator,
+  invoiceRoleValidator,
+  invoiceSeriesValidator,
+  invoiceSupplierValidator,
+} from "./lib/invoiceValidators";
 
 export default defineSchema({
   // AgriBid Tables
@@ -531,6 +539,14 @@ export default defineSchema({
     // Where a winning buyer collects the lot. Encrypted PII; shown to the
     // winner only after an admin confirms their payment.
     collectionAddress: v.optional(v.string()),
+    // What the user wants printed on their own tax invoices, where it differs
+    // from their profile (ADR 0068). All encrypted PII; used for invoices only,
+    // so KYC details and the public seller name are never changed by them.
+    invoiceName: v.optional(v.string()),
+    invoiceStreetAddress: v.optional(v.string()),
+    invoiceTown: v.optional(v.string()),
+    invoicePostalCode: v.optional(v.string()),
+    invoiceVatNumber: v.optional(v.string()),
     location: v.optional(v.string()),
     // Seller VAT status and type (seller- or admin-set). VAT status is kept for
     // the seller's own records and changes no amount (ADR 0017); the type
@@ -692,6 +708,13 @@ export default defineSchema({
     total: v.number(),
     depositCredit: v.number(),
     amountDue: v.number(),
+    /** VAT rate (15 = 15%) `vat` was worked out at. Unset on older rows. */
+    vatRatePct: v.optional(v.number()),
+    /**
+     * The buyer's premium as a fraction (0.12), stored only when `premium` is
+     * exactly that share of the bid (no fixed buyer fees).
+     */
+    premiumRate: v.optional(v.number()),
     // Legacy: the seller's VAT kind when VAT on the bid depended on it. No
     // longer written (VAT is only on the premium, ADR 0017); optional so any
     // older row still validates. Remove once no row has it.
@@ -769,6 +792,74 @@ export default defineSchema({
     /** Paid history, newest transfer first (ADR 0023). */
     .index("by_status_and_paidAt", ["status", "paidAt"])
     .index("by_sellerId_and_status", ["sellerId", "status"]),
+
+  // Numbered tax invoices and credit notes (ADR 0068). A row is written once
+  // and never patched or deleted: keep for five years. No seed, reset or
+  // account clean-up touches this table or `invoiceSequences`. Status is
+  // derived from the rows that point back at it.
+  invoiceDocuments: defineTable({
+    series: invoiceSeriesValidator,
+    number: v.string(),
+    role: invoiceRoleValidator,
+    /** The buyer's or seller's user id: who may read it. */
+    recipientId: v.string(),
+    paymentId: v.id("lotPayments"),
+    lotId: v.id("lots"),
+    issuedAt: v.number(),
+    /** Snapshot of the business at issue. */
+    supplier: invoiceSupplierValidator,
+    /** Encrypted JSON of the recipient at issue (`InvoiceRecipient`). */
+    recipient: v.string(),
+    lot: invoiceLotValidator,
+    description: v.string(),
+    amountExVat: v.number(),
+    vatRatePct: v.number(),
+    vat: v.number(),
+    total: v.number(),
+    paymentReference: v.string(),
+    /** When the buyer's payment was confirmed. */
+    paidAt: v.number(),
+    hammerPrice: v.number(),
+    /** Seller documents: what the seller is paid after this fee. */
+    netPayout: v.optional(v.number()),
+    /** Credit notes: the invoice they reduce, why, and the admin's reason. */
+    creditsId: v.optional(v.id("invoiceDocuments")),
+    creditKind: v.optional(creditKindValidator),
+    reason: v.optional(v.string()),
+    /** Corrected invoices: the invoice this one replaces. */
+    replacesId: v.optional(v.id("invoiceDocuments")),
+  })
+    .index("by_number", ["number"])
+    .index("by_paymentReference", ["paymentReference"])
+    .index("by_paymentId_and_role_and_series", ["paymentId", "role", "series"])
+    .index("by_lotId_and_recipientId", ["lotId", "recipientId"])
+    .index("by_creditsId", ["creditsId"])
+    .index("by_replacesId", ["replacesId"]),
+
+  // Invoices that are due but could not be issued yet, with why.
+  invoiceWaiting: defineTable({
+    paymentId: v.id("lotPayments"),
+    lotId: v.id("lots"),
+    role: invoiceRoleValidator,
+    recipientId: v.string(),
+    reason: invoiceHoldReasonValidator,
+    confirmedAt: v.number(),
+    /** confirmedAt + 21 days. */
+    dueAt: v.number(),
+  })
+    .index("by_paymentId_and_role", ["paymentId", "role"])
+    .index("by_recipientId_and_lotId", ["recipientId", "lotId"])
+    .index("by_dueAt", ["dueAt"]),
+
+  // Prefix and next number of each series. Not `counters`, which seeds clear.
+  // A row appears on the first issue or the first admin edit.
+  invoiceSequences: defineTable({
+    series: invoiceSeriesValidator,
+    prefix: v.string(),
+    next: v.number(),
+    /** Set by the first issued document: prefix and number are then locked. */
+    firstIssuedAt: v.optional(v.number()),
+  }).index("by_series", ["series"]),
 
   // New Admin Features
   auditLogs: defineTable({

@@ -6,6 +6,7 @@
 
 import { ConvexError } from "convex/values";
 
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
@@ -18,6 +19,7 @@ import { COLLECT_WITHIN_DAYS, PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
+import { issueInvoicesForPayment } from "./invoiceTrigger";
 import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
@@ -167,6 +169,8 @@ export async function createLotPayment(
     total,
     depositCredit: 0,
     amountDue: total,
+    vatRatePct: vatRate.vatRatePct,
+    ...(buyerFees.fixedFees === 0 && { premiumRate: buyerFees.fraction }),
     status: "awaiting",
     payBy,
     createdAt: at,
@@ -174,7 +178,10 @@ export async function createLotPayment(
   });
   // Credits the buyer's earliest awaiting payment (this one, unless an older
   // one is still waiting) when their deposit is received and not yet used.
-  const credited = await applyDepositCredit(ctx, winnerId, at);
+  // Invoices wait for the commit: settlement has no reads to spare for them.
+  const credited = await applyDepositCredit(ctx, winnerId, at, {
+    deferInvoices: true,
+  });
   // Read again only when the credit went elsewhere: settlement is near its
   // read limit.
   const current =
@@ -215,12 +222,16 @@ export async function createLotPayment(
  * @param ctx - Mutation context
  * @param buyerId - The buyer
  * @param at - Timestamp for the updates
+ * @param options - Options
+ * @param options.deferInvoices - Issue the invoices in a function scheduled by
+ *   this mutation instead of inside it (the sale path, ADR 0068)
  * @returns The payment that received the credit, or null
  */
 export async function applyDepositCredit(
   ctx: MutationCtx,
   buyerId: string,
-  at: number
+  at: number,
+  options: { deferInvoices?: boolean } = {}
 ): Promise<Doc<"lotPayments"> | null> {
   const deposit = await ctx.db
     .query("registrationDeposits")
@@ -270,6 +281,13 @@ export async function applyDepositCredit(
       confirmedBy: DEPOSIT_CONFIRMER,
     });
     await createSellerPayout(ctx, target, at);
+    if (options.deferInvoices) {
+      await ctx.scheduler.runAfter(0, internal.invoices.issueForPayment, {
+        paymentId: target._id,
+      });
+    } else {
+      await issueInvoicesForPayment(ctx, target._id);
+    }
     await notifyPaymentConfirmed(ctx, target);
     return {
       ...credited,

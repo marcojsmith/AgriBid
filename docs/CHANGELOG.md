@@ -12,6 +12,11 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Numbered VAT tax invoices, backend only (v0.92.0, part of #533).** Once the admin's business details include a VAT number, legal name and address, confirming a buyer's payment issues numbered invoices for the buyer's premium and the seller's commission, with credit notes and corrected invoices; until then they wait with a 21-day due date. No screens yet, and payments confirmed before this shipped are never invoiced (ADR 0068).
+  - **Upgrade notes.**
+    - Invoicing is off until the admin business details hold a VAT number, the new registered legal name (`business.legalName`), street address, town and postal code.
+    - Until then each payment confirmation adds two waiting invoices, due 21 days later.
+
 - **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.

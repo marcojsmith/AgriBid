@@ -14,6 +14,7 @@ import {
   PAY_BY_EXTENSION_MAX_DAYS,
 } from "../constants";
 import { requireAdmin } from "../lib/auth";
+import { issueInvoicesForPayment } from "../lib/invoiceTrigger";
 import { DEPOSIT_CONFIRMER, notifyPaymentConfirmed } from "../lib/lotPayments";
 import { notifyBestEffort } from "../lib/notify";
 import { payByExtendedPushBody } from "../lib/notificationSpecs";
@@ -138,6 +139,8 @@ export const confirmLotPayment = mutation({
     });
     // The seller's payout falls due a set number of days from now (ADR 0021).
     await createSellerPayout(ctx, payment, now);
+    // Never fails the confirmation: what cannot be issued waits (ADR 0068).
+    await issueInvoicesForPayment(ctx, payment._id);
     await notifyPaymentConfirmed(ctx, payment);
     await logAudit(ctx, {
       action: "LOT_PAYMENT_CONFIRMED",

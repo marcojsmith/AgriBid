@@ -222,6 +222,7 @@ export const getBusinessInfo = query({
     registrationNo: v.union(v.string(), v.null()),
     vatNo: v.union(v.string(), v.null()),
     whatsapp: v.union(v.string(), v.null()),
+    legalName: v.union(v.string(), v.null()),
   }),
   handler: getBusinessInfoHandler,
 });
@@ -242,6 +243,7 @@ export const updateBusinessInfo = mutation({
     registrationNo: v.optional(v.string()),
     vatNo: v.optional(v.string()),
     whatsapp: v.optional(v.string()),
+    legalName: v.optional(v.string()),
   },
   returns: v.object({ success: v.boolean() }),
   handler: updateBusinessInfoHandler,
