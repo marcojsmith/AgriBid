@@ -49,6 +49,33 @@ export function isFragment(file: string): boolean {
 }
 
 /**
+ * Read one draft ADR's slug and title.
+ *
+ * @param text - Contents of the file
+ * @param file - Path relative to the repository root
+ * @returns The slug from the name and the title from the first line
+ * @throws When the name or the first line is not as `adr:new` writes them
+ */
+export function parseDraft(
+  text: string,
+  file: string
+): { slug: string; title: string } {
+  const slug = /^docs\/decisions\/draft-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.exec(
+    file
+  )?.[1];
+  if (!slug) {
+    throw new Error(
+      `${file}: name a draft ADR draft-<slug>.md, in lower-case words joined by hyphens`
+    );
+  }
+  const title = /^\uFEFF?# DRAFT - (.+?)\r?$/m.exec(text.split("\n")[0])?.[1];
+  if (!title) {
+    throw new Error(`${file}: the first line must be "# DRAFT - Title"`);
+  }
+  return { slug, title };
+}
+
+/**
  * Read one changelog fragment.
  *
  * @param text - Contents of the file
@@ -140,9 +167,13 @@ export function addVersion(body: string, version: string): string {
  */
 function prependSection(changelog: string, section: string): string {
   const eol = changelog.includes("\r\n") ? "\r\n" : "\n";
-  // The heading from before releases had their own sections.
+  // The heading and instructions from before releases had their own sections.
   const text = changelog
     .replace(/\r\n/g, "\n")
+    .replace(
+      /^Each new entry is one bullet[\s\S]*?upgrade notes\.$/m,
+      "Don't edit this file: add a fragment in [`changelog.d/`](changelog.d/README.md).\nSee [Releases](../CONTRIBUTING.md#releases)."
+    )
     .replace(/^## Unreleased$/m, "## Earlier releases");
   const at = text.search(/^## /m);
   const before = at === -1 ? `${text.trimEnd()}\n\n` : text.slice(0, at);
@@ -219,6 +250,7 @@ export function compileRelease(
   const current = (file: string) => changed.get(file) ?? read(file);
 
   const drafts = numberDrafts(root);
+  const titles = drafts.map(({ from }) => parseDraft(read(from), from).title);
   const fragmentDir = path.join(root, FRAGMENT_DIR);
   const fragmentFiles = (
     existsSync(fragmentDir) ? readdirSync(fragmentDir).sort() : []
@@ -252,11 +284,10 @@ export function compileRelease(
   }
 
   const rows: string[] = [];
-  for (const { from, number, slug } of drafts) {
-    const text = current(from).replace(/^# (?:DRAFT - )?/, `# ${number} - `);
+  for (const [index, { from, number, slug }] of drafts.entries()) {
+    const title = titles[index];
+    const text = current(from).replace(/^\uFEFF?# DRAFT - /, `# ${number} - `);
     changed.set(from, text);
-    const title = /^# \d{4} - (.+?)\r?$/m.exec(text)?.[1];
-    if (!title) throw new Error(`${from}: start with "# DRAFT - Title"`);
     const dated = /^Date: (\d{4}-\d{2}-\d{2})/m.exec(text)?.[1] ?? date;
     rows.push(`| ${number} | [${title}](${number}-${slug}.md) | ${dated} |`);
   }

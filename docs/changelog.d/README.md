@@ -16,6 +16,7 @@ bump: patch
 - Each entry is a bullet with a bold title. Leave the version out; it is added at release.
 - **Upgrade notes** are optional: only when someone running the app has to do something. Indent the line by two spaces and its items by four.
 - Write links relative to `docs/`, where the entry ends up, for example `decisions/draft-my-choice.md`.
+- Don't delete another pull request's fragment.
 - Docs, tests and CI changes need no fragment; other exceptions need the `no-changelog` label.
 
 [Releases](../../CONTRIBUTING.md#releases) says how the files are compiled. Don't edit `docs/CHANGELOG.md` or `version` in `package.json` by hand.

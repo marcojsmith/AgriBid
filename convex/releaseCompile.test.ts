@@ -183,6 +183,30 @@ describe("compileRelease", () => {
     );
   });
 
+  it.each([
+    ["docs/decisions/draft-new.md", "# 0008 - Kept number\n"],
+    ["docs/decisions/draft-new.md", "## Title\n"],
+    ["docs/decisions/draft-a(b.md", "# DRAFT - A\n"],
+  ])("rejects %s starting %j", (file, text) => {
+    const root = repo({ [file]: text });
+
+    expect(() => compileRelease(root, "2026-12-29", [])).toThrow(file);
+    expect(read(root, file)).toBe(text);
+  });
+
+  it("replaces the old instructions at the top of the changelog", () => {
+    const root = repo({
+      "docs/CHANGELOG.md": `# Changelog\n\nEach new entry is one bullet with the\nversion, for upgrade notes.\n\n## Unreleased\n`,
+      "docs/changelog.d/a.md": fragment("patch", "- **Fix.** A."),
+    });
+
+    compileRelease(root, "2026-12-29", []);
+
+    expect(read(root, "docs/CHANGELOG.md")).toMatch(
+      /^# Changelog\n\nDon't edit this file[^\n]*\n[^\n]*\n\n## v0\.9\.4/
+    );
+  });
+
   it("numbers drafts without releasing when there are no fragments", () => {
     const root = repo({
       "docs/decisions/draft-new.md": draftAdr("new", "2026-12-28"),
@@ -239,6 +263,10 @@ describe("checkPullRequest", () => {
   it("passes a change with one fragment and a draft ADR", () => {
     expect(
       check({
+        readFile: (file) =>
+          file.includes("decisions")
+            ? "# DRAFT - X\n"
+            : fragment("patch", "- **Fix.** A."),
         changes: [
           added("src/App.tsx"),
           added("docs/changelog.d/x.md"),
@@ -285,6 +313,34 @@ describe("checkPullRequest", () => {
       })[0]
     ).toContain("one changelog fragment");
     expect(check({ readFile: () => "nope" })[0]).toContain("front matter");
+  });
+
+  it("checks drafts, and guards other pull requests' fragments", () => {
+    const own = added("docs/changelog.d/x.md");
+
+    expect(
+      check({
+        changes: [own, added("docs/decisions/draft-x.md")],
+        readFile: (file) =>
+          file.includes("decisions")
+            ? "# 0007 - X\n"
+            : fragment("patch", "- **Fix.** A."),
+      })[0]
+    ).toContain("# DRAFT - Title");
+    expect(
+      check({ changes: [own, { status: "M", path: "docs/changelog.d/y.md" }] })
+    ).toEqual([]);
+    expect(
+      check({
+        changes: [
+          added("src/App.tsx"),
+          { status: "M", path: "docs/changelog.d/y.md" },
+        ],
+      })[0]
+    ).toContain("Add docs/changelog.d/");
+    const dropped = [own, { status: "D", path: "docs/changelog.d/y.md" }];
+    expect(check({ changes: dropped })[0]).toContain("Restore");
+    expect(check({ changes: dropped, labels: ["no-changelog"] })).toEqual([]);
   });
 
   it.each<[string, Partial<PullRequest>]>([

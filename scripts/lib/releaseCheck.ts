@@ -2,7 +2,7 @@
  * Rules for what a pull request may change about versions, the changelog and
  * ADR numbers.
  */
-import { isFragment, parseFragment } from "./releaseCompile.ts";
+import { isFragment, parseDraft, parseFragment } from "./releaseCompile.ts";
 
 export interface Change {
   /** Git status letter, from a diff without rename detection. */
@@ -52,6 +52,8 @@ export function checkPullRequest(pr: PullRequest): string[] {
   const errors: string[] = [];
   const present = pr.changes.filter((change) => change.status !== "D");
   const fragments = present.filter((change) => isFragment(change.path));
+  // Editing a pending fragment is not writing this pull request's own.
+  const added = fragments.filter((change) => change.status === "A");
   const base = splitPackageJson(pr.basePackageJson);
   const head = splitPackageJson(pr.headPackageJson);
 
@@ -96,26 +98,41 @@ export function checkPullRequest(pr: PullRequest): string[] {
     }
   }
 
-  for (const { path } of fragments) {
-    try {
-      parseFragment(pr.readFile(path), path);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-  if (fragments.length > 1) {
+  const validate = (parse: typeof parseFragment | typeof parseDraft) => {
+    return ({ path }: Change) => {
+      try {
+        parse(pr.readFile(path), path);
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
+    };
+  };
+  fragments.forEach(validate(parseFragment));
+  present
+    .filter(({ path }) => /^docs\/decisions\/draft-.*\.md$/.test(path))
+    .forEach(validate(parseDraft));
+  const labelled = pr.labels.includes("no-changelog");
+  const dropped = pr.changes.filter(
+    (change) => change.status === "D" && isFragment(change.path)
+  );
+  if (dropped.length > 0 && !labelled) {
     errors.push(
-      `Keep one changelog fragment per pull request; found ${fragments.map((change) => change.path).join(", ")}. Put several bullets in one file.`
+      `Restore ${dropped.map((change) => change.path).join(", ")}: deleting an unreleased fragment drops it from the changelog. For a deliberate revert, ask for the "no-changelog" label.`
+    );
+  }
+  if (added.length > 1) {
+    errors.push(
+      `Keep one changelog fragment per pull request; found ${added.map((change) => change.path).join(", ")}. Put several bullets in one file.`
     );
   }
   const exempt =
-    pr.labels.includes("no-changelog") ||
+    labelled ||
     // Dependency updates cannot write a fragment.
     pr.author === "dependabot[bot]" ||
     pr.changes.every((change) =>
       NO_ENTRY_NEEDED.some((pattern) => pattern.test(change.path))
     );
-  if (fragments.length === 0 && !exempt) {
+  if (added.length === 0 && !exempt) {
     errors.push(
       'Add docs/changelog.d/<branch-slug>.md (see docs/changelog.d/README.md), or ask a maintainer for the "no-changelog" label and re-run this job.'
     );
