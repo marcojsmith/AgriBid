@@ -5,12 +5,16 @@ items; this file is the complete record. Items are drawn from merged PRs on
 `main` (PR numbers in parentheses), completed conductor tracks and the original
 build checklist. Dates are merge dates.
 
-Each new entry is one bullet with the version in its bold title,
-`- **What changed (vX.Y.Z, part of #n).** Details`. It becomes the GitHub release
-notes for that version. See [Releases](../CONTRIBUTING.md#releases) for the
-format and for upgrade notes.
+Don't edit this file: add a fragment in [`changelog.d/`](changelog.d/README.md).
+See [Releases](../CONTRIBUTING.md#releases).
 
-## Unreleased
+## v0.92.2 - 2026-12-29
+
+- **Releases happen on their own (v0.92.2).** Tooling only, nothing changes in the app. When enough changes have built up, or one cannot wait, a release pull request is compiled, checked and merged automatically ([ADR](decisions/0069-automatic-releases.md)).
+
+- **Versions and ADR numbers are given out after merging (v0.92.2).** Tooling only, nothing changes in the app. Pull requests add a changelog fragment and a draft ADR, CI rejects hand-picked numbers, and `bun run release:compile` numbers them ([ADR](decisions/0070-number-releases-after-merge.md)).
+
+## Earlier releases
 
 - **Worker tooling (v0.92.1).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
 

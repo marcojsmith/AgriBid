@@ -1,4 +1,4 @@
-# DRAFT - Number versions and ADRs after merge
+# 0070 - Number versions and ADRs after merge
 
 Date: 2026-12-29 | Status: Accepted
 

@@ -1,10 +1,10 @@
-# DRAFT - Release automatically when fragments build up
+# 0069 - Release automatically when fragments build up
 
 Date: 2026-12-29 | Status: Accepted
 
 ## Context
 
-Compiling releases by hand after merging ([ADR draft-number-releases-after-merge](draft-number-releases-after-merge.md)) is a step someone has to remember, and the compiled list reads as a pile of entries.
+Compiling releases by hand after merging ([ADR 0070](0070-number-releases-after-merge.md)) is a step someone has to remember, and the compiled list reads as a pile of entries.
 
 ## Decision
 
