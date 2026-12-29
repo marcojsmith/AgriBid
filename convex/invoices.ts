@@ -5,6 +5,7 @@
 
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
   internalMutation,
@@ -167,14 +168,15 @@ export const getMyInvoiceDetails = query({
   handler: async (ctx) => {
     const profile = (await getAuthWithProfile(ctx))?.profile;
     if (!profile) return null;
-    const details = await invoiceDetails(profile);
+    const { details, unreadable } = await invoiceDetails(profile);
     const vatRegistered = profile.vatRegistered === true;
     return {
       ...details,
       vatRegistered,
       missing: DETAIL_FIELDS.filter(
         (field) =>
-          details[field] === "" && (field !== "vatNumber" || vatRegistered)
+          unreadable.includes(field) ||
+          (details[field] === "" && (field !== "vatNumber" || vatRegistered))
       ),
     };
   },
@@ -192,12 +194,10 @@ async function detailsPatch(
   profile: Doc<"profiles">,
   values: RecipientDetails
 ): Promise<Partial<Doc<"profiles">>> {
-  // An unreadable profile value cannot be compared, so everything is stored.
-  const base = await profileDetails(profile).catch(() => null);
+  // An unreadable profile value (null) never matches, so ours is stored.
+  const base = await profileDetails(profile);
   const stored = async (field: keyof RecipientDetails) =>
-    values[field] === (base?.[field] ?? "")
-      ? undefined
-      : await encryptPII(values[field]);
+    values[field] === base[field] ? undefined : await encryptPII(values[field]);
   const [name, streetAddress, town, postalCode, vatNumber] = await Promise.all(
     DETAIL_FIELDS.map(stored)
   );
@@ -211,27 +211,46 @@ async function detailsPatch(
 }
 
 /**
- * Issues the caller's own waiting invoices that are now complete.
+ * Issues one batch of a user's waiting invoices that are now complete, and
+ * schedules the next batch, so rows that stay held never block later ones.
  *
  * @param ctx - Mutation context
- * @param userId - The caller
- * @returns How many were issued
+ * @param userId - Whose invoices
+ * @param cursor - Where the last batch ended
+ * @returns How many this batch issued
  */
 async function issueOwnWaiting(
   ctx: MutationCtx,
-  userId: string
+  userId: string,
+  cursor: string | null
 ): Promise<number> {
-  const rows = await ctx.db
+  const batch = await ctx.db
     .query("invoiceWaiting")
     .withIndex("by_recipientId_and_lotId", (q) => q.eq("recipientId", userId))
-    .take(OWN_WAITING_BATCH);
+    .paginate({ cursor, numItems: OWN_WAITING_BATCH });
   let issued = 0;
-  for (const row of rows) {
+  for (const row of batch.page) {
     const outcome = await issueInvoiceSafely(ctx, row.paymentId, row.role);
     if (outcome === "issued") issued += 1;
   }
+  if (!batch.isDone) {
+    await ctx.scheduler.runAfter(0, internal.invoices.continueOwnWaiting, {
+      userId,
+      cursor: batch.continueCursor,
+    });
+  }
   return issued;
 }
+
+/** The later batches of a save's waiting invoices. */
+export const continueOwnWaiting = internalMutation({
+  args: { userId: v.string(), cursor: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await issueOwnWaiting(ctx, args.userId, args.cursor);
+    return null;
+  },
+});
 
 /**
  * Saves what is printed on the caller's own tax invoices. Invoice fields only:
@@ -269,9 +288,9 @@ export const saveMyInvoiceDetails = mutation({
       vatNumber,
     };
     // Unreadable old values count as changed.
-    const before = await invoiceDetails(profile).catch(() => null);
+    const { details: before, unreadable } = await invoiceDetails(profile);
     const changed = DETAIL_FIELDS.some(
-      (field) => before?.[field] !== values[field]
+      (field) => unreadable.includes(field) || before[field] !== values[field]
     );
     const patch = await detailsPatch(profile, values);
     await ctx.db.patch("profiles", profile._id, {
@@ -285,6 +304,7 @@ export const saveMyInvoiceDetails = mutation({
         targetType: "user",
       });
     }
-    return { issued: await issueOwnWaiting(ctx, userId) };
+    // Counts the first batch; any more are issued just after.
+    return { issued: await issueOwnWaiting(ctx, userId, null) };
   },
 });

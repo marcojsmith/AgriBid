@@ -367,10 +367,11 @@ export const listWaiting = query({
             .unique(),
         ]);
         const fee = payment ? await feeFor(ctx, payment, row.role) : null;
-        const details = profile
-          ? await invoiceDetails(profile).catch(() => null)
-          : null;
-        const recipientName = orIfEmpty(details?.name, profile?.name ?? "");
+        const resolved = profile ? await invoiceDetails(profile) : null;
+        const recipientName = orIfEmpty(
+          resolved?.details.name,
+          profile?.name ?? ""
+        );
         return {
           waitingId: row._id,
           role: row.role,
@@ -379,7 +380,7 @@ export const listWaiting = query({
           lotTitle: lot?.title ?? "Unknown lot",
           ...(lot?.lotNumber !== undefined && { lotNumber: lot.lotNumber }),
           ...(recipientName !== "" && { recipientName }),
-          ...(fee && { total: fee.total }),
+          ...(fee !== null && typeof fee === "object" && { total: fee.total }),
           paidAt: row.confirmedAt,
           dueAt: row.dueAt,
         };

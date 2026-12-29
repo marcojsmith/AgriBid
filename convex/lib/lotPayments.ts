@@ -6,7 +6,6 @@
 
 import { ConvexError } from "convex/values";
 
-import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
@@ -19,7 +18,10 @@ import { COLLECT_WITHIN_DAYS, PAY_BY_BUSINESS_DAYS } from "../constants";
 import { addBusinessDays } from "./businessDays";
 import { calculateBuyerTotal, premiumFromRate } from "./buyerTotal";
 import { percentToFraction, resolveBuyerPremium } from "./buyerPremium";
-import { issueInvoicesForPayment } from "./invoiceTrigger";
+import {
+  deferInvoicesForPayment,
+  issueInvoicesForPayment,
+} from "./invoiceTrigger";
 import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
@@ -280,11 +282,13 @@ export async function applyDepositCredit(
       confirmedAt: at,
       confirmedBy: DEPOSIT_CONFIRMER,
     });
-    await createSellerPayout(ctx, target, at);
+    const payout = await createSellerPayout(ctx, target, at);
     if (options.deferInvoices) {
-      await ctx.scheduler.runAfter(0, internal.invoices.issueForPayment, {
-        paymentId: target._id,
-      });
+      await deferInvoicesForPayment(
+        ctx,
+        { ...target, confirmedAt: at },
+        payout
+      );
     } else {
       await issueInvoicesForPayment(ctx, target._id);
     }

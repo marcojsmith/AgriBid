@@ -305,7 +305,13 @@ describe("a deposit that covers a lot at the sale", () => {
       if (!lot) throw new Error("no lot");
       await createLotPayment(ctx, lot, BUYER, 100_000, Date.now());
     });
+    // Queued by the sale mutation itself, so a job that never runs loses nothing.
+    expect((await waiting(t)).map((r) => [r.role, r.reason])).toEqual([
+      ["buyer", "error"],
+      ["seller", "error"],
+    ]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await waiting(t)).toHaveLength(0);
     expect((await documents(t)).map((d) => d.role)).toEqual([
       "buyer",
       "seller",
@@ -885,5 +891,112 @@ describe("credit notes and corrections", () => {
     expect(await search("AB-PAY01")).toHaveLength(2);
     expect(await search("  ")).toEqual([]);
     expect(await search("nobody")).toEqual([]);
+  });
+});
+
+describe("unreadable profile fields", () => {
+  const UNREADABLE = "AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  it("still loads the form, and saving clears the hold", async () => {
+    const t = makeContext();
+    await setSettings(t);
+    const { paymentId } = await seedSale(t);
+    await setProfile(t, BUYER, { streetAddress: UNREADABLE });
+    await confirm(t, paymentId);
+
+    const form = await as(t, BUYER).query(api.invoices.getMyInvoiceDetails, {});
+    expect(form).toMatchObject({
+      name: "Thandi Nkosi",
+      streetAddress: "",
+      town: "Ermelo",
+      missing: ["streetAddress"],
+    });
+    const result = await as(t, BUYER).mutation(
+      api.invoices.saveMyInvoiceDetails,
+      {
+        name: "Thandi Nkosi",
+        streetAddress: "2 New Road",
+        town: "Ermelo",
+        postalCode: "2350",
+      }
+    );
+    expect(result).toEqual({ issued: 1 });
+    expect(await waiting(t)).toHaveLength(0);
+  });
+
+  it("lists an unreadable saved VAT number as missing", async () => {
+    const t = makeContext();
+    await seedSale(t);
+    await setProfile(t, BUYER, { invoiceVatNumber: UNREADABLE });
+    const form = await as(t, BUYER).query(api.invoices.getMyInvoiceDetails, {});
+    expect(form).toMatchObject({ vatNumber: "", missing: ["vatNumber"] });
+  });
+});
+
+describe("a missing payout record", () => {
+  it("holds the seller invoice instead of treating it as no commission", async () => {
+    const t = makeContext();
+    await setSettings(t);
+    const { paymentId } = await seedSale(t, {
+      status: "confirmed",
+      confirmedAt: 5,
+    });
+    await t.mutation(internal.invoices.processInvoice, {
+      paymentId,
+      role: "seller",
+    });
+    expect(await waiting(t)).toMatchObject([
+      { role: "seller", reason: "error" },
+    ]);
+  });
+});
+
+describe("the mock seller signed in through Clerk", () => {
+  it("is demo data by its email", async () => {
+    const t = makeContext();
+    await setSettings(t);
+    const { paymentId } = await seedSale(t);
+    await setProfile(t, SELLER, { email: "mock-seller@farm.com" });
+    await confirm(t, paymentId);
+    expect(await documents(t)).toHaveLength(0);
+    expect(await waiting(t)).toHaveLength(0);
+  });
+});
+
+describe("saving details with many waiting invoices", () => {
+  it("continues past a batch of rows that stay held", async () => {
+    vi.useFakeTimers();
+    const t = makeContext();
+    await setSettings(t);
+    const { auctionId } = await seedSale(t);
+    for (let i = 0; i < 35; i++) {
+      const lotId = await seedLot(t, auctionId, { lotNumber: 100 + i });
+      // The first 30 have no VAT rate that gives their VAT: they stay held.
+      const paymentId = await seedPayment(t, lotId, {
+        reference: `AB-MANY${String(i)}`,
+        ...(i < 30 ? { vat: 1 } : { vatRatePct: 15 }),
+      });
+      await t.run(async (ctx) => {
+        await ctx.db.insert("invoiceWaiting", {
+          paymentId,
+          lotId,
+          role: "buyer",
+          recipientId: BUYER,
+          reason: "recipient_address_missing",
+          confirmedAt: 1,
+          dueAt: 2,
+        });
+      });
+    }
+    await as(t, BUYER).mutation(api.invoices.saveMyInvoiceDetails, {
+      name: "Thandi Nkosi",
+      streetAddress: "2 New Road",
+      town: "Ermelo",
+      postalCode: "2350",
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await documents(t)).toHaveLength(5);
+    expect(await waiting(t)).toHaveLength(30);
+    vi.useRealTimers();
   });
 });

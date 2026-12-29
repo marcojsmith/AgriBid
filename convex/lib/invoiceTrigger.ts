@@ -7,9 +7,15 @@
  */
 
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { holdInvoice, isDemoPayment, type InvoiceOutcome } from "./invoices";
+import {
+  holdInvoice,
+  isDemoPayment,
+  isDemoSale,
+  queueInvoice,
+  type InvoiceOutcome,
+} from "./invoices";
 import type { InvoiceRole } from "./invoiceValidators";
 
 /**
@@ -35,7 +41,7 @@ export async function issueInvoiceSafely(
     console.error(`Invoice for payment ${paymentId} (${role}) failed`, error);
     try {
       const payment = await ctx.db.get("lotPayments", paymentId);
-      if (payment && !isDemoPayment(payment)) {
+      if (payment && !(await isDemoSale(ctx, payment))) {
         await holdInvoice(ctx, payment, role, "error");
       }
     } catch (queueError) {
@@ -58,4 +64,30 @@ export async function issueInvoicesForPayment(
   // In order: the buyer's number comes first.
   await issueInvoiceSafely(ctx, paymentId, "buyer");
   await issueInvoiceSafely(ctx, paymentId, "seller");
+}
+
+/**
+ * For a confirmation inside a sale mutation, which has no reads to spare: puts
+ * both invoices on the waiting list and schedules the issuing, which removes
+ * them. A job that never runs therefore loses nothing.
+ *
+ * @param ctx - Mutation context
+ * @param payment - The payment just confirmed
+ * @param payout - Its payout, when one was written
+ */
+export async function deferInvoicesForPayment(
+  ctx: MutationCtx,
+  payment: Doc<"lotPayments">,
+  payout: Doc<"sellerPayouts"> | null
+): Promise<void> {
+  if (isDemoPayment(payment)) return;
+  if (payment.premium > 0) {
+    await queueInvoice(ctx, payment, "buyer", "error");
+  }
+  if (!payout || payout.commission > 0) {
+    await queueInvoice(ctx, payment, "seller", "error");
+  }
+  await ctx.scheduler.runAfter(0, internal.invoices.issueForPayment, {
+    paymentId: payment._id,
+  });
 }

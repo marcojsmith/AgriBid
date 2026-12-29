@@ -11,7 +11,6 @@ import type {
   InvoiceRecipient,
   InvoiceSupplier,
 } from "./invoiceValidators";
-import { orIfEmpty } from "./text";
 
 /** What the business still has to enter before anything is issued. */
 export type SupplierField =
@@ -118,68 +117,105 @@ export interface RecipientDetails {
   vatNumber: string;
 }
 
+/** Details as far as they can be read. */
+export interface ResolvedDetails {
+  /** An unreadable field is "". */
+  details: RecipientDetails;
+  unreadable: (keyof RecipientDetails)[];
+}
+
+/** Each field's text, or null when it cannot be decrypted. */
+type ReadDetails = Record<keyof RecipientDetails, string | null>;
+
 /**
  * Decrypts a stored field and trims it.
  *
  * @param value - Stored value
- * @returns The text, or ""
+ * @returns The text ("" when unset), or null when it cannot be decrypted
  */
-async function plain(value: string | undefined): Promise<string> {
-  return (await decryptPII(value))?.trim() ?? "";
+async function plain(value: string | undefined): Promise<string | null> {
+  try {
+    return (await decryptPII(value))?.trim() ?? "";
+  } catch {
+    return null;
+  }
 }
 
 /**
- * What the profile itself holds, before the user's invoice overrides: company
- * name else full name, and the registration address.
+ * How to read each field from the profile itself: company name else full name,
+ * and the registration address. Lazy, so an overridden field is never read.
  *
  * @param profile - The profile
- * @returns The details
- * @throws Error when a field cannot be decrypted
+ * @returns One reader per field
  */
-export async function profileDetails(
+function profileReaders(
   profile: Doc<"profiles">
-): Promise<RecipientDetails> {
-  const [fullName, streetAddress, town, postalCode] = await Promise.all([
-    plain(profile.fullName),
-    plain(profile.streetAddress),
-    plain(profile.town),
-    plain(profile.postalCode),
-  ]);
+): Record<keyof RecipientDetails, () => Promise<string | null>> {
   const company = profile.companyName?.trim() ?? "";
   return {
-    name: company === "" ? fullName : company,
-    streetAddress,
-    town,
-    postalCode,
-    vatNumber: "",
+    name: async () =>
+      company === "" ? await plain(profile.fullName) : company,
+    streetAddress: () => plain(profile.streetAddress),
+    town: () => plain(profile.town),
+    postalCode: () => plain(profile.postalCode),
+    vatNumber: () => Promise.resolve(""),
   };
 }
 
 /**
- * What would be printed for a user: each invoice field they saved, else the
- * profile's value.
+ * What the profile itself holds, before the user's invoice overrides.
  *
  * @param profile - The profile
- * @returns The details
- * @throws Error when a field cannot be decrypted
+ * @returns Each field, null where it cannot be decrypted
+ */
+export async function profileDetails(
+  profile: Doc<"profiles">
+): Promise<ReadDetails> {
+  const read = profileReaders(profile);
+  const [name, streetAddress, town, postalCode, vatNumber] = await Promise.all([
+    read.name(),
+    read.streetAddress(),
+    read.town(),
+    read.postalCode(),
+    read.vatNumber(),
+  ]);
+  return { name, streetAddress, town, postalCode, vatNumber };
+}
+
+/**
+ * What would be printed for a user: each invoice field they saved, else the
+ * profile's value. A profile field is only decrypted when it is needed, so a
+ * saved value replaces an unreadable one.
+ *
+ * @param profile - The profile
+ * @returns The details and which of them cannot be read
  */
 export async function invoiceDetails(
   profile: Doc<"profiles">
-): Promise<RecipientDetails> {
-  const base = await profileDetails(profile);
+): Promise<ResolvedDetails> {
+  const read = profileReaders(profile);
+  const unreadable: (keyof RecipientDetails)[] = [];
+  const resolve = async (
+    field: keyof RecipientDetails,
+    saved: string | undefined
+  ): Promise<string> => {
+    const own = await plain(saved);
+    // An unreadable saved value is not replaced by the profile's: that could
+    // print a different address from the one the user chose.
+    const value = own === "" ? await read[field]() : own;
+    if (value === null) unreadable.push(field);
+    return value ?? "";
+  };
   const [name, streetAddress, town, postalCode, vatNumber] = await Promise.all([
-    plain(profile.invoiceName),
-    plain(profile.invoiceStreetAddress),
-    plain(profile.invoiceTown),
-    plain(profile.invoicePostalCode),
-    plain(profile.invoiceVatNumber),
+    resolve("name", profile.invoiceName),
+    resolve("streetAddress", profile.invoiceStreetAddress),
+    resolve("town", profile.invoiceTown),
+    resolve("postalCode", profile.invoicePostalCode),
+    resolve("vatNumber", profile.invoiceVatNumber),
   ]);
   return {
-    name: orIfEmpty(name, base.name),
-    streetAddress: orIfEmpty(streetAddress, base.streetAddress),
-    town: orIfEmpty(town, base.town),
-    postalCode: orIfEmpty(postalCode, base.postalCode),
-    vatNumber,
+    details: { name, streetAddress, town, postalCode, vatNumber },
+    unreadable,
   };
 }
 
@@ -200,12 +236,8 @@ export async function readRecipient(
     .unique();
   // A user with no profile (an imported seller) has no address either.
   if (!profile) return { reason: "recipient_address_missing" };
-  let details: RecipientDetails;
-  try {
-    details = await invoiceDetails(profile);
-  } catch {
-    return { reason: "details_unreadable" };
-  }
+  const { details, unreadable } = await invoiceDetails(profile);
+  if (unreadable.length > 0) return { reason: "details_unreadable" };
   const { name, streetAddress, town, postalCode, vatNumber } = details;
   if (!name) return { reason: "recipient_name_missing" };
   if (!streetAddress || !town || !postalCode) {

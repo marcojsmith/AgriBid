@@ -20,6 +20,7 @@ import type {
 } from "./invoiceValidators";
 import { rateUnits, toCents } from "./money";
 import { getSellerPayoutByLot } from "./sellerPayouts";
+import { MOCK_SELLER_EMAIL } from "../seeding/mockData";
 import { isDemoBidder } from "./wbtImport";
 
 /** Days after payment confirmation by which an invoice is due. */
@@ -43,7 +44,8 @@ const NUMBER_DIGITS = 6;
 export type InvoiceOutcome = "issued" | "exists" | "held" | "none";
 
 /**
- * Whether a payment is demo data: a showcase `mock-` buyer or seller.
+ * Whether a payment's ids mark it as demo data: a `mock-` buyer or seller.
+ * Reads nothing; {@link isDemoSale} is the full check.
  *
  * @param payment - The payment
  * @returns True for demo
@@ -52,6 +54,26 @@ export function isDemoPayment(
   payment: Pick<Doc<"lotPayments">, "buyerId" | "sellerId">
 ): boolean {
   return isDemoBidder(payment.buyerId) || isDemoBidder(payment.sellerId);
+}
+
+/**
+ * Whether a payment is demo data: a `mock-` id, or the mock seller's account,
+ * which has an ordinary id once it signs in through Clerk.
+ *
+ * @param ctx - Query or mutation context
+ * @param payment - The payment
+ * @returns True for demo
+ */
+export async function isDemoSale(
+  ctx: QueryCtx,
+  payment: Pick<Doc<"lotPayments">, "buyerId" | "sellerId">
+): Promise<boolean> {
+  if (isDemoPayment(payment)) return true;
+  const seller = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", payment.sellerId))
+    .unique();
+  return seller?.email === MOCK_SELLER_EMAIL;
 }
 
 /** The money of one document. */
@@ -81,17 +103,17 @@ function percentText(fraction: number): string {
  * @param ctx - Query or mutation context
  * @param payment - The confirmed payment
  * @param role - Buyer or seller
- * @returns The fee, or null when there is none to invoice (a zero fee, or no
- *   payout record)
+ * @returns The fee; "none" for a zero fee; "no_payout" when the seller's
+ *   payout record is missing, so the commission is unknown
  */
 export async function feeFor(
   ctx: QueryCtx,
   payment: Doc<"lotPayments">,
   role: InvoiceRole
-): Promise<InvoiceFee | null> {
+): Promise<InvoiceFee | "none" | "no_payout"> {
   if (role === "buyer") {
     const { premium, vat, premiumRate } = payment;
-    if (premium <= 0) return null;
+    if (premium <= 0) return "none";
     let vatRatePct = payment.vatRatePct;
     if (vatRatePct === undefined) {
       const current = (await getVatRateHandler(ctx)).vatRatePct;
@@ -111,7 +133,8 @@ export async function feeFor(
     };
   }
   const payout = await getSellerPayoutByLot(ctx, payment.lotId);
-  if (!payout || payout.commission <= 0) return null;
+  if (!payout) return "no_payout";
+  if (payout.commission <= 0) return "none";
   const what =
     payout.commissionRate === undefined
       ? "Seller commission and fees"
@@ -268,6 +291,27 @@ export async function holdInvoice(
     }
     return;
   }
+  await queueInvoice(ctx, payment, role, reason);
+}
+
+/**
+ * Adds a waiting row without looking for one first: only for a payment with
+ * none, or from {@link holdInvoice}.
+ *
+ * @param ctx - Mutation context
+ * @param payment - The confirmed payment
+ * @param role - Buyer or seller
+ * @param reason - Why it is waiting
+ */
+export async function queueInvoice(
+  ctx: MutationCtx,
+  payment: Pick<
+    Doc<"lotPayments">,
+    "_id" | "lotId" | "buyerId" | "sellerId" | "confirmedAt"
+  >,
+  role: InvoiceRole,
+  reason: InvoiceHoldReason
+): Promise<void> {
   const confirmedAt = payment.confirmedAt ?? Date.now();
   await ctx.db.insert("invoiceWaiting", {
     paymentId: payment._id,
@@ -311,9 +355,12 @@ export async function processInvoiceFor(
     await stopWaiting(ctx, paymentId, role);
     return "none";
   }
-  if (payment.status !== "confirmed" || isDemoPayment(payment)) return "none";
-  const fee = await feeFor(ctx, payment, role);
-  if (!fee) {
+  if (payment.status !== "confirmed") return "none";
+  // A demo sale may have been queued before it was known to be one.
+  const fee = (await isDemoSale(ctx, payment))
+    ? "none"
+    : await feeFor(ctx, payment, role);
+  if (fee === "none") {
     await stopWaiting(ctx, paymentId, role);
     return "none";
   }
@@ -322,6 +369,7 @@ export async function processInvoiceFor(
     await holdInvoice(ctx, payment, role, reason);
     return "held" as const;
   };
+  if (fee === "no_payout") return await hold("error");
   const { supplier } = await readSupplier(ctx);
   if (!supplier) return await hold("invoicing_off");
   const { vatRatePct } = fee;
