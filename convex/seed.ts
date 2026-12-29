@@ -19,7 +19,6 @@ import {
   resetLotFeeCounters,
   type SeedTableNames,
 } from "./seeding/clearTables";
-import { ensureMockSellerProfile } from "./seeding/mockUsers";
 import { performSeed } from "./seeding/performSeed";
 
 export type { DestructiveAccessPath };
@@ -255,8 +254,6 @@ export const weeklyReset = internalMutation({
       targetType: "database",
       system: true,
     });
-
-    await ensureMockSellerProfile(ctx);
 
     // Production-safe: no demo finance contact (see performSeed).
     await performSeed(ctx, { demoFinanceContact: false, recalculate: false });

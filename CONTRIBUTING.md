@@ -65,6 +65,16 @@ You need:
 
 The dev server uses HTTP unless it finds `certs/<name>.crt` and `certs/<name>.key`, where `<name>` is `TAILSCALE_CERT_NAME` from `.env.local` (see `vite.config.ts`). If you use HTTPS or another address, add that origin to `ALLOWED_ORIGINS`. If sign-in does not work, check the JWT template and `CLERK_JWT_ISSUER_DOMAIN`. To load sample data, follow [Seeding Data](README.md#seeding-data). Never seed a production deployment with mock data.
 
+### The first admin
+
+No e-mail address or seed grants admin rights. Sign in to the app once, so your profile exists, then run this against your own deployment:
+
+```bash
+bunx convex run setup:makeAdmin '{"email":"you@example.com"}'
+```
+
+`setup:makeAdmin` is an internal function: only someone with access to the deployment can run it. The e-mail must belong to exactly one account that is not suspended. After that, admins promote others in the app.
+
 ## Commands
 
 | Command                             | What it does                             |

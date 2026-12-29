@@ -5,18 +5,14 @@ import {
 } from "../lib/provinces";
 
 /**
- * Email of the Clerk-synced mock seller.
+ * Email of the synthetic mock seller. It grants nothing: seeding finds the
+ * seller by {@link MOCK_SELLER_FALLBACK_USER_ID}.
  */
 export const MOCK_SELLER_EMAIL = "mock-seller@farm.com";
 
 /**
- * Email of the mock admin, promoted when it exists.
- */
-export const MOCK_ADMIN_EMAIL = "admin@agribid.com";
-
-/**
- * userId used for the synthetic mock-seller profile recreated by the weekly
- * reset. It is display-only and can never authenticate.
+ * userId of the synthetic mock-seller profile. It is display-only and can never
+ * authenticate.
  */
 export const MOCK_SELLER_FALLBACK_USER_ID = "mock-seller";
 

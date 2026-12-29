@@ -173,7 +173,8 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Testing
 
-- 2026-12-26 - The self-hosted Convex container runs functions with `NODE_ENV=production`, so `ALLOW_DEV_ADMIN_PROMOTION` makes the deploy fail → make the first admin of a throwaway backend by importing its `profiles` row (`e2e/stack.mjs`).
+- 2026-12-29 - Seeding promoted whoever held a well-known e-mail (`admin@agribid.com`, `mock-seller@farm.com`), and anyone can register an address → never grant rights by e-mail: find showcase users by their synthetic `mock-*` userId and make the first admin with the internal `setup:makeAdmin`.
+- 2026-12-26 - The self-hosted Convex container runs functions with `NODE_ENV=production`, so the former dev-only admin promotion flag (removed 2026-12-29) made the deploy fail → make the first admin of a throwaway backend by importing its `profiles` row (`e2e/stack.mjs`).
 - 2026-12-26 - A test container that publishes another host port than it listens on breaks `"use node"` actions or photo URLs → move the backend's own `--port` to the published one (`e2e/compose.yaml`).
 - 2026-12-26 - Under load, a p95 over all bid submissions hides slow bids: refusals for a stale price are quick and can be most of them (60 ms overall, 3.2 s accepted at 200 bidders). Judge accepted bids separately (`e2e/loadStats.mjs`).
 - 2026-12-26 - In a browser test, "You're leading" after a second bid by the leader is already on screen, and the confirm button is renamed while saving → wait for the bid sheet to close before reading the backend (`e2e/steps.mjs`).

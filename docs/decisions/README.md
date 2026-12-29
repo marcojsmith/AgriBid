@@ -69,8 +69,8 @@ Create one with `bun run adr:new <slug>`. It stays `draft-<slug>.md`, and out of
 | 0066 | [Demo retiming cursor and legacy batches](0066-retiming-cursor.md)                                            | 2026-12-27 |
 | 0067 | [Keep the compact live state experiment internal](0067-internal-live-state-experiment.md)                     | 2026-12-27 |
 | 0068 | [Numbered VAT tax invoices](0068-numbered-vat-invoices.md)                                                    | 2026-12-29 |
-| 0069 | [Release automatically when fragments build up](0069-automatic-releases.md) | 2026-12-29 |
-| 0070 | [Number versions and ADRs after merge](0070-number-releases-after-merge.md) | 2026-12-29 |
+| 0069 | [Release automatically when fragments build up](0069-automatic-releases.md)                                   | 2026-12-29 |
+| 0070 | [Number versions and ADRs after merge](0070-number-releases-after-merge.md)                                   | 2026-12-29 |
 
 ## Template
 

@@ -57,7 +57,7 @@ export async function performSeed(
   // 0-1. Categories and equipment metadata
   await seedEquipmentCatalogue(ctx, now);
 
-  // 2-2.75. Mock seller, admin and synthetic users
+  // 2-2.75. Mock seller and synthetic users
   const sellerId = await seedMockUsers(ctx, now);
 
   await seedPlatformFees(ctx, now);

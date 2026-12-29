@@ -609,20 +609,6 @@ describe("legal pages: concurrent edits", () => {
 describe("legal pages: destructive seed operations", () => {
   const publishedPageSetup = async (t: TestContext) => {
     await seedUsers(t);
-    // `runSeed` promotes the mock seller's profile, which must already exist.
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("profiles", {
-        userId: "mock-seller-clerk",
-        name: "Mock Seller",
-        email: "mock-seller@farm.com",
-        role: "seller",
-        isVerified: true,
-        kycStatus: "verified",
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
     await t.mutation(internal.legal.ensureLegalPageDrafts, {});
     const admin = asAdmin(t);
     await save(t, admin, {
