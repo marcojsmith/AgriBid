@@ -87,6 +87,16 @@ describe("findActiveAdminNav", () => {
     });
   });
 
+  it("highlights Invoices on its tab and on one invoice's page", () => {
+    const invoices = { groupId: "money", to: "/admin/finance?tab=invoices" };
+    expect(findActiveAdminNav("/admin/finance", "?tab=invoices")).toEqual(
+      invoices
+    );
+    expect(findActiveAdminNav("/admin/finance/invoices/doc_1", "")).toEqual(
+      invoices
+    );
+  });
+
   it("highlights Accounting on the accounting tab", () => {
     expect(findActiveAdminNav("/admin/finance", "?tab=accounting")).toEqual({
       groupId: "money",

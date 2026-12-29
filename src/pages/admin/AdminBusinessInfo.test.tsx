@@ -576,6 +576,27 @@ describe("AdminBusinessInfo", () => {
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith("Bad prefix");
       });
+      // Saving the details would switch invoicing on with the old numbering.
+      expect(mockUpdateBusinessInfo).not.toHaveBeenCalled();
+    });
+
+    it("saves the numbering before the details that switch invoicing on", async () => {
+      mockInvoicing = off;
+      render(<AdminBusinessInfo />);
+
+      fireEvent.change(screen.getByLabelText("Invoice prefix"), {
+        target: { value: "AB-" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save and start issuing" })
+      );
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalled();
+      });
+      expect(mockUpdateNumbering.mock.invocationCallOrder[0]).toBeLessThan(
+        mockUpdateBusinessInfo.mock.invocationCallOrder[0] ?? 0
+      );
     });
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { AlertTriangle, Clock } from "lucide-react";
@@ -80,14 +80,20 @@ export function WaitingInvoices({ enabled }: { enabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const now = useNow(60_000);
 
-  if (status === "LoadingFirstPage") {
+  // Issuing can empty the loaded pages while later ones still hold rows.
+  const emptyPage = results.length === 0 && status === "CanLoadMore";
+  useEffect(() => {
+    if (emptyPage) loadMore(WAITING_PAGE_SIZE);
+  }, [emptyPage, loadMore]);
+
+  if (results.length === 0 && status === "Exhausted") return null;
+  if (results.length === 0) {
     return (
       <div className="flex justify-center p-4">
         <LoadingIndicator />
       </div>
     );
   }
-  if (results.length === 0) return null;
 
   const issueAll = async () => {
     setBusy(true);

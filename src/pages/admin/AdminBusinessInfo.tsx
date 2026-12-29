@@ -166,6 +166,14 @@ export default function AdminBusinessInfo() {
 
     setIsSaving(true);
     try {
+      // Numbering first: saving the details can switch invoicing on, and the
+      // first invoice locks the numbering for good.
+      const changes =
+        invoicing && numberingEdit
+          ? numberingChanges(invoicing, numberingEdit)
+          : null;
+      if (changes) await updateNumbering(changes);
+      setNumberingEdit(null);
       await updateBusinessInfo({
         businessName: businessName.trim(),
         businessDescription: businessDescription.trim(),
@@ -183,12 +191,6 @@ export default function AdminBusinessInfo() {
         whatsapp: trimmedWhatsapp,
         legalName: legalName.trim(),
       });
-      const changes =
-        invoicing && numberingEdit
-          ? numberingChanges(invoicing, numberingEdit)
-          : null;
-      if (changes) await updateNumbering(changes);
-      setNumberingEdit(null);
       toast.success("Business info saved");
       initializedRef.current = false;
     } catch (err) {
