@@ -521,7 +521,8 @@ export const upsertLots = internalMutation({
 /**
  * Finishes an import: recalculates the global dashboard counters and schedules
  * the same timeline re-time `seed:weeklyReset` runs, so the live sale is live
- * and has demo engagement as soon as the import ends. Idempotent.
+ * and can gain demo engagement after scheduled work completes. Repeating this
+ * can overlap retiming chains; see the operational hold in the import runbook.
  */
 export const finalizeImport = internalMutation({
   args: {},
