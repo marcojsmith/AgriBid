@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
 import { useVatRate } from "@/hooks/useVatRate";
 import { useTransportQuote } from "@/hooks/useTransportQuote";
+import { LotInvoiceLinks } from "@/components/invoices/LotInvoiceLinks";
 import { formatRand } from "@/lib/currency";
 import { formatSastDate, formatSastWeekday } from "@/lib/dates";
 import { formatShortDay, lotMeta, ROW_PHOTO_SIZES } from "@/lib/myBids";
@@ -281,6 +282,7 @@ export function WonRow({ row }: { row: WonLotRow }) {
                 Payment received {formatSastDate(row.confirmedAt)}
               </p>
             )}
+            <LotInvoiceLinks lotId={row.lotId} />
           </>
         ) : (
           <PaySummary row={row} vatRatePct={vatRatePct} />

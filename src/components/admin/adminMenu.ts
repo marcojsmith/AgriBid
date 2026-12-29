@@ -71,6 +71,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { label: "Payouts", to: PAYOUTS_PATH },
       { label: "Finance", to: "/admin/finance" },
       { label: "Accounting", to: "/admin/finance?tab=accounting" },
+      { label: "Invoices", to: "/admin/finance?tab=invoices" },
       { label: "Fee settings", to: "/admin/fees" },
     ],
   },

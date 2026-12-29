@@ -31,8 +31,8 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 18  | Shill-bid flags                                                   | #531  | crucial (other people's data)        | owner   | blocked |                  |
 | 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |                  |
 | 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |                  |
-| 21a | Numbered VAT invoices: backend (ADR 0068)                         | #533  | crucial (money, schema)              | owner   | review  |                  |
-| 21b | Numbered VAT invoices: screens (mockups approved)                 | #533  | crucial (money, other people's data) | 21a     | todo    |                  |
+| 21a | Numbered VAT invoices: backend (ADR 0068)                         | #533  | crucial (money, schema)              | owner   | done    | #653             |
+| 21b | Numbered VAT invoices: screens (mockups approved)                 | #533  | crucial (money, other people's data) | 21a     | review  |                  |
 
 ## Notes for the briefs
 
@@ -108,6 +108,7 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-29: owner approved the VAT invoice mockups. Defaults recommended alongside them: invoicing off until a VAT number is entered; series INV-000001 plus CN-000001; no back-issue; hold when the seller has no address; issue at buyer payment confirmation; browser print. Whether the business is VAT registered is still unanswered; the production VAT setting is unchanged.
 - 2026-12-29: "no back-issue" means payments confirmed before WP21a shipped are never invoiced, while later ones held for missing details can be issued (mockup 10).
 - 2026-12-29: WP21a built. Coordinator: invoice details are separate encrypted profile fields (ADR 0068). Deviation: when a deposit covers a lot inside a sale mutation, the invoices are scheduled rather than issued inside it (settlement read limit).
+- 2026-12-29: WP21b built. Coordinator approved: a "Change your invoice details" link on the recipient's own document; credit note and corrected invoice as bottom sheets; the Business info tax invoice fields moved into one section; hold reasons shown on waiting rows. Screens and A4 print were checked in Chrome from fixtures; the signed-in app and a real print dialog are unchecked.
 
 ## Handoff
 

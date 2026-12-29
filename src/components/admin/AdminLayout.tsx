@@ -80,7 +80,7 @@ function AdminLayoutContent({
   return (
     <div className="flex min-h-[calc(100vh-64px)] bg-muted/30 [--btn-h:2.75rem] md:[--btn-h:2.25rem]">
       {/* Menu: desktop sidebar */}
-      <aside className="hidden lg:block w-64 border-r bg-background sticky top-16 h-[calc(100vh-64px)] shrink-0 overflow-y-auto p-4">
+      <aside className="hidden lg:block print:hidden w-64 border-r bg-background sticky top-16 h-[calc(100vh-64px)] shrink-0 overflow-y-auto p-4">
         <AdminNav nav={nav} />
       </aside>
 
@@ -137,7 +137,7 @@ function AdminLayoutContent({
         <div className="flex flex-col min-h-full">
           <div
             className={cn(
-              "flex justify-between items-center gap-4 bg-background px-4 md:px-8 border-b",
+              "flex justify-between items-center gap-4 bg-background px-4 md:px-8 border-b print:hidden",
               compact ? "py-2 md:py-3" : "py-4"
             )}
           >
@@ -191,7 +191,9 @@ function AdminLayoutContent({
             )}
           </div>
 
-          <div className="flex-1 p-4 md:p-8 overflow-x-auto">{children}</div>
+          <div className="flex-1 p-4 md:p-8 overflow-x-auto print:overflow-visible print:p-0">
+            {children}
+          </div>
         </div>
       </div>
     </div>

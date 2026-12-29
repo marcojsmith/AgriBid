@@ -17,6 +17,7 @@ import { BackLink } from "@/components/ds/LotNav";
 import { BottomSheet } from "@/components/ds/BottomSheet";
 import { PayoutAmountRows } from "@/components/ds/PayoutAmountRows";
 import { StatusPill } from "@/components/ds/StatusPill";
+import { LotInvoiceLinks } from "@/components/invoices/LotInvoiceLinks";
 import { TextField } from "@/components/ds/TextField";
 import { showToast } from "@/components/ds/showToast";
 import { LotHeader } from "@/components/my-listings/LotHeader";
@@ -364,6 +365,7 @@ export default function SaleDetails() {
             View statement
           </Link>
         ) : null}
+        <LotInvoiceLinks lotId={details.lotId} variant="button" />
       </div>
 
       <h2 className="mt-5 font-display text-xl leading-tight font-semibold">

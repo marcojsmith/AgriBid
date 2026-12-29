@@ -51,6 +51,47 @@ export function formatSastDay(timestamp: number): string {
   return `${String(d.getUTCDate())} ${month} ${String(d.getUTCFullYear())}`;
 }
 
+const LONG_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/**
+ * Formats a timestamp as a full South African date, as on a tax invoice:
+ * `3 December 2026`.
+ *
+ * @param timestamp - Milliseconds since the Unix epoch
+ * @returns The formatted string, or an empty string for a non-finite input
+ */
+export function formatSastLongDay(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return "";
+  const d = new Date(timestamp + SAST_OFFSET_MS);
+  const month = LONG_MONTHS[d.getUTCMonth()] ?? "";
+  return `${String(d.getUTCDate())} ${month} ${String(d.getUTCFullYear())}`;
+}
+
+/**
+ * Formats a timestamp as a South African day and month: `3 Dec`.
+ *
+ * @param timestamp - Milliseconds since the Unix epoch
+ * @returns The formatted string, or an empty string for a non-finite input
+ */
+export function formatSastDayMonth(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return "";
+  const d = new Date(timestamp + SAST_OFFSET_MS);
+  return `${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()] ?? ""}`;
+}
+
 /**
  * Formats a timestamp as a short South African day with no time: `Tue 27 Oct`.
  *

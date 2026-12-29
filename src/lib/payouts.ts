@@ -163,7 +163,8 @@ export function validateMarkPaid(form: {
 }
 
 /** The Finance page tabs (`?tab=`). */
-export type FinanceTabValue = "overview" | "payouts" | "accounting";
+export type FinanceTabValue =
+  "overview" | "payouts" | "accounting" | "invoices";
 
 /**
  * Reads the Finance tab from the URL; anything unknown is Overview.
@@ -172,7 +173,9 @@ export type FinanceTabValue = "overview" | "payouts" | "accounting";
  * @returns The tab
  */
 export function parseFinanceTab(raw: string | null): FinanceTabValue {
-  return raw === "payouts" || raw === "accounting" ? raw : "overview";
+  return raw === "payouts" || raw === "accounting" || raw === "invoices"
+    ? raw
+    : "overview";
 }
 
 /** The Payouts views (`?view=`): still to pay, or paid. */

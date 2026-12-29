@@ -61,6 +61,8 @@ function listing(
 ): Answers {
   return {
     [LIST]: { rows, hasMore, limitReached: false, minPhotos: 8 },
+    // No tax invoices in these frames.
+    [nameOf(api.invoices.getMyLotDocuments)]: null,
     [COUNTS]: countsFor(counted, totalAll),
     [nameOf(api.sell.getSellSettings)]: {
       approvalBusinessDays: 2,

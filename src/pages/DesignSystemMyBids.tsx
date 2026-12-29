@@ -169,6 +169,8 @@ function buildFrames(now: number): Frame[] {
   });
   const base: Answers = {
     [nameOf(api.registration.getMyBidEligibility)]: { kind: "ok" },
+    // No tax invoices in these frames.
+    [nameOf(api.invoices.getMyLotDocuments)]: null,
     [nameOf(api.lotPayments.getMyPaymentSummary)]: {
       unpaidCount: 1,
       awaitingCount: 1,
