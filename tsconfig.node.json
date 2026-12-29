@@ -28,6 +28,9 @@
     "scripts/import-wbt.ts",
     "scripts/backfill-photo-sizes.ts",
     "scripts/real-backend-check.ts",
-    "scripts/release-notes.ts"
+    "scripts/release-notes.ts",
+    "scripts/check-release.ts",
+    "scripts/compile-changelog.ts",
+    "scripts/new-adr.ts"
   ]
 }

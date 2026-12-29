@@ -20,7 +20,7 @@ This file holds rules and commands only. Everything else has one home; follow th
 | Convex rules                                                         | `.claude/rules/convex_rules.md`                                                                                         |
 | Schema                                                               | `convex/schema.ts`                                                                                                      |
 
-When you start, finish or change the scope of work, update `docs/STATUS.md` in the same PR. When something non-obvious happens (a bug's real cause, a gotcha, a surprising tool behaviour), add a dated line to `docs/LESSONS.md`. When a real choice is made, add an ADR in `docs/decisions/`. Do not rely on chat history for state.
+When you start, finish or change the scope of work, update `docs/STATUS.md` in the same PR. When something non-obvious happens (a bug's real cause, a gotcha, a surprising tool behaviour), add a dated line to `docs/LESSONS.md`. When a real choice is made, add a draft ADR (`bun run adr:new <slug>`). Do not rely on chat history for state.
 
 ---
 
@@ -127,7 +127,13 @@ When sharing local dev-server changes for review, give the Tailscale URL instead
 
 ## Semantic versioning
 
-Update the `package.json` version in the **same PR** as the changes: patch for fixes and UI tweaks, minor for non-breaking features, major for breaking or major refactors. The version flows from `package.json` → Vite build → AdminDashboard display.
+**Never pick a version or ADR number in a PR**, and never edit `package.json`'s `version` or `docs/CHANGELOG.md`: parallel PRs collide. CI (`Lint` job, `bun run release:check`) fails a PR that does.
+
+- Add one fragment, `docs/changelog.d/<branch-slug>.md`, with `bump: patch` (fixes, UI tweaks, tooling), `minor` (non-breaking features) or `major` (breaking or major refactors) and the entry: [format](docs/changelog.d/README.md). Not needed for docs, tests or CI only, or with the `no-changelog` label.
+- Create ADRs with `bun run adr:new <slug>`; leave the number and the README index to the release step.
+- After merging, whoever merged runs the [release step](CONTRIBUTING.md#releases) (`bun run release:compile` on a `release/` branch). Workers who don't merge skip it.
+
+The version flows from `package.json` → Vite build → AdminDashboard display.
 
 ## Pull requests
 
@@ -138,7 +144,7 @@ Update the `package.json` version in the **same PR** as the changes: patch for f
 
 ## Definition of done
 
-Code implemented to spec; tests written and passing; coverage thresholds met (checked in CI); lint, type-check and build clean; works on mobile; no secrets or security regressions; `docs/STATUS.md` (and `LESSONS.md` / `decisions/` where applicable) updated; deviations from a track's spec noted in its `plan.md`.
+Code implemented to spec; tests written and passing; coverage thresholds met (checked in CI); lint, type-check and build clean; works on mobile; no secrets or security regressions; `docs/STATUS.md` (and `LESSONS.md` / a draft ADR where applicable) updated, without version numbers; changelog fragment added; deviations from a track's spec noted in its `plan.md`.
 
 ## Emergencies
 

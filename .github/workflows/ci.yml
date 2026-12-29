@@ -23,11 +23,31 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and the base it is compared with.
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.CI_NODE_VERSION }}
+      # Part of this job because it is a required check. Labels are read from
+      # the API so that re-running the job sees one added since.
+      - name: Version, changelog and ADR numbering
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          PR_LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'map(.name) | join(",")')
+          export PR_LABELS
+          node scripts/check-release.ts --base HEAD^1
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.9"
