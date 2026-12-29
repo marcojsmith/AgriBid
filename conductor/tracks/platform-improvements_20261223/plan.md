@@ -32,7 +32,7 @@ At most two workers in total across tracks (see Handoff). Each row is one PR. Ti
 | 19  | Admin MFA                                                         | #531  | crucial (auth)                       | owner   | blocked |                  |
 | 20  | Terms acceptance records                                          | #531  | crucial (schema)                     | owner   | blocked |                  |
 | 21a | Numbered VAT invoices: backend (ADR 0068)                         | #533  | crucial (money, schema)              | owner   | done    | #653             |
-| 21b | Numbered VAT invoices: screens (mockups approved)                 | #533  | crucial (money, other people's data) | 21a     | review  |                  |
+| 21b | Numbered VAT invoices: screens (mockups approved)                 | #533  | crucial (money, other people's data) | 21a     | done    | #659             |
 
 ## Notes for the briefs
 
@@ -109,6 +109,13 @@ Found by reading `c2ce4bcc` on 2026-12-23. Re-check before briefing.
 - 2026-12-29: "no back-issue" means payments confirmed before WP21a shipped are never invoiced, while later ones held for missing details can be issued (mockup 10).
 - 2026-12-29: WP21a built. Coordinator: invoice details are separate encrypted profile fields (ADR 0068). Deviation: when a deposit covers a lot inside a sale mutation, the invoices are scheduled rather than issued inside it (settlement read limit).
 - 2026-12-29: WP21b built. Coordinator approved: a "Change your invoice details" link on the recipient's own document; credit note and corrected invoice as bottom sheets; the Business info tax invoice fields moved into one section; hold reasons shown on waiting rows. Screens and A4 print were checked in Chrome from fixtures; the signed-in app and a real print dialog are unchecked.
+- 2026-12-29: VAT invoices shipped (#653 backend, #659 screens); #533 closed. Demo VAT details are on the live site at the owner's request: replace them and clear test invoices before real trading. The product manager thread (weekly review) now assigns worker slots and takes this track's questions. Track paused until it sends the next item.
+- 2026-12-29 (product manager): screens wait behind auction-page speed and the generic repo; then staggered closing mockup, increment editor, saved searches, sold prices. #570 is done (#593). #536 parked. #648 held for the speed work; #649 closed. Browser tests in CI: later, with a separate Clerk development instance and no secret access for outside pull requests. Release worker's next small PR: print the Claude step's error text, a notes-only test, pin `claude-code-action` to a commit, #655 if small.
+
+## Recommended rules, not yet approved by the owner
+
+- **Disputes (WP17):** buyer or seller opens, an admin decides. Open until 3 business days after collection, at most 14 days after payment is confirmed; 2 days to reply, 5 to decide; payout held meanwhile.
+- **Shill-bid flags (WP18):** flag only. Shared phone, ID, company or address with the seller; 3 or more lots of one seller without ever winning; most bids on one seller's lots; an unpaid win followed by a relist.
 
 ## Handoff
 
