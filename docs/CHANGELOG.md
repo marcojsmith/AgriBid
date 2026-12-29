@@ -12,7 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
-- **Include the opening time in experimental live state (v0.91.35).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
+- **Include the opening time in experimental live state (v0.91.38).** The internal response keeps sale opening and closing times together; public lot subscriptions remain unchanged.
+- **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
 

@@ -32,7 +32,7 @@ Dates are the notes' section dates (month-only where the source gave only a mont
 
 ## Convex
 
-- 2026-12-27 - A worktree fast-forward can leave `node_modules` with an older `convex-test` patch: the scheduled drain regression failed despite the committed fix ? run `bun install --frozen-lockfile` after updating the checkout, and verify the installed patch before interpreting that failure.
+- 2026-12-27 - A worktree fast-forward can leave `node_modules` with an older `convex-test` patch: the scheduled drain regression failed despite the committed fix; run `bun install --frozen-lockfile` after updating the checkout, and verify the installed patch before interpreting that failure.
 
 - 2026-12-27 - Compact public live state can return null for a lot whose detail remains visible to its seller or an admin, and normal unsold settlement removes its sale while early closure retains it. Test real lifecycle mutations and privileged access before joining independent subscriptions.
 
