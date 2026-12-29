@@ -22,3 +22,5 @@ Open a file in `html/` in a browser. Add `#dark` to the address for dark mode, a
 | `logo-7-no-logo`               | Nothing uploaded, and an SVG refused                                                          |
 
 No tabs or boxed switchers anywhere. The logo rules are in [spec section 2](../spec.md#2-theme-editor). The crop step (pan and zoom in a square, preview every size) is described there and has no locked drawing.
+
+The Inter and Lora font files in `assets/` are under the SIL Open Font License 1.1; each licence sits beside its font.
