@@ -1,4 +1,4 @@
-# White-label platform with the AgriBid brand outside the repository
+# DRAFT - White-label platform with configuration in admin
 
 Date: 2026-12-29 | Status: Proposed
 
