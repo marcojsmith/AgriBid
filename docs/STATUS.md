@@ -14,6 +14,8 @@ Last updated: 2026-12-29
 
 ## In progress
 
+- Worker tooling (v0.91.37, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
+
 - Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
 
 - Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

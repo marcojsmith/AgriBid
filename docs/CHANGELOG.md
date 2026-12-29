@@ -12,6 +12,8 @@ format and for upgrade notes.
 
 ## Unreleased
 
+- **Worker tooling (v0.91.37).** `bun run worktree:bootstrap` readies a new worktree, `bun run test:real-backend` runs five hot queries on a non-production backend, and the owner's standing rules are in `docs/standing-decisions.md`.
+
 - **Measure page speed for real visitors (v0.91.36, #650).** The site loads Vercel Speed Insights beside Vercel Analytics, so Core Web Vitals from real visits appear in the Vercel dashboard.
 
 - **Skip stale saved-search alert work (v0.91.29).** An added lot that is no longer public, assigned to the sale, or open does not fan out checks to saved searches.
