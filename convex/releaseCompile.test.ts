@@ -67,7 +67,7 @@ describe("parseFragment", () => {
         fragment("minor", "- **New.** Text.").replace(/\n/g, "\r\n"),
         "a.md"
       )
-    ).toEqual({ bump: "minor", body: "- **New.** Text." });
+    ).toEqual({ bump: "minor", urgent: false, body: "- **New.** Text." });
   });
 
   it.each([
@@ -132,6 +132,7 @@ describe("compileRelease", () => {
     expect(compileRelease(root, "2026-12-29", [])).toEqual({
       version: null,
       adrs: [],
+      raised: null,
     });
     expect(read(root, "package.json")).toBe(PACKAGE);
     expect(read(root, "docs/CHANGELOG.md")).toBe(CHANGELOG);

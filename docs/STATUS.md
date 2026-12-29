@@ -14,6 +14,8 @@ Last updated: 2026-12-29
 
 ## In progress
 
+- Automatic releases (`chore/auto-release`, stacked on #654): the `Auto release` workflow compiles, checks and merges releases ([rules](../CONTRIBUTING.md#releases)). Watch its first run.
+
 - Release numbering at merge (`chore/release-numbering-at-merge`): PRs add changelog fragments and draft ADRs; after merging, run the [release step](../CONTRIBUTING.md#releases). Open PRs with a hand-picked version, changelog entry or ADR number must convert them.
 - VAT tax invoices, backend (v0.92.0, `feat/vat-invoices-backend`, WP21a, #533): issuing, waiting list, credit notes and user and admin functions (ADR 0068); screens are WP21b ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 
