@@ -38,7 +38,7 @@ Identify legacy `retimeBatch` rows by `afterLotNumber` and no `cursor`, regardle
 
 | Variable                | Meaning                                                     |
 | ----------------------- | ----------------------------------------------------------- |
-| `CONVEX_URL` (required) | Deployment URL, e.g. `https://agribid-convex.duckdns.org`   |
+| `CONVEX_URL` (required) | Deployment URL, e.g. `https://convex.example.com`           |
 | `CONVEX_ADMIN_KEY`      | That deployment's admin key. Never print, log or commit it. |
 
 The script calls only `internal` functions (`convex/wbtImport.ts`), which accept the admin key and nothing else. The scrape (`wbt-data.json`, 14 MB) stays outside the repo.

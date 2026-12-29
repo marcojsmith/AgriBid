@@ -42,13 +42,15 @@ When you start, finish or change the scope of work, update `docs/STATUS.md` in t
 | `bunx vercel`                                  | Deploy to staging                                                           |
 | `bunx vercel --prod`                           | Deploy to production                                                        |
 
-**URLs:** Dev: `https://localhost:5173` · Dev (Tailscale): `https://trio5700x.taila18a1c.ts.net:5173` · Prod: `https://agribid-iota.vercel.app` (Convex backend: self-hosted, ADR 0016)
+**URLs:** Dev: `https://localhost:5173` · Prod: `https://agribid-iota.vercel.app` (Convex backend: self-hosted, ADR 0016)
 
-The dev server runs HTTPS using a Tailscale-issued cert for this machine's MagicDNS name (`vite.config.ts` loads it from `certs/`, which is git-ignored). Regenerate with `tailscale cert --cert-file certs/trio5700x.taila18a1c.ts.net.crt --key-file certs/trio5700x.taila18a1c.ts.net.key trio5700x.taila18a1c.ts.net` if it expires. The cert matches `trio5700x.taila18a1c.ts.net`, so that URL is warning-free on every tailnet device; `https://localhost:5173` works but shows a name-mismatch warning.
+**Machine notes:** the maintainer's host names, server addresses and local paths are in the untracked `.local/machine-notes.md` of the main checkout (not copied into worktrees). Read it before dev-server, backend or deployment work.
 
-When sharing local dev-server changes for review, give the Tailscale URL instead of `localhost` so it's reachable from any device on the tailnet (`vite.config.ts` already sets `host: true`).
+The dev server runs HTTPS when `certs/<name>.crt` and `certs/<name>.key` exist (git-ignored), where `<name>` is `TAILSCALE_CERT_NAME` from `.env.local` (see `vite.config.ts`). Create or renew them with `tailscale cert --cert-file certs/<name>.crt --key-file certs/<name>.key <name>`.
 
-**Clerk note:** Clerk blocks sign-in requests whose origin isn't allow-listed (`403` from Cloudflare, and the Google button silently does nothing). Any origin you use — `https://localhost:5173`, `https://trio5700x.taila18a1c.ts.net:5173` — must be added under Clerk Dashboard → Configure → API Keys → Allowed origins.
+When sharing local dev-server changes for review, give the address from the machine notes instead of `localhost`, so it's reachable from other devices (`vite.config.ts` already sets `host: true`).
+
+**Clerk note:** Clerk blocks sign-in requests whose origin isn't allow-listed (`403` from Cloudflare, and the Google button silently does nothing). Any origin you use (`https://localhost:5173`, a Tailscale name) must be added under Clerk Dashboard → Configure → API Keys → Allowed origins.
 
 ---
 

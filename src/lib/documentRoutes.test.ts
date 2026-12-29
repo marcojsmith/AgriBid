@@ -8,11 +8,8 @@ afterEach(() => {
 
 describe("getConvexSiteUrl", () => {
   it("uses VITE_CONVEX_SITE_URL, without a trailing slash", () => {
-    vi.stubEnv(
-      "VITE_CONVEX_SITE_URL",
-      "https://agribid-convex.duckdns.org:8443/"
-    );
-    expect(getConvexSiteUrl()).toBe("https://agribid-convex.duckdns.org:8443");
+    vi.stubEnv("VITE_CONVEX_SITE_URL", "https://convex.example.com:8443/");
+    expect(getConvexSiteUrl()).toBe("https://convex.example.com:8443");
   });
 
   it("derives the .convex.site origin from a Convex Cloud URL", () => {
