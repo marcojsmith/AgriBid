@@ -14,6 +14,8 @@ Last updated: 2026-12-29
 
 ## In progress
 
+- Release numbering at merge (`chore/release-numbering-at-merge`): PRs add changelog fragments and draft ADRs; after merging, run the [release step](../CONTRIBUTING.md#releases). Open PRs with a hand-picked version, changelog entry or ADR number must convert them.
+
 - Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
 
 - Efficiency #3 (`feature/compact-live-lot-contract`, v0.91.33): internal compact state exposes the assignment timestamp and tests actual lifecycle mutations; activation remains blocked and existing subscriptions remain unchanged ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).

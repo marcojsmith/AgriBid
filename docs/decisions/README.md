@@ -2,6 +2,8 @@
 
 One short ADR per architectural or product decision. Status is `Accepted` unless noted.
 
+Create one with `bun run adr:new <slug>`. It stays `draft-<slug>.md`, and out of the index, until `bun run release:compile` numbers it after merge.
+
 ## Index
 
 | #    | Title                                                                                                         | Date       |
@@ -69,7 +71,7 @@ One short ADR per architectural or product decision. Status is `Accepted` unless
 ## Template
 
 ```markdown
-# NNNN - Title
+# DRAFT - Title
 
 Date: YYYY-MM-DD (or undated) | Status: Accepted
 

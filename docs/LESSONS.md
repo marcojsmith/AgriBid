@@ -6,6 +6,10 @@ Format: `YYYY-MM-DD - what happened/surprised us → what to do instead (PR/issu
 
 Dates are the notes' section dates (month-only where the source gave only a month).
 
+## Releases
+
+- 2026-12-29 - Parallel PRs that each pick "the next" version or ADR number collide (five pairs in a week), and a bump without a changelog entry failed the Release workflow → PRs add a fragment and a draft ADR; `bun run release:compile` numbers them after merge ([ADR draft-number-releases-after-merge](decisions/draft-number-releases-after-merge.md)).
+
 ## Deploys
 
 - 2026-12-26 - Imported closed lots keep the source's bid count in `bids:<lotId>` with one bid row or none, so `migrations:backfillBidCounts` would lower them → do not run it where the catalogue is imported; correct single lots instead.

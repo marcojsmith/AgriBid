@@ -32,7 +32,7 @@ Create one for any feature, refactor or bug that spans more than one PR or needs
 1. Create `tracks/<name>_<YYYYMMDD>/` with `spec.md` and `plan.md` (templates below) and link it from the _In progress_ section of `docs/STATUS.md`.
 2. Work tasks in order: mark `[~]`, write the failing test, implement, then mark `[x]` and append the 7-character commit SHA.
 3. Record any deviation from the spec in `plan.md` as a dated note with the reason.
-4. When every task is `[x]`: `git mv` the folder to `archive/`, add the shipped items to `docs/CHANGELOG.md`, and remove it from STATUS. Put anything non-obvious you learned in `docs/LESSONS.md` and any real choice in `docs/decisions/`.
+4. When every task is `[x]`: `git mv` the folder to `archive/`, make sure each PR added its changelog fragment, and remove it from STATUS. Put anything non-obvious you learned in `docs/LESSONS.md` and any real choice in a draft ADR (`bun run adr:new <slug>`).
 
 ## `spec.md` template
 
