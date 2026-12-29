@@ -8,6 +8,16 @@ build checklist. Dates are merge dates.
 Don't edit this file: add a fragment in [`changelog.d/`](changelog.d/README.md).
 See [Releases](../CONTRIBUTING.md#releases).
 
+## v0.93.0 - 2026-12-29
+
+- **VAT tax invoice screens (v0.93.0, part of #533).** Buyers and sellers open, print or save as PDF their tax invoices and credit notes from My bids and Sale details, and enter their invoice details where one is waiting for them. Admins get Finance → Invoices (search, waiting list, credit notes, corrected invoices) and the tax invoice settings in Business info ([ADR 0068](decisions/0068-numbered-vat-invoices.md)).
+
+- **Seeding and dev tools can no longer give a real account extra rights (v0.93.0).** Seeding made any account with `admin@agribid.com` an admin, and any with `mock-seller@farm.com` a verified seller. A public dev-only mutation could also make an admin without sign-in. The showcase seller is now always a synthetic profile.
+  - **Upgrade notes.**
+    - To create an admin, sign in once, then run `bunx convex run setup:makeAdmin '{"email":"you@example.com"}'`. Existing admins keep their role.
+    - Remove the `ALLOW_DEV_ADMIN_PROMOTION` variable from your deployment if you set it; nothing reads it.
+    - Seeding leaves accounts it promoted before unchanged. Check your admin and verified seller accounts.
+
 ## v0.92.2 - 2026-12-29
 
 - **Releases happen on their own (v0.92.2).** Tooling only, nothing changes in the app. When enough changes have built up, or one cannot wait, a release pull request is compiled, checked and merged automatically ([ADR](decisions/0069-automatic-releases.md)).

@@ -1,6 +1,6 @@
 # Plan: white-label, open-source auction platform
 
-Spec: [spec.md](./spec.md) · Decision: [ADR draft](../../../docs/decisions/draft-white-label.md) · Issue: #535 · Branch: `docs/white-label-track`
+Spec: [spec.md](./spec.md) · Decision: [ADR draft](../../../docs/decisions/0071-white-label.md) · Issue: #535 · Branch: `docs/white-label-track`
 
 **Design approved (2026-12-29). New admin screens need an approved mockup (mobile first). Every production write, including saving AgriBid's brand values, and every Vercel setting needs the owner's explicit OK.** Questions and milestone reports go to the requesting coordinator thread.
 
