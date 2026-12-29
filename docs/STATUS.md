@@ -14,6 +14,7 @@ Last updated: 2026-12-29
 
 ## In progress
 
+- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.39): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
 - Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.38): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
 
