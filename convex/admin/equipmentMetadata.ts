@@ -178,6 +178,10 @@ export const updateEquipmentMakeHandler = async (
     throw new ConvexError("Equipment metadata not found");
   }
 
+  // Deactivation has its own audited path (deleteEquipmentMake).
+  if (args.isActive === false) {
+    throw new ConvexError("Use deactivate to deactivate a make");
+  }
   const reactivating = args.isActive === true && !existing.isActive;
 
   const trimmedMake = args.make.trim();
@@ -218,7 +222,7 @@ export const updateEquipmentMakeHandler = async (
     make: trimmedMake,
     models: trimmedModels,
     categoryId: args.categoryId,
-    ...(args.isActive !== undefined ? { isActive: args.isActive } : {}),
+    ...(reactivating ? { isActive: true } : {}),
     updatedAt: Date.now(),
   });
   await logAudit(ctx, {

@@ -546,6 +546,33 @@ describe("updateEquipmentMake", () => {
       "make_123",
       expect.objectContaining({ isActive: true })
     );
+    const { logAudit } = await import("../admin_utils");
+    expect(logAudit).toHaveBeenCalledWith(
+      mockCtx,
+      expect.objectContaining({ action: "EQUIPMENT_MAKE_REACTIVATE" })
+    );
+  });
+
+  it("rejects isActive false so deactivation stays on its audited path", async () => {
+    mockCtx = setupMockCtxWithQuery(createMockQuery(), {
+      _id: "make_123",
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123",
+      isActive: true,
+    });
+    vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+    await expect(
+      updateEquipmentMakeHandler(mockCtx, {
+        id: "make_123" as Id<"equipmentMetadata">,
+        make: "John Deere",
+        models: ["8R"],
+        categoryId: "cat_123" as Id<"equipmentCategories">,
+        isActive: false,
+      })
+    ).rejects.toThrow(/deactivate/);
+    expect(mockCtx.db.patch).not.toHaveBeenCalled();
   });
 
   it("refuses to reactivate when an active make with the same name and category exists", async () => {
