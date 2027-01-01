@@ -155,6 +155,7 @@ export const addEquipmentMake = mutation({
  * @param args.make - The new manufacturer name
  * @param args.models - The new array of model names
  * @param args.categoryId - The new associated category ID
+ * @param args.isActive - Optional; `true` reactivates an inactive make (refused if an active make with the same name and category exists). Omit to leave the state unchanged.
  * @returns A promise that resolves when the make is updated
  */
 export const updateEquipmentMakeHandler = async (
@@ -164,6 +165,7 @@ export const updateEquipmentMakeHandler = async (
     make: string;
     models: string[];
     categoryId: Id<"equipmentCategories">;
+    isActive?: boolean;
   }
 ) => {
   const role = await getCallerRole(ctx);
@@ -175,6 +177,8 @@ export const updateEquipmentMakeHandler = async (
   if (!existing) {
     throw new ConvexError("Equipment metadata not found");
   }
+
+  const reactivating = args.isActive === true && !existing.isActive;
 
   const trimmedMake = args.make.trim();
   if (!trimmedMake) {
@@ -189,8 +193,10 @@ export const updateEquipmentMakeHandler = async (
     throw new ConvexError("At least one valid model is required");
   }
 
-  // Check for name duplicates in the same category if name/category is changing
+  // Check for name duplicates in the same category if name/category is
+  // changing, or if an inactive make is being made active again
   if (
+    reactivating ||
     existing.make !== trimmedMake ||
     existing.categoryId !== args.categoryId
   ) {
@@ -212,10 +218,13 @@ export const updateEquipmentMakeHandler = async (
     make: trimmedMake,
     models: trimmedModels,
     categoryId: args.categoryId,
+    ...(args.isActive !== undefined ? { isActive: args.isActive } : {}),
     updatedAt: Date.now(),
   });
   await logAudit(ctx, {
-    action: "EQUIPMENT_MAKE_UPDATE",
+    action: reactivating
+      ? "EQUIPMENT_MAKE_REACTIVATE"
+      : "EQUIPMENT_MAKE_UPDATE",
     targetId: args.id,
     targetType: "equipmentMetadata",
     details: JSON.stringify({
@@ -232,6 +241,7 @@ export const updateEquipmentMake = mutation({
     make: v.string(),
     models: v.array(v.string()),
     categoryId: v.id("equipmentCategories"),
+    isActive: v.optional(v.boolean()),
   },
   handler: updateEquipmentMakeHandler,
 });
