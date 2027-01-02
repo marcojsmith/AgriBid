@@ -14,6 +14,7 @@ Last updated: 2026-12-29
 
 ## In progress
 
+- Reactivating an equipment make (`fix/reactivate-equipment-make`, #671): the server now accepts `isActive` on `updateEquipmentMake`.
 - Seed and dev admin rights (`bugfix/seed-admin-promotion`): seeding no longer changes real accounts by e-mail; the public dev promotion is gone, replaced by the internal `setup:makeAdmin`.
 - White-label, open-source platform: design approved; WP1 is merged (#660), the Branding and Logo mockups are approved and locked, Region, Categories and Setup mockups await approval, importer removal is in progress, and the public-repository tidy-up is in review ([track](../conductor/tracks/white-label_20261229/plan.md)).
 

@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import {
   addEquipmentMakeHandler,
   addModelToMakeHandler,
+  updateEquipmentMake,
   updateEquipmentMakeHandler,
   deleteEquipmentMakeHandler,
   removeModelFromMakeHandler,
@@ -507,6 +508,122 @@ describe("updateEquipmentMake", () => {
 
     expect(mockQuery.withIndex).not.toHaveBeenCalled();
     expect(mockCtx.db.patch).toHaveBeenCalled();
+  });
+
+  it("accepts isActive in the public mutation's argument validator (#671)", () => {
+    const registered = updateEquipmentMake as unknown as {
+      exportArgs: () => string;
+    };
+    const exported = JSON.parse(registered.exportArgs()) as {
+      value: { isActive?: { optional: boolean } };
+    };
+    expect(exported.value.isActive?.optional).toBe(true);
+  });
+
+  it("reactivates an inactive make when isActive is true", async () => {
+    const existingMake = {
+      _id: "make_123" as Id<"equipmentMetadata">,
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123" as Id<"equipmentCategories">,
+      isActive: false,
+    };
+    const mockQuery = createMockQuery();
+    mockQuery.first.mockResolvedValue(null);
+    mockCtx = setupMockCtxWithQuery(mockQuery, existingMake);
+    vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+    await updateEquipmentMakeHandler(mockCtx, {
+      id: "make_123" as Id<"equipmentMetadata">,
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123" as Id<"equipmentCategories">,
+      isActive: true,
+    });
+
+    expect(mockCtx.db.patch).toHaveBeenCalledWith(
+      "equipmentMetadata",
+      "make_123",
+      expect.objectContaining({ isActive: true })
+    );
+    const { logAudit } = await import("../admin_utils");
+    expect(logAudit).toHaveBeenCalledWith(
+      mockCtx,
+      expect.objectContaining({ action: "EQUIPMENT_MAKE_REACTIVATE" })
+    );
+  });
+
+  it("rejects isActive false so deactivation stays on its audited path", async () => {
+    mockCtx = setupMockCtxWithQuery(createMockQuery(), {
+      _id: "make_123",
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123",
+      isActive: true,
+    });
+    vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+    await expect(
+      updateEquipmentMakeHandler(mockCtx, {
+        id: "make_123" as Id<"equipmentMetadata">,
+        make: "John Deere",
+        models: ["8R"],
+        categoryId: "cat_123" as Id<"equipmentCategories">,
+        isActive: false,
+      })
+    ).rejects.toThrow(/deactivate/);
+    expect(mockCtx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("refuses to reactivate when an active make with the same name and category exists", async () => {
+    const existingMake = {
+      _id: "make_123" as Id<"equipmentMetadata">,
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123" as Id<"equipmentCategories">,
+      isActive: false,
+    };
+    const mockQuery = createMockQuery();
+    mockQuery.first.mockResolvedValue({
+      _id: "make_456",
+      make: "John Deere",
+      isActive: true,
+    });
+    mockCtx = setupMockCtxWithQuery(mockQuery, existingMake);
+    vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+    await expect(
+      updateEquipmentMakeHandler(mockCtx, {
+        id: "make_123" as Id<"equipmentMetadata">,
+        make: "John Deere",
+        models: ["8R"],
+        categoryId: "cat_123" as Id<"equipmentCategories">,
+        isActive: true,
+      })
+    ).rejects.toThrow(/already exists/);
+    expect(mockCtx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("leaves isActive alone when it is not passed", async () => {
+    const existingMake = {
+      _id: "make_123" as Id<"equipmentMetadata">,
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123" as Id<"equipmentCategories">,
+      isActive: false,
+    };
+    mockCtx = setupMockCtxWithQuery(createMockQuery(), existingMake);
+    vi.mocked(auth.getCallerRole).mockResolvedValue("admin");
+
+    await updateEquipmentMakeHandler(mockCtx, {
+      id: "make_123" as Id<"equipmentMetadata">,
+      make: "John Deere",
+      models: ["8R"],
+      categoryId: "cat_123" as Id<"equipmentCategories">,
+    });
+
+    const calls: unknown[][] = vi.mocked(mockCtx.db.patch).mock.calls;
+    expect(calls[0]?.[2]).not.toHaveProperty("isActive");
   });
 
   it("should reject non-admin users", async () => {
