@@ -29,7 +29,7 @@ describe("mobile layout fixes", () => {
         <ConditionSection
           sellerLabel="Dealer"
           sellerSlug="we-buy-tractors"
-          sellerPublicName="We Buy Tractors"
+          sellerPublicName="Highveld Implements"
           phone={{ text: "083 7 000 000", tel: "tel:0837000000" }}
         />
       </MemoryRouter>

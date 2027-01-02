@@ -39,7 +39,7 @@ async function seedPeople(t: Ctx): Promise<Id<"auctions">> {
   return await t.run(async (ctx) => {
     const now = Date.now();
     for (const [userId, role, name] of [
-      [SELLER, "seller", "We Buy Tractors"],
+      [SELLER, "seller", "Highveld Implements"],
       [BUYER, "buyer", "Thandi N."],
       [ADMIN, "admin", "Marco S."],
       [OTHER_ADMIN, "admin", "Lerato M."],
@@ -188,7 +188,7 @@ describe("admin payouts list", () => {
       lotTitle: "John Deere 1140",
       lotNumber: 1,
       auctionTitle: "Tractor & TLB Clearance",
-      sellerName: "We Buy Tractors",
+      sellerName: "Highveld Implements",
       photo: "https://img.test/front.jpg",
       salePrice: 52_000,
       commission: 4160,

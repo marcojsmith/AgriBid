@@ -7,8 +7,8 @@ import { bidCounterName } from "./lotCounters";
 
 /**
  * Recalculates the dashboard counters (lots, bids, per-lot bid counters,
- * profiles, support, audit logs and lot fees) from the tables, so seeding,
- * the demo import and `seed:weeklyReset` all leave them consistent.
+ * profiles, support, audit logs and lot fees) from the tables, so seeding
+ * and `seed:weeklyReset` both leave them consistent.
  *
  * Per-lot bid counters are only raised to the number of valid bid rows, never
  * lowered, because imported closed lots keep the source's real bid count while

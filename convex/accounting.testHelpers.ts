@@ -58,7 +58,7 @@ export const PRIVATE_VALUES = [
 export async function seedPeople(t: Ctx): Promise<Id<"auctions">> {
   return await t.run(async (ctx) => {
     for (const [userId, role, name] of [
-      [SELLER, "seller", "We Buy Tractors"],
+      [SELLER, "seller", "Highveld Implements"],
       [BUYER, "buyer", "Thandi N."],
       [ADMIN, "admin", "Marco S."],
     ] as const) {

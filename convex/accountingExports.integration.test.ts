@@ -308,7 +308,7 @@ describe("accounting exports: columns", () => {
         "Amount (excl VAT)": "8000.00",
         Status: "paid",
         "Payout reference": "EFT 991",
-        Party: "We Buy Tractors",
+        Party: "Highveld Implements",
         "Party user id": SELLER,
       },
     ]);
@@ -454,7 +454,7 @@ describe("accounting exports: columns", () => {
         "Lot number": "7",
         "Lot title": "Kubota M110",
         Sale: "Spring Clearance",
-        Seller: "We Buy Tractors",
+        Seller: "Highveld Implements",
         "Seller user id": SELLER,
         "Sale price": "100000.00",
         "Commission (excl VAT)": "8000.00",

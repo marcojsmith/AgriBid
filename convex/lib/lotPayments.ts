@@ -25,7 +25,7 @@ import {
 import { notifyBestEffort } from "./notify";
 import { createSellerPayout } from "./sellerPayouts";
 import { generateReference } from "./registration";
-import { isDemoBidder } from "./wbtImport";
+import { isDemoBidder } from "./demoData";
 import { emitWebhook } from "./webhookEvents";
 
 /** How many times a unique payment reference is retried before giving up. */

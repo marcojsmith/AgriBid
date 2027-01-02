@@ -18,7 +18,7 @@ import { isDemoSale } from "./lib/accounting";
 import { publicLotCheck } from "./lib/lotVisibility";
 import { resolveFirstPhoto } from "./lib/photoViews";
 import { getViewer } from "./lib/viewer";
-import { DEMO_BIDDER_PREFIX, WBT_SEED_PREFIX } from "./lib/wbtImport";
+import { DEMO_BIDDER_PREFIX, DEMO_CATALOGUE_SEED_PREFIX } from "./lib/demoData";
 import type { Doc } from "./_generated/dataModel";
 
 /** Most rows one page holds, whatever the caller asks for. */
@@ -39,7 +39,7 @@ function afterPrefix(prefix: string): string {
 
 /**
  * The check a row must pass to be listed: anyone may open the lot, and it is
- * neither an imported lot nor one a demo bidder won.
+ * neither a demo catalogue lot nor one a demo bidder won.
  *
  * @param ctx - Query context
  * @returns The check for a sold lot
@@ -47,7 +47,7 @@ function afterPrefix(prefix: string): string {
 function listedLotCheck(ctx: QueryCtx): (lot: Doc<"lots">) => Promise<boolean> {
   const isPublic = publicLotCheck(ctx);
   return async (lot) =>
-    lot.seedId?.startsWith(WBT_SEED_PREFIX) !== true &&
+    lot.seedId?.startsWith(DEMO_CATALOGUE_SEED_PREFIX) !== true &&
     !isDemoSale(lot, null) &&
     (await isPublic(lot));
 }
@@ -165,8 +165,8 @@ export const getSoldPrices = query({
           // Missing values are named: `convex-test` does not sort them first.
           q.or(
             q.eq(seedId, undefined),
-            q.lt(seedId, WBT_SEED_PREFIX),
-            q.gte(seedId, afterPrefix(WBT_SEED_PREFIX))
+            q.lt(seedId, DEMO_CATALOGUE_SEED_PREFIX),
+            q.gte(seedId, afterPrefix(DEMO_CATALOGUE_SEED_PREFIX))
           ),
           q.or(
             q.eq(winnerId, undefined),

@@ -844,7 +844,7 @@ describe("imported lots and table clearing", () => {
   }
 
   it("keeps the entry of a photo that has no upload row", async () => {
-    const lot = await backfilledLot("wbt:1", "wbt-seller");
+    const lot = await backfilledLot("wbt:1", "demo-seller");
 
     await t.run((ctx) => syncLotPhotoSizes(ctx, lot.lotId));
 
@@ -852,59 +852,6 @@ describe("imported lots and table clearing", () => {
       [lot.original]: lot.sizes,
     });
     expect(await existing(ids(lot.sizes))).toEqual(ALL);
-  });
-
-  it("deletes versions when the importer replaces a lot's photos", async () => {
-    await t.mutation(internal.wbtImport.ensureSeller, {});
-    const auctionId = await t.mutation(internal.wbtImport.upsertSale, {
-      seedId: "wbt:sale",
-      role: "upcoming",
-      closedOrder: 0,
-      title: "Sale",
-      description: "d",
-    });
-    const lot = await backfilledLot("wbt:lot-1", "wbt-seller");
-    const replacement = await storeFile();
-
-    await t.mutation(internal.wbtImport.upsertLots, {
-      auctionId,
-      lots: [
-        {
-          seedId: "wbt:lot-1",
-          title: "Tractor",
-          make: "m",
-          model: "x",
-          year: 0,
-          operatingHours: 0,
-          location: "Pretoria",
-          category: "Tractor",
-          lotNumber: 1,
-          photos: [replacement],
-          status: "assigned",
-          startingPrice: 1000,
-          currentPrice: 1000,
-          reservePrice: 0,
-          minIncrement: 100,
-          hasWinningBid: false,
-          bidCount: 0,
-          index: 0,
-          total: 1,
-        },
-      ],
-    });
-
-    expect((await getLot(lot.lotId))?.photoSizes).toBeUndefined();
-    expect(await existing(ids(lot.sizes))).toEqual(NONE);
-  });
-
-  it("deletes versions when the importer retires a demo lot", async () => {
-    const lot = await backfilledLot("demo:1", SELLER);
-
-    await t.mutation(internal.wbtImport.retireOldDemo, { apply: true });
-
-    expect(await getLot(lot.lotId)).toBeNull();
-    expect(await existing(ids(lot.sizes))).toEqual(NONE);
-    expect(await rowOf(lot.sizes.thumb)).toBeNull();
   });
 
   it("deletes versions when the lots table is cleared", async () => {

@@ -13,6 +13,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { calculateAndRecordFees } from "./auctions/settlement/fees";
+import { deleteLotFee } from "./lib/adminTotals";
 import { createSellerPayout } from "./lib/sellerPayouts";
 import schema from "./schema";
 
@@ -23,6 +24,22 @@ const ADMIN = "user_admin";
 const makeContext = () => convexTest(schema, modules);
 type Ctx = ReturnType<typeof makeContext>;
 const admin = (t: Ctx) => t.withIdentity({ subject: ADMIN });
+
+/**
+ * Deletes a lot's fee ledger rows the way production code must.
+ *
+ * @param t - Test context
+ * @param lotId - The lot
+ */
+async function deleteFeeRows(t: Ctx, lotId: Id<"lots">): Promise<void> {
+  await t.run(async (ctx) => {
+    const rows = await ctx.db
+      .query("lotFees")
+      .withIndex("by_lot", (q) => q.eq("lotId", lotId))
+      .collect();
+    for (const row of rows) await deleteLotFee(ctx, row);
+  });
+}
 
 /**
  * Seeds the admin profile.
@@ -361,7 +378,7 @@ describe("lot fee totals", () => {
     expect((await feeStats(t)).sellerFeesTotal).toBe(1000.03);
   });
 
-  it("subtracts rows deleted with a retired demo lot", async () => {
+  it("subtracts deleted fee rows", async () => {
     const t = makeContext();
     await seedAdmin(t);
     const demo = await seedLot(t, { seedId: "jd-s780" });
@@ -371,7 +388,7 @@ describe("lot fee totals", () => {
     await settle(t, demo);
     await settle(t, kept);
 
-    await t.mutation(internal.wbtImport.retireOldDemo, { apply: true });
+    await deleteFeeRows(t, demo);
 
     await expectFeesExact(t);
     expect((await feeStats(t)).feeBreakdown.map((f) => f.count)).toEqual([
@@ -385,7 +402,7 @@ describe("lot fee totals", () => {
     await settle(t, await seedLot(t));
     const demo = await seedLot(t, { seedId: "jd-s780" });
     await insertUncountedFee(t, demo);
-    await t.mutation(internal.wbtImport.retireOldDemo, { apply: true });
+    await deleteFeeRows(t, demo);
     await backfill(t);
 
     await expectFeesExact(t);

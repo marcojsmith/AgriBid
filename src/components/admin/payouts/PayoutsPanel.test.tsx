@@ -58,7 +58,7 @@ const overdue: PayoutRow = {
   lotNumber: 1,
   auctionTitle: "Tractor & TLB Clearance",
   photo: "https://img.test/jd.jpg",
-  sellerName: "We Buy Tractors",
+  sellerName: "Highveld Implements",
   salePrice: 52_000,
   commission: 4160,
   commissionRate: 0.08,
@@ -174,7 +174,7 @@ describe("PayoutsPanel", () => {
     const first = within(rows[0]);
     expect(first.getByText("Lot 1 · John Deere 1140")).toBeVisible();
     expect(
-      first.getByText("Tractor & TLB Clearance · We Buy Tractors")
+      first.getByText("Tractor & TLB Clearance · Highveld Implements")
     ).toBeVisible();
     expect(first.getByText("Due Tue 1 Dec")).toBeVisible();
     expect(first.getByText("Overdue")).toBeVisible();
@@ -491,7 +491,7 @@ describe("Mark paid", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(toast.success).toHaveBeenCalledWith(
-      "Payout to We Buy Tractors marked paid"
+      "Payout to Highveld Implements marked paid"
     );
   });
 

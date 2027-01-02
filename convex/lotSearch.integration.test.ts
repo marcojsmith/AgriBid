@@ -536,45 +536,4 @@ describe("keeping searchText current", () => {
       "Fendt 724 Fendt 828 2019 front linkage"
     );
   });
-
-  it("is written by the importer", async () => {
-    await t.mutation(internal.wbtImport.ensureSeller, {});
-    const auctionId = await t.mutation(internal.wbtImport.upsertSale, {
-      seedId: "wbt:auction:1",
-      role: "live",
-      closedOrder: 0,
-      title: "Imported",
-      description: "d",
-    });
-    await t.mutation(internal.wbtImport.upsertLots, {
-      auctionId,
-      lots: [
-        {
-          seedId: "wbt:lot:1",
-          title: "Massey Ferguson 290",
-          make: "Massey Ferguson",
-          model: "290",
-          year: 0,
-          operatingHours: 0,
-          location: "Pretoria",
-          category: "Tractor",
-          lotNumber: 1,
-          photos: [],
-          status: "assigned",
-          startingPrice: 100,
-          currentPrice: 100,
-          reservePrice: 0,
-          minIncrement: 10,
-          hasWinningBid: false,
-          bidCount: 0,
-          index: 0,
-          total: 1,
-        },
-      ],
-    });
-    const lot = await t.run((ctx) => ctx.db.query("lots").unique());
-    expect(lot?.searchText).toBe(
-      "Massey Ferguson 290 Massey Ferguson 290 Tractor"
-    );
-  });
 });

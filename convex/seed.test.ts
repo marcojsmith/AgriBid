@@ -33,6 +33,7 @@ interface MockIndexFilter {
 interface MockQueryFilter {
   field: (name: string) => { __mockField: string };
   eq: (left: unknown, right: unknown) => void;
+  neq: (left: unknown, right: unknown) => void;
 }
 
 /**
@@ -92,6 +93,10 @@ function createMockDb() {
       filter: vi.fn((cb: (q: MockQueryFilter) => unknown) => {
         cb({
           field: (name: string) => ({ __mockField: name }),
+          neq: (left: unknown, right: unknown) => {
+            const name = (left as { __mockField: string }).__mockField;
+            ranges.push((row) => Reflect.get(row, name) !== right);
+          },
           eq: (left: unknown, right: unknown) => {
             const fieldName =
               typeof left === "object" && left !== null && "__mockField" in left
@@ -313,7 +318,7 @@ describe("Seed Coverage", () => {
       await handlerOf(runSeed)(mockCtx as unknown as MutationCtx, {});
 
       // The old US demo lots and sales are retired: the catalogue comes from
-      // the webuytractors.shop import, not the seed.
+      // demo catalogue data, not the reference seed.
       expect(mockDb.rows("auctions").length).toBe(0);
       expect(mockDb.rows("lots").length).toBe(0);
       expect(mockDb.rows("bids").length).toBe(0);
@@ -709,17 +714,17 @@ describe("Seed Coverage", () => {
 
   describe("weeklyReset", () => {
     /**
-     * Inserts an imported sale with one lot, as the import script would.
+     * Inserts a demo sale with one lot.
      * @param role - The sale's timeline role
      * @param order - Its closed order
      * @returns The auction id
      */
-    function insertImportedSale(
+    function insertDemoSale(
       role: "live" | "upcoming" | "closed",
       order: number
     ) {
       const auctionId = mockDb.db.insert("auctions", {
-        title: `Imported ${role}`,
+        title: `Demo ${role}`,
         seedId: `wbt:auction:${role}${order.toString()}`,
         demoRole: role,
         demoOrder: order,
@@ -739,7 +744,7 @@ describe("Seed Coverage", () => {
 
     it("never deletes profiles, lots or auctions (production safe)", async () => {
       const { adminId, buyerId } = seedExistingProfiles();
-      const importedId = insertImportedSale("live", 0);
+      const importedId = insertDemoSale("live", 0);
       const userLot = mockDb.db.insert("lots", {
         title: "A real user's lot",
         status: "assigned",
@@ -777,12 +782,12 @@ describe("Seed Coverage", () => {
       ).toBe(true);
     });
 
-    it("schedules a re-time for each imported sale only", async () => {
+    it("schedules a re-time for each demo sale only", async () => {
       seedExistingProfiles();
-      const live = insertImportedSale("live", 0);
-      const closed = insertImportedSale("closed", 2);
+      const live = insertDemoSale("live", 0);
+      const closed = insertDemoSale("closed", 2);
       mockDb.db.insert("auctions", {
-        title: "Not imported",
+        title: "Not demo data",
         status: "published",
       });
 
@@ -807,7 +812,7 @@ describe("Seed Coverage", () => {
       expect(byId.get(closed)?.endTime).toBeLessThan(Date.now());
     });
 
-    it("skips imported sales that have no timeline role", async () => {
+    it("skips seeded sales that have no demo role", async () => {
       seedExistingProfiles();
       mockDb.db.insert("auctions", {
         title: "Odd",

@@ -12,7 +12,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { WEBHOOK_RETRY_DELAYS_MS } from "./lib/webhookEvents";
-import { DEMO_BIDDER_IDS } from "./lib/wbtImport";
+import { DEMO_BIDDER_IDS } from "./lib/demoData";
 import { sendWebhook } from "./lib/webhookSend";
 import schema from "./schema";
 

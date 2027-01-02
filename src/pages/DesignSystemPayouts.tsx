@@ -35,7 +35,7 @@ function mockupPayouts(now: number): PayoutRow[] {
   const base = {
     auctionTitle: "Tractor & TLB Clearance",
     photo: t6070,
-    sellerName: "We Buy Tractors",
+    sellerName: "Highveld Implements",
     commissionRate: 0.08,
     vatRatePct: 15,
     status: "pending" as const,

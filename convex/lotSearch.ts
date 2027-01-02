@@ -13,7 +13,7 @@ import {
   internalQuery,
 } from "./_generated/server";
 import { buildLotSearchText, syncLotSearchText } from "./lib/lotSearchText";
-import { isRetiredDemoLot } from "./lib/wbtImport";
+import { isRetiredDemoLot } from "./lib/demoData";
 
 /** Lots one batch reads and may rewrite; well inside the transaction limits. */
 const BATCH_SIZE = 50;

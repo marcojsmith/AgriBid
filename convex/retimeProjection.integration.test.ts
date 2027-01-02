@@ -3,17 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "./_generated/api";
 import { createTestContext, drain } from "./auctions/settlement.helpers";
+import { makeDemoSale } from "./demo.testHelpers";
 
 async function fixture() {
   const t = createTestContext(true);
-  await t.mutation(internal.wbtImport.ensureSeller, {});
-  const saleId = await t.mutation(internal.wbtImport.upsertSale, {
-    seedId: "wbt:sale:retime-projection",
-    role: "live",
-    closedOrder: 0,
-    title: "Sale",
-    description: "Sale",
-  });
+  const saleId = await makeDemoSale(t, "live", "retime-projection");
   const ids = await t.run(async (ctx) => {
     const result = [];
     for (let i = 0; i < 119; i++) {
@@ -25,7 +19,7 @@ async function fixture() {
         year: 2020,
         operatingHours: 1,
         location: "Pretoria",
-        sellerId: "wbt-seller",
+        sellerId: "demo-seller",
         auctionId: saleId,
         saleAssignedAt: 42,
         lotNumber: Math.min(i + 1, 100),
@@ -68,7 +62,7 @@ describe("demo retiming projection", () => {
     const f = await fixture();
     const before = await f.t.run((ctx) => ctx.db.get("auctions", f.saleId));
     await expect(
-      f.t.mutation(internal.wbtDemo.retimeBatch, {
+      f.t.mutation(internal.demo.retimeBatch, {
         auctionId: f.saleId,
         role: "closed",
         startTime: 10000,
@@ -94,7 +88,7 @@ describe("demo retiming projection", () => {
       });
       if (!sale) throw new Error("Missing sale");
       const delta = 20000 - sale.endTime;
-      await f.t.mutation(internal.wbtDemo.retimeBatch, {
+      await f.t.mutation(internal.demo.retimeBatch, {
         auctionId: f.saleId,
         role: "closed",
         startTime: 10000,
@@ -131,7 +125,7 @@ describe("demo retiming projection", () => {
       bids: await ctx.db.query("bids").collect(),
       jobs: await ctx.db.system.query("_scheduled_functions").collect(),
     }));
-    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+    await f.t.mutation(internal.demo.retimeBatch, {
       auctionId: f.saleId,
       role: "upcoming",
       startTime: 10000,
@@ -159,7 +153,7 @@ describe("demo retiming projection", () => {
         endTime: 20000,
       })
     );
-    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+    await f.t.mutation(internal.demo.retimeBatch, {
       auctionId: f.saleId,
       role: "upcoming",
       startTime: 10000,
@@ -200,7 +194,7 @@ describe("demo retiming projection", () => {
           });
         }
       });
-      await f.t.mutation(internal.wbtDemo.retimeBatch, {
+      await f.t.mutation(internal.demo.retimeBatch, {
         auctionId: f.saleId,
         role: "upcoming",
         startTime: 10000,
@@ -225,7 +219,7 @@ describe("demo retiming projection", () => {
   it("reconciles a populated batch within simulated headroom while preserving real bids", async () => {
     const f = await fixture();
     const metrics = await f.t.run(async (ctx) => {
-      await ctx.runMutation(internal.wbtDemo.retimeBatch, {
+      await ctx.runMutation(internal.demo.retimeBatch, {
         auctionId: f.saleId,
         role: "live",
         startTime: 10000,
@@ -265,7 +259,7 @@ describe("demo retiming projection", () => {
         closesAt: 2,
       });
     });
-    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+    await f.t.mutation(internal.demo.retimeBatch, {
       auctionId: f.saleId,
       role: "closed",
       startTime: 10000,
@@ -294,7 +288,7 @@ describe("demo retiming projection", () => {
       await ctx.db.patch("lots", f.ids[0], { status: "under_consideration" });
       await ctx.db.patch("lots", f.ids[1], { hiddenByFlags: true });
     });
-    await f.t.mutation(internal.wbtDemo.retimeBatch, {
+    await f.t.mutation(internal.demo.retimeBatch, {
       auctionId: f.saleId,
       role: "upcoming",
       startTime: 10000,
@@ -328,7 +322,7 @@ describe("demo retiming projection", () => {
         status: "published" as const,
         cursor: null,
       };
-      await f.t.mutation(internal.wbtDemo.retimeBatch, args);
+      await f.t.mutation(internal.demo.retimeBatch, args);
       const rows = () =>
         f.t.run((ctx) => ctx.db.query("browseProjection").collect());
       expect(
@@ -355,7 +349,7 @@ describe("demo retiming projection", () => {
     }));
     await expect(
       f.t.run(async (ctx) => {
-        await ctx.runMutation(internal.wbtDemo.retimeBatch, {
+        await ctx.runMutation(internal.demo.retimeBatch, {
           auctionId: f.saleId,
           role: "live",
           startTime: 10000,

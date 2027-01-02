@@ -30,7 +30,7 @@ Coordinator Sonnet 5.6, workers Sonnet 5.6, reviews Sonnet. Opus reviews only sc
 | WP15b  | [ ] Drafts for GitHub: description, topics, starter issues, #535 update (the owner applies them)                                                   | none   | WP15                    |
 | WP16   | [ ] Release test (clean fork), upgrade rehearsal, final parity, docs sweep                                                                         | Sonnet | All                     |
 | LAUNCH | [ ] New public repository with a clean first commit, then move the live site ([launch.md](./launch.md))                                            | Sonnet | All, owner at each step |
-| IMP    | [ ] Remove the WeBuyTractors importer, keep a generic demo re-dating tool (spec section 6)                                                         | Opus   | WP2, ops A              |
+| IMP    | [x] Remove the WeBuyTractors importer, keep a generic demo re-dating tool (spec section 6, [brief](./importer-brief.md))                           | Opus   | WP2, ops A              |
 | REN    | [ ] After IMP deploys: dry-run list of stored texts, owner sees it, then rename the demo seller to "Demo Machinery Seller" (reversible)            | Opus   | IMP, owner              |
 
 ## Owner ops (each needs the owner's explicit OK)
@@ -82,6 +82,7 @@ WP1 brief: [wp1-brief.md](./wp1-brief.md).
 
 ## Notes
 
+- 2026-12-29 (IMP): demo sales are now picked by `auctions.demoRole`, not the `wbt:` seed id prefix. Deviation: `generateUploadUrl` moved to `photoBackfill`, and the importer-only `photoBackfill:listForSeeds` went with it. Kept literals: the `wbt:` prefix (`lib/demoData`) and the showroom sale copy (`lib/catalogueSaleCopy`). Ops A is the [demo preflight](../../../docs/runbooks/demo-data.md#deployment-preflight).
 - 2026-12-29: design written by the coordinator; both worker slots were in use by other tracks.
 - 2026-12-29: Opus plan review folded in. Declined: keeping the AgriBid pack as an example folder in the repository (contradicts the owner's decision).
 - 2026-12-29: owner moved configuration into admin; hosted brand pack and locale variables dropped. Categories gained admin-defined fields. Importer removal put on hold; safety fix approved.

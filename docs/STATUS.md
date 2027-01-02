@@ -15,7 +15,7 @@ Last updated: 2026-12-29
 ## In progress
 
 - Seed and dev admin rights (`bugfix/seed-admin-promotion`): seeding no longer changes real accounts by e-mail; the public dev promotion is gone, replaced by the internal `setup:makeAdmin`.
-- White-label, open-source platform: design approved; WP1 is merged (#660), the Branding and Logo mockups are approved and locked, Region, Categories and Setup mockups await approval, importer removal is in progress, and the public-repository tidy-up is in review ([track](../conductor/tracks/white-label_20261229/plan.md)).
+- White-label, open-source platform: design approved; WP1 is merged (#660), the Branding and Logo mockups are approved and locked, Region, Categories and Setup mockups await approval, the WeBuyTractors importer is removed with the demo re-dating tool kept (`feature/remove-importer`, run the [demo preflight](runbooks/demo-data.md#deployment-preflight) before merging), and the public-repository tidy-up is merged (#668) ([track](../conductor/tracks/white-label_20261229/plan.md)).
 
 - Automatic releases (`chore/auto-release`, stacked on #654): the `Auto release` workflow compiles, checks and merges releases ([rules](../CONTRIBUTING.md#releases)). Watch its first run.
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-29
 - Worker tooling (v0.92.1, `chore/worker-tooling-standing-decisions`): [standing decisions](standing-decisions.md), `bun run worktree:bootstrap` and `bun run test:real-backend`. The Cloud dev deployment is paused, so resume it or use a local throwaway backend.
 - Platform improvements: paused after VAT invoices (#653, #659; #533 closed). Demo VAT details are live and test invoices must be cleared before real trading ([track](../conductor/tracks/platform-improvements_20261223/plan.md)).
 
-- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.39): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/import-wbt.md#cursor-change-deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
+- Demo retiming pagination (`feat/sale-wide-lot-pagination`, v0.91.39): bounded opaque cursors cover duplicate and unnumbered lots; legacy retime batches stop for investigation. Merge and deployment are blocked on the [queue preflight](runbooks/demo-data.md#deployment-preflight); automatic deployment settings are unverified. Sale-wide coordination and recovery remain; the operational hold remains ([track](../conductor/tracks/demo-retiming-integrity/plan.md)).
 - Efficiency #3 (`perf/efficiency-activation-prereq`, v0.91.38): internal compact state includes the sale opening time from the same transaction; public activation and assignment identity remain blocked ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 - Vercel Speed Insights (v0.91.36, #650): real-visitor page speed (Core Web Vitals) is reported to the Vercel dashboard. After deploy, confirm that data arrives; pages are grouped by full path, not by route, until a `route` is passed.
 
@@ -37,7 +37,7 @@ Last updated: 2026-12-29
 
 - Demo retiming integrity (`fix/demo-retiming-integrity`, v0.91.26): protect bidder labels and hold oversized lots during demo cleanup; sale-wide timing and mixed-bid price defects remain ([track](../conductor/tracks/demo-retiming-integrity/plan.md)). Do not infer production setting state from this work.
 
-- Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): protect histories in lot upsert only; scheduled retiming remains unsafe for real bidding (see import runbook).
+- Import bid history guard (v0.91.25, `fix/wbt-import-bid-guard`): protect histories in lot upsert only; scheduled retiming remains unsafe for real bidding (the importer has since been removed).
 
 - Efficiency #2 (`perf/browse-projection-lifecycle-1`, v0.91.24): demo retiming batches reconcile the dormant projection; sale-wide import and settlement remain ([track](../conductor/tracks/efficiency-10x_20261225/plan.md)).
 
@@ -89,7 +89,7 @@ Production was checked read-only on 2026-12-23, and what was done or not needed 
 - WP15 (read API and webhooks, 0.88.0): after it deploys, make one key (System > API access) and call `/v1/sales`, and add one real endpoint; a delivery answered with `2xx` has only been tested with a stand-in receiver.
 - WP14 (0.68.0): try one photo and one video upload in the Sell wizard while signed in (the upload check on the backend was tested on 2026-12-22).
 - #385: automatic settlement (`settle_expired_auctions` on `/admin/performance`) is **off**. Resolve and verify the retiming risk before switching it on; settlement is deployment-wide, so all sales need manual closure while it is off. The orphan sweep was switched on 2026-12-22 (owner).
-- #421: subject to the [retiming safety hold](runbooks/import-wbt.md#safety-hold), retire the old US demo data in order ([runbook](runbooks/import-wbt.md)): `bun scripts/import-wbt.ts <wbt-data.json>` with `CONVEX_URL` and `CONVEX_ADMIN_KEY` set, then `seed:weeklyReset` once, then `bun scripts/import-wbt.ts x --retire-old-demo`, review, and `--apply`. The runbook records a catalogue check (2026-12-12) but does not say on which deployment.
+- #421: retiring the old US demo data can no longer be done with a script (the importer and its retire step were removed). If any of it is still on the live site, delete it with the admin tools.
 - #430: the VAPID keys are set and the pair matches. Push reminders are off, and a real send is untested.
 - #432: "Watched-lot alerts" are off (owner switches them on in Admin settings).
 - #433: enter the real deposit bank details in Admin before the deposit is switched on (with the owner).
@@ -145,10 +145,10 @@ Package manager is bun. Run before opening a PR: `bun run lint`, `bun run test -
 
 - Dev server: `bun run dev` (HTTPS, cert in git-ignored `certs/`; regeneration in `AGENTS.md`)
 - Convex backend: `bunx convex dev`
-- Seed data (local, subject to the [safety hold](runbooks/import-wbt.md#safety-hold)): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first only if the [safety hold](runbooks/import-wbt.md#safety-hold) permits). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
-- Showcase reset (subject to the [safety hold](runbooks/import-wbt.md#safety-hold)): `bunx convex run seed:weeklyReset '{}'`. Import and production steps: [`runbooks/import-wbt.md`](./runbooks/import-wbt.md).
+- Seed data (local, subject to the [safety hold](runbooks/demo-data.md#safety-hold)): `seed:runSeed` needs `NODE_ENV=development` and `ALLOW_DEV_SEED=true` on the local deployment, and the mock seller profile (run `seed:weeklyReset` once first only if the [safety hold](runbooks/demo-data.md#safety-hold) permits). `bunx convex run seed:runSeed '{}'`. Full steps: [README](../README.md#seeding-data).
+- Showcase reset (subject to the [safety hold](runbooks/demo-data.md#safety-hold)): `bunx convex run seed:weeklyReset '{}'`. What it does and the preflight: [`runbooks/demo-data.md`](./runbooks/demo-data.md).
 - Deploy: Vercel; build command `bunx convex deploy --cmd 'bun run build'`. Production Convex is **self-hosted** (Docker on the owner's own server; addresses are in the untracked machine notes, see `AGENTS.md`); runbook and rollback in [`architecture/overview.md`](./architecture/overview.md#deployment), decision in ADR 0016. Prod URL: `https://agribid-iota.vercel.app`.
-- Showcase bootstrap needs `seed:weeklyReset` once when there are no Clerk sign-ins, subject to the [safety hold](runbooks/import-wbt.md#safety-hold).
+- Showcase bootstrap needs `seed:weeklyReset` once when there are no Clerk sign-ins, subject to the [safety hold](runbooks/demo-data.md#safety-hold).
 - 2026-12-23: 134 showcase lots with no bids were reset to their opening price, and the sold, sales volume and active counters were corrected, directly in the database after a full backup (no audit log entry). All 235 remaining bids are from demo bidders (`mock-*`) on 209 lots; clear them before real bidding and before automatic settlement is switched on.
 
 ## Open questions

@@ -103,7 +103,7 @@ describe("getMyPayoutStatement", () => {
       title: "Kubota M110",
       lotNumber: 7,
       saleTitle: "Spring Clearance",
-      sellerName: "We Buy Tractors",
+      sellerName: "Highveld Implements",
       paymentReference: "AB-PAY01",
       buyerPaymentConfirmedAt: sast("2026-12-02T12:00:00"),
       dueAt: sast("2026-12-09T12:00:00"),
@@ -328,7 +328,7 @@ describe("getMyPayoutStatement", () => {
         { firstName: "Sipho", lastName: "Dlamini" },
         "Sipho Dlamini",
       ],
-      ["else the account name", { companyName: " " }, "We Buy Tractors"],
+      ["else the account name", { companyName: " " }, "Highveld Implements"],
     ])("is %s", async (_case, patch, expected) => {
       const t = makeContext();
       const { lotId } = await seedSale(t);
@@ -347,7 +347,9 @@ describe("getMyPayoutStatement", () => {
       await setProfile(t, {
         fullName: `${"A".repeat(16)}.${"B".repeat(32)}`,
       });
-      expect((await statement(t, lotId))?.sellerName).toBe("We Buy Tractors");
+      expect((await statement(t, lotId))?.sellerName).toBe(
+        "Highveld Implements"
+      );
     });
 
     it("is left out when the profile has no name", async () => {
