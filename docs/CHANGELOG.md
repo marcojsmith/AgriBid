@@ -8,6 +8,16 @@ build checklist. Dates are merge dates.
 Don't edit this file: add a fragment in [`changelog.d/`](changelog.d/README.md).
 See [Releases](../CONTRIBUTING.md#releases).
 
+## v0.93.1 - 2027-01-02
+
+**Highlights.** This release is housekeeping rather than new functionality: old plans, finished design mockups, unused internal tooling folders, and the maintainer's personal machine notes have been removed from the public repository. The only thing that could affect anyone running their own dev server is that it no longer assumes a default certificate name, so a Tailscale certificate name now needs to be set explicitly in local environment settings if HTTPS is used locally.
+
+### Internal
+
+- **Public repository tidy-up (v0.93.1).** Archived plans, finished mockups, unused agent-tool folders and the maintainer's machine details are no longer in the repository.
+  - **Upgrade notes.**
+    - The HTTPS dev server has no default certificate name: set `TAILSCALE_CERT_NAME` in `.env.local` if you use one.
+
 ## v0.93.0 - 2026-12-29
 
 - **VAT tax invoice screens (v0.93.0, part of #533).** Buyers and sellers open, print or save as PDF their tax invoices and credit notes from My bids and Sale details, and enter their invoice details where one is waiting for them. Admins get Finance → Invoices (search, waiting list, credit notes, corrected invoices) and the tax invoice settings in Business info ([ADR 0068](decisions/0068-numbered-vat-invoices.md)).
